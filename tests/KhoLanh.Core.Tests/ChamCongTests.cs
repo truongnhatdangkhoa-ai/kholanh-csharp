@@ -56,7 +56,11 @@ public class ChamCongTests : IDisposable
         var thieu = CcCore.Tinh(CcCore.ParseTime("06:58"), null, "XUẤT", 0, c);
         Assert.Equal(0, thieu.Gio); Assert.StartsWith("Chỉ có 1 lần chấm (06:58)", thieu.CanhBao);
         Assert.Contains("quá sớm", CcCore.Tinh(CcCore.ParseTime("00:51"), CcCore.ParseTime("16:31"), "XUẤT", 0, c).CanhBao);
-        Assert.Equal(0, CcCore.Tinh(CcCore.ParseTime("06:58"), CcCore.ParseTime("16:30"), "KHÁC", 0, c).Nghi);       // bộ phận chưa khai báo: không trừ nghỉ
+        // 1.196: giờ làm chính thức 7:30–11:30 + 13:00–17:00 → người chưa có bộ phận cũng nghỉ trưa 1:30 (trước đó không trừ → dư 1,5 giờ)
+        Assert.Equal(90, CcCore.Tinh(CcCore.ParseTime("06:58"), CcCore.ParseTime("16:30"), "KHÁC", 0, c).Nghi);
+        Assert.Equal(90, CcCore.Tinh(CcCore.ParseTime("06:58"), CcCore.ParseTime("16:30"), "", 0, c).Nghi);
+        Assert.Equal(8, CcCore.Tinh(CcCore.ParseTime("07:28"), CcCore.ParseTime("17:00"), "", 0, c).Gio);              // 7:30–17:00 − 1:30
+        Assert.Equal(9, CcCore.Tinh(CcCore.ParseTime("07:28"), CcCore.ParseTime("17:00"), "", 0, c, 1).Gio);           // + tăng ca trưa 60 phút
         Assert.Equal(new DateOnly(2026, 10, 1), CcCore.ParseDate("01/10/2026"));
         Assert.Equal(new DateOnly(2026, 10, 1), CcCore.ParseDate("2026-10-01 00:00:00"));
         Assert.Equal(6 * 60 + 57, CcCore.ParseTime("6:57"));

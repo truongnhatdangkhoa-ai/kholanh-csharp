@@ -218,7 +218,10 @@ public sealed class CcCauHinh
     /// <summary>Loại ngày được tính đủ 1 công khi không có giờ chấm (mặc định lễ, Tết, công tác — nghỉ lễ / Tết hưởng lương).</summary>
     public HashSet<string> DuCongKhiNghi = new() { "L", "T", "CT" };
 
-    public int NghiTruaOf(string nhom) => NghiTrua.TryGetValue(CcCore.NormNhom(nhom), out var v) ? v : 0;
+    /// <summary>Nghỉ trưa (phút) cho người chưa có bộ phận / bộ phận lạ: mặc định 90 (7:30 → 17:00 = 8 giờ); khai khóa "KHÁC" ở cấu hình để đổi (1.196).</summary>
+    public const int NghiTruaMacDinh = 90;
+    public int NghiTruaOf(string nhom) => NghiTrua.TryGetValue(CcCore.NormNhom(nhom), out var v) ? v
+        : NghiTrua.TryGetValue("KHÁC", out var k) ? k : NghiTruaMacDinh;
 
     public JsonObject ToJson() => new()
     {
