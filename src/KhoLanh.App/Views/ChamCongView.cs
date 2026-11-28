@@ -299,11 +299,21 @@ public sealed class ChamCongView : UserControl, IPage
         if (Svc.CanEdit)
         {
             bar.Children.Add(ToolRow.Gap());
-            bar.Children.Add(Btn("Chép giờ người khác…", ChepGio, "Người không có mã máy chấm công (làm thay): lấy giờ vào / ra của một người khác cho các ngày đang chọn"));
-            bar.Children.Add(Btn("Loại ngày…", PhepSel, "Đánh dấu các ngày đang chọn: nghỉ có phép / nghỉ lễ / nghỉ Tết / công tác / ngày thường — các ngày này không bù giờ sang công"));
+            // 1.195: loại ngày = hàng nút bấm 1 lần (rê chuột hiện tên); bỏ "Chép giờ người khác"
+            bar.Children.Add(new TextBlock { Text = "Loại ngày:", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 4, 0) });
+            foreach (var lo in CcCore.Loais)
+            {
+                var ma = lo.Ma;
+                var b = Btn(ma, () => PhepSel(ma), $"{lo.Ma} — {lo.Ten}: đánh dấu các ngày đang chọn (không bù giờ sang công)");
+                b.MinWidth = 40; b.FontWeight = FontWeight.Bold; b.Padding = new Thickness(10, 3);
+                bar.Children.Add(b);
+            }
+            var bo = Btn("Bỏ", () => PhepSel(""), "Bỏ đánh dấu: các ngày đang chọn thành ngày thường");
+            bo.MinWidth = 40; bo.Padding = new Thickness(10, 3);
+            bar.Children.Add(bo);
             bar.Children.Add(Btn("Trả về giờ máy", ResetSel, "Bỏ mọi sửa tay (giờ, V.Sớm, tăng ca trưa, chốt, sau sang, nghỉ phép, chép giờ, ghi chú) của các ngày đang chọn"));
         }
-        var hint = Muted("Sửa trực tiếp các cột có ✎: Giờ vào / Giờ ra (vd 07:30), V.Sớm (vào sớm / đi sớm — số giờ cộng thêm, vd 1), TC trưa (làm xuyên trưa: x = cả buổi, hoặc số giờ / 30p — không trừ phần nghỉ trưa đó, được bù sang công), Chốt (ghi đè giờ chốt), Sau sang (ghi đè giờ sau sang công — ngày đó không cho / nhận sang công tự động; xóa ô = về tự động), Loại ngày (P nghỉ có phép · L lễ · T Tết · CT công tác — không bù giờ; ngày lễ chung khai ở Cấu hình), Ghi chú. Rời ô là tự lưu. Xóa ô giờ = để trống (0 giờ); muốn quay về giờ máy bấm “Trả về giờ máy”.");
+        var hint = Muted("Sửa trực tiếp các cột có ✎ (loại ngày: bấm nút P · L · T · CT · Bỏ ở trên): Giờ vào / Giờ ra (vd 07:30), V.Sớm (vào sớm / đi sớm — số giờ cộng thêm, vd 1), TC trưa (làm xuyên trưa: x = cả buổi, hoặc số giờ / 30p — không trừ phần nghỉ trưa đó, được bù sang công), Chốt (ghi đè giờ chốt), Sau sang (ghi đè giờ sau sang công — ngày đó không cho / nhận sang công tự động; xóa ô = về tự động), Loại ngày (P nghỉ có phép · L lễ · T Tết · CT công tác — không bù giờ; ngày lễ chung khai ở Cấu hình), Ghi chú. Rời ô là tự lưu. Xóa ô giờ = để trống (0 giờ); muốn quay về giờ máy bấm “Trả về giờ máy”.");
         var top = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 6), Children = { bar, hint } };
         var d = new DockPanel();
         DockPanel.SetDock(top, Dock.Top); d.Children.Add(top); d.Children.Add(Framed(_cg));
@@ -438,31 +448,11 @@ public sealed class ChamCongView : UserControl, IPage
         return idx.Where(i => i >= 0 && i < _cRows.Count).Select(i => _cRows[i]).ToList();
     }
 
-    private async Task ChepGio()
-    {
-        if (_t is null || CurKy is not { } ky) return;
-        var rows = SelRows();
-        if (rows.Count == 0) { await Ui.Message(this, "Chọn (hoặc tích) các ngày cần lấy giờ."); return; }
-        var nvs = rows.Select(r => r.Nv.Id).Distinct().ToList();
-        if (nvs.Count > 1) { await Ui.Message(this, "Các ngày đang chọn thuộc nhiều người — chọn ngày của MỘT người (lọc theo ô Nhân viên)."); return; }
-        var others = _t.Nvs.Where(n => n.Id != nvs[0] && n.Ma.Length > 0).ToList();
-        var pick = await Ui.Choose(this, $"Lấy giờ vào / ra cho {rows[0].Nv.Ten} ({rows.Count} ngày) theo giờ của:", "Chép giờ người khác", others.Select(n => $"{n.Ma} · {n.Ten}").ToList());
-        if (pick is null) return;
-        var src = others[pick.Value.Index];
-        var old = Svc.ReadSua(ky).ToDictionary(s => (s.Nv, s.Ngay));
-        var ch = rows.Select(r => { var s = old.TryGetValue((r.Nv.Id, r.Ngay), out var o) ? o : new CcSua { Nv = r.Nv.Id, Ngay = r.Ngay }; s.ChepTu = src.Id; s.Vao = null; s.Ra = null; return s; }).ToList();
-        if (await Ui.Run(this, () => Svc.SaveSua(ky, ch))) Compute();
-    }
-
-    private async Task PhepSel()
+    private async Task PhepSel(string loai)
     {
         if (CurKy is not { } ky) return;
         var rows = SelRows();
         if (rows.Count == 0) { await Ui.Message(this, "Chọn (hoặc tích) các ngày cần đánh dấu."); return; }
-        var opts = CcCore.Loais.Select(x => $"{x.Ma} — {x.Ten}").Append("Ngày thường (bỏ đánh dấu)").ToList();
-        var pick = await Ui.Choose(this, $"Đánh dấu {rows.Count} ngày đang chọn là:", "Loại ngày", opts);
-        if (pick is null) return;
-        var loai = pick.Value.Index < CcCore.Loais.Length ? CcCore.Loais[pick.Value.Index].Ma : "";
         var old = Svc.ReadSua(ky).ToDictionary(s => (s.Nv, s.Ngay));
         var ch = rows.Select(r =>
         {
