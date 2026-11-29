@@ -59,8 +59,33 @@ public class AuditService
     private readonly Database _db;
     public AuditService(Database db) { _db = db; }
 
+    /// <summary>1.197: nhật ký chỉ ghi thao tác LIÊN QUAN SỐ LIỆU. Việc hệ thống tự làm (đồng bộ đẩy điện thoại, tự nhận / nhường vai máy chủ,
+    /// đồng bộ sổ chờ, tự tải Drive), đăng nhập / đăng xuất, sao lưu và hẹn giờ tắt máy không ghi (người dùng: "thao tác tự động không cần lưu").</summary>
+    private static readonly string[] NoisePrefix =
+    {
+        "Đồng bộ điện thoại: Đẩy lên", "Điện thoại: cập nhật tài khoản", "Lên làm máy chủ", "Nhường vai máy chủ", "Tự nhận vai",
+        "Đồng bộ sổ chờ", "Nhận thay đổi từ Drive", "Máy đơn:", "Hẹn giờ tắt máy",
+    };
+    private static readonly string[] NoiseExact = { "Đăng nhập", "Đăng nhập Google", "Đăng xuất", "Sao lưu", "Tự sao lưu" };
+    public static bool IsNoise(string action)
+    {
+        var a = (action ?? "").Trim();
+        return NoiseExact.Contains(a, StringComparer.Ordinal) || NoisePrefix.Any(p => a.StartsWith(p, StringComparison.Ordinal));
+    }
+
+    /// <summary>Xóa các dòng nhật ký cũ thuộc loại không còn ghi (gọi khi mở app). Trả số dòng đã xóa.</summary>
+    public int PurgeNoise()
+    {
+        using var c = _db.Open();
+        var n = 0;
+        foreach (var e in NoiseExact) n += c.Execute("DELETE FROM audit_log WHERE action = @a", new { a = e });
+        foreach (var p in NoisePrefix) n += c.Execute("DELETE FROM audit_log WHERE action LIKE @p", new { p = p + "%" });
+        return n;
+    }
+
     public void Log(SqliteConnection c, SqliteTransaction? tx, string username, string action, string detail)
     {
+        if (IsNoise(action)) return;
         c.Execute("INSERT INTO audit_log(at, username, action, detail) VALUES (@at, @u, @a, @d)",
             new { at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), u = username, a = action, d = detail }, tx);
     }
