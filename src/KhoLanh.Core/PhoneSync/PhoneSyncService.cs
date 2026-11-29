@@ -118,6 +118,12 @@ public sealed partial class PhoneSyncService
     /// <summary>Đồng bộ định kỳ vẫn ghi đủ mọi bảng mỗi chừng này (phòng Sheet bị sửa tay / xóa bảng).</summary>
     public TimeSpan FullEvery { get; set; } = TimeSpan.FromHours(6);
     private DateTime _pcFullAt = DateTime.MinValue;
+    // 1.208: nhớ các lệnh Google cố định của lượt đồng bộ định kỳ (kiểm bảng, đọc Meta, tài khoản)
+    private string _ensuredKey = ""; private DateTime _ensuredAt = DateTime.MinValue;
+    private Dictionary<string, JsonNode?>? _metaCache; private DateTime _metaAt = DateTime.MinValue;
+    private DateTime _acctAt = DateTime.MinValue;
+    /// <summary>Lượt định kỳ chỉ đẩy / gộp tài khoản điện thoại mỗi chừng này.</summary>
+    public TimeSpan AccountsEvery { get; set; } = TimeSpan.FromMinutes(15);
 
     /// <summary>Ghi 1 tab; <paramref name="skipUnchanged"/> + nội dung giống lần ghi trước (chưa quá <see cref="FullEvery"/>) thì bỏ qua. Trả true nếu đã ghi.</summary>
     private async Task<bool> WriteTabAsync(string tab, IList<string> cols, List<Dictionary<string, JsonNode?>> rows, bool skipUnchanged, CancellationToken ct, string? sigOverride = null)
@@ -584,10 +590,18 @@ public sealed partial class PhoneSyncService
         var tabs = new Dictionary<string, string[]?> { [Tab.Meta] = null, [Tab.Px] = PhoneWebApp.PhieuHeaders, [Tab.Pxi] = PhoneWebApp.PhieuItemHeaders };
         var tabOf = new Dictionary<string, string[]> { ["M01"] = new[] { Tab.M01 }, ["M01VT"] = new[] { Tab.M01VT }, ["M01VTB"] = new[] { Tab.M01VTB }, ["M02"] = new[] { Tab.M02 }, ["M03"] = new[] { Tab.M03, Tab.M03Lsx }, ["M08"] = new[] { Tab.M08MaHoa, Tab.M08MaDaTao, Tab.M08TongHop, Tab.M08Ks }, ["LX"] = new[] { Tab.Lx, Tab.LxThang }, ["C3D"] = new[] { Tab.C3d } };
         foreach (var t in pick) foreach (var n in tabOf[t]) tabs[n] = null;
-        await W.EnsureTabsAsync(tabs, ct);
-        var meta = await ReadMetaAsync(ct); var oldLast = meta.GetValueOrDefault("lastPushAt") is { } lp ? S(lp) : "";
+        var timing = new List<string>(); var swp = System.Diagnostics.Stopwatch.StartNew();
+        // 1.208: lượt định kỳ / đẩy ngay không cần hỏi lại Google "bảng đã có chưa" + đọc Meta mỗi lần (mỗi lệnh ~3–10 giây) — nhớ trong bộ nhớ, đủ mỗi FullEvery
+        var key = string.Join("|", tabs.Keys.OrderBy(x => x, StringComparer.Ordinal));
+        bool Cached() => skipUnchanged && _ensuredKey == key && Now() - _ensuredAt < FullEvery;
+        if (!Cached()) { _ensuredKey = ""; await W.EnsureTabsAsync(tabs, ct); _ensuredKey = key; _ensuredAt = Now(); timing.Add($"kiểm bảng {swp.Elapsed.TotalSeconds:0.0}s"); }
+        swp.Restart();
+        Dictionary<string, JsonNode?> meta;
+        if (skipUnchanged && _metaCache is not null && Now() - _metaAt < FullEvery) { meta = _metaCache.ToDictionary(kv => kv.Key, kv => kv.Value?.DeepClone()); }
+        else { meta = await ReadMetaAsync(ct); timing.Add($"đọc meta {swp.Elapsed.TotalSeconds:0.0}s"); }
+        var oldLast = meta.GetValueOrDefault("lastPushAt") is { } lp ? S(lp) : "";
         var status = Status; var nowS = NowIso();
-        var timing = new List<string>();
+        swp.Restart();
         foreach (var t in pick)
         {
             try
@@ -608,9 +622,11 @@ public sealed partial class PhoneSyncService
             }
             catch (Exception e) { res.Errors.Add($"{t}: {e.Message}"); status[t] = (status.GetValueOrDefault(t) ?? new TableStatus("", false, "", "", "", 0)) with { At = nowS, Error = e.Message }; }
         }
+        timing.Add($"dựng bảng {swp.Elapsed.TotalSeconds:0.0}s"); swp.Restart();
         // 1.55: báo cáo Excel (+ Phân loại) cho điện thoại tải về; kháng sinh "chỉ phần mới" — lỗi không làm hỏng lần đẩy tồn
         if (pick.Contains("M01")) await PushReportAsync("M01", meta, res.Errors, ct, skipUnchanged);
         if (pick.Contains("M02")) await PushReportAsync("M02", meta, res.Errors, ct, skipUnchanged);
+        timing.Add($"báo cáo {swp.Elapsed.TotalSeconds:0.0}s"); swp.Restart();
         if (pick.Contains("M08") && _s.Session.Can(KhangSinh.KhangSinhService.PermKey, Perm.View))
         {
             try { var k = await PushKhangSinhAsync(ct); res.Rows["KS"] = k.Sent; }
@@ -629,12 +645,21 @@ public sealed partial class PhoneSyncService
             }
             catch (Exception e) { meta["pxPcLoi"] = e.Message.Length > 300 ? e.Message[..300] : e.Message; }
         }
+        timing.Add($"phiếu PC + KS {swp.Elapsed.TotalSeconds:0.0}s"); swp.Restart();
         // 1.76: tài khoản PC dùng trên điện thoại — lỗi không làm hỏng lần đẩy tồn
-        try { var pa = await PushAccountsAsync(ct); res.Errors.AddRange(pa.Warnings.Select(w => "Tài khoản điện thoại: " + w)); }
-        catch (Exception e) { res.Errors.Add("Tài khoản điện thoại: " + e.Message); }
+        // 1.208: lượt định kỳ chỉ làm mỗi AccountsEvery (2 lệnh Google: đảm bảo bảng + đọc PhanQuyen); nút bấm tay / Lưu quyền vẫn làm ngay
+        if (!skipUnchanged || Now() - _acctAt >= AccountsEvery)
+        {
+            try { var pa = await PushAccountsAsync(ct); _acctAt = Now(); res.Errors.AddRange(pa.Warnings.Select(w => "Tài khoản điện thoại: " + w)); }
+            catch (Exception e) { res.Errors.Add("Tài khoản điện thoại: " + e.Message); }
+            timing.Add($"tài khoản {swp.Elapsed.TotalSeconds:0.0}s"); swp.Restart();
+        }
         var stamps = SyncTables.Select(t => meta.GetValueOrDefault("lastPushAt_" + t) is { } v ? S(v) : "").Where(x => x.Length > 0).OrderBy(x => x, StringComparer.Ordinal).ToList();
         meta["lastPushAt"] = stamps.Count == SyncTables.Length ? stamps[0] : oldLast;
+        _metaCache = null;   // đang ghi: lỗi giữa chừng thì lần sau đọc lại
         await WriteMetaAsync(meta, ct);
+        _metaCache = meta.ToDictionary(kv => kv.Key, kv => kv.Value?.DeepClone()); _metaAt = Now();
+        timing.Add($"ghi meta {swp.Elapsed.TotalSeconds:0.0}s");
         Status = status;
         _perf.Detail += (skipUnchanged ? " · định kỳ" : "") + $" · bỏ qua {res.Skipped} bảng không đổi · " + string.Join(", ", timing);
         _s.Audit.Log(_s.Session.Username, "Đồng bộ điện thoại: Đẩy lên", string.Join(", ", res.Rows.Select(kv => $"{kv.Key} {kv.Value} dòng")) + (res.Errors.Count > 0 ? " · lỗi: " + string.Join("; ", res.Errors) : ""));

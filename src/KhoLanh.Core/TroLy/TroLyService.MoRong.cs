@@ -62,7 +62,7 @@ public sealed partial class TroLyService
             if (oldest is not null && DateTime.TryParse(oldest, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var o)) i.PendingAgeMin = (now.ToUniversalTime() - o).TotalMinutes;
         }
         catch { }
-        try { if (lan.Serving) i.Machines = lan.Machines().Select(m => (m.Name, m.Pending, m.ViaNet ? "Internet" : "LAN")).ToList(); } catch { }
+        try { if (lan.Serving) i.Machines = lan.Machines().Select(m => (m.Name, m.PendingSince is { } ps && (DateTime.Now - ps).TotalMinutes >= TroLyMoRong.MayChamPhut ? m.Pending : 0, m.ViaNet ? "Internet" : "LAN")).ToList(); } catch { }
         var res = TroLyMoRong.CheckDongBo(i);
         // cài đặt máy bị xóa nhưng còn bản dự phòng → nạp lại được
         try

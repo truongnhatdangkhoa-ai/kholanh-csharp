@@ -77,6 +77,9 @@ public static class TroLyMoRong
         public List<(string Name, int Pending, string Via)> Machines = new();
     }
 
+    /// <summary>1.208: máy con chỉ bị báo "còn bảng chờ" khi liên tục có bảng chờ ít nhất chừng này phút (1 bảng chờ lúc vừa sửa là bình thường).</summary>
+    public const int MayChamPhut = 15;
+
     public static List<Finding> CheckDongBo(DongBoInfo? i)
     {
         var o = new List<Finding>(); if (i is null || !i.Enabled) return o; const string M = "Đồng bộ giữa các máy";

@@ -89,6 +89,33 @@ public sealed partial class PhoneSyncService
         return rows;
     }
 
+    /// <summary>Phần của file .xlsx chỉ chứa giờ tạo / sửa + tên ngẫu nhiên (docProps, package/services/metadata/…psmdcp có GUID mới mỗi lần, _rels/.rels trỏ tới nó).</summary>
+    private static bool IsStamp(string name) =>
+        name.StartsWith("docProps/", StringComparison.OrdinalIgnoreCase) || name.StartsWith("package/services/metadata/", StringComparison.OrdinalIgnoreCase) || name.Equals("_rels/.rels", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Chữ ký nội dung 1 file base64: .xlsx (zip) → băm từng phần trừ docProps/ (giờ tạo / sửa); loại khác → băm nguyên.</summary>
+    internal static string ContentSig(string b64)
+    {
+        try
+        {
+            var bytes = Convert.FromBase64String(b64);
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            if (bytes.Length > 4 && bytes[0] == 'P' && bytes[1] == 'K')
+            {
+                using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(bytes), System.IO.Compression.ZipArchiveMode.Read);
+                var sb = new StringBuilder();
+                foreach (var e in zip.Entries.Where(x => !IsStamp(x.FullName)).OrderBy(x => x.FullName, StringComparer.Ordinal))
+                {
+                    using var st = e.Open(); using var ms = new MemoryStream(); st.CopyTo(ms);
+                    sb.Append(e.FullName).Append(':').Append(Convert.ToHexString(sha.ComputeHash(ms.ToArray()))).Append(';');
+                }
+                return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString())));
+            }
+            return Convert.ToHexString(sha.ComputeHash(bytes));
+        }
+        catch { return b64.Length + ":" + b64.GetHashCode(); }
+    }
+
     /// <summary>Đẩy báo cáo 1 module + Meta &lt;prefix&gt;BaoCaoAt / BaoCaoCu / BaoCaoLoi; lỗi KHÔNG làm hỏng lần đẩy tồn.</summary>
     private async Task PushReportAsync(string code, Dictionary<string, JsonNode?> meta, List<string> errors, CancellationToken ct, bool skipUnchanged = false)
     {
@@ -99,7 +126,8 @@ public sealed partial class PhoneSyncService
             if (snap is null) return;
             var rows = ReportRows(snap);
             // chữ ký bỏ cột generatedAt (đổi mỗi lần dựng) — nội dung báo cáo giống lần trước thì không gửi lại hàng MB base64
-            var sig = Sig(rows.Select(r => r.Where(kv => kv.Key != "generatedAt").ToDictionary(kv => kv.Key, kv => kv.Value)).ToList());
+            // 1.208: file .xlsx ghi giờ tạo / sửa (docProps) mỗi lần dựng → base64 khác nhau dù số liệu y hệt → trước đây mỗi lượt định kỳ ghi lại cả 2 báo cáo (hàng MB, ~1 phút). Nay chữ ký theo NỘI DUNG file (bỏ docProps, giờ trong zip).
+            var sig = Sig(snap.Files.Select(f => new object[] { f.Key, f.Title, f.Name, snap.ReportDate, ContentSig(f.B64) }).ToList());
             if (!await WriteTabAsync(tab, ReportColumns, rows, skipUnchanged, ct, sig)) return;
             meta[prefix + "BaoCaoAt"] = snap.GeneratedAt; meta[prefix + "BaoCaoCu"] = ""; meta[prefix + "BaoCaoLoi"] = string.Join(" | ", snap.Errors);
         }
