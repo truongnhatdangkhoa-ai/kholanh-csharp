@@ -3172,7 +3172,18 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loitat")
     main.Navigate("lx"); W(900);
     var eb = main.PageHost.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).Contains("Sửa lối tắt"));
     if (eb is null) { Console.WriteLine("[LOITAT] không thấy nút Sửa lối tắt — HỎNG"); good = false; }
-    else { eb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(500); Snap(main, "05c-tong-quan-sua-loi-tat"); }
+    else
+    {
+        eb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(500); Snap(main, "05c-tong-quan-sua-loi-tat");
+        // 1.202: đổi vị trí — bấm › của lối tắt đầu → "Tồn kho An An" xuống vị trí 2; thứ tự lưu riêng theo tài khoản
+        var key = "home_loitat|" + App.Services.Session.Username;
+        var nx = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == "›");
+        nx.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(500);
+        var saved = App.Services.Settings.Get(key);
+        var okOrder = saved.IndexOf("m2", StringComparison.Ordinal) is var i2 and >= 0 && saved.IndexOf("m1", StringComparison.Ordinal) is var i1 and >= 0 && i2 < i1;
+        Console.WriteLine($"[LOITAT] đổi vị trí lưu theo tài khoản {App.Services.Session.Username}: {(okOrder ? "ĐẠT" : "HỎNG")}"); if (!okOrder) good = false;
+        Snap(main, "05d-tong-quan-doi-vi-tri");
+    }
     s.Lan.Dispose(); Console.WriteLine("Xong (loitat): " + outDir); if (!good) Environment.Exit(1); return;
 }
 // 1.191: Tồn theo vị trí — ô đã xuất hết ở phiếu trước vẫn hiện, KHÓA, SL tồn 0, SL xuất = SL đã xuất: SHOTS_ONLY=vtkhoa (tự kiểm, thoát mã 1)
