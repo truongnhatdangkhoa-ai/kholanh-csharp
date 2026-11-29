@@ -722,41 +722,26 @@ public sealed partial class LichXuatService
     }
 
     /// <summary>
-    /// 1.205: List tự tạo từ tồn kho khi tồn có thêm size / ngày sản xuất mới → BỔ SUNG vào List đã có (không xóa gì, không đụng số cũ, giữ Tên / Mã / Lô đã gán).
-    /// Trả số size + số ô (ngày × size) đã thêm.
+    /// 1.206: List tự tạo từ tồn kho luôn KHỚP tồn hiện tại — size / ngày / số kiện lấy theo tồn, size hết tồn bỏ khỏi List;
+    /// Tên / Mã / Lô người dùng đã gán cho size trùng nhãn được giữ lại. Trả (số size đổi, số ô ngày × size đổi); (0, 0) = không có gì đổi.
     /// </summary>
     public static (int Sizes, int Cells) MergeFromStock(ListData old, ListData fresh)
     {
         static string Loose(string s) => Regex.Replace((s ?? "").ToUpperInvariant(), "[^A-Z0-9]", "");
-        var map = new Dictionary<string, string>();   // nhãn size của bản mới → nhãn trong List cũ
-        var sizes = 0; var cells = 0;
+        static string Sig(ListData d) => string.Join("|", d.Sizes.Select(z => Loose(z.Size))) + "#" + string.Join(";", d.Rows.OrderBy(r => r.Iso, StringComparer.Ordinal).ThenBy(r => r.Date, StringComparer.Ordinal)
+            .Select(r => r.Iso + r.Date + ":" + string.Join(",", r.Qty.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => Loose(x.Key) + "=" + x.Value.ToString("0.###", CultureInfo.InvariantCulture)))));
+        if (Sig(old) == Sig(fresh)) return (0, 0);
+        var oldSizes = old.Sizes.Select(z => Loose(z.Size)).ToHashSet();
+        var oldCells = old.Rows.SelectMany(r => r.Qty.Select(q => (r.Iso + r.Date, Loose(q.Key), q.Value))).ToHashSet();
         foreach (var z in fresh.Sizes)
-        {
-            var o = old.Sizes.FirstOrDefault(x => Loose(x.Size) == Loose(z.Size));
-            if (o is null) { old.Sizes.Add(z); map[z.Size] = z.Size; sizes++; }
-            else
+            if (old.Sizes.FirstOrDefault(x => Loose(x.Size) == Loose(z.Size)) is { } o)
             {
-                map[z.Size] = o.Size;
-                if (o.Ten.Length == 0) o.Ten = z.Ten; if (o.Ma.Length == 0) o.Ma = z.Ma;
+                if (o.Ten.Length > 0) z.Ten = o.Ten; if (o.Ma.Length > 0) z.Ma = o.Ma; if (o.Lo.Length > 0) z.Lo = o.Lo;
             }
-        }
-        foreach (var fr in fresh.Rows)
-        {
-            var or = old.Rows.FirstOrDefault(r => r.Iso == fr.Iso && r.Date == fr.Date);
-            if (or is null)
-            {
-                or = new ListRow { Date = fr.Date, Iso = fr.Iso, Qty = new() }; old.Rows.Add(or);
-            }
-            foreach (var (k, q) in fr.Qty)
-            {
-                var key = map.GetValueOrDefault(k, k);
-                if (or.Qty.ContainsKey(key)) continue;
-                or.Qty[key] = q; cells++;
-                if (fr.MksQty is { } mq && mq.TryGetValue(k, out var mv)) { or.Mks = true; (or.MksQty ??= new())[key] = mv; }
-            }
-            or.Total = or.Qty.Values.Sum();
-        }
-        if (cells > 0) old.Rows = old.Rows.OrderBy(r => r.Iso.Length == 0 ? 1 : 0).ThenBy(r => r.Iso, StringComparer.Ordinal).ToList();
+        var sizes = fresh.Sizes.Count(z => !oldSizes.Contains(Loose(z.Size))) + oldSizes.Count(k => !fresh.Sizes.Any(z => Loose(z.Size) == k));
+        var cells = fresh.Rows.SelectMany(r => r.Qty.Select(q => (r.Iso + r.Date, Loose(q.Key), q.Value))).Count(c => !oldCells.Contains(c)) + oldCells.Count(c => !fresh.Rows.Any(r => r.Iso + r.Date == c.Item1 && r.Qty.Any(q => Loose(q.Key) == c.Item2 && q.Value == c.Item3)));
+        old.Sizes = fresh.Sizes; old.Rows = fresh.Rows; old.DonVi = fresh.DonVi; old.Warnings = fresh.Warnings;
+        if (sizes == 0 && cells == 0) cells = 1;
         return (sizes, cells);
     }
 
@@ -823,7 +808,7 @@ public sealed partial class LichXuatService
             var fresh = ListFromStock(ln, rec.Lsx, Now()); if (!fresh.Ok) continue;
             var (ns, nc) = MergeFromStock(rec.Data, fresh);
             if (nc == 0 && ns == 0) continue;
-            pnx.SaveListData(rec.Data, "(tồn kho)"); updated.Add($"{rec.Lsx} (+{ns} size, +{nc} ô)");
+            pnx.SaveListData(rec.Data, "(tồn kho)"); updated.Add($"{rec.Lsx} (size ±{ns}, ô ±{nc})");
         }
         var codes = d.BaseRows("tpc").Select(i => (Raw: d.Rows[i][hd], Q: Num(tc >= 0 ? d.Rows[i][tc] : "")))
             .Select(x => (Code: TroLy.TroLyChuY.LsxCodes(x.Raw).FirstOrDefault() ?? "", x.Q)).Where(x => x.Code.Length > 0)
@@ -838,7 +823,7 @@ public sealed partial class LichXuatService
         LoadPnx(); Changed?.Invoke();
         if (updated.Count > 0)
         {
-            var up = $"Đã bổ sung size / ngày mới vào {updated.Count} List: {string.Join(", ", updated.Take(12))}{(updated.Count > 12 ? " …" : "")}.";
+            var up = $"Đã cập nhật {updated.Count} List theo tồn hiện tại: {string.Join(", ", updated.Take(12))}{(updated.Count > 12 ? " …" : "")}.";
             return (made.Count + updated.Count, made.Concat(updated).ToList(), (made.Count > 0 ? $"Đã tạo {made.Count} List từ tồn kho: {string.Join(", ", made.Take(12))}.\n" : "") + up);
         }
         return (made.Count, made, made.Count > 0 ? $"Đã tạo {made.Count} List từ tồn kho: {string.Join(", ", made.Take(12))}{(made.Count > 12 ? " …" : "")}." : "Mọi LSX còn tồn đều đã có List.");

@@ -114,7 +114,7 @@ public sealed partial class LichXuatService
             {
                 var merged = (Sizes: 0, Cells: 0);
                 if (have.File == "(tồn kho)" && TpcLines(d, code) is { Item1.Count: > 0 } tl && ListFromStock(tl.Item1, code, Now()) is { Ok: true } fr)
-                { merged = MergeFromStock(have.Data, fr); if (merged.Cells > 0 || merged.Sizes > 0) { pnx.SaveListData(have.Data, "(tồn kho)"); msgs.Add($"LSX {code}: bổ sung +{merged.Sizes} size, +{merged.Cells} ô từ tồn kho."); } }
+                { merged = MergeFromStock(have.Data, fr); if (merged.Cells > 0 || merged.Sizes > 0) { pnx.SaveListData(have.Data, "(tồn kho)"); msgs.Add($"LSX {code}: cập nhật theo tồn hiện tại (size ±{merged.Sizes}, ô ±{merged.Cells})."); } }
                 if (!auto && merged.Cells == 0 && merged.Sizes == 0) msgs.Add($"LSX {code}: đã có List ({have.Data.Rows.Count} ngày) — giữ nguyên.");
                 if (!pnx.Logged(code, PhieuKhoService.LoaiList)) { pnx.LogAdd(code, PhieuKhoService.LoaiList, tag, ghiChu: "đã có List"); logged = true; }
                 continue;
