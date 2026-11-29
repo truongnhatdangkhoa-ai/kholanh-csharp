@@ -293,6 +293,19 @@ public sealed class ChamCongService
         public double GioLe(CcNhanVien n) => Math.Round(Ngays.Sum(d => Dong[(n.Id, d)].GioLe), 2);
         /// <summary>Tổng giờ tăng ca buổi trưa trong tháng (đã nằm trong giờ công / chốt).</summary>
         public double GioTcTrua(CcNhanVien n) => Math.Round(Ngays.Sum(d => Dong[(n.Id, d)].GioTcTrua), 2);
+        // ---- 1.200: "Quy ra công để trả lương" (mẫu bảng làm tay của kho): giờ lấy từ Chốt (giờ công thực tế) hoặc SauSang (đã sang công)
+        private double Hh(CcDong d, bool sau) => sau ? d.SauSang : d.Chot;
+        private IEnumerable<CcDong> Of(CcNhanVien n) => Ngays.Select(d => Dong[(n.Id, d)]);
+        /// <summary>Công ca ngày = Σ ngày thường (T2–T7): min(giờ, giờ chuẩn) / giờ chuẩn; nghỉ lễ / Tết không đi làm tính đủ công; P / CT / việc riêng / ốm / kết hôn không tính ở đây.</summary>
+        public double CongCaNgay(CcNhanVien n, bool sau) => Of(n).Where(d => d.Ngay.DayOfWeek != DayOfWeek.Sunday).Sum(d =>
+            d.Loai is "L" or "T" ? (d.DuCong ? 1 : 0) : d.Loai is "P" or "CT" or "VR" or "O" or "KH" ? 0 : Math.Min(Hh(d, sau), GioChuan) / GioChuan);
+        /// <summary>Công công tác: ngày CT tính đủ 1 công (không có giờ chấm) hoặc giờ / giờ chuẩn.</summary>
+        public double CongCongTac(CcNhanVien n, bool sau) => Of(n).Where(d => d.Loai == "CT").Sum(d => d.DuCong ? 1 : Math.Min(Hh(d, sau), GioChuan) / GioChuan);
+        /// <summary>Công làm chủ nhật = Σ giờ chủ nhật / giờ chuẩn (không giới hạn).</summary>
+        public double CongChuNhat(CcNhanVien n, bool sau) => Of(n).Where(d => d.Ngay.DayOfWeek == DayOfWeek.Sunday && d.Loai.Length == 0).Sum(d => Hh(d, sau) / GioChuan);
+        public double TongCong(CcNhanVien n, bool sau) => CongCaNgay(n, sau) + CongCongTac(n, sau) + CongChuNhat(n, sau);
+        /// <summary>Giờ làm thêm = Σ giờ vượt giờ chuẩn của ngày thường + giờ đi làm ngày lễ / Tết.</summary>
+        public double GioLamThem(CcNhanVien n, bool sau) => Of(n).Where(d => d.Ngay.DayOfWeek != DayOfWeek.Sunday && d.Loai is "" or "P5").Sum(d => Math.Max(0, Hh(d, sau) - GioChuan)) + GioLe(n);
         public double GioChuan = 8;
         /// <summary>Giờ dư tháng trước đã đưa vào bù / giờ dư còn lại cuối tháng (tăng ca chưa dùng), theo nhân viên.</summary>
         public Dictionary<string, double> DuTruoc = new(), DuCon = new();

@@ -322,4 +322,27 @@ public class ChamCongTests : IDisposable
         Assert.False(cc.CanEdit);
         Assert.Throws<BusinessException>(() => cc.SaveCauHinh(new CcCauHinh()));
     }
+
+    [Fact]
+    public void Quy_ra_cong_de_tra_luong_khop_dong_mau_bang_lam_tay()
+    {
+        // 1.200: dòng đầu bảng mẫu tháng 10/2026 (CN: 4, 11, 18, 25): công ca ngày 25,4 · công CN 2,3 · tổng 27,8 · giờ làm thêm 48,5 · nghỉ phép 1
+        var h = new double[] { 9, 9, 10, 8, 11.5, 11.5, 12, 11.5, 11.5, 10, 0, 8.5, 4, 8.5, 8.5, 11, 8, 4.5, 8.5, 8, 8.5, 0, 12, 11.5, 6, 10, 7.5, 9, 10.5, 10.5, 11.5 };
+        var nv = new CcNhanVien { Id = "n1", Ma = "14882", Ten = "Nguyễn Hữu Phúc" };
+        var t = new ChamCongService.Thang { Ky = "2026-10", GioChuan = 8 };
+        t.Nvs.Add(nv);
+        for (var d = 1; d <= 31; d++)
+        {
+            var day = new DateOnly(2026, 10, d); t.Ngays.Add(day);
+            var row = new CcDong { Nv = nv, Ngay = day, Chot = h[d - 1], SauSang = h[d - 1], Loai = d == 22 ? "P" : "" };
+            t.Dong[(nv.Id, day)] = row;
+        }
+        Assert.Equal(25.4375, t.CongCaNgay(nv, false), 4);
+        Assert.Equal(2.3125, t.CongChuNhat(nv, false), 4);
+        Assert.Equal(0, t.CongCongTac(nv, false));
+        Assert.Equal(27.8, Math.Round(t.TongCong(nv, false), 1, MidpointRounding.AwayFromZero));
+        Assert.Equal(48.5, t.GioLamThem(nv, false), 4);
+        Assert.Equal(1, t.NgayPhep(nv));
+        Assert.Equal("VR", CcCore.NormLoai("VR")); Assert.Equal("O", CcCore.NormLoai("ốm")); Assert.Equal("KH", CcCore.NormLoai("kết hôn"));
+    }
 }
