@@ -12,7 +12,7 @@ namespace KhoLanh.App.Views;
 
 /// <summary>
 /// TRANG TỔNG QUAN (theo Trang Chủ + Lịch xuất khẩu của app cũ — cùng cấu trúc chức năng, giao diện riêng cho bản C#):
-/// • 4 thẻ số liệu: Tổng tồn · Tồn kho An An · Tồn kho gửi · Container xuất tháng này (đã xuất / dự kiến).
+/// • 3 thẻ (1.199): Tồn kho (An An + kho gửi) · Container xuất tháng này (đã xuất / dự kiến / tổng) · Thao tác nhanh (lối tắt vào tab, tự sửa).
 /// • Lịch xuất trong ngày (lùi / tới ngày): mỗi container 1 thẻ — LSX, khách, công ty, việc cần làm, số cont, số xe, tấn, trạng thái;
 ///   nút Tạo List / Tạo phiếu xuất (hoặc "Đã có" → mở thẳng), ✉ Cont (dán email Thông tin xe), Sửa. Bấm thẻ → chi tiết lịch.
 /// • + Thêm lịch · ⚡ Nhập nhanh (dán kế hoạch "Ngày dd/mm: … LSX …") · ✉ Email (duyệt thư cập nhật lịch, tự quét Gmail).
@@ -43,7 +43,7 @@ public sealed partial class TongQuanView : UserControl, IPage
     private bool _loaded;
     private (LichXuatService.StockKpi AnAn, LichXuatService.StockKpi Gui)? _stock;
 
-    private readonly Avalonia.Controls.Primitives.UniformGrid _kpi = new() { Columns = 4 };
+    private readonly Grid _kpi = new() { ColumnDefinitions = new ColumnDefinitions("*,*,2*") };   // 1.199: 3 thẻ (Tồn kho · Container · Thao tác nhanh dài gấp đôi)
     private readonly TextBlock _dayLb = new() { FontSize = 13, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _dayCnt = new() { FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _day = new() { Spacing = 6 };
@@ -198,42 +198,79 @@ public sealed partial class TongQuanView : UserControl, IPage
     {
         _kpi.Children.Clear();
         var (a, g) = _stock ?? (new(0, 0, "", false), new(0, 0, "", false));
-        Border K(string title, string value, string unit, Control? sub, string accent, Func<Task>? click = null, double w = 250)
+        var nav = MainWindow.Of(this);
+        void Put(Control c, int col) { Grid.SetColumn(c, col); _kpi.Children.Add(c); }
+        TextBlock Eyebrow(string t) => new() { Text = t.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Muted };
+        Border Box(Control body, int col, Func<Task>? click = null)
         {
-            var s = new StackPanel { Spacing = 2 };
-            s.Children.Add(new TextBlock { Text = title.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Muted });
-            var v = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            v.Children.Add(new TextBlock { Text = value, FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = Dark });   // Băng sạch: số màu chữ, màu chỉ dùng cho trạng thái
-            v.Children.Add(new TextBlock { Text = unit, FontSize = 12.5, Foreground = Muted, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 5) });
-            s.Children.Add(v);
-            if (sub is not null) s.Children.Add(sub);
-            var card = new Border { Background = AppTheme.Card, BorderBrush = Line_, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10), Margin = new Thickness(0, 0, 10, 0), Child = s };
+            var card = new Border { Background = AppTheme.Card, BorderBrush = Line_, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 9), Margin = new Thickness(col == 0 ? 0 : 5, 0, col == 2 ? 0 : 5, 0), Child = body };
             if (click is not null) { card.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand); card.PointerPressed += async (_, _) => await click(); }
-            return card;
+            Put(card, col); return card;
         }
-        Control Fresh(LichXuatService.StockKpi k)
+        Control Num(string value, string unit)
         {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            p.Children.Add(new TextBlock { Text = $"{k.Kg:#,0} kg · {k.Ma:#,0} mã", FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center });
+            var v = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            v.Children.Add(new TextBlock { Text = value, FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = Dark });
+            v.Children.Add(new TextBlock { Text = unit, FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 5) });
+            return v;
+        }
+        Control Bar(double x, double y, string c1, string c2)
+        {
+            var bar = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Create(CultureInfo.InvariantCulture, $"{Math.Max(x / Math.Max(x + y, 1e-9) * 1000, 1):0}*,{Math.Max(y / Math.Max(x + y, 1e-9) * 1000, 1):0}*")), Height = 7, Margin = new Thickness(0, 2, 0, 2) };
+            bar.Children.Add(new Border { Background = B(c1), CornerRadius = new CornerRadius(3, 0, 0, 3) });
+            var b2 = new Border { Background = B(c2), CornerRadius = new CornerRadius(0, 3, 3, 0) }; Grid.SetColumn(b2, 1); bar.Children.Add(b2);
+            return bar;
+        }
+        Control KhoLine(string name, string dot, LichXuatService.StockKpi k, string key)
+        {
+            var w = new WrapPanel { ItemSpacing = 6 };
+            w.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(2), Background = B(dot), VerticalAlignment = VerticalAlignment.Center });
+            w.Children.Add(new TextBlock { Text = name, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Dark });
+            w.Children.Add(new TextBlock { Text = k.Has ? $"{Tan(k.Kg)} t · {k.Ma:#,0} mã" : "chưa nạp", FontSize = 12, Foreground = Muted });
             var iso = KhoLanh.Core.TroLy.TroLyNghiepVu.IsoDate(k.Date);
-            if (iso.Length > 0)
+            if (k.Has && iso.Length > 0)
             {
                 var days = (int)Math.Round((DateTime.Today - DateOf(iso)).TotalDays);
-                p.Children.Add(days >= 2 ? Pill($"{Dm(iso)} · {days} ngày trước", "#FFF4CC", "#8A5A00", 10.5) : Pill($"{Dm(iso)} · {(days <= 0 ? "hôm nay" : "hôm qua")}", "#E6F4EA", "#1E7B34", 10.5));
+                w.Children.Add(days >= 2 ? Pill($"{Dm(iso)} · {days} ngày", "#FFF4CC", "#8A5A00", 10.5) : Pill($"{Dm(iso)} · {(days <= 0 ? "hôm nay" : "hôm qua")}", "#E6F4EA", "#1E7B34", 10.5));
             }
-            return p;
+            w.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
+            w.PointerPressed += (_, _) => nav?.Navigate(key);
+            return w;
         }
-        var nav = MainWindow.Of(this);
-        _kpi.Children.Add(K("Tổng tồn", a.Has || g.Has ? Tan(a.Kg + g.Kg) : "—", "tấn", new TextBlock { Text = a.Has && g.Has ? "Tồn An An + tồn gửi kho" : a.Has ? "Chỉ có số liệu An An" : g.Has ? "Chỉ có số liệu kho gửi" : "Chưa nạp file tồn kho", FontSize = 12, Foreground = Muted }, "#0B2A45"));
-        _kpi.Children.Add(K("Tồn kho An An", a.Has ? Tan(a.Kg) : "—", "tấn", a.Has ? Fresh(a) : null, "#1F8FD1", () => { nav?.Navigate("m1"); return Task.CompletedTask; }));
-        _kpi.Children.Add(K("Tồn kho gửi", g.Has ? Tan(g.Kg) : "—", "tấn", g.Has ? Fresh(g) : null, "#0F766E", () => { nav?.Navigate("m2"); return Task.CompletedTask; }));
+
+        // 1) Tồn kho gộp
+        var tk = new StackPanel { Spacing = 3 };
+        tk.Children.Add(Eyebrow("Tồn kho"));
+        tk.Children.Add(Num(a.Has || g.Has ? Tan(a.Kg + g.Kg) : "—", "tấn · An An + kho gửi"));
+        tk.Children.Add(a.Has || g.Has ? Bar(a.Kg, g.Kg, "#1F6FD6", "#7FB0EC") : new Border { Height = 7 });
+        tk.Children.Add(KhoLine("An An", "#1F6FD6", a, "m1")); tk.Children.Add(KhoLine("Kho gửi", "#7FB0EC", g, "m2"));
+        Box(tk, 0);
+
+        // 2) Container xuất tháng
         var m = DateTime.Today.ToString("yyyy-MM"); var (done, plan, _, _) = MonthCont(Svc.Rows, m);
-        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions($"{Math.Max(done, 0.001)}*,{Math.Max(plan, 0.001)}*"), Height = 6, Margin = new Thickness(0, 4, 0, 2) };
-        bar.Children.Add(new Border { Background = B("#3FB950"), CornerRadius = new CornerRadius(3, 0, 0, 3) });
-        var b2 = new Border { Background = B("#BFDDF2"), CornerRadius = new CornerRadius(0, 3, 3, 0) }; Grid.SetColumn(b2, 1); bar.Children.Add(b2);
-        var cs = new StackPanel(); cs.Children.Add(bar);
-        cs.Children.Add(new TextBlock { Text = $"Đã xuất {done} cont · dự kiến {plan} cont", FontSize = 12, Foreground = Muted });
-        _kpi.Children.Add(K($"Container xuất tháng {DateTime.Today:MM/yyyy}", (done + plan).ToString(), "cont", cs, "#B45309"));
+        var total = done + plan; var pct = total > 0 ? (int)Math.Round(100.0 * done / total) : 0;
+        var ct = new StackPanel { Spacing = 3 };
+        var chead = new DockPanel();
+        var pill = Pill(pct + "%", "#E3F4EA", "#1E7B4A", 10.5); DockPanel.SetDock(pill, Dock.Right); chead.Children.Add(pill);
+        chead.Children.Add(Eyebrow($"Cont xuất tháng {DateTime.Today:MM/yyyy}"));
+        ct.Children.Add(chead);
+        ct.Children.Add(Num(done.ToString(), $"/ {total} cont"));
+        ct.Children.Add(total > 0 ? Bar(done, plan, "#3FB950", "#F0B75A") : new Border { Height = 7, CornerRadius = new CornerRadius(3), Background = B("#DCE6F2"), Margin = new Thickness(0, 2, 0, 2) });
+        var tri = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 6 };
+        void Cell(int c, string lb, string val, string fg)
+        {
+            var cs = new StackPanel { Spacing = 0 };
+            cs.Children.Add(new TextBlock { Text = lb, FontSize = 10.5, Foreground = Muted, TextTrimming = TextTrimming.CharacterEllipsis });
+            cs.Children.Add(new TextBlock { Text = val, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = B(fg) });
+            var bd = new Border { BorderBrush = Line_, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 3), Child = cs };
+            Grid.SetColumn(bd, c); tri.Children.Add(bd);
+        }
+        Cell(0, "Đã xuất", done.ToString(), "#1E7B4A"); Cell(1, "Dự kiến", plan.ToString(), "#9A5B00"); Cell(2, "Tổng dự kiến", total.ToString(), "#1F6FD6");
+        ct.Children.Add(tri);
+        Box(ct, 1, () => { nav?.OpenTab("lx", "Lịch xuất theo tháng"); return Task.CompletedTask; });
+
+        // 3) Thao tác nhanh (dài gấp đôi)
+        Box(QuickCard(), 2);
     }
 
     // ------------------------------------------------------------------ lịch trong ngày

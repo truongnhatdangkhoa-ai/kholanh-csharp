@@ -3148,6 +3148,27 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "vt")
     Snap(main, "25g-so-do-phieu-in-vi-tri-trong");
     s.Lan.Dispose(); Console.WriteLine("Xong (vt): " + outDir); return;
 }
+// 1.199: Tổng quan 3 thẻ + lối tắt mở thẳng tab: SHOTS_ONLY=loitat (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loitat")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    bool Open(string key, string tab)
+    {
+        main.OpenTab(key, tab); W(1200);
+        var tcs = main.PageHost.GetVisualDescendants().OfType<TabControl>().Where(t => t.IsEffectivelyVisible).ToList();
+        var okk = tcs.Any(t => t.SelectedItem is TabItem ti && KhoLanh.App.Controls.Icon.TextOf(ti.Header) == tab);
+        Console.WriteLine($"[LOITAT] {key} › {tab}: {(okk ? "ĐẠT" : "HỎNG")}"); return okk;
+    }
+    main.Navigate("lx"); W(1200);
+    Snap(main, "05b-tong-quan-3-the");
+    var good = Open("m2", "Đối Soát") & Open("m1", "Báo Cáo") & Open("m13", "List sản xuất");
+    // sửa lối tắt: bật chế độ sửa, chụp
+    main.Navigate("lx"); W(900);
+    var eb = main.PageHost.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).Contains("Sửa lối tắt"));
+    if (eb is null) { Console.WriteLine("[LOITAT] không thấy nút Sửa lối tắt — HỎNG"); good = false; }
+    else { eb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(500); Snap(main, "05c-tong-quan-sua-loi-tat"); }
+    s.Lan.Dispose(); Console.WriteLine("Xong (loitat): " + outDir); if (!good) Environment.Exit(1); return;
+}
 // 1.191: Tồn theo vị trí — ô đã xuất hết ở phiếu trước vẫn hiện, KHÓA, SL tồn 0, SL xuất = SL đã xuất: SHOTS_ONLY=vtkhoa (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "vtkhoa")
 {
