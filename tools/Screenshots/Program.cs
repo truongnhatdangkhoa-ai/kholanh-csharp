@@ -3649,9 +3649,19 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
         var tao = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == "Tạo phiếu xuất");
         tao.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 25; i++) { Thread.Sleep(30); Pump(); }
         var dlgW = main.OwnedWindows.FirstOrDefault();
-        if (dlgW is not null) { Snap(dlgW, "41-gui-px-xac-nhan"); var okb = dlgW.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content) == "Tạo phiếu"); okb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 30; i++) { Thread.Sleep(30); Pump(); } }
+        if (dlgW is not null) { Snap(dlgW, "41-gui-px-xac-nhan"); var okb = dlgW.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => KhoLanh.App.Controls.Icon.TextOf(b.Content) == "Tạo phiếu"); okb?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 30; i++) { Thread.Sleep(30); Pump(); } }
         Console.WriteLine($"[GUI] tạo phiếu: {before} -> {s.Gui.Slips.Count} phiếu · số kiện dòng 1: {kien0} -> {s.Gui.D.Rows[0].SoKien} · hộp xác nhận mở: {(dlgW is not null)}");
         Snap(main, "41-gui-px-ds");
+        // 1.198: tab "Chuyển sang An An" (thêm cuối): tích phiếu đầu → bảng xem trước
+        if (s.Gui.D.Rows.Count > 0) { try { s.Gui.CreateSlip(new List<(int, double)> { (0, 1), (1, 1) }); } catch (Exception ex) { Console.WriteLine("[GUI-NA] " + ex.Message); } }
+        gtabs.SelectedIndex = 0; for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); }
+        gtabs.SelectedIndex = 6; for (var i = 0; i < 12; i++) { Thread.Sleep(30); Pump(); }
+        var nag = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Where(x => x.IsEffectivelyVisible).ToList();
+        if (nag.Count > 0 && nag[0].Model.RowCount == 0 && s.Gui.Slips.Count == 0) Console.WriteLine("[GUI-NA] chưa có phiếu kho gửi để chuyển");
+        if (nag.Count > 0 && nag[0].Model.RowCount > 0) { nag[0].SetChecked(new[] { 0 }, true); for (var i = 0; i < 12; i++) { Thread.Sleep(30); Pump(); } }
+        Console.WriteLine($"[GUI-NA] phiếu gửi: {s.Gui.Slips.Count} (hoạt động {s.Gui.Slips.Count(s.Gui.IsActive)}) · An An dòng {s.AnAn.D.Rows.Count}");
+        Console.WriteLine($"[GUI-NA] bảng: {string.Join(" / ", nag.Select(x => x.Model.RowCount))} dòng · tab = {KhoLanh.App.Controls.Icon.TextOf(((TabItem)gtabs.Items[6]!).Header)}");
+        Snap(main, "41-gui-chuyen-an-an");
         // Đặc tính: bôi đen dòng chưa gộp rồi gộp
         gtabs.SelectedIndex = 4; for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
         var dgrid = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);

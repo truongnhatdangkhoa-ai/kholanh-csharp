@@ -404,6 +404,7 @@ public sealed partial class AnAnService
     {
         var ci = D.Headers.FindIndex(h => JsText.Fuzzy(h) == JsText.Fuzzy("Tồn cuối"));
         if (ci == -1) throw new BusinessException("Không tìm thấy cột \"Tồn cuối\" trong dữ liệu Load Data — không thể " + (sign < 0 ? "trừ" : "hủy trừ") + " tồn kho.");
+        if (IsNhapSlip(slip)) sign = -sign;   // 1.198: phiếu nhập kho gửi — "trừ" = cộng vào tồn
         foreach (var l in SlipLines(slip))
         {
             var di = Num(l["i"]); var i = double.IsFinite(di) ? (int)di : -1;

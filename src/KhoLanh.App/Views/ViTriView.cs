@@ -158,6 +158,7 @@ public sealed partial class ViTriView : UserControl, IPage
                 new TabItem { Header = "Thống kê Size", Content = BuildStats() },
                 new TabItem { Header = "Nạp file", Content = new ScrollViewer { Content = _filePanel } },
                 new TabItem { Header = "Tra cứu đã xuất", Content = BuildDaXuat() },   // 1.132: thêm cuối — giữ số thứ tự tab cũ
+                new TabItem { Header = "Chuyển sang An An", Content = BuildChuyenAnAn() },   // 1.198: tab riêng cho "Trừ nhanh tồn An An"
             },
         };
         _tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _tabs) && !_loading && Svc.Loaded) RenderTab(); };   // 1.172
@@ -797,7 +798,6 @@ public sealed partial class ViTriView : UserControl, IPage
             act.Children.Add(Btn("Tách mã ra phiếu mới…", async () => await SplitLines()));
             act.Children.Add(Btn("Đổi loại…", async () => await ChangeLoai()));
             act.Children.Add(Btn("Đổi ngày…", async () => await ChangeDay()));
-            if (App.Services.AnAn.CanEdit) act.Children.Add(ToolRow.More(Btn("Trừ nhanh tồn An An…", async () => await TruAnAn(), tip: "Trừ tồn Tồn kho An An theo phiếu vị trí (theo mã · đặc tính · hợp đồng, không theo lô) để xuất báo cáo An An nhanh.")));
             act.Children.Add(Btn("🗑 Xóa phiếu", async () => await DeleteSlip(), danger: true));
         }
         if (_export)

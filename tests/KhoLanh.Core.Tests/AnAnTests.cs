@@ -225,4 +225,36 @@ public class AnAnTests : IDisposable
         aa.UndoSlip(AnAnService.SlipId(r.Slip!));   // hủy trừ như phiếu thường
         Assert.Equal(new[] { 10.0, 4.0, 5.0 }, Enumerable.Range(0, 3).Select(i => Core.TonKho.JsText.LooseNum(aa.D.Cell(i, ci))).ToArray());
     }
+
+    [Fact]
+    public void Nhap_tu_kho_gui_cong_vao_ton_them_dong_moi_va_hoan_tac()
+    {
+        // 1.198: nhập kho gửi → An An: khóa (mã 21 · đặc tính · hợp đồng NGK); có dòng → cộng; chưa có → thêm dòng mới (tên từ danh mục); chờ đối soát; hoàn tác = trừ lại
+        var aa = _s.AnAn; aa.Load();
+        const string A = "112233445XXXR00AABBCCDD", B = "998877665XXXR00EEFFGGHH";
+        string ma1 = A[..21], ma2 = B[..21];
+        aa.Commit(aa.Preview(Xlsx("TON 20.11.xlsx", (ma1, "KD", "NGK", 10, 2, "16/20"))), keepUndo: false);
+        var lines = new[]
+        {
+            new AnAnService.NhapLine(ma1, "KD", "NGK", 5), new AnAnService.NhapLine(ma2, "EU", "NGK", 7), new AnAnService.NhapLine("123", "EU", "NGK", 1), new AnAnService.NhapLine(ma1, "", "NGK", 1),
+        };
+        var pv = aa.PreviewNhap(lines);
+        Assert.Equal(new[] { "co-dong", "them-moi", "thieu-ma", "thieu-dt" }, pv.Select(r => r.Status));
+        Assert.Equal(15, pv[0].Sau);
+        Assert.Equal(1, aa.D.Rows.Count);   // xem trước không ghi gì
+        var r = aa.NhapGui(lines, new[] { "PX0001" }, ma => ma == ma2 ? "Tôm thử nghiệm" : null);
+        Assert.Equal(2, r.Done); Assert.Equal(2, r.Skipped);
+        var ci = aa.D.Col("Tồn cuối");
+        Assert.Equal(2, aa.D.Rows.Count);
+        Assert.Equal(15, Core.TonKho.JsText.LooseNum(aa.D.Cell(0, ci))); Assert.Equal(7, Core.TonKho.JsText.LooseNum(aa.D.Cell(1, ci)));
+        Assert.Contains("Tôm thử nghiệm - EU - NGK", aa.D.Cell(1, aa.D.Col("Tên hàng")));
+        Assert.Equal("NGK", aa.D.Cell(1, aa.D.Col("Hợp đồng")));
+        var id = AnAnService.SlipId(r.Slip!);
+        Assert.True(AnAnService.NeedsReview(r.Slip!)); Assert.Equal(id, aa.NhapOfGui("PX0001"));
+        Assert.Contains(1, aa.ReviewRows());
+        aa.MarkReviewed(id); Assert.False(AnAnService.NeedsReview(aa.Slips.First(x => AnAnService.SlipId(x) == id)));
+        aa.UndoSlip(id);
+        Assert.Equal(10, Core.TonKho.JsText.LooseNum(aa.D.Cell(0, ci))); Assert.Equal(0, Core.TonKho.JsText.LooseNum(aa.D.Cell(1, ci)));
+        Assert.Equal("", aa.NhapOfGui("PX0001"));
+    }
 }

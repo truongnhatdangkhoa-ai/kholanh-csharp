@@ -17,7 +17,7 @@ namespace KhoLanh.App.Views;
 /// Module Tồn kho gửi viết lại bằng C# (thay bản WebView2 ton-kho-gui.html) — cùng nghiệp vụ, dùng chung database "ton-kho-gui" với app cũ.
 /// Tab: Load Data (nạp file + bảng dữ liệu đang lưu, như Tồn kho An An) · Phiếu Xuất · Phân Loại (6 nhóm + Điều kiện lọc) · Đặc Tính · Báo Cáo · Đối Soát.
 /// </summary>
-public sealed class GuiView : UserControl, IPage
+public sealed partial class GuiView : UserControl, IPage
 {
     public string Title => "Tồn kho gửi";
     public string Subtitle => "Nạp file tồn kho gửi, phân loại 6 nhóm, đặc tính, Bảng Tổng Hợp, đối soát, phiếu xuất — dùng chung dữ liệu với app cũ.";
@@ -53,6 +53,7 @@ public sealed class GuiView : UserControl, IPage
                 new TabItem { Header = "Phân Loại", Content = BuildPl() },
                 new TabItem { Header = "Đặc Tính", Content = BuildDt() },
                 new TabItem { Header = "Đối Soát", Content = BuildDs() },
+                new TabItem { Header = "Chuyển sang An An", Content = BuildNa() },   // 1.198: thêm cuối — giữ số thứ tự tab cũ
             },
         };
         _tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _tabs) && !_loading && Svc.Loaded) RenderTab(); };   // 1.172
@@ -131,7 +132,7 @@ public sealed class GuiView : UserControl, IPage
             switch (_tabs.SelectedIndex)
             {
                 case 0: RenderLoad(); _dl.Render(); break; case 1: RenderBc(); break; case 2: RenderPx(); break;
-                case 3: RenderPl(); break; case 4: RenderDt(); break; case 5: RenderDs(); break;
+                case 3: RenderPl(); break; case 4: RenderDt(); break; case 5: RenderDs(); break; case 6: RenderNa(); break;
             }
         }
         finally { _loading = false; }
