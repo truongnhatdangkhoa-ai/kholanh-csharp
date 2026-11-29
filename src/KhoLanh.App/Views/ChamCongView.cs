@@ -15,7 +15,7 @@ namespace KhoLanh.App.Views;
 /// người không có mã máy chép giờ người khác; xuất Excel (Bảng công + Chi tiết).
 /// Tab: Bảng công · Chi tiết ngày · Nhân viên · Cấu hình.
 /// </summary>
-public sealed class ChamCongView : UserControl, IPage
+public sealed partial class ChamCongView : UserControl, IPage
 {
     public string Title => "Chấm công";
     public string Subtitle => "Nạp file máy chấm công, tự tính giờ theo quy tắc kho (làm tròn, nghỉ trưa theo bộ phận), sửa tay từng ngày, bảng công tháng + xuất Excel.";
@@ -92,6 +92,7 @@ public sealed class ChamCongView : UserControl, IPage
         _tabs.Items.Add(new TabItem { Header = "Chi tiết ngày", Content = Pad(BuildChiTiet()) });
         _tabs.Items.Add(new TabItem { Header = "Nhân viên", Content = Pad(BuildNhanVien()) });
         _tabs.Items.Add(new TabItem { Header = "Cấu hình", Content = Pad(BuildCauHinh()) });
+        _tabs.Items.Add(_qTab);   // 1.201: Quên chấm (thêm CUỐI — giữ số thứ tự tab cũ)
         var dock = new DockPanel();
         // thanh Tháng + nút được MainWindow kéo lên hàng tên trang (chỗ hẹp, 1 dòng) → dòng tóm tắt _st để riêng dưới đáy trang
         _st.TextTrimming = TextTrimming.CharacterEllipsis; _st.Margin = new Thickness(0, 4, 0, 0);
@@ -159,7 +160,7 @@ public sealed class ChamCongView : UserControl, IPage
         _buTruoc.Content = $"Bù giờ dư tháng {Label(ChamCongService.KyTruoc(ky))} (còn {du ?? 0:#,0.##} giờ)";
         _buTruoc.IsChecked = Svc.CauHinh.BuThangTruoc.Contains(ky);
         _loading = false;
-        PaintBang(); FillNvFilter(); PaintChiTiet();
+        PaintBang(); FillNvFilter(); PaintChiTiet(); PaintQuen();
     }
 
     private async Task Import()

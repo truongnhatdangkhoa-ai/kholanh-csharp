@@ -306,6 +306,10 @@ public sealed class ChamCongService
         public double TongCong(CcNhanVien n, bool sau) => CongCaNgay(n, sau) + CongCongTac(n, sau) + CongChuNhat(n, sau);
         /// <summary>Giờ làm thêm = Σ giờ vượt giờ chuẩn của ngày thường + giờ đi làm ngày lễ / Tết.</summary>
         public double GioLamThem(CcNhanVien n, bool sau) => Of(n).Where(d => d.Ngay.DayOfWeek != DayOfWeek.Sunday && d.Loai is "" or "P5").Sum(d => Math.Max(0, Hh(d, sau) - GioChuan)) + GioLe(n);
+        /// <summary>1.201: các ngày quên chấm (cũ → mới, rồi theo mã). Hôm nay chưa có giờ ra thì bỏ qua (người ta còn đang làm).</summary>
+        public List<CcDong> QuenCham(DateOnly homNay) => Rows.Where(d => d.QuenCham.Length > 0 && !(d.QuenCham == "thieu-ra" && d.Ngay >= homNay))
+            .OrderBy(d => d.Ngay).ThenBy(d => d.Nv.Ma, StringComparer.Ordinal).ThenBy(d => d.Nv.Ten, StringComparer.Ordinal).ToList();
+        public static string QuenChamText(string k) => k == "thieu-ra" ? "Có giờ vào, không có giờ ra" : k == "thieu-vao" ? "Có giờ ra, không có giờ vào" : "";
         public double GioChuan = 8;
         /// <summary>Giờ dư tháng trước đã đưa vào bù / giờ dư còn lại cuối tháng (tăng ca chưa dùng), theo nhân viên.</summary>
         public Dictionary<string, double> DuTruoc = new(), DuCon = new();
@@ -416,42 +420,8 @@ public sealed class ChamCongService
     public static void Export(Thang t, string path)
     {
         using var wb = new XLWorkbook();
-        var bc = wb.AddWorksheet("Bảng công");
-        bc.Cell(1, 1).Value = $"BẢNG CHẤM CÔNG THÁNG {t.Ky[5..]}/{t.Ky[..4]}";
-        bc.Cell(1, 1).Style.Font.Bold = true; bc.Cell(1, 1).Style.Font.FontSize = 14;
-        var head = new List<string> { "STT", "Mã NV", "Họ tên", "Bộ phận" };
-        head.AddRange(t.Ngays.Select(d => d.Day.ToString()));
-        head.AddRange(new[] { "Ngày đủ công", "Nghỉ phép", "Lễ / Tết", "Công tác", "Giờ làm lễ / Tết", "Tổng giờ", "Giờ dư còn (tăng ca)", "Tăng ca trưa (giờ)" });
-        for (var c = 0; c < head.Count; c++) bc.Cell(3, c + 1).Value = head[c];
-        for (var i = 0; i < t.Ngays.Count; i++) bc.Cell(2, 5 + i).Value = CcCore.Thu(t.Ngays[i]);
-        var row = 4;
-        foreach (var n in t.Nvs)
-        {
-            bc.Cell(row, 1).Value = row - 3; bc.Cell(row, 2).Value = n.Ma; bc.Cell(row, 3).Value = n.Ten; bc.Cell(row, 4).Value = n.Nhom;
-            for (var i = 0; i < t.Ngays.Count; i++)
-            {
-                var d = t.Dong[(n.Id, t.Ngays[i])];
-                if (d.Loai.Length > 0 && (d.DuCong || d.SauSang == 0)) bc.Cell(row, 5 + i).Value = CcCore.Nhan(d.Loai);
-                else if (d.SauSang != 0) bc.Cell(row, 5 + i).Value = d.SauSang;
-                if (d.CanhBao.Length > 0) bc.Cell(row, 5 + i).Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2D6");
-                else if (d.Nhan.Count > 0) bc.Cell(row, 5 + i).Style.Fill.BackgroundColor = XLColor.FromHtml("#E3F4EA");
-                if (t.Ngays[i].DayOfWeek == DayOfWeek.Sunday) bc.Cell(row, 5 + i).Style.Font.FontColor = XLColor.FromHtml("#B42318");
-            }
-            bc.Cell(row, 5 + t.Ngays.Count).Value = t.NgayDu(n);
-            bc.Cell(row, 6 + t.Ngays.Count).Value = t.NgayPhep(n);
-            bc.Cell(row, 7 + t.Ngays.Count).Value = t.NgayLoai(n, "L", "T");
-            bc.Cell(row, 8 + t.Ngays.Count).Value = t.NgayLoai(n, "CT");
-            bc.Cell(row, 9 + t.Ngays.Count).Value = t.GioLe(n);
-            bc.Cell(row, 10 + t.Ngays.Count).Value = t.TongSau(n);
-            bc.Cell(row, 11 + t.Ngays.Count).Value = t.DuCon.GetValueOrDefault(n.Id);
-            if (t.GioTcTrua(n) is > 0 and var tcg) bc.Cell(row, 12 + t.Ngays.Count).Value = tcg;
-            row++;
-        }
-        var hr = bc.Range(2, 1, 3, head.Count); hr.Style.Font.Bold = true; hr.Style.Fill.BackgroundColor = XLColor.FromHtml("#EDF1F6");
-        bc.Range(3, 1, row - 1, head.Count).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-        bc.Range(3, 1, row - 1, head.Count).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-        bc.Column(3).Width = 26; for (var i = 0; i < t.Ngays.Count; i++) bc.Column(5 + i).Width = 5;
-        bc.SheetView.FreezeRows(3); bc.SheetView.FreezeColumns(4);
+        WriteBang(wb, "Bảng công chốt", t, true);
+        WriteBang(wb, "Giờ công thực tế", t, false);
 
         var ct = wb.AddWorksheet("Chi tiết");
         ct.Cell(1, 1).Value = "CHI TIẾT CHẤM CÔNG";
@@ -459,7 +429,7 @@ public sealed class ChamCongService
         var h2 = new[] { "Mã nhân viên", "Tên nhân viên", "Phòng ban", "Chức vụ", "Ngày", "Thứ", "Giờ vào", "Giờ ra", "Vào", "Ra", "Nghỉ", "V.Sớm", "Tăng ca trưa", "Công", "Chốt", "Sau sang công", "Sang công", "Ghi chú" };
         for (var c = 0; c < h2.Length; c++) ct.Cell(3, c + 1).Value = h2[c];
         ct.Range(3, 1, 3, h2.Length).Style.Font.Bold = true;
-        row = 4;
+        var row = 4;
         foreach (var d in t.Rows)
         {
             ct.Cell(row, 1).Value = d.Nv.Ma; ct.Cell(row, 2).Value = d.Nv.Ten; ct.Cell(row, 3).Value = d.Nv.PhongBan; ct.Cell(row, 4).Value = d.Nv.Nhom;
@@ -498,6 +468,19 @@ public sealed class ChamCongService
             }
         ll.Column(2).Width = 26; ll.Column(6).Width = 24;
 
+        var qc = wb.AddWorksheet("Quên chấm");
+        var h5 = new[] { "Ngày", "Thứ", "Mã số", "Họ tên", "Bộ phận", "Giờ vào", "Giờ ra", "Tình trạng" };
+        for (var c = 0; c < h5.Length; c++) qc.Cell(1, c + 1).Value = h5[c];
+        qc.Range(1, 1, 1, h5.Length).Style.Font.Bold = true;
+        row = 2;
+        foreach (var d in t.QuenCham(DateOnly.FromDateTime(DateTime.Today)))
+        {
+            qc.Cell(row, 1).Value = d.Ngay.ToString("dd/MM/yyyy"); qc.Cell(row, 2).Value = CcCore.Thu(d.Ngay); qc.Cell(row, 3).Value = d.Nv.Ma; qc.Cell(row, 4).Value = d.Nv.Ten;
+            qc.Cell(row, 5).Value = d.Nv.Nhom; qc.Cell(row, 6).Value = d.Vao; qc.Cell(row, 7).Value = d.Ra; qc.Cell(row, 8).Value = Thang.QuenChamText(d.QuenCham);
+            row++;
+        }
+        qc.Column(4).Width = 26; qc.Column(8).Width = 30;
+
         var sc = wb.AddWorksheet("Sang công");
         var h3 = new[] { "Mã nhân viên", "Tên nhân viên", "Từ ngày", "Sang ngày", "Số giờ" };
         for (var c = 0; c < h3.Length; c++) sc.Cell(1, c + 1).Value = h3[c];
@@ -512,6 +495,59 @@ public sealed class ChamCongService
         }
         sc.Column(2).Width = 26;
         wb.SaveInPlace(path);
+    }
+
+    /// <summary>1.200 / 1.201: sheet theo mẫu bảng làm tay — Mã số · Họ · Tên · các ngày (CN ghi dưới số ngày) · QUY RA CÔNG ĐỂ TRẢ LƯƠNG · Chế độ. <paramref name="sau"/> = giờ sau sang công, sai = giờ công thực tế.</summary>
+    private static void WriteBang(XLWorkbook wb, string name, Thang t, bool sau)
+    {
+        var ws = wb.AddWorksheet(name);
+        ws.Cell(1, 1).Value = $"BẢNG CHẤM CÔNG THÁNG {t.Ky[5..]}/{t.Ky[..4]} — {(sau ? "BẢNG CÔNG CHỐT (ĐÃ SANG CÔNG)" : "GIỜ CÔNG THỰC TẾ")}";
+        ws.Cell(1, 1).Style.Font.Bold = true; ws.Cell(1, 1).Style.Font.FontSize = 14;
+        var nd = t.Ngays.Count; var d0 = 4; var s0 = d0 + nd;
+        string[] sl = { "Công ca ngày", "Công công tác", "Công làm chủ nhật", "Tổng công", "Giờ làm thêm", "Chế độ: nghỉ phép", "Chế độ: nghỉ việc riêng", "Chế độ: nghỉ ốm", "Chế độ: nghỉ kết hôn" };
+        var cols = s0 + sl.Length - 1;
+        ws.Cell(3, 1).Value = "Mã số"; ws.Cell(3, 2).Value = "HỌ"; ws.Cell(3, 3).Value = "TÊN";
+        foreach (var c in new[] { 1, 2, 3 }) ws.Range(3, c, 5, c).Merge();
+        ws.Cell(3, d0).Value = "Ngày"; ws.Range(3, d0, 3, d0 + nd - 1).Merge();
+        for (var i = 0; i < nd; i++) { ws.Cell(4, d0 + i).Value = t.Ngays[i].Day; if (t.Ngays[i].DayOfWeek == DayOfWeek.Sunday) ws.Cell(5, d0 + i).Value = "CN"; }
+        ws.Cell(3, s0).Value = "QUY RA CÔNG ĐỂ TRẢ LƯƠNG"; ws.Range(3, s0, 3, cols).Merge();
+        for (var i = 0; i < sl.Length; i++) ws.Cell(4, s0 + i).Value = sl[i];
+        foreach (var c in Enumerable.Range(s0, sl.Length)) ws.Range(4, c, 5, c).Merge();
+        var hr = ws.Range(3, 1, 5, cols);
+        hr.Style.Font.Bold = true; hr.Style.Fill.BackgroundColor = XLColor.FromHtml("#EDF1F6");
+        hr.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; hr.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center; hr.Style.Alignment.WrapText = true;
+
+        var blue = XLColor.FromHtml("#CDE6F9"); var pink = XLColor.FromHtml("#F9D3DA"); var green = XLColor.FromHtml("#CDEBD3"); var yel = XLColor.FromHtml("#FFF29A"); var warn = XLColor.FromHtml("#FFF2D6");
+        var row = 6;
+        foreach (var n in t.Nvs)
+        {
+            var parts = n.Ten.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            ws.Cell(row, 1).Value = n.Ma; ws.Cell(row, 2).Value = parts.Length > 1 ? string.Join(' ', parts[..^1]) : ""; ws.Cell(row, 3).Value = parts.Length > 0 ? parts[^1] : "";
+            for (var i = 0; i < nd; i++)
+            {
+                var d = t.Dong[(n.Id, t.Ngays[i])]; var x = sau ? d.SauSang : d.Chot; var cell = ws.Cell(row, d0 + i);
+                if (d.Loai.Length > 0 && (d.DuCong || x == 0)) cell.Value = CcCore.Nhan(d.Loai); else if (x != 0) cell.Value = x;
+                if (d.CanhBao.Length > 0) cell.Style.Fill.BackgroundColor = warn;
+                else if (d.Loai is "P" or "P5") cell.Style.Fill.BackgroundColor = green;
+                else if (d.Loai.Length > 0 || d.GioLe > 0) cell.Style.Fill.BackgroundColor = yel;
+                else if (x > 0) { if (x < t.GioChuan - 1e-9) cell.Style.Fill.BackgroundColor = blue; }
+                else if (d.Ngay.DayOfWeek != DayOfWeek.Sunday) cell.Style.Fill.BackgroundColor = pink;
+            }
+            void Put(int k, double v) { var r1 = Math.Round(v, 1, MidpointRounding.AwayFromZero); if (r1 != 0) { ws.Cell(row, s0 + k).Value = r1; ws.Cell(row, s0 + k).Style.NumberFormat.Format = "0.0"; } }
+            Put(0, t.CongCaNgay(n, sau)); Put(1, t.CongCongTac(n, sau)); Put(2, t.CongChuNhat(n, sau)); Put(3, t.TongCong(n, sau)); Put(4, t.GioLamThem(n, sau));
+            Put(5, t.NgayPhep(n)); Put(6, t.NgayLoai(n, "VR")); Put(7, t.NgayLoai(n, "O")); Put(8, t.NgayLoai(n, "KH"));
+            ws.Cell(row, s0 + 3).Style.Font.Bold = true;
+            row++;
+        }
+        var body = ws.Range(3, 1, row - 1, cols);
+        body.Style.Border.InsideBorder = XLBorderStyleValues.Thin; body.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        ws.Range(6, 4, row - 1, cols).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        ws.Column(1).Width = 9; ws.Column(2).Width = 22; ws.Column(3).Width = 10;
+        for (var i = 0; i < nd; i++) ws.Column(d0 + i).Width = 5.2;
+        for (var i = 0; i < sl.Length; i++) ws.Column(s0 + i).Width = 10;
+        ws.Row(4).Height = 32;
+        ws.SheetView.FreezeRows(5); ws.SheetView.FreezeColumns(3);
+        ws.PageSetup.PageOrientation = XLPageOrientation.Landscape; ws.PageSetup.FitToPages(1, 0);
     }
 
     /// <summary>"nhận 1 giờ từ 05/10 · cho 0,5 giờ sang 07/10" của 1 ngày.</summary>

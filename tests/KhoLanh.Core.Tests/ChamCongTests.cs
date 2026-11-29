@@ -161,10 +161,13 @@ public class ChamCongTests : IDisposable
         var xl = Path.Combine(_tmp, "bang-cong.xlsx");
         ChamCongService.Export(cc.Tinh("2026-10"), xl);
         using var wb = new XLWorkbook(xl);
-        var bc = wb.Worksheet("Bảng công");
-        Assert.Equal("Người Kho A", bc.Cell(4, 3).GetString());
-        Assert.Equal(8, bc.Cell(4, 5).GetDouble());                  // ngày 1: 9 giờ → sang 1 giờ cho ngày nghỉ gần nhất
-        Assert.Equal(17.5, bc.Cell(4, 5 + 31 + 5).GetDouble());      // tổng giờ sau sang (không đổi)
+        var bc = wb.Worksheet("Bảng công chốt");   // 1.201: theo mẫu bảng làm tay — dữ liệu từ dòng 6, ngày 1 ở cột D
+        Assert.Equal("Mã số", bc.Cell(3, 1).GetString()); Assert.Equal("QUY RA CÔNG ĐỂ TRẢ LƯƠNG", bc.Cell(3, 4 + 31).GetString());
+        Assert.Equal("A", bc.Cell(6, 3).GetString()); Assert.Equal("Người Kho", bc.Cell(6, 2).GetString());
+        Assert.Equal(8, bc.Cell(6, 4).GetDouble());                  // ngày 1: 9 giờ → sang 1 giờ cho ngày nghỉ gần nhất
+        Assert.Equal("Giờ công thực tế", wb.Worksheet("Giờ công thực tế").Name);
+        Assert.Equal(9, wb.Worksheet("Giờ công thực tế").Cell(6, 4).GetDouble());   // chưa sang công
+        Assert.Equal("Quên chấm", wb.Worksheet("Quên chấm").Name);
         Assert.Equal("Sang công", wb.Worksheet("Sang công").Cell(1, 1).GetString() == "Mã nhân viên" ? "Sang công" : "");
         Assert.Equal("Tăng ca trưa", wb.Worksheet("Chi tiết").Cell(3, 13).GetString());   // 1.159: cột mới sau V.Sớm
         Assert.Equal("Chốt", wb.Worksheet("Chi tiết").Cell(3, 15).GetString());
@@ -344,5 +347,20 @@ public class ChamCongTests : IDisposable
         Assert.Equal(48.5, t.GioLamThem(nv, false), 4);
         Assert.Equal(1, t.NgayPhep(nv));
         Assert.Equal("VR", CcCore.NormLoai("VR")); Assert.Equal("O", CcCore.NormLoai("ốm")); Assert.Equal("KH", CcCore.NormLoai("kết hôn"));
+    }
+
+    [Fact]
+    public void Quen_cham_co_vao_thieu_ra_va_co_ra_thieu_vao()
+    {
+        var nv = new CcNhanVien { Id = "n1", Ma = "1", Ten = "A B" };
+        var t = new ChamCongService.Thang { Ky = "2026-10", GioChuan = 8 }; t.Nvs.Add(nv);
+        CcDong Mk(int d, string vao, string ra, string loai = "", bool suaChot = false)
+        { var x = new CcDong { Nv = nv, Ngay = new DateOnly(2026, 10, d), Vao = vao, Ra = ra, Loai = loai, SuaChot = suaChot }; t.Ngays.Add(x.Ngay); t.Dong[(nv.Id, x.Ngay)] = x; return x; }
+        Mk(1, "07:30", "17:00"); Mk(2, "07:30", ""); Mk(3, "", "17:00"); Mk(4, "07:30", "", "P"); Mk(5, "07:30", "", "", true); Mk(6, "", ""); Mk(7, "07:30", "");
+        var l = t.QuenCham(new DateOnly(2026, 10, 7));
+        Assert.Equal(new[] { 2, 3 }, l.Select(x => x.Ngay.Day).ToArray());          // ngày 4 có loại · ngày 5 đã chốt tay · ngày 7 là hôm nay (còn đang làm)
+        Assert.Equal(new[] { "thieu-ra", "thieu-vao" }, l.Select(x => x.QuenCham).ToArray());
+        Assert.Equal(2, t.QuenCham(new DateOnly(2026, 10, 8)).Count(x => x.Ngay.Day is 2 or 3) );
+        Assert.Equal(3, t.QuenCham(new DateOnly(2026, 10, 8)).Count);               // sang ngày 8 thì ngày 7 cũng tính là quên
     }
 }
