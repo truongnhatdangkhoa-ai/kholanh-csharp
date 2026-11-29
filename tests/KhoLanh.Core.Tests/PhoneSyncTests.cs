@@ -171,6 +171,34 @@ public class PhoneSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task Dong_bo_dinh_ky_bo_qua_bang_khong_doi_va_ghi_du_moi_6_gio()
+    {
+        // 1.203: lượt định kỳ chỉ ghi bảng ĐỔI; nút bấm (skipUnchanged = false) luôn ghi đủ; quá FullEvery cũng ghi đủ
+        var ps = Svc();
+        var all = new[] { "M01", "M01VT", "M01VTB", "M02", "M03", "M08", "LX", "C3D" };
+        var r0 = await ps.PushAsync(all, default, skipUnchanged: true);     // lần đầu (chưa có chữ ký) → ghi đủ
+        Assert.Empty(r0.Errors); Assert.Equal(0, r0.Skipped);
+        var w0 = ps.TableWrites; Assert.True(w0 >= 8);
+        var r1 = await ps.PushAsync(all, default, skipUnchanged: true);     // dữ liệu không đổi → bỏ qua gần hết
+        Assert.Empty(r1.Errors); Assert.True(r1.Skipped >= 8, "bỏ qua " + r1.Skipped);
+        Assert.True(ps.TableWrites - w0 <= 2, $"ghi thêm {ps.TableWrites - w0} bảng"); // chỉ còn Meta + (nếu có) bảng luôn đổi
+        Assert.Equal(r0.Rows["M01"], r1.Rows["M01"]);                         // số dòng vẫn báo đủ
+        // sửa dữ liệu 1 module → chỉ bảng đó được ghi
+        var w1 = ps.TableWrites;
+        _s.Lan.Write("ton-kho-gui", new Dictionary<string, JsonArray?> { ["DuLieuChinh"] = A(new JsonObject { ["Mã hàng"] = "MOI1", ["Tên hàng"] = "TÔM", ["Số lô"] = "L", ["Size"] = "50", ["Phiếu nhập/Voucher"] = "V", ["Số kiện"] = 5, ["Trọng Lượng (KG)"] = 50 }) });
+        var r2 = await ps.PushAsync(all, default, skipUnchanged: true);
+        Assert.Contains(Tab("TonKho_M02"), x => x.Values.Contains("MOI1"));
+        Assert.True(ps.TableWrites > w1);
+        // nút bấm: ghi đủ, không bỏ qua
+        var w2 = ps.TableWrites; var r3 = await ps.PushAsync(all);
+        Assert.Equal(0, r3.Skipped); Assert.True(ps.TableWrites - w2 >= 8);
+        // quá FullEvery → định kỳ cũng ghi đủ
+        ps.FullEvery = TimeSpan.Zero; var w3 = ps.TableWrites;
+        var r4 = await ps.PushAsync(all, default, skipUnchanged: true);
+        Assert.Equal(0, r4.Skipped); Assert.True(ps.TableWrites - w3 >= 8);
+    }
+
+    [Fact]
     public async Task Nhan_phieu_moi_module()
     {
         var ps = Svc();

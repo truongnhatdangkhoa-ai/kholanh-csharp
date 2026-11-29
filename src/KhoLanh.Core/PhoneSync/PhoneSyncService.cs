@@ -104,7 +104,35 @@ public sealed partial class PhoneSyncService
 
     // ================================================================ ĐẨY (push)
     public sealed record Built(string Tab, List<string> Columns, List<Dictionary<string, JsonNode?>> Rows);
-    public sealed record PushResult(List<string> Tables, Dictionary<string, int> Rows, List<string> Errors);
+    public sealed record PushResult(List<string> Tables, Dictionary<string, int> Rows, List<string> Errors)
+    {
+        /// <summary>1.203: số bảng bỏ qua vì nội dung không đổi so với lần ghi gần nhất.</summary>
+        public int Skipped { get; set; }
+    }
+
+    // ---------------------------------------------------------------- 1.203: bỏ qua bảng không đổi (đồng bộ định kỳ)
+    /// <summary>Chữ ký nội dung + giờ ghi thành công gần nhất của từng tab (trong bộ nhớ — mở lại app thì ghi đủ 1 lượt).</summary>
+    private readonly Dictionary<string, (string Sig, DateTime At)> _tabSig = new();
+    /// <summary>Số lệnh ghi bảng thật sự đã gửi lên Google Sheet (thử nghiệm).</summary>
+    internal int TableWrites;
+    /// <summary>Đồng bộ định kỳ vẫn ghi đủ mọi bảng mỗi chừng này (phòng Sheet bị sửa tay / xóa bảng).</summary>
+    public TimeSpan FullEvery { get; set; } = TimeSpan.FromHours(6);
+    private DateTime _pcFullAt = DateTime.MinValue;
+
+    /// <summary>Ghi 1 tab; <paramref name="skipUnchanged"/> + nội dung giống lần ghi trước (chưa quá <see cref="FullEvery"/>) thì bỏ qua. Trả true nếu đã ghi.</summary>
+    private async Task<bool> WriteTabAsync(string tab, IList<string> cols, List<Dictionary<string, JsonNode?>> rows, bool skipUnchanged, CancellationToken ct, string? sigOverride = null)
+    {
+        var sig = sigOverride ?? Sig(new object[] { cols, rows });
+        lock (_tabSig)
+        {
+            if (skipUnchanged && _tabSig.TryGetValue(tab, out var old) && old.Sig == sig && Now() - old.At < FullEvery) return false;
+            _tabSig.Remove(tab);   // đang ghi: lỗi giữa chừng thì lần sau ghi lại
+        }
+        await W.WriteTableAsync(tab, cols, rows.Select(r => (IDictionary<string, JsonNode?>)r), ct);
+        lock (_tabSig) _tabSig[tab] = (sig, Now());
+        Interlocked.Increment(ref TableWrites);
+        return true;
+    }
 
     /// <summary>Dựng dữ liệu 1 bảng (tab + dòng) và ghi Meta — không gọi mạng (test được).</summary>
     public List<Built> Build(string code, Dictionary<string, JsonNode?> meta)
@@ -477,7 +505,7 @@ public sealed partial class PhoneSyncService
         {
             if (todo.Count == 0 || !InstantOn || !W.Enabled) return 0;
             Interlocked.Increment(ref InstantRuns);
-            var res = await PushAsync(todo, ct);
+            var res = await PushAsync(todo, ct, skipUnchanged: true);
             LastInstant = res.Errors.Count == 0 ? $"Đã đẩy ngay {string.Join(", ", res.Tables)} lúc {Now():HH:mm:ss}" : $"Đẩy ngay có lỗi lúc {Now():HH:mm:ss}: {res.Errors[0]}";
             if (res.Errors.Count > 0) lock (_dirty) foreach (var x in todo) _dirty.Add(x);   // lần sau thử lại
             return res.Tables.Count;
@@ -546,7 +574,7 @@ public sealed partial class PhoneSyncService
     }
 
     /// <summary>Đẩy các bảng chọn (mặc định: bảng đã tick) + phiếu PC + Meta (ghi SAU CÙNG).</summary>
-    public async Task<PushResult> PushAsync(IEnumerable<string>? tables = null, CancellationToken ct = default)
+    public async Task<PushResult> PushAsync(IEnumerable<string>? tables = null, CancellationToken ct = default, bool skipUnchanged = false)
     {
         InSync.Value = true;
         using var _perf = KhoLanh.Core.TroLy.Perf.Measure("Đẩy lên điện thoại", tables is null ? "mọi bảng đã chọn" : string.Join(", ", tables));
@@ -559,17 +587,20 @@ public sealed partial class PhoneSyncService
         await W.EnsureTabsAsync(tabs, ct);
         var meta = await ReadMetaAsync(ct); var oldLast = meta.GetValueOrDefault("lastPushAt") is { } lp ? S(lp) : "";
         var status = Status; var nowS = NowIso();
+        var timing = new List<string>();
         foreach (var t in pick)
         {
             try
             {
+                var sw = System.Diagnostics.Stopwatch.StartNew(); var wrote = 0;
                 var built = Build(t, meta); var n = 0;
                 foreach (var b in built)
                 {
-                    try { await W.WriteTableAsync(b.Tab, b.Columns, b.Rows.Select(r => (IDictionary<string, JsonNode?>)r), ct); }
+                    try { if (await WriteTabAsync(b.Tab, b.Columns, b.Rows, skipUnchanged, ct)) wrote++; else res.Skipped++; }
                     catch (BusinessException e) when (b.Tab == Tab.M08AnhXa) { res.Errors.Add("Ánh xạ tên hàng: " + e.Message); continue; }   // Code.gs bản cũ chưa biết tab này
                     n += b.Rows.Count;
                 }
+                timing.Add($"{t} {(wrote == 0 ? "bỏ qua" : sw.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "s")}");
                 res.Rows[t] = n;
                 var sig = Sig(built.Select(b => b.Rows).ToList()); var prev = status.GetValueOrDefault(t);
                 var changed = prev?.Sig != sig;
@@ -578,8 +609,8 @@ public sealed partial class PhoneSyncService
             catch (Exception e) { res.Errors.Add($"{t}: {e.Message}"); status[t] = (status.GetValueOrDefault(t) ?? new TableStatus("", false, "", "", "", 0)) with { At = nowS, Error = e.Message }; }
         }
         // 1.55: báo cáo Excel (+ Phân loại) cho điện thoại tải về; kháng sinh "chỉ phần mới" — lỗi không làm hỏng lần đẩy tồn
-        if (pick.Contains("M01")) await PushReportAsync("M01", meta, res.Errors, ct);
-        if (pick.Contains("M02")) await PushReportAsync("M02", meta, res.Errors, ct);
+        if (pick.Contains("M01")) await PushReportAsync("M01", meta, res.Errors, ct, skipUnchanged);
+        if (pick.Contains("M02")) await PushReportAsync("M02", meta, res.Errors, ct, skipUnchanged);
         if (pick.Contains("M08") && _s.Session.Can(KhangSinh.KhangSinhService.PermKey, Perm.View))
         {
             try { var k = await PushKhangSinhAsync(ct); res.Rows["KS"] = k.Sent; }
@@ -591,7 +622,9 @@ public sealed partial class PhoneSyncService
             try
             {
                 var (ph, it, errs) = CollectPcSlips();
-                await WritePcSlipTablesAsync(ph, it, force: true, ct);   // lượt định kỳ luôn ghi lại (phòng Sheet bị sửa tay)
+                var fullPc = !skipUnchanged || Now() - _pcFullAt >= FullEvery;   // nút bấm / mỗi FullEvery: ghi đủ (phòng Sheet bị sửa tay); lượt định kỳ chỉ ghi khi đổi
+                if (fullPc) _pcFullAt = Now();
+                await WritePcSlipTablesAsync(ph, it, force: fullPc, ct);
                 meta["pxPcAt"] = nowS; meta["pxPcRows"] = ph.Count; meta["pxPcLoi"] = string.Join(" | ", errs);
             }
             catch (Exception e) { meta["pxPcLoi"] = e.Message.Length > 300 ? e.Message[..300] : e.Message; }
@@ -603,6 +636,7 @@ public sealed partial class PhoneSyncService
         meta["lastPushAt"] = stamps.Count == SyncTables.Length ? stamps[0] : oldLast;
         await WriteMetaAsync(meta, ct);
         Status = status;
+        _perf.Detail += (skipUnchanged ? " · định kỳ" : "") + $" · bỏ qua {res.Skipped} bảng không đổi · " + string.Join(", ", timing);
         _s.Audit.Log(_s.Session.Username, "Đồng bộ điện thoại: Đẩy lên", string.Join(", ", res.Rows.Select(kv => $"{kv.Key} {kv.Value} dòng")) + (res.Errors.Count > 0 ? " · lỗi: " + string.Join("; ", res.Errors) : ""));
         return res;
     }
@@ -689,7 +723,7 @@ public sealed partial class PhoneSyncService
     }
 
     /// <summary>Kéo phiếu rồi đẩy lại bảng đã tick + bảng vừa nhận phiếu (điện thoại thấy tồn mới ngay).</summary>
-    public async Task<(PullResult Pull, PushResult Push)> SyncAsync(bool pull = true, CancellationToken ct = default)
+    public async Task<(PullResult Pull, PushResult Push)> SyncAsync(bool pull = true, CancellationToken ct = default, bool skipUnchanged = false)
     {
         InSync.Value = true;
         using var _perf = KhoLanh.Core.TroLy.Perf.Measure("Đồng bộ điện thoại", pull ? "kéo + đẩy" : "đẩy");
@@ -701,7 +735,7 @@ public sealed partial class PhoneSyncService
             catch (Exception e) { p.Errors.Add("Yêu cầu lịch xuất: " + e.Message); }
             await MaybeArchiveAsync(ct);
         }
-        var push = await PushAsync(Pick.Union(p.Modules), ct);
+        var push = await PushAsync(Pick.Union(p.Modules), ct, skipUnchanged);
         return (p, push);
     }
 

@@ -95,7 +95,7 @@ public sealed class PhoneSyncView : UserControl, IPage
         + (p.ErrPhieu > 0 ? $" · {p.ErrPhieu} phiếu lỗi (không có dòng hàng)" : "")
         + (p.Errors.Count > 0 ? "\nChưa nhận được (giữ \"Chưa xử lý\"):\n• " + string.Join("\n• ", p.Errors) : "");
     public static string PushText(PhoneSyncService.PushResult r) =>
-        (r.Tables.Count == 0 ? "Chưa chọn bảng nào để đẩy." : "Đã đẩy: " + string.Join(" · ", r.Rows.Select(kv => $"{Name(kv.Key)} {kv.Value:#,0} dòng")))
+        (r.Tables.Count == 0 ? "Chưa chọn bảng nào để đẩy." : "Đã đẩy: " + string.Join(" · ", r.Rows.Select(kv => $"{Name(kv.Key)} {kv.Value:#,0} dòng")) + (r.Skipped > 0 ? $" (bỏ qua {r.Skipped} bảng không đổi)" : ""))
         + (r.Errors.Count > 0 ? "\nLỗi: " + string.Join("; ", r.Errors) : "");
     private static string Name(string code) => PhoneSyncService.Tables.FirstOrDefault(t => t.Code == code).Name ?? code;
 
@@ -167,7 +167,7 @@ public static class PhoneAutoSync
         _last = DateTime.Now;
         try
         {
-            var text = await Exclusive(async () => { var (p, push) = await Task.Run(() => App.Services.PhoneSync.SyncAsync()); return PhoneSyncView.PullText(p) + " " + PhoneSyncView.PushText(push); });
+            var text = await Exclusive(async () => { var (p, push) = await Task.Run(() => App.Services.PhoneSync.SyncAsync(skipUnchanged: true)); return PhoneSyncView.PullText(p) + " " + PhoneSyncView.PushText(push); });
             Ran?.Invoke(text);
         }
         catch (Exception e) { Ran?.Invoke("⛔ " + e.Message); }
