@@ -2488,6 +2488,12 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cc")
     v._cg.Select(r21, 0); W(); Snap(main, "cc2b-chi-tiet-le-cong-tac");
     v._tabs.SelectedIndex = 2; W(); Snap(main, "cc3-nhan-vien");
     v._tabs.SelectedIndex = 3; W(); Snap(main, "cc4-cau-hinh");
+    // 1.201: tab Quên chấm — liệt kê ngày có giờ vào thiếu giờ ra / ngược lại
+    v._tabs.SelectedIndex = 4; W();
+    { var qg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Where(x => x.IsEffectivelyVisible).ToList();
+      var th = KhoLanh.App.Controls.Icon.TextOf(((TabItem)v._tabs.Items[4]!).Header);
+      Console.WriteLine($"[CC] tab Quên chấm: '{th}' · dòng {(qg.Count > 0 ? qg[0].Model.RowCount : -1)}"); }
+    Snap(main, "cc5-quen-cham");
     var xl = System.IO.Path.Combine(outDir, "ChamCong_2026-10.xlsx");
     KhoLanh.Core.ChamCong.ChamCongService.Export(cc.Tinh("2026-10"), xl);
     Console.WriteLine("[CC] xuất " + xl);

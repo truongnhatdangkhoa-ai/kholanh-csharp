@@ -308,6 +308,8 @@ public sealed class CcDong
     public bool DuCong;
     /// <summary>Giờ đi làm vào ngày lễ / Tết (tính riêng, không đem bù).</summary>
     public double GioLe;
+    /// <summary>1.201: quên chấm — "thieu-ra" (có giờ vào, không có giờ ra) / "thieu-vao" (có giờ ra, không có giờ vào) / "" (đủ hoặc không chấm gì). Không tính ngày nghỉ có lý do (loại ngày) và ngày người dùng đã chốt giờ tay.</summary>
+    public string QuenCham => SuaChot || Loai.Length > 0 ? "" : Vao.Length > 0 && Ra.Length == 0 ? "thieu-ra" : Ra.Length > 0 && Vao.Length == 0 ? "thieu-vao" : "";
     public bool Phep => Loai is "P" or "P5";
     /// <summary>Số ngày nghỉ phép của ngày này: P = 1, P0.5 = 0,5.</summary>
     public double NgayPhep => Loai == "P" ? 1 : Loai == "P5" ? 0.5 : 0;
