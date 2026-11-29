@@ -18,6 +18,9 @@ public static class MaGoiY
         internal string Hay = "";
         /// <summary>Có tồn (từ dòng tồn), không phải mã chỉ có trong danh mục → được hiện trong danh sách gợi ý.</summary>
         public bool CoTon { get; internal set; }
+        /// <summary>1.207: nhãn gộp "BTP 50" / "NL 90" / "TGC 30" / "TGS 30" (tiền tố theo Ánh xạ tên hàng + size) — cho gõ nhanh "BTP 30".</summary>
+        public string Tag { get; internal set; } = "";
+        internal string TagCmp = "";
     }
 
     /// <summary>Danh mục mã hàng (cột Mã, Ghi chú) đọc thẳng sheet dùng chung.</summary>
@@ -49,11 +52,11 @@ public static class MaGoiY
             var dts = g.Select(r => (r.Dt ?? "").Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var dt = dts.Count <= 3 ? string.Join(", ", dts) : string.Join(", ", dts.Take(3)) + $" +{dts.Count - 3}";
             res.Add(new Sug(g.Key, ten, size.Length > 0 ? size : SegSize(seg, g.Key), dt, g.Sum(r => r.Ton ?? 0),
-                string.Join(", ", g.Select(r => Gs.SrcName(r.Src)).Distinct()), cat.ContainsKey(g.Key), tl > 0 ? KhoLanh.Core.Entry.CongThuc.Num(tl) : SegTl(seg, g.Key)) { CoTon = true });
+                string.Join(", ", g.Select(r => Gs.SrcName(r.Src)).Distinct()), cat.ContainsKey(g.Key), tl > 0 ? KhoLanh.Core.Entry.CongThuc.Num(tl) : SegTl(seg, g.Key)) { CoTon = true, Tag = First(r => r.Tag) });
         }
         var have = res.Select(r => r.Ma).ToHashSet();
         res.AddRange(cat.Where(kv => !have.Contains(kv.Key)).Select(kv => new Sug(kv.Key, kv.Value, SegSize(seg, kv.Key), "", 0, "Danh mục mã hàng", true, SegTl(seg, kv.Key))));
-        foreach (var s in res) s.Hay = Gs.Cmp(Gs.Norm(s.Ma + " " + s.Ten + " " + s.Size + " " + s.Dt));
+        foreach (var s in res) { s.Hay = Gs.Cmp(Gs.Norm(s.Ma + " " + s.Ten + " " + s.Size + " " + s.Dt)); s.TagCmp = Gs.Cmp(Gs.Norm(s.Tag)); }
         return res;
     }
 
@@ -86,8 +89,32 @@ public static class MaGoiY
     public static string SizeSeg(string ma) { var m = Gs.MaKey(ma); return m.Length >= 21 ? m.Substring(13, 4) : ""; }
 
     /// <summary>Tìm gợi ý cho chữ đang gõ (≥ 2 ký tự) — chỉ mã có tồn (<see cref="Sug.CoTon"/>).</summary>
+    /// <summary>
+    /// 1.207: gõ nhanh "BTP 30" / "TGS 30" / "NL 90" / "BTP" (+ thêm chữ lọc tiếp, vd "BTP 30 MKS"): chữ đầu là tiền tố nhóm có trong nhãn "BTP 50"…
+    /// của danh sách → tìm theo nhãn (đầu nhãn khớp; dấu cách cuối = đúng nhãn), từ còn lại lọc theo mã / tên / đặc tính. Không phải kiểu này → null (tìm như cũ).
+    /// </summary>
+    private static (string Tag, bool Exact, List<string> Con)? TagQuery(IEnumerable<Sug> all, string? text)
+    {
+        var raw = text ?? "";
+        var qs = Gs.Norm(raw).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Gs.Cmp).Where(w => w.Length > 0).ToList();
+        if (qs.Count == 0) return null;
+        var m = System.Text.RegularExpressions.Regex.Match(qs[0], @"^([a-z]+)(.*)$");
+        if (!m.Success || m.Groups[1].Value.Length < 2) return null;
+        var pre = m.Groups[1].Value;
+        if (!all.Any(s => s.TagCmp.StartsWith(pre, StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(s.TagCmp, "^" + pre + @"(\d|$)"))) return null;
+        var tag = pre; var rest = qs.Skip(1).ToList();
+        if (m.Groups[2].Value.Length > 0) { if (!char.IsDigit(m.Groups[2].Value[0])) return null; tag = qs[0]; }
+        else if (rest.Count > 0 && char.IsDigit(rest[0][0])) { tag += rest[0]; rest = rest.Skip(1).ToList(); }
+        var exact = raw.EndsWith(' ') && tag.Length > pre.Length && rest.Count == 0;
+        return (tag, exact, rest);
+    }
+    private static bool TagHit(Sug s, (string Tag, bool Exact, List<string> Con) q) =>
+        s.TagCmp.Length > 0 && (q.Exact ? s.TagCmp == q.Tag : s.TagCmp.StartsWith(q.Tag, StringComparison.Ordinal)) && q.Con.All(w => s.Hay.Contains(w, StringComparison.Ordinal));
+
     public static List<Sug> Search(IReadOnlyList<Sug> all, string text, int lim = 8)
     {
+        if (TagQuery(all, text) is { } tq)
+            return all.Where(s => s.CoTon && TagHit(s, tq)).OrderByDescending(s => s.Ton > 0).ThenBy(s => s.TagCmp, StringComparer.Ordinal).ThenBy(s => s.Ma, StringComparer.Ordinal).Take(Math.Max(lim, 12)).ToList();
         var words = Gs.Norm(text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Gs.Cmp).Where(w => w.Length > 0).ToList();
         if (words.Sum(w => w.Length) < 2) return new();
         var head = Gs.Norm(Gs.MaKey(text));
