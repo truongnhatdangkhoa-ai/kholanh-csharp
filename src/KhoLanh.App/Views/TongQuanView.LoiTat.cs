@@ -59,7 +59,7 @@ public sealed partial class TongQuanView
         var edit = new Button { Content = _ltEdit ? "✓ Xong" : "✎ Sửa lối tắt", FontSize = 11.5, Padding = new Thickness(8, 2) };
         edit.Click += (_, _) => { _ltEdit = !_ltEdit; PaintKpi(); };
         DockPanel.SetDock(edit, Dock.Right); head.Children.Add(edit);
-        head.Children.Add(new TextBlock { Text = "THAO TÁC NHANH · BẤM ĐỂ MỞ THẲNG TAB", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(new TextBlock { Text = _ltEdit ? "SỬA LỐI TẮT · ‹ › ĐỔI VỊ TRÍ · ✕ XÓA (RIÊNG TÀI KHOẢN NÀY)" : "THAO TÁC NHANH · BẤM ĐỂ MỞ THẲNG TAB", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center });
 
         var list = LtLoad();
         var wrap = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
@@ -83,7 +83,20 @@ public sealed partial class TongQuanView
                 if (_ltEdit) { var l = LtLoad(); if (idx < l.Count) l.RemoveAt(idx); LtSave(l); PaintKpi(); }
                 else nav?.OpenTab(x.Key, x.Tab);
             };
-            wrap.Children.Add(b);
+            if (!_ltEdit) { wrap.Children.Add(b); continue; }
+            // 1.202: chế độ sửa — mũi tên ‹ › đổi vị trí lối tắt (thứ tự lưu riêng từng tài khoản)
+            Button Arrow(string t, int to, bool on, string tip)
+            {
+                var a = new Button { Content = t, Padding = new Thickness(7, 0), MinWidth = 26, IsEnabled = on, FontWeight = FontWeight.Bold };
+                ToolTip.SetTip(a, tip);
+                a.Click += (_, _) => { var l = LtLoad(); if (idx < l.Count && to >= 0 && to < l.Count) { (l[idx], l[to]) = (l[to], l[idx]); LtSave(l); PaintKpi(); } };
+                return a;
+            }
+            var grp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+            grp.Children.Add(Arrow("‹", idx - 1, idx > 0, "Chuyển lên trước"));
+            grp.Children.Add(b);
+            grp.Children.Add(Arrow("›", idx + 1, idx < list.Count - 1, "Chuyển ra sau"));
+            wrap.Children.Add(grp);
         }
         if (_ltEdit)
         {
