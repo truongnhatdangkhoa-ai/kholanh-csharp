@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using KhoLanh.App.Controls;
 using KhoLanh.App.Views;
 using KhoLanh.Core.Models;
 using KhoLanh.Core.Services;
@@ -485,6 +486,32 @@ public partial class MainWindow : Window
 
 
     public void Navigate(string key) => Show(key, null);
+
+    /// <summary>1.199: mở module rồi chọn tab theo TÊN (so khớp chữ, bỏ biểu tượng; không thấy thì chỉ mở module). Tab con của tab chưa chọn thì chưa dựng nên chỉ chọn được tab đang hiện.</summary>
+    public void OpenTab(string key, string tab)
+    {
+        Navigate(key);
+        if (tab.Length == 0) return;
+        void Try(int n) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!SelectTab(tab) && n > 0) Try(n - 1); }, Avalonia.Threading.DispatcherPriority.Background);
+        Try(4);
+    }
+    private bool SelectTab(string tab)
+    {
+        static string Norm(string? t) => (t ?? "").Trim().ToLowerInvariant();
+        var want = Norm(tab);
+        TabItem? best = null; TabControl? owner = null;
+        foreach (var tc in PageHost.GetVisualDescendants().OfType<TabControl>())
+            foreach (var it in tc.Items.OfType<TabItem>())
+            {
+                var t = Norm(KhoLanh.App.Controls.Icon.TextOf(it.Header));
+                if (t == want) { owner = tc; best = it; goto found; }
+                if (best is null && t.Contains(want)) { owner = tc; best = it; }
+            }
+        found:
+        if (best is null || owner is null) return false;
+        owner.SelectedItem = best;
+        return true;
+    }
 
     /// <summary>Mở một màn hình; nếu truyền sẵn control thì dùng control đó.</summary>
     public void Show(string key, Control? page)
