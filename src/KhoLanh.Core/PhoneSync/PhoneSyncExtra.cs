@@ -90,14 +90,17 @@ public sealed partial class PhoneSyncService
     }
 
     /// <summary>Đẩy báo cáo 1 module + Meta &lt;prefix&gt;BaoCaoAt / BaoCaoCu / BaoCaoLoi; lỗi KHÔNG làm hỏng lần đẩy tồn.</summary>
-    private async Task PushReportAsync(string code, Dictionary<string, JsonNode?> meta, List<string> errors, CancellationToken ct)
+    private async Task PushReportAsync(string code, Dictionary<string, JsonNode?> meta, List<string> errors, CancellationToken ct, bool skipUnchanged = false)
     {
         var (tab, prefix) = code == "M01" ? (TabBaoCaoM01, "m01") : (TabBaoCaoM02, "m02");
         try
         {
             var snap = code == "M01" ? BuildReportM01() : BuildReportM02();
             if (snap is null) return;
-            await W.WriteTableAsync(tab, ReportColumns, ReportRows(snap).Select(r => (IDictionary<string, JsonNode?>)r), ct);
+            var rows = ReportRows(snap);
+            // chữ ký bỏ cột generatedAt (đổi mỗi lần dựng) — nội dung báo cáo giống lần trước thì không gửi lại hàng MB base64
+            var sig = Sig(rows.Select(r => r.Where(kv => kv.Key != "generatedAt").ToDictionary(kv => kv.Key, kv => kv.Value)).ToList());
+            if (!await WriteTabAsync(tab, ReportColumns, rows, skipUnchanged, ct, sig)) return;
             meta[prefix + "BaoCaoAt"] = snap.GeneratedAt; meta[prefix + "BaoCaoCu"] = ""; meta[prefix + "BaoCaoLoi"] = string.Join(" | ", snap.Errors);
         }
         catch (Exception e) { meta[prefix + "BaoCaoLoi"] = e.Message; errors.Add($"Báo cáo {code}: {e.Message}"); }
