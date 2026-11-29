@@ -36,6 +36,23 @@ public class MaGoiYTests
         }
 
     [Fact]
+    public void Go_nhanh_nhom_va_size_BTP_30_TGS_30_NL_90()
+    {
+        GsRow R(string ma, string tag, string size, string dt = "") => new() { Src = "M01", Ma = ma, Ten = "Tôm " + tag, Size = size, Tag = tag, Dt = dt, Ton = 5 };
+        var all = MaGoiY.Build(new[]
+        {
+            R("VRHLBTNXXXR000300JRA1", "BTP 30", "30", "MKS"), R("VRHLBTNXXXR000300JRB1", "BTP 30", "30"), R("VRHLBTNXXXR000304JRA1", "BTP 30/40", "30/40"),
+            R("VRHLBTNXXXR000500JRA1", "BTP 50", "50"), R("VRHLTGSXXXR000300JRA1", "TGS 30", "30"), R("VRHLNLNXXXR000900JRA1", "NL 90", "90"),
+        }, Array.Empty<(string, string)>());
+        Assert.Equal(3, MaGoiY.Search(all, "BTP 30").Count);                         // BTP 30 + BTP 30/40 (đầu nhãn)
+        Assert.Equal(2, MaGoiY.Search(all, "btp 30 ").Count);                        // dấu cách cuối = đúng nhãn BTP 30
+        Assert.Single(MaGoiY.Search(all, "BTP 30 MKS"));                              // thêm chữ lọc đặc tính
+        Assert.Equal("VRHLTGSXXXR000300JRA1", Assert.Single(MaGoiY.Search(all, "TGS 30")).Ma);
+        Assert.Equal("VRHLNLNXXXR000900JRA1", Assert.Single(MaGoiY.Search(all, "nl90")).Ma);   // gõ liền
+        Assert.Equal(4, MaGoiY.Search(all, "BTP").Count);                             // chỉ nhóm → mọi size của nhóm
+    }
+
+    [Fact]
     public void Kiem_ke_go_4_so_size_chi_ra_ma_ton_an_an_dung_size()
     {
         // Tồn kho An An (mọi dòng còn tồn) — 0050 phải khớp đoạn Size, không kèm 005060 / mã danh mục chứa "0050"

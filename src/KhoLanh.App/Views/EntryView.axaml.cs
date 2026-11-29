@@ -505,7 +505,7 @@ public partial class EntryView : UserControl, IPage
     {
         if (Sugs is not { } sugs || col >= _model.ColCount || !IsCodeCol(_model.Columns[col])) return Array.Empty<SheetGrid.GridSuggestion>();
         return MaGoiY.Search(sugs, text).Select(x => new SheetGrid.GridSuggestion(x.Ma, x.Ma,
-            string.Join(" · ", new[] { x.Ten, x.Size, x.Dt, x.Ton > 0 ? "tồn " + x.Ton.ToString("#,0.###", Ui.Vi) : "", x.Nguon }.Where(t => t.Length > 0)), x)).ToList();
+            string.Join(" · ", new[] { x.Tag, x.Ten, x.Size, x.Dt, x.Ton > 0 ? "tồn " + x.Ton.ToString("#,0.###", Ui.Vi) : "", x.Nguon }.Where(t => t.Length > 0)), x)).ToList();
     }
 
     /// <summary>Chọn gợi ý → điền thêm Tên hàng / Size / Đặc tính của dòng đó nếu đang trống.</summary>
