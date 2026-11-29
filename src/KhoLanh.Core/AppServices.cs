@@ -90,6 +90,7 @@ public class AppServices
         Db = new Database(dbPath);
         Db.Initialize();
         Audit = new AuditService(Db);
+        try { Audit.PurgeNoise(); } catch { /* dọn nhật ký không được chặn mở app */ }
         Settings = new SettingsService(Db);
         // 1.143: cài đặt quan trọng (vai máy, khóa LAN…) bị xóa ngoài app (phần mềm dọn rác) → nạp lại từ file dự phòng TRƯỚC khi dựng LanService.
         var lost = Settings.LostWithoutBackup();
