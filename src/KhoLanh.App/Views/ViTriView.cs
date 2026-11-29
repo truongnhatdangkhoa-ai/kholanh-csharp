@@ -708,6 +708,19 @@ public sealed partial class ViTriView : UserControl, IPage
         _save.IsEnabled = _draft.Count > 0 && over.Count == 0;
     }
 
+    /// <summary>1.204: lập xong phiếu thì bảng "Chọn hàng từ tồn" về điều kiện ban đầu (ô tìm, Khu, 3 ô tích, lọc cột) — phiếu sau không dính điều kiện cũ.</summary>
+    private void ResetPickerFilters()
+    {
+        _loading = true;
+        try
+        {
+            _q.Text = ""; if (_zone.ItemCount > 0) _zone.SelectedIndex = 0;
+            _onlyStock.IsChecked = true; _onlyPick.IsChecked = false; _onlyPos.IsChecked = false;
+        }
+        finally { _loading = false; }
+        _grid.ClearFilters();
+    }
+
     private void ClearDraft() { _draft.Clear(); RenderStock(); RenderDraft(); }
     private void CancelEdit()
     {
@@ -733,6 +746,7 @@ public sealed partial class ViTriView : UserControl, IPage
                 _editing = null; _draft.Clear();
             })) return;
         _loading = true; _title.Text = ""; _loading = false;
+        ResetPickerFilters();
         _status.Text = $"Đã lưu phiếu {s!.Id}: {s.Lines.Count} dòng, SL {Q(s.TongSl)} — đã trừ tồn.";
         RenderAll();
     }
