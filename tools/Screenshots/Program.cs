@@ -3789,6 +3789,10 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
     tq.SelectedIndex = 2; for (var i = 0; i < 15; i++) { Thread.Sleep(30); Pump(); } Snap(main, "05c-thong-ke-xuat");
     main.Show("m13", new PhieuKhoView(1, null, "26.11.031")); for (var i = 0; i < 80; i++) { Thread.Sleep(30); Pump(); }
     Snap(main, "30c-list-san-xuat");
+    {   // 1.205: tab Chi tiết List — bảng con không được tràn đè nút / tiêu đề bên dưới
+        var tabs = main.PageHost.GetVisualDescendants().OfType<TabControl>().Where(x => x.IsEffectivelyVisible && x.Items.OfType<TabItem>().Any(t => t.Header?.ToString() == "Chi tiết List")).FirstOrDefault();
+        if (tabs is not null) { tabs.SelectedIndex = 1; for (var i = 0; i < 40; i++) { Thread.Sleep(30); Pump(); } Snap(main, "30d-list-chi-tiet"); }
+    }
 }
 // ---------------- NXT Bột/Sốt (Sổ kho) ----------------
 {

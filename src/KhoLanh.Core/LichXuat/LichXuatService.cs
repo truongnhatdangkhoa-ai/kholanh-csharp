@@ -721,6 +721,45 @@ public sealed partial class LichXuatService
         static bool DdmmOk(string ddmm) { var d = int.Parse(ddmm[..2]); var m = int.Parse(ddmm[2..4]); return m is >= 1 and <= 12 && d >= 1 && d <= DateTime.DaysInMonth(2024, m); }
     }
 
+    /// <summary>
+    /// 1.205: List tự tạo từ tồn kho khi tồn có thêm size / ngày sản xuất mới → BỔ SUNG vào List đã có (không xóa gì, không đụng số cũ, giữ Tên / Mã / Lô đã gán).
+    /// Trả số size + số ô (ngày × size) đã thêm.
+    /// </summary>
+    public static (int Sizes, int Cells) MergeFromStock(ListData old, ListData fresh)
+    {
+        static string Loose(string s) => Regex.Replace((s ?? "").ToUpperInvariant(), "[^A-Z0-9]", "");
+        var map = new Dictionary<string, string>();   // nhãn size của bản mới → nhãn trong List cũ
+        var sizes = 0; var cells = 0;
+        foreach (var z in fresh.Sizes)
+        {
+            var o = old.Sizes.FirstOrDefault(x => Loose(x.Size) == Loose(z.Size));
+            if (o is null) { old.Sizes.Add(z); map[z.Size] = z.Size; sizes++; }
+            else
+            {
+                map[z.Size] = o.Size;
+                if (o.Ten.Length == 0) o.Ten = z.Ten; if (o.Ma.Length == 0) o.Ma = z.Ma;
+            }
+        }
+        foreach (var fr in fresh.Rows)
+        {
+            var or = old.Rows.FirstOrDefault(r => r.Iso == fr.Iso && r.Date == fr.Date);
+            if (or is null)
+            {
+                or = new ListRow { Date = fr.Date, Iso = fr.Iso, Qty = new() }; old.Rows.Add(or);
+            }
+            foreach (var (k, q) in fr.Qty)
+            {
+                var key = map.GetValueOrDefault(k, k);
+                if (or.Qty.ContainsKey(key)) continue;
+                or.Qty[key] = q; cells++;
+                if (fr.MksQty is { } mq && mq.TryGetValue(k, out var mv)) { or.Mks = true; (or.MksQty ??= new())[key] = mv; }
+            }
+            or.Total = or.Qty.Values.Sum();
+        }
+        if (cells > 0) old.Rows = old.Rows.OrderBy(r => r.Iso.Length == 0 ? 1 : 0).ThenBy(r => r.Iso, StringComparer.Ordinal).ToList();
+        return (sizes, cells);
+    }
+
     // ------------------------------------------------------------------ List sản xuất: trạng thái (port phieu-nhap-xuat.js › lsxTrangThai)
 
     public sealed record ListInfo(PhieuKhoService.ListRec Rec, double? Ton, int Phieu, int LichN, int LichOk, string Mau, string Nhan, bool CanhBao);
@@ -776,6 +815,16 @@ public sealed partial class LichXuatService
         var pnx = _pnx(); pnx.Load();
         var have = pnx.Lists.Select(l => LsxKeyOf(l.Lsx)).ToHashSet();
         var tc = d.Col("Tồn cuối");
+        // 1.205: List tự tạo từ tồn kho (nguồn "(tồn kho)") mà tồn có thêm size / ngày mới → bổ sung vào List đã có
+        var updated = new List<string>();
+        foreach (var rec in pnx.Lists.Where(l => l.File == "(tồn kho)").ToList())
+        {
+            var (ln, _) = TpcLines(d, rec.Lsx); if (ln.Count == 0) continue;
+            var fresh = ListFromStock(ln, rec.Lsx, Now()); if (!fresh.Ok) continue;
+            var (ns, nc) = MergeFromStock(rec.Data, fresh);
+            if (nc == 0 && ns == 0) continue;
+            pnx.SaveListData(rec.Data, "(tồn kho)"); updated.Add($"{rec.Lsx} (+{ns} size, +{nc} ô)");
+        }
         var codes = d.BaseRows("tpc").Select(i => (Raw: d.Rows[i][hd], Q: Num(tc >= 0 ? d.Rows[i][tc] : "")))
             .Select(x => (Code: TroLy.TroLyChuY.LsxCodes(x.Raw).FirstOrDefault() ?? "", x.Q)).Where(x => x.Code.Length > 0)
             .GroupBy(x => TroLy.TroLyChuY.LsxCmp(x.Code)).Where(g => g.Sum(x => x.Q) > 0 && !have.Contains(g.Key)).Select(g => g.First().Code).ToList();
@@ -787,6 +836,11 @@ public sealed partial class LichXuatService
             pnx.SaveListData(ld, "(tồn kho)"); made.Add(c);
         }
         LoadPnx(); Changed?.Invoke();
+        if (updated.Count > 0)
+        {
+            var up = $"Đã bổ sung size / ngày mới vào {updated.Count} List: {string.Join(", ", updated.Take(12))}{(updated.Count > 12 ? " …" : "")}.";
+            return (made.Count + updated.Count, made.Concat(updated).ToList(), (made.Count > 0 ? $"Đã tạo {made.Count} List từ tồn kho: {string.Join(", ", made.Take(12))}.\n" : "") + up);
+        }
         return (made.Count, made, made.Count > 0 ? $"Đã tạo {made.Count} List từ tồn kho: {string.Join(", ", made.Take(12))}{(made.Count > 12 ? " …" : "")}." : "Mọi LSX còn tồn đều đã có List.");
     }
 
