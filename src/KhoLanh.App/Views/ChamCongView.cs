@@ -34,7 +34,7 @@ public sealed class ChamCongView : UserControl, IPage
     // Bảng công
     private readonly GridModel _bm = new() { ReadOnly = true };
     private readonly SheetGrid _bg;
-    private readonly ComboBox _bView = new() { ItemsSource = new[] { "Giờ sau sang công", "Giờ chốt (trước sang công)" }, SelectedIndex = 0, MinWidth = 210 };
+    private readonly ComboBox _bView = new() { ItemsSource = new[] { "Bảng công chốt (đã sang công)", "Giờ công thực tế" }, SelectedIndex = 0, MinWidth = 230 };
     private readonly CheckBox _buTruoc = new() { VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
     private bool SauSangView => _bView.SelectedIndex != 1;
     // Chi tiết
@@ -222,7 +222,7 @@ public sealed class ChamCongView : UserControl, IPage
 
     private Control BuildBang()
     {
-        var hint = Muted("Mỗi ô = giờ của ngày (mặc định SAU sang công); P = nghỉ có phép, L = nghỉ lễ, T = nghỉ Tết, CT = công tác (L / T / CT không đi làm tính đủ 1 công — đổi ở Cấu hình; các ngày này không bù / không cho giờ sang công). Nền cam = lễ / Tết, xanh ngọc = công tác, xanh lá = nhận giờ sang công, xanh dương = cho giờ dư đi, vàng = cần xem (chỉ 1 lần chấm, giờ vào quá sớm…), tím = đã sửa tay, chữ đỏ = Chủ nhật. Rê chuột vào ô để xem giờ vào / ra và sang công. Sửa ở tab Chi tiết ngày.");
+        var hint = Muted("Mỗi ô = giờ của ngày (hai chế độ xem: Bảng công chốt = SAU sang công · Giờ công thực tế = chưa sang công). Màu: xanh dương = đi làm chưa đủ giờ chuẩn · hồng = vắng ngày thường · xanh lá = nghỉ phép (P) · vàng = công tác / việc riêng (VR) / ốm (O) / kết hôn (KH) / lễ, Tết / làm lễ · cam nhạt = cần xem (chỉ 1 lần chấm, giờ vào quá sớm…). Cột bên phải = QUY RA CÔNG ĐỂ TRẢ LƯƠNG: công ca ngày = Σ min(giờ, giờ chuẩn) / giờ chuẩn của ngày thường (lễ / Tết nghỉ tính đủ công; P, VR, O, KH không tính), công làm chủ nhật = giờ chủ nhật / giờ chuẩn, giờ làm thêm = giờ vượt giờ chuẩn + giờ làm lễ / Tết. Rê chuột vào ô để xem giờ vào / ra và sang công. Sửa ở tab Chi tiết ngày.");
         var btn = Btn("Xem chi tiết người đang chọn", () => { OpenChiTiet(_bg.Row); return Task.CompletedTask; });
         var top = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 6), Children = { new ToolRow { Children = { new TextBlock { Text = "Hiện", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) }, _bView, _buTruoc, ToolRow.Gap(), btn } }, hint } };
         var d = new DockPanel();
@@ -238,28 +238,24 @@ public sealed class ChamCongView : UserControl, IPage
     private void PaintBang()
     {
         if (_t is null) return;
-        var cols = new List<GridColumn> { new("ma", "Mã NV", 70) { ReadOnly = true }, new("ten", "Họ tên", 190) { ReadOnly = true }, new("nhom", "Bộ phận", 70) { ReadOnly = true } };
-        cols.AddRange(_t.Ngays.Select(d => new GridColumn("d" + d.Day, $"{d.Day} {CcCore.Thu(d).Replace(".", "")}", 60, "number") { ReadOnly = true }));
+        // 1.200: theo mẫu bảng làm tay — Mã số · Họ · Tên · các ngày · QUY RA CÔNG ĐỂ TRẢ LƯƠNG (cả 2 chế độ xem)
+        var cols = new List<GridColumn> { new("ma", "Mã số", 70) { ReadOnly = true }, new("ho", "Họ", 150) { ReadOnly = true }, new("ten", "Tên", 70) { ReadOnly = true } };
+        cols.AddRange(_t.Ngays.Select(d => new GridColumn("d" + d.Day, $"{d.Day} {(d.DayOfWeek == DayOfWeek.Sunday ? "CN" : "")}".Trim(), 54, "number") { ReadOnly = true }));
         var sau = SauSangView;
-        cols.Add(new GridColumn("so", sau ? "Ngày đủ công" : "Số ngày làm", 90, "number") { ReadOnly = true });
-        cols.Add(new GridColumn("p", "Nghỉ phép", 76, "number") { ReadOnly = true });
-        cols.Add(new GridColumn("le", "Lễ / Tết", 66, "number") { ReadOnly = true });
-        cols.Add(new GridColumn("ct", "Công tác", 70, "number") { ReadOnly = true });
-        cols.Add(new GridColumn("gl", "Giờ làm lễ / Tết", 108, "number") { ReadOnly = true });
-        cols.Add(new GridColumn("tong", "Tổng giờ", 78, "number") { ReadOnly = true });
-        cols.Add(new GridColumn("du", "Dư còn (tăng ca)", 110, "number") { ReadOnly = true });
-        cols.Add(new GridColumn("tct", "TC trưa (giờ)", 96, "number") { ReadOnly = true });
-        cols.Add(new GridColumn("cx", "Cần xem", 66, "number") { ReadOnly = true });
+        GridColumn Sc(string k, string h, double w) => new(k, h, w, "number") { ReadOnly = true };
+        cols.Add(Sc("cng", "Công ca ngày", 78)); cols.Add(Sc("cct", "Công công tác", 80)); cols.Add(Sc("ccn", "Công làm chủ nhật", 96)); cols.Add(Sc("tc", "Tổng công", 76)); cols.Add(Sc("glt", "Giờ làm thêm", 84));
+        cols.Add(Sc("np", "Nghỉ phép", 70)); cols.Add(Sc("nvr", "Nghỉ việc riêng", 90)); cols.Add(Sc("no", "Nghỉ ốm", 64)); cols.Add(Sc("nkh", "Nghỉ kết hôn", 84));
+        if (sau) cols.Add(Sc("du", "Dư còn (tăng ca)", 104));
+        cols.Add(Sc("cx", "Cần xem", 66));
+        static string R1(double v) => v == 0 ? "" : Ui.Num(Math.Round(v, 1, MidpointRounding.AwayFromZero));
         var rows = _t.Nvs.Select(n =>
         {
-            var r = new List<string> { n.Ma, n.Ten, n.Nhom };
+            var parts = n.Ten.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var r = new List<string> { n.Ma, parts.Length > 1 ? string.Join(' ', parts[..^1]) : "", parts.Length > 0 ? parts[^1] : "" };
             r.AddRange(_t.Ngays.Select(d => { var dd = _t.Dong[(n.Id, d)]; var x = sau ? dd.SauSang : dd.Chot; return dd.Loai.Length > 0 && (dd.DuCong || x == 0) ? CcCore.Nhan(dd.Loai) : x == 0 ? "" : Ui.Num(x); }));
-            r.Add(sau ? _t.NgayDu(n).ToString() : _t.SoNgay(n).ToString());
-            string Cnt(double k) => k > 0 ? Ui.Num(k) : "";
-            r.Add(Cnt(_t.NgayPhep(n))); r.Add(Cnt(_t.NgayLoai(n, "L", "T"))); r.Add(Cnt(_t.NgayLoai(n, "CT")));
-            var gl = _t.GioLe(n); r.Add(gl > 0 ? Ui.Num(gl) : ""); r.Add(Ui.Num(sau ? _t.TongSau(n) : _t.TongGio(n)));
-            var du = _t.DuCon.GetValueOrDefault(n.Id); r.Add(du > 0 ? Ui.Num(du) : "");
-            var tct = _t.GioTcTrua(n); r.Add(tct > 0 ? Ui.Num(tct) : "");
+            r.Add(R1(_t.CongCaNgay(n, sau))); r.Add(R1(_t.CongCongTac(n, sau))); r.Add(R1(_t.CongChuNhat(n, sau))); r.Add(R1(_t.TongCong(n, sau))); r.Add(R1(_t.GioLamThem(n, sau)));
+            r.Add(R1(_t.NgayPhep(n))); r.Add(R1(_t.NgayLoai(n, "VR"))); r.Add(R1(_t.NgayLoai(n, "O"))); r.Add(R1(_t.NgayLoai(n, "KH")));
+            if (sau) { var du = _t.DuCon.GetValueOrDefault(n.Id); r.Add(du > 0 ? Ui.Num(du) : ""); }
             var cx = _t.CanhBao(n); r.Add(cx > 0 ? cx.ToString() : "");
             return (IEnumerable<string?>)r;
         }).ToList();
@@ -271,9 +267,18 @@ public sealed class ChamCongView : UserControl, IPage
         if (_t is null || r < 0 || r >= _t.Nvs.Count || c < BDay0 || c >= BDay0 + _t.Ngays.Count) return null;
         return _t.Dong[(_t.Nvs[r].Id, _t.Ngays[c - BDay0])];
     }
-    private IBrush? BBg(int r, int c) => BCell(r, c) is { } d
-        ? d.CanhBao.Length > 0 ? WarnBg : d.Loai is "L" or "T" ? LeBg : d.Loai is "CT" ? CtBg : d.DaSua ? EditBg : SauSangView && d.Nhan.Count > 0 ? NhanBg : SauSangView && d.Cho.Count > 0 ? ChoBg : d.Ngay.DayOfWeek == DayOfWeek.Sunday ? SunBg : null
-        : null;
+    private static readonly IBrush BluBg = AppTheme.Brush("#CDE6F9"), PinkBg = AppTheme.Brush("#F9D3DA"), GreenBg = AppTheme.Brush("#CDEBD3"), YelBg = AppTheme.Brush("#FFF29A");
+    /// <summary>1.200 (mẫu bảng làm tay): xanh dương = đi làm chưa đủ giờ chuẩn · hồng = vắng ngày thường · xanh lá = nghỉ phép · vàng = công tác / việc riêng / ốm / kết hôn / lễ Tết / làm lễ · vàng đậm = cần xem.</summary>
+    private IBrush? BBg(int r, int c)
+    {
+        if (BCell(r, c) is not { } d) return null;
+        var x = SauSangView ? d.SauSang : d.Chot;
+        if (d.CanhBao.Length > 0) return WarnBg;
+        if (d.Loai is "P" or "P5") return GreenBg;
+        if (d.Loai.Length > 0 || d.GioLe > 0) return YelBg;
+        if (x > 0) return x < (_t?.GioChuan ?? 8) - 1e-9 ? BluBg : null;
+        return d.Ngay.DayOfWeek == DayOfWeek.Sunday ? null : PinkBg;
+    }
     private IBrush? BFg(int r, int c) => BCell(r, c) is { } d && d.Ngay.DayOfWeek == DayOfWeek.Sunday ? Sun : null;
     private string? BTip(int r, int c) => BCell(r, c) is { } d
         ? $"{d.Ngay:dd/MM} {CcCore.Thu(d.Ngay)} · vào {Or(d.Vao)} · ra {Or(d.Ra)} · nghỉ {CcCore.HmShort(d.Ket.Nghi)}" + (d.Ket.TcTrua > 0 ? $" (tăng ca trưa {CcCore.HmShort(d.Ket.TcTrua)})" : "") + $" · chốt {Ui.Num(d.Chot)} giờ" + (d.SauSang != d.Chot || d.SuaSang ? $" → sau sang công {Ui.Num(d.SauSang)} giờ" : "")

@@ -76,7 +76,7 @@ public static class CcCore
     }
 
     /// <summary>Loại ngày đặc biệt: P nghỉ có phép · L nghỉ lễ · T nghỉ Tết · CT công tác ("" = ngày thường).</summary>
-    public static readonly (string Ma, string Ten)[] Loais = { ("P", "Nghỉ có phép"), ("P5", "Nghỉ phép nửa ngày (P 0,5)"), ("L", "Nghỉ lễ"), ("T", "Nghỉ Tết"), ("CT", "Công tác") };
+    public static readonly (string Ma, string Ten)[] Loais = { ("P", "Nghỉ có phép"), ("P5", "Nghỉ phép nửa ngày (P 0,5)"), ("L", "Nghỉ lễ"), ("T", "Nghỉ Tết"), ("CT", "Công tác"), ("VR", "Nghỉ việc riêng"), ("O", "Nghỉ ốm"), ("KH", "Nghỉ kết hôn") };
     public static string NormLoai(string? s)
     {
         var t = CcCoreText.Fold(s).Replace(".", "").Replace(" ", "");
@@ -88,6 +88,9 @@ public static class CcCore
             "l" or "le" or "nghile" => "L",
             "t" or "tet" or "nghitet" => "T",
             "ct" or "congtac" => "CT",
+            "vr" or "viecrieng" or "nghiviecrieng" => "VR",
+            "o" or "om" or "nghiom" => "O",
+            "kh" or "kethon" or "nghikethon" => "KH",
             _ => "?",
         };
     }
