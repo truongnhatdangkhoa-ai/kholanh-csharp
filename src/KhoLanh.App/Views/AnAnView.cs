@@ -1040,7 +1040,7 @@ public sealed class AnAnView : UserControl, IPage
             {
                 AnAnStore.S(s["tam"]) == "true" ? "Chờ mã máy chủ" : AnAnService.SlipId(s), AnAnStore.S(s["moduleLabel"]),
                 DateTimeOffset.TryParse(AnAnStore.S(s["createdAt"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t.ToLocalTime().ToString("d/M/yyyy", CultureInfo.InvariantCulture) : "",
-                N(AnAnService.SlipLines(s).Count), N(AnAnService.SlipTotal(s)), AnAnService.SlipDeducted(s) ? "Đã trừ tồn" : "Chưa trừ tồn",
+                N(AnAnService.SlipLines(s).Count), N(AnAnService.SlipTotal(s)), AnAnService.IsNhapSlip(s) ? (AnAnService.SlipDeducted(s) ? (AnAnService.NeedsReview(s) ? "Đã nhập tồn · chờ đối soát" : "Đã nhập tồn") : "Đã hoàn tác nhập") : AnAnService.SlipDeducted(s) ? "Đã trừ tồn" : "Chưa trừ tồn",
             }));
         _xsg.Refresh();
         _ngssManual.Text = D.ManualValues.GetValueOrDefault(AnAnData.LabelKey(AnAnData.ManualLabel)) is double m ? JsText.JsStr(m) : "";

@@ -16,6 +16,19 @@ namespace KhoLanh.App.Views;
 /// </summary>
 public sealed partial class ViTriView
 {
+    /// <summary>1.198: tab riêng "Chuyển sang An An" (trước là mục ẩn trong ⋯ Thêm): giải thích + nút mở hộp trừ nhanh.</summary>
+    private Control BuildChuyenAnAn()
+    {
+        var go = new Button { Content = "Trừ nhanh tồn An An…", Classes = { "primary" }, IsEnabled = App.Services.AnAn.CanEdit };
+        go.Click += async (_, _) => await TruAnAn();
+        return new ScrollViewer { Content = new StackPanel { Spacing = 8, Margin = new Thickness(0, 6, 0, 0), MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left, Children =
+        {
+            new TextBlock { Text = "Chuyển phiếu xuất vị trí sang phiếu XUẤT của Tồn kho An An", FontWeight = Avalonia.Media.FontWeight.Bold, FontSize = 15 },
+            new TextBlock { Classes = { "muted" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Text = "Dùng tạm để xuất báo cáo An An nhanh khi phần mềm chưa cập nhật kịp, không dùng thường xuyên.\n• Chọn phiếu vị trí → xem trước (ghép theo mã · đặc tính · hợp đồng, không theo lô / vị trí).\n• Tạo phiếu xuất An An và trừ ngay; muốn quay lại: Tồn kho An An › Phiếu xuất › Hủy trừ.\n• Phiếu đã trừ được đánh dấu ✔ để tránh trừ trùng." },
+            go,
+        } } };
+    }
+
     private async Task TruAnAn()
     {
         var an = App.Services.AnAn;
