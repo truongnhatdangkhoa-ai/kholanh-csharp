@@ -243,6 +243,22 @@ public class LichXuatTests : IDisposable
     }
 
     [Fact]
+    public void List_tu_ton_kho_bo_sung_size_va_ngay_moi_khong_dung_so_cu()
+    {
+        var old = new KhoLanh.Core.PhieuKho.ListData { Ok = true, Lsx = "26.11.044", Sizes = { new() { Size = "5L30", Ten = "Tôm sushi", Ma = "M1" } } };
+        old.Rows.Add(new() { Date = "04.10.2026", Iso = "2026-10-04", Qty = { ["5L30"] = 430 }, Total = 430 });
+        var fresh = new KhoLanh.Core.PhieuKho.ListData { Ok = true, Lsx = "26.11.044", Sizes = { new() { Size = "5L30", Ten = "khác", Ma = "M2" }, new() { Size = "6L40", Ten = "Tôm B", Ma = "M3" } } };
+        fresh.Rows.Add(new() { Date = "04.10.2026", Iso = "2026-10-04", Qty = { ["5L30"] = 999, ["6L40"] = 120 } });
+        fresh.Rows.Add(new() { Date = "07.10.2026", Iso = "2026-10-07", Qty = { ["6L40"] = 50 } });
+        var (ns, nc) = LichXuatService.MergeFromStock(old, fresh);
+        Assert.Equal(1, ns); Assert.Equal(2, nc);
+        Assert.Equal(new[] { "5L30", "6L40" }, old.Sizes.Select(z => z.Size));
+        Assert.Equal("M1", old.Sizes[0].Ma);
+        Assert.Equal(430, old.Rows[0].Qty["5L30"]); Assert.Equal(550, old.Rows[0].Total); Assert.Equal(2, old.Rows.Count);
+        Assert.Equal((0, 0), LichXuatService.MergeFromStock(old, fresh));
+    }
+
+    [Fact]
     public void Do_tpc_them_lich_tao_list_va_phieu()
     {
         SeedAnAn();
