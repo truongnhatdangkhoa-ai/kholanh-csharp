@@ -183,6 +183,21 @@ public class PhoneSyncTests : IDisposable
         Assert.Empty(r1.Errors); Assert.True(r1.Skipped >= 8, "bỏ qua " + r1.Skipped);
         Assert.True(ps.TableWrites - w0 <= 2, $"ghi thêm {ps.TableWrites - w0} bảng"); // chỉ còn Meta + (nếu có) bảng luôn đổi
         Assert.Equal(r0.Rows["M01"], r1.Rows["M01"]);                         // số dòng vẫn báo đủ
+        {   // 1.208: dựng báo cáo 2 lần cách nhau 1 giây → chữ ký nội dung phải giống nhau (file .xlsx ghi giờ tạo trong docProps)
+            var a = ps.BuildReportM01()!; await Task.Delay(1100); var b = ps.BuildReportM01()!;
+            string Ents(string b64) { using var z = new System.IO.Compression.ZipArchive(new MemoryStream(Convert.FromBase64String(b64))); return string.Join("\n", z.Entries.Where(e => !e.FullName.StartsWith("docProps/") && !e.FullName.StartsWith("package/services/") && e.FullName != "_rels/.rels").Select(e => { using var st = e.Open(); using var m = new MemoryStream(); st.CopyTo(m); var t = System.Text.Encoding.UTF8.GetString(m.ToArray()); return e.FullName + " " + t.Length + " " + (t.Length < 600 ? t : t.GetHashCode().ToString()); })); }
+            for (var i = 0; i < a.Files.Count; i++)
+                if (PhoneSyncService.ContentSig(a.Files[i].B64) != PhoneSyncService.ContentSig(b.Files[i].B64))
+                {
+                    var ea = Ents(a.Files[i].B64).Split('\n'); var eb = Ents(b.Files[i].B64).Split('\n');
+                    throw new Exception("khác: " + string.Join(" || ", ea.Zip(eb).Where(x => x.First != x.Second).Select(x => x.First + " <> " + x.Second)));
+                }
+        }
+        // 1.208: lượt định kỳ không đổi chỉ còn 1 lệnh Google (ghi Meta) — không hỏi lại bảng / đọc Meta / tài khoản
+        var c0 = _fake.Calls.Count; var r1b = await ps.PushAsync(all, default, skipUnchanged: true);
+        Assert.Empty(r1b.Errors);
+        Assert.True(_fake.Calls.Count - c0 <= 2, "lệnh Google: " + string.Join(",", _fake.Payloads.Skip(c0).Select(p => p["action"] + ":" + p["name"])));
+        Assert.DoesNotContain("pc.ensureTabs", _fake.Calls.Skip(c0)); Assert.DoesNotContain("pc.readTable", _fake.Calls.Skip(c0));
         // sửa dữ liệu 1 module → chỉ bảng đó được ghi
         var w1 = ps.TableWrites;
         _s.Lan.Write("ton-kho-gui", new Dictionary<string, JsonArray?> { ["DuLieuChinh"] = A(new JsonObject { ["Mã hàng"] = "MOI1", ["Tên hàng"] = "TÔM", ["Số lô"] = "L", ["Size"] = "50", ["Phiếu nhập/Voucher"] = "V", ["Số kiện"] = 5, ["Trọng Lượng (KG)"] = 50 }) });

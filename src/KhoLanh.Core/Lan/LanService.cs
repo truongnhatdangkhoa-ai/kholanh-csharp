@@ -96,7 +96,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
     public string? ServerAddress => _server is { } sv ? (_goodEp.TryGetValue(string.Join(";", sv.Addrs), out var g) ? g : sv.Addrs.FirstOrDefault()) : null;
     /// <summary>Máy vừa gọi tới. <paramref name="ViaNet"/> = nối qua Internet (đường hầm Cloudflare, 1.118) — <paramref name="NetIp"/> là IP công khai
     /// của nó (có thể trống); false = nối trong mạng LAN.</summary>
-    public record Seen(string Id, string Name, string Role, string Addr, DateTime At, bool ServerDown, int Pending, string User = "", bool ViaNet = false, string NetIp = "");
+    public record Seen(string Id, string Name, string Role, string Addr, DateTime At, bool ServerDown, int Pending, string User = "", bool ViaNet = false, string NetIp = "", DateTime? PendingSince = null);
 
     public LanService(Database db, ModuleStore store, SettingsService settings, Session session, AuditService audit)
     {
@@ -564,9 +564,11 @@ public sealed partial class LanService : ISheetSource, IDisposable
             if (fromRole is RoleServer or RoleStandby && req["a"] is JsonArray)
                 Learn(new JsonArray(new JsonObject { ["id"] = from, ["name"] = req["mn"]?.ToString() ?? "", ["role"] = fromRole, ["addrs"] = new JsonArray(addrs.Select(x => (JsonNode)x).ToArray()) }));
             var prev = _seen.GetValueOrDefault(from);
+            var pendNow = req["pend"]?.GetValue<int>() ?? prev?.Pending ?? 0;
+            var pendSince = pendNow > 0 ? (prev is { Pending: > 0, PendingSince: { } ps } ? ps : DateTime.Now) : (DateTime?)null;   // 1.208: từ lúc nào máy con liên tục còn bảng chờ
             _seen[from] = new Seen(from, req["mn"]?.ToString() ?? "", fromRole, string.Join(";", addrs), DateTime.Now,
                 op == "beat" ? req["down"]?.GetValue<bool>() ?? false : prev?.ServerDown ?? false,
-                req["pend"]?.GetValue<int>() ?? prev?.Pending ?? 0, req["u"]?.ToString() ?? "", netIp is not null, netIp ?? "");
+                pendNow, req["u"]?.ToString() ?? "", netIp is not null, netIp ?? "", pendSince);
         }
         if (op == "hello") return Hello();
         if (op == "beat") return new JsonObject { ["ok"] = true };
