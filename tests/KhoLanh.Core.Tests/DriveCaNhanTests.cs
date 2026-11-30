@@ -49,6 +49,14 @@ public class DriveCaNhanTests : IDisposable
         string.Join(",", JsonNode.Parse(s.Modules.ReadVersioned("ton-kho-an-an", "S").Json)!.AsArray().Select(r => r!["ma"]!.ToString()));
 
     [Fact]
+    public void Mac_dinh_Gmail_sao_luu_va_Gmail_ca_nhan_la_hai_tai_khoan_rieng()
+    {
+        var s = Machine("rieng");
+        Assert.Null(s.LuuTru.SharedLogin); Assert.Null(s.LuuTru.ShareLogin);
+        Assert.Null(s.DriveCaNhan.SharedLogin); Assert.Null(s.DriveCaNhan.ShareLogin);
+    }
+
+    [Fact]
     public async Task Luu_tru_ca_nhan_va_Sao_luu_dung_chung_mot_dang_nhap_Google()
     {
         var s = Machine("chung"); var g = new FakeGoogle();

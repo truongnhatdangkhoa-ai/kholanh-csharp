@@ -418,7 +418,7 @@ public sealed class KetNoiView : UserControl, IPage, IKeepFresh
             : !client.Ok ? "Máy này chưa có Client ID Google — bấm Đăng nhập Gmail, Quản trị nhập 1 lần." : null;
         var b = Btn(c.Linked ? "Xem bản sao lưu" : "Đăng nhập Gmail", () => { MainWindow.Of(this)?.Navigate("dcn"); return Task.CompletedTask; }, c.Linked ? null : "primary");
         return Card("Gmail sao lưu (Google Drive)", "cloud", "#FDEDE4", kind, PillText(kind, "Đã kết nối"),
-            "Đăng nhập Gmail để app tự gửi bản sao lưu lên Google Drive của bạn. Máy hỏng vẫn lấy lại được dữ liệu.", detail, b);
+            "Đăng nhập Gmail để app tự gửi bản sao lưu lên Google Drive. Máy hỏng vẫn lấy lại được dữ liệu. (Tài khoản này RIÊNG — Gmail cá nhân của Lưu trữ cá nhân / Scan đăng nhập ở Công cụ › Lưu trữ cá nhân.)", detail, b);
     }
 
     private Border MailCard()

@@ -38,7 +38,7 @@ public sealed partial class ScanView
         tools.Children.Add(Btn("Làm mới", () => RefreshNhan(true)));
         tools.Children.Add(ToolRow.Gap());
         tools.Children.Add(Btn("Hiện mã ghép điện thoại…", ShowPairAsync, "Hiện mã QR để quét bằng điện thoại Android (làm 1 lần cho mỗi điện thoại)"));
-        var help = Muted("Trên điện thoại: Scan › chụp / chọn ảnh › «Gửi PDF về máy tính» (hoặc «Gửi ảnh gốc»). File lên thư mục KhoLanh_Scan trên Google Drive của bạn — cùng tài khoản Google đã đăng nhập ở Lưu trữ cá nhân / Sao lưu. Điện thoại chỉ cần ghép 1 lần bằng mã QR.");
+        var help = Muted("Trên điện thoại: Scan › chụp / chọn ảnh › «Gửi PDF về máy tính» (hoặc «Gửi ảnh gốc»). File lên thư mục KhoLanh_Scan trên Google Drive của bạn — tài khoản Google cá nhân đã đăng nhập ở Lưu trữ cá nhân. Điện thoại chỉ cần ghép 1 lần bằng mã QR.");
         var dock = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
         DockPanel.SetDock(tools, Dock.Top); dock.Children.Add(tools);
         DockPanel.SetDock(help, Dock.Top); help.Margin = new Thickness(0, 0, 0, 6); dock.Children.Add(help);
@@ -57,7 +57,7 @@ public sealed partial class ScanView
         _nBusy = true;
         try
         {
-            if (!Nhan.Linked) { _nItems = new(); ShowNhan(); _nStatus.Text = "Chưa đăng nhập Google. Vào Công cụ › Lưu trữ cá nhân (hoặc Hệ thống › Đồng bộ & sao lưu › Sao lưu) bấm Đăng nhập Google, rồi quay lại đây."; return; }
+            if (!Nhan.Linked) { _nItems = new(); ShowNhan(); _nStatus.Text = "Chưa đăng nhập Google. Vào Công cụ › Lưu trữ cá nhân, bấm Đăng nhập Google (Gmail cá nhân — riêng với Gmail sao lưu của app), rồi quay lại đây."; return; }
             if (say) _nStatus.Text = "Đang hỏi Google Drive…";
             _nItems = await Nhan.ListAsync();
             ShowNhan();

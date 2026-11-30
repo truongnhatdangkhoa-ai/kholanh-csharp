@@ -6,7 +6,7 @@ using KhoLanh.Core.Services;
 namespace KhoLanh.Core.Scan;
 
 /// <summary>
-/// 1.224: NHẬN ẢNH / PDF SCAN TỪ ĐIỆN THOẠI qua Google Drive cá nhân (cùng đăng nhập Google của Lưu trữ cá nhân / Sao lưu).
+/// 1.224: NHẬN ẢNH / PDF SCAN TỪ ĐIỆN THOẠI qua Google Drive cá nhân (đăng nhập Google CÁ NHÂN của Lưu trữ cá nhân — tách riêng với Gmail sao lưu của app, từ 1.226).
 /// Thư mục <c>KhoLanh_Scan</c> ở gốc Drive; điện thoại tải lên, PC liệt kê → tải về → chuyển vào <c>Da_nhan</c> (không nhận trùng).
 /// Điện thoại KHÔNG đăng nhập Google riêng: PC hiện mã QR <c>KLSCAN1:…</c> chứa Client OAuth + refresh token (cùng tài khoản Google) + mã thư mục —
 /// cùng Client nên quyền drive.file thấy chung file của nhau. Mã chỉ đi từ màn hình PC sang camera điện thoại, không qua Sheet / Apps Script.
@@ -25,9 +25,9 @@ public sealed class ScanNhanService
     private async Task<(string Access, string Dir, string Done)> OpenAsync(CancellationToken ct)
     {
         var cfg = _lt.Config;
-        if (!cfg.Linked) throw new BusinessException("Chưa đăng nhập Google — vào Hệ thống › Đồng bộ & sao lưu hoặc Công cụ › Lưu trữ cá nhân để đăng nhập Gmail của bạn.");
+        if (!cfg.Linked) throw new BusinessException("Chưa đăng nhập Google — vào Công cụ › Lưu trữ cá nhân, bấm Đăng nhập Google bằng Gmail cá nhân của bạn.");
         if (_lt.EnsureClient is { } ec) { try { await ec(ct); } catch { /* thiếu mạng: dùng Client đã có */ } }
-        if (!_lt.Client.Ok) throw new BusinessException("Máy chưa có Client ID Google — nhập ở Công cụ › Lưu trữ cá nhân (hoặc đăng nhập Gmail ở Hệ thống › Đồng bộ & sao lưu).");
+        if (!_lt.Client.Ok) throw new BusinessException("Máy chưa có Client ID Google — nhập ở Công cụ › Lưu trữ cá nhân.");
         var access = await _lt.Google.AccessAsync(_lt.Client, Secret.Unprotect(cfg.Refresh), ct);
         var dir = await _lt.Google.EnsureFolderAsync(access, "root", Folder, ct);
         var done = await _lt.Google.EnsureFolderAsync(access, dir, DoneFolder, ct);
