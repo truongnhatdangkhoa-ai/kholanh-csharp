@@ -1018,9 +1018,10 @@ public sealed partial class LichXuatService
         // 1.122: thư người tin cậy CÒN CHỜ (lượt trước chưa qua lưới an toàn, vd LSX chưa có lịch) cũng thử lại mỗi lượt quét như app cũ (emAuto chạy trên mọi thư chờ)
         var cutoffAuto = now.AddDays(-Math.Max(cfg.Days, 1));
         var pendTrusted = store.Where(r => r.TrangThai.Length == 0 && r.NhanLuc >= cutoffAuto).ToList();
-        // 2) Thư của người tin cậy qua lưới an toàn → tự áp
+        // 2) Thư của người tin cậy qua lưới an toàn → tự áp. 1.216: CHỈ thư nhận TRONG NGÀY — qua ngày hết hiệu lực tự động (còn ở Chờ duyệt để duyệt tay),
+        //    tránh việc người dùng sửa tay lịch rồi lượt quét sau áp lại thư cũ đè lên
         if (cfg.Auto && trust.Length > 0 && CanEdit)
-            foreach (var r in fresh.Concat(pendTrusted).Where(r => r.HanhDong is "tao" or "doi" or "huy" && LichXuatEmail.Trusted(r.NguoiGui, trust)).OrderBy(r => r.NhanLuc))
+            foreach (var r in fresh.Concat(pendTrusted).Where(r => r.HanhDong is "tao" or "doi" or "huy" && LichXuatEmail.Trusted(r.NguoiGui, trust) && r.NhanLuc.Date == now.Date).OrderBy(r => r.NhanLuc))
             {
                 if (LichXuatEmail.Guard(r, Rows, now).Length > 0) continue;
                 try { var msg = ApplyEmail(r, r.Ngay, r.Gio); r.TrangThai = "Đã duyệt"; r.XuLyLuc = now; r.TuDong = true; r.KetQua = "[Tự động · người tin cậy] " + msg; auto++; notes.Add($"{r.HanhDongTen} · {r.Lsx}: {msg}"); }
