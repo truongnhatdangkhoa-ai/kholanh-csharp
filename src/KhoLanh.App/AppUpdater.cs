@@ -91,6 +91,7 @@ public static class AppUpdater
             if (info is null) { if (!quiet) Progress?.Invoke($"Đang dùng bản mới nhất ({UpdateService.Current})."); return null; }
             if (!CanWriteHere()) throw new BusinessException($"Có bản {info.Version} nhưng không ghi được vào thư mục chứa KhoLanh.exe. Hãy chép KhoLanh.exe ra thư mục thường (VD Desktop\\KhoLanh) rồi mở lại.");
             var last = -1;
+            svc.Notice = m => Progress?.Invoke(m);
             await svc.DownloadAsync(info, Staged, new Progress<double>(p =>
             {
                 var pct = (int)(p * 100);
@@ -129,6 +130,7 @@ public static class AppUpdater
                 }
                 if (!UpdateService.IsNewerThanStaged(info, StagedVersion) || !CanWriteHere()) return null;
                 status.Report(($"Có bản mới hơn: {info!.Version}. Đang tải…", 0));
+                svc.Notice = m => status.Report((m, null));
                 await svc.DownloadAsync(info, Staged, new Progress<double>(p => status.Report(($"Đang tải bản {info.Version}: {(int)(p * 100)}%", p * 100))), ct);
                 File.WriteAllText(StagedMeta, JsonSerializer.Serialize(new { version = info.Version.ToString(), tag = info.Tag, notes = info.Notes, at = DateTime.Now }));
                 Ready?.Invoke(info.Version);
