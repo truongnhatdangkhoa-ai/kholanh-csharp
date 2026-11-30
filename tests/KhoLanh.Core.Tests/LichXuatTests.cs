@@ -187,7 +187,10 @@ public class LichXuatTests : IDisposable
         Assert.Equal("2026-11-30", rows[1].Ngay); Assert.Equal("08:30", rows[1].Gio);
         Assert.Equal("2026-11-25", rows[4].Ngay);
         // lưới an toàn: đổi lịch khi LSX chưa có lịch → giữ chờ duyệt
-        Assert.Contains("chưa có lịch", LichXuatEmail.Guard(rows[1], new List<Lich>(), Now));
+        // 1.215: thư ghi rõ cả ngày + giờ kéo đóng (rows[1]: 30/11 8h30) → tự tạo lịch; thiếu giờ thì vẫn chờ
+        Assert.Equal("", LichXuatEmail.Guard(rows[1], new List<Lich>(), Now));
+        var thieuGio = new LichXuatEmail.Row { HanhDong = "doi", Ngay = rows[1].Ngay, Gio = "", Lsx = rows[1].Lsx, GhiChu = rows[1].GhiChu };
+        Assert.Contains("chưa có lịch", LichXuatEmail.Guard(thieuGio, new List<Lich>(), Now));
         Assert.Equal("", LichXuatEmail.Guard(rows[1], new List<Lich> { L("a", "2026-11-28", "LSX 26.11.020") }, Now));
         Assert.Equal("tao", LichXuatEmail.ThuDoc("", "LSX 26.11.020 - ETD 28/11", Now).HanhDong);
     }

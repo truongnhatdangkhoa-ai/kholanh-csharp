@@ -214,7 +214,10 @@ public static class LichXuatEmail
         {
             if (p.Kind == PlanKind.Choose) return "LSX " + p.Code + " đã có lịch ngày " + string.Join(", ", p.Cands.Select(x => LichXuatCore.Vn(x.Ngay))) +
                 " (có thể đã sửa tay, hoặc nhiều cont) — duyệt tay để chọn chuyển lịch cũ hay giữ cả hai";
-            if (r.HanhDong == "doi" && p.Kind == PlanKind.Add) return "LSX " + p.Code + " chưa có lịch";
+            // 1.215: thư trả lời ghi RÕ cả ngày lẫn giờ kéo đóng / xuất hàng mà LSX chưa có lịch (thư đầu chuỗi không có ngày ETD) → tự tạo lịch;
+            // thiếu giờ / không nói rõ kéo đóng → vẫn giữ chờ duyệt
+            if (r.HanhDong == "doi" && p.Kind == PlanKind.Add && !(r.Gio.Length > 0 && Strong.IsMatch(Norm(r.GhiChu))))
+                return "LSX " + p.Code + " chưa có lịch";
         }
         return "";
     }
