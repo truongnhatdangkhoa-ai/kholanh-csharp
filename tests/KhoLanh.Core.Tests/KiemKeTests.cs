@@ -178,6 +178,16 @@ public class KiemKeTests : IDisposable
         Kk.SetStockSrc("live");
         Assert.Equal(Thua, Kk.T.Rows.Single(r => r.Key == A).Status);
 
+        // 1.220: nguồn tồn = file người dùng nạp (không đụng module Tồn kho An An)
+        var hd = new[] { "Item ID", "Mã hàng", "Tên hàng", "Đặc tính", "Hợp đồng", "ĐVT", "Tồn cuối", "Trọng lượng" };
+        Assert.Equal(1, Kk.LoadStockFile(hd, new List<string[]> { new[] { "1", A, "Tôm", "MKS", "XXX", "Ctn", "7", "10" } }, "FILE.xlsx", "28/11/2026"));
+        Assert.Equal("snap", Kk.StockSrc);
+        Assert.Equal(7, Kk.Stock.Single().Ton);
+        Assert.Contains("FILE.xlsx", Kk.SnapInfo);
+        Assert.Equal(3, Kk.StockLive.Count);   // module An An giữ nguyên
+        Assert.Throws<BusinessException>(() => Kk.LoadStockFile(hd, new List<string[]>(), "R.xlsx", ""));
+        Kk.SetStockSrc("live");
+
         // chốt: khóa thay đổi, lưu bản chốt, hủy chốt cần lý do
         Assert.Throws<BusinessException>(() => Kk.DoChot(" "));
         var c = Kk.DoChot("chốt cuối tháng");

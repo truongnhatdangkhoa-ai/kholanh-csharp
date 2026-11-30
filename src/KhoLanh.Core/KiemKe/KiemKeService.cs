@@ -275,6 +275,24 @@ public sealed class KiemKeService
         return StockLive.Count;
     }
 
+    /// <summary>1.220: nguồn tồn = FILE người dùng nạp (đúng mẫu file Tồn kho An An: tiêu đề tự dò, phân loại như module) — chỉ lưu riêng ở Đối chiếu
+    /// (cùng chỗ bản chụp tồn), KHÔNG ghi vào module Tồn kho An An.</summary>
+    public int LoadStockFile(IReadOnlyList<string> headers, IReadOnlyList<string[]> data, string fileName, string dataDate)
+    {
+        RequireEdit(); RequireOpen();
+        string[] grp;
+        try { grp = PhanLoaiM1.Classify(headers.ToList(), data.ToList(), new Dictionary<int, string>(), CustomFilters()).Primary; } catch { grp = Array.Empty<string>(); }
+        var stock = MakeStock(headers, data, grp);
+        if (stock.Count == 0) throw new BusinessException("File không có dòng tồn nào đọc được — cần cột “Mã hàng” và “Tồn cuối” như file Tồn kho An An.");
+        var rows = new JsonArray(stock.Select(x => (JsonNode)new JsonObject { ["ma"] = x.Ma, ["ten"] = x.Ten, ["hd"] = x.Hd, ["dt"] = x.Dt, ["nhom"] = x.Nhom, ["ton"] = x.Ton, ["tl"] = x.Tl is { } t ? t : "" }).ToArray());
+        var meta = new JsonObject { ["at"] = Iso(), ["file"] = fileName, ["date"] = dataDate, ["n"] = stock.Count, ["origin"] = new JsonObject { ["type"] = "file", ["label"] = "file người dùng nạp" }, ["by"] = UserName };
+        _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetSnap] = rows, [SheetSnapMeta] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
+        StockSnap = stock; SnapInfo = $"{fileName} (dữ liệu ngày {dataDate}) · nạp {AtText(S(meta["at"]))} · {UserName}";
+        StockSrc = "snap"; SaveState(); Recompute();
+        Log("nạp file tồn làm nguồn đối chiếu", $"{stock.Count} dòng, file {fileName}");
+        return stock.Count;
+    }
+
     public void SaveKeToan(IEnumerable<KtRow> rows, string src)
     {
         RequireEdit(); RequireOpen();

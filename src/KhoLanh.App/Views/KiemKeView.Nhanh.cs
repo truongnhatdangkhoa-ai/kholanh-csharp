@@ -81,7 +81,7 @@ public sealed partial class KiemKeView
         var srcs = new StackPanel { Spacing = 3 };
         void Src(string name, bool ok, string sub) => srcs.Children.Add(new TextBlock { Text = (ok ? "✓ " : "○ ") + name + " — " + sub, FontSize = 12.5, Foreground = ok ? AppTheme.Brush("#1E7B34") : AppTheme.Muted, TextWrapping = TextWrapping.Wrap });
         Src("Kiểm kê", C.HasKK, C.HasKK ? $"{C.NPages} trang · {Svc.Lines.Count:#,0} dòng" : "chọn ở tab Số liệu kiểm kê");
-        Src("Tồn kho An An", C.HasAn, C.HasAn ? (Svc.StockSrc == "snap" ? "bản chụp tồn " + Svc.SnapInfo : $"{Svc.StockFile} · ngày {Svc.StockDate}") : "chưa nạp");
+        Src("Tồn kho (file nạp, mẫu An An)", C.HasAn, C.HasAn ? (Svc.StockSrc == "snap" ? Svc.SnapInfo : $"{Svc.StockFile} · ngày {Svc.StockDate}") : "chưa nạp");
         Src("Kế toán", C.HasKT, C.HasKT ? $"{Svc.Kt.Map.Count:#,0} mã" : "chưa nạp (không bắt buộc)");
         Src("Tồn kho gửi", Svc.GuiOn && Svc.Gui.Map.Count > 0, Svc.GuiOn ? (Svc.GuiInfo.Length > 0 ? Svc.GuiInfo : "đã bật") : "chưa cộng vào đối chiếu (không bắt buộc)");
         _nSide.Children.Add(Card(srcs));
@@ -257,12 +257,10 @@ public sealed partial class KiemKeView
                     {
                         case KkNhanh.An:
                         {
-                            if (!s.AnAn.CanEdit) throw new BusinessException("Cần quyền Sửa của module Tồn kho An An để nạp file tồn.");
-                            await Task.Run(() => { if (!s.AnAn.Loaded) s.AnAn.Load(); });
-                            var pv = await Task.Run(() => s.AnAn.Preview(path));
-                            if (pv.Blocking) throw new BusinessException("File có lỗi nặng: " + string.Join("; ", pv.Check.Errors.Take(3)));
-                            if (pv.Warns.Count > 0 && !await Ui.Confirm(this, $"“{name}” (Tồn kho An An) có cảnh báo:\n\n• " + string.Join("\n• ", pv.Warns.Take(6)) + "\n\nVẫn nạp?", "Nạp Tồn kho An An", "Vẫn nạp")) { Say("Bỏ qua " + name); continue; }
-                            await Task.Run(() => s.AnAn.Commit(pv));
+                            // 1.220: nguồn tồn = chính file này (đọc theo mẫu file Tồn kho An An), không ghi đè module Tồn kho An An
+                            var pr = await Task.Run(() => Core.TonKho.AnAnData.Prepare(Core.TonKho.SheetText.Read(path) is { } bk && bk.SheetNames.Count > 0 ? bk.Sheets[bk.SheetNames[0]] : new List<string[]>()));
+                            var dd = Core.TonKho.DataDate.Guess(name);
+                            await Task.Run(() => Svc.LoadStockFile(pr.Headers, pr.Rows, name, dd));
                             break;
                         }
                         case KkNhanh.Gui:
