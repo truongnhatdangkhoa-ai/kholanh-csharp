@@ -36,6 +36,8 @@ public sealed class WarehouseMap : Control
     public static readonly IBrush EmptyBg = AppTheme.Card;
     public static readonly IBrush OneBg = AppTheme.Brush("#CDEBD3");
     public static readonly IBrush ManyBg = AppTheme.Brush("#FFE2A0");
+    /// <summary>1.212: ô có nhóm vượt ngưỡng kiện / pallet (nghi gộp nhiều pallet vào 1 ô).</summary>
+    public static readonly IBrush KienBg = AppTheme.Brush("#FFC58A");
     public static readonly IBrush OverBg = AppTheme.Brush("#F6B5A8");
     private static readonly IBrush Grid = AppTheme.Brush("#C9D3DE");
     private static readonly IBrush Head = AppTheme.Brush("#0B2A45");
@@ -148,7 +150,7 @@ public sealed class WarehouseMap : Control
         foreach (var (r, p) in _cells)
         {
             var st = Status(p); var over = IsOverPos?.Invoke(p) ?? false;
-            var bg = Fill?.Invoke(p) ?? (st == "e" ? EmptyBg : over ? OverBg : st == "mm" ? ManyBg : OneBg);
+            var bg = Fill?.Invoke(p) ?? (st == "e" ? EmptyBg : over ? OverBg : st == "mm" ? ManyBg : KienOver(p) ? KienBg : OneBg);
             dc.DrawRectangle(bg, CellPen, r);
             var text = CellText?.Invoke(p) ?? "";
             if (text.Length > 0) dc.DrawText(Txt(text, 10.5, Head, false, CW - 6), new Point(r.X + 3, r.Y + 5));

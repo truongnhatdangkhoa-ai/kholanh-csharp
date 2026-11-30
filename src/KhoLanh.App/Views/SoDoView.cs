@@ -61,7 +61,7 @@ public sealed partial class SoDoView : UserControl, IPage
     private List<Pos> _listRows = new();
     private readonly StackPanel _det2 = new() { Spacing = 6 };
     private static readonly (string Key, string Text)[] StFilters =
-        { ("", "Tất cả trạng thái"), ("e", "Trống"), ("u", "Có hàng (1 size)"), ("mm", "Nhiều mã (khác size / mặt hàng)"), ("ov", "Tầng vượt mức"), ("near", "Gần đầy (≥ 75%)"), ("full", "Đầy / vượt") };
+        { ("", "Tất cả trạng thái"), ("e", "Trống"), ("u", "Có hàng (1 size)"), ("mm", "Nhiều size / nhóm (khác size / mặt hàng)"), ("kien", "Quá 60 kiện (nghi gộp pallet)"), ("ov", "Tầng vượt mức"), ("near", "Gần đầy (≥ 75%)"), ("full", "Đầy / vượt") };
 
     // ---------- tab Chưa có vị trí
     private readonly GridModel _zm = new() { ReadOnly = true };
@@ -340,7 +340,9 @@ public sealed partial class SoDoView : UserControl, IPage
         _kpi.Children.Add(Kpi("Tổng vị trí", c.All.ToString("#,0", Ui.Vi)));
         _kpi.Children.Add(Kpi("Ô trống", c.E.ToString("#,0", Ui.Vi), AppTheme.Brush("#5D6B78")));
         _kpi.Children.Add(Kpi("Có hàng (1 size)", c.U.ToString("#,0", Ui.Vi), AppTheme.Brush("#2E7D32"), "Ô có hàng cùng 1 mặt hàng + 1 size (có thể nhiều mã)"));
-        _kpi.Children.Add(Kpi("Nhiều mã", c.Mm.ToString("#,0", Ui.Vi), AppTheme.Brush("#B26A00"), "Cảnh báo: ô có từ 2 size, hoặc cùng size nhưng khác mặt hàng. Nhiều mã cùng size cùng mặt hàng không cảnh báo."));
+        _kpi.Children.Add(Kpi("Nhiều size / nhóm", c.Mm.ToString("#,0", Ui.Vi), AppTheme.Brush("#B26A00"), "Cảnh báo: ô có từ 2 size, hoặc cùng size nhưng khác mặt hàng (ghi \"2 nhóm\"). Nhiều mã cùng size cùng mặt hàng không cảnh báo."));
+        var nk = list.Count(KienOver);
+        _kpi.Children.Add(Kpi($"Quá {KienMax:0} kiện", nk.ToString("#,0", Ui.Vi), nk > 0 ? AppTheme.Brush("#C25A00") : null, $"Ô có nhóm cùng mặt hàng + size trên {KienMax:0} kiện (1 pallet thường tối đa {KienMax:0} kiện) — nghi gộp nhiều pallet vào 1 ô. Con số tham khảo."));
         _kpi.Children.Add(Kpi("Tầng vượt mức", c.Ov.ToString("#,0", Ui.Vi), c.Ov > 0 ? AppTheme.Brush("#C0392B") : null, "Tầng có số pallet lớn hơn số khoang"));
         _kpi.Children.Add(Kpi("Lấp đầy ô", c.Fill + "%", Accent, "Số ô có hàng / tổng số ô"));
         _kpi.Children.Add(Kpi("Pallet / sức chứa", $"{used:#,0} / {cap:#,0}", null, "Pallet = mỗi nhóm cùng loại + cùng size trong 1 ô; sức chứa = số khoang × số tầng"));
@@ -382,7 +384,14 @@ public sealed partial class SoDoView : UserControl, IPage
         var chips = new WrapPanel { ItemSpacing = 6, LineSpacing = 4 };
         chips.Children.Add(Pill(StatusLabel(st), st == "e" ? WarehouseMap.EmptyBg : st == "u" ? WarehouseMap.OneBg : WarehouseMap.ManyBg));
         if (Svc.PosLock(p) is { } lk) chips.Children.Add(Pill("🔒 khóa kiểm kê " + lk.Ts.Replace('T', ' '), GrayBg));
+        if (KienOver(p)) chips.Children.Add(Pill("⚠ quá " + KienMax.ToString("0") + " kiện", WarehouseMap.KienBg));
         host.Children.Add(chips);
+        if (KienOver(p))
+        {
+            var lines = KienOverList(p).Select(o => $"• {SoDoService.GrpName(o.Grp)}: {o.Kien:#,0.##} kiện (≈ {o.Pal} pallet nếu mỗi pallet tối đa {KienMax:0})");
+            host.Children.Add(new Border { Background = WarehouseMap.KienBg, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6),
+                Child = new TextBlock { Text = "Cùng mặt hàng + size mà nhiều hơn 1 pallet:\n" + string.Join("\n", lines) + "\nÔ này có thể đang gộp nhiều pallet — kiểm tra lại (con số tham khảo).", TextWrapping = TextWrapping.Wrap, FontSize = 12 } });
+        }
         KkDetail(host, p);
 
         if (!p.Z && Svc.B.Tang.TryGetValue(p.TangKey, out var m))
@@ -485,7 +494,7 @@ public sealed partial class SoDoView : UserControl, IPage
         bar.Children.Add(KkBar());
         bar.Children.Add(_legendKk);
         var std = bar; bar = _legendStd; std.Children.Add(_legendStd);
-        Legend("Trống", WarehouseMap.EmptyBg); Legend("Có hàng", WarehouseMap.OneBg); Legend("Nhiều mã", WarehouseMap.ManyBg); Legend("Tầng vượt mức", WarehouseMap.OverBg);
+        Legend("Trống", WarehouseMap.EmptyBg); Legend("Có hàng", WarehouseMap.OneBg); Legend("Nhiều size / nhóm", WarehouseMap.ManyBg); Legend("Quá 60 kiện / nhóm", WarehouseMap.KienBg); Legend("Tầng vượt mức", WarehouseMap.OverBg);
         Legend("Cột mức đầy tầng: xanh còn chỗ · vàng gần đầy · cam đầy · đỏ vượt", new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
@@ -507,9 +516,11 @@ public sealed partial class SoDoView : UserControl, IPage
     {
         if (p.It.Count == 0) return "";
         // 1.89: chỉ ghi "N mã" khi cảnh báo (khác size / mặt hàng); nhiều mã cùng size cùng mặt hàng → ghi size như ô 1 mã
-        if (Status(p) == "mm") return $"{CodeCount(p)} mã";
+        // 1.212: ô nhiều nhóm → "2 size" / "2 nhóm" (không ghi "2 mã"); nhóm vượt 60 kiện → thêm "⚠ n"
+        var warn = KienOver(p) ? " ⚠" + (p.GKien.Values.Max()).ToString("0", Ui.Vi) : "";
+        if (Status(p) == "mm") return GroupText(p) + (warn.Length > 0 ? " ⚠" : "");
         var x = p.It[0]; var s = Size(x);
-        return s.Length > 0 ? s : x.Ma.Length > 6 ? "…" + x.Ma[^6..] : x.Ma;
+        return (s.Length > 0 ? s : x.Ma.Length > 6 ? "…" + x.Ma[^6..] : x.Ma) + warn;
     }
     private void RenderMap()
     {
@@ -588,7 +599,7 @@ public sealed partial class SoDoView : UserControl, IPage
             var tg = Svc.B.Tang.GetValueOrDefault(p.TangKey); var (pct, lv) = FillLevel(p, Svc.B);
             return new[]
             {
-                p.Code, StatusLabel(Status(p)), string.Join(" · ", p.It.Select(x => Ma(x.Ma, x.Ten))), string.Join(" · ", p.It.Select(x => x.Lo).Where(l => l.Length > 0).Distinct()),
+                p.Code, StatusLabel(Status(p)) + (KienOver(p) ? " · quá " + KienMax.ToString("0") + " kiện" : ""), string.Join(" · ", p.It.Select(x => Ma(x.Ma, x.Ten))), string.Join(" · ", p.It.Select(x => x.Lo).Where(l => l.Length > 0).Distinct()),
                 string.Join(" + ", p.Tot.Select(t => Q(t.Sl) + " " + t.Dv)), p.It.Count > 0 ? Kg(p.Net) : "", tg is null ? "" : $"{tg.Used}/{tg.Nk}", lv.Length > 0 ? pct + "% " + LvText(lv) : "",
             };
         }).ToList();

@@ -184,6 +184,8 @@ public static class SoDoCore
     {
         public string Kho = "", Khu = "", Code = ""; public int D, T, K, Nk; public bool Z;
         public List<Item> It = new(); public int Pal; public List<Grp> Grps = new(); public List<(string Dv, double Sl)> Tot = new(); public double Net;
+        /// <summary>1.212: tổng KIỆN theo từng nhóm (mặt hàng + size) trong ô — 1 pallet chất tối đa <see cref="KienMax"/> kiện (tham khảo).</summary>
+        public Dictionary<string, double> GKien = new();
         public string TangKey => $"{Kho}.{Khu}.{Two(D)}.{T}";
     }
     public sealed class Tang { public int Used, Nk; public List<Pos> Pos = new(); }
@@ -228,6 +230,7 @@ public static class SoDoCore
                 tot[x.Dv] = tot.GetValueOrDefault(x.Dv) + x.Sl; net += x.Net;
             }
             p.Tot = order.Select(dv => (dv, R2(tot[dv]))).ToList(); p.Net = R2(net);
+            foreach (var x in p.It.Where(x => x.Dv == "kiện")) { var g = grpOf(x.Ma, x.Ten); if (g.Length == 0) g = x.Ma; p.GKien[g] = R2(p.GKien.GetValueOrDefault(g) + x.Sl); }
             p.Grps = PalGroups(p.It.Select(x => (x.Ma, x.Ten)), grpOf); p.Pal = p.Z ? 0 : p.Grps.Count;
             if (p.Z) continue;
             if (!b.Tang.TryGetValue(p.TangKey, out var m)) b.Tang[p.TangKey] = m = new Tang { Nk = p.Nk };
@@ -242,6 +245,21 @@ public static class SoDoCore
         foreach (var (ma, ten) in items) { var g = grpOf(ma, ten); if (g.Length == 0) g = ma; if (!n.ContainsKey(g)) order.Add(g); n[g] = n.GetValueOrDefault(g) + 1; }
         return order.Select(g => new Grp(g, n[g], 1)).ToList();
     }
+    /// <summary>1.212: 1 pallet chất tối đa chừng này kiện (con số THAM KHẢO để cảnh báo, không chặn gì). Mặc định 60.</summary>
+    public static double KienMax { get; set; } = 60;
+    /// <summary>Ô có nhóm (cùng mặt hàng + size) vượt <see cref="KienMax"/> kiện — nghi gộp nhiều pallet vào 1 ô.</summary>
+    public static bool KienOver(Pos p) => !p.Z && p.GKien.Values.Any(v => v > KienMax + 1e-9);
+    /// <summary>Các nhóm vượt ngưỡng kiện, nhiều nhất trước: (tên nhóm, kiện, số pallet ước tính = ⌈kiện / ngưỡng⌉).</summary>
+    public static List<(string Grp, double Kien, int Pal)> KienOverList(Pos p) =>
+        p.GKien.Where(kv => kv.Value > KienMax + 1e-9).OrderByDescending(kv => kv.Value).Select(kv => (kv.Key, kv.Value, (int)Math.Ceiling(kv.Value / KienMax - 1e-9))).ToList();
+    /// <summary>Nhãn ô nhiều nhóm: các nhóm khác SIZE → "2 size" / "3 size"; có nhóm cùng size khác mặt hàng (hoặc không rõ size) → "2 nhóm".</summary>
+    public static string GroupText(Pos p)
+    {
+        var n = GroupCount(p);
+        if (p.Grps.Count == 0) return $"{n} mã";
+        var sizes = p.Grps.Select(g => g.G.Contains('|') ? g.G[(g.G.IndexOf('|') + 1)..] : "").ToList();
+        return sizes.All(z => z.Length > 0) && sizes.Distinct().Count() == n ? $"{n} size" : $"{n} nhóm";
+    }
     public static bool IsOver(Pos p, Built b) => !p.Z && b.Tang.TryGetValue(p.TangKey, out var m) && m.Used > m.Nk;
     /// <summary>'e' trống · 'u' có hàng 1 nhóm · 'mm' nhiều mã CẦN CẢNH BÁO.
     /// 1.89: nhóm = cùng mặt hàng + cùng size (như pallet, <see cref="Pos.Grps"/>): 2 mã cùng size cùng mặt hàng → KHÔNG cảnh báo ('u');
@@ -251,7 +269,7 @@ public static class SoDoCore
     public static int GroupCount(Pos p) => p.Grps.Count > 0 ? p.Grps.Count : p.It.Select(x => x.Ma).Distinct().Count();
     /// <summary>Số mã khác nhau trong vị trí.</summary>
     public static int CodeCount(Pos p) => p.It.Select(x => x.Ma).Distinct().Count();
-    public static string StatusLabel(string s) => s == "e" ? "Trống" : s == "u" ? "Có hàng" : "Nhiều mã";
+    public static string StatusLabel(string s) => s == "e" ? "Trống" : s == "u" ? "Có hàng" : "Nhiều size / nhóm";
     public sealed record Counts(int All, int E, int U, int Mm, int Ov, int Fill);
     public static Counts CountsOf(IEnumerable<Pos> list, Built b)
     {
@@ -314,6 +332,7 @@ public static class SoDoCore
             if (f.St == "full" ? lv is not ("full" or "over") : lv is not ("near" or "full" or "over")) return false;
         }
         else if (f.St == "ov") { if (!IsOver(p, b)) return false; }
+        else if (f.St == "kien") { if (!KienOver(p)) return false; }
         else if (f.St.Length > 0 && f.St != "all" && Status(p) != f.St) return false;
         if (f.D > 0 && p.D != f.D) return false; if (f.T > 0 && p.T != f.T) return false; if (f.K > 0 && p.K != f.K) return false;
         if (f.Q.Length > 0)
