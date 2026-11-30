@@ -154,7 +154,8 @@ public class AppServices
             try { Backup.BackupTo(Path.Combine(Backup.AutoBackupFolder, $"truoc-tai-drive_{DateTime.Now:yyyy-MM-dd_HHmmss}.db")); } catch { }
         };
         LuuTru.EnsureClient = ct => Accounts.SyncGoogleClientAsync(ct);
-        LinkGoogleLogin(LuuTru, DriveCaNhan);
+        // 1.226: KHÔNG còn dùng chung đăng nhập — Gmail sao lưu của app và Gmail cá nhân (Lưu trữ cá nhân + Scan nhận từ điện thoại) là 2 tài khoản riêng.
+        // (LinkGoogleLogin giữ lại cho ai cần nối 2 bên; test cũ vẫn dùng.)
         Google = new GoogleSignIn(Settings);
         PhoneSync = new PhoneSync.PhoneSyncService(this);
         PhoneAccounts = new PhoneSync.PhoneAccounts(() => Lan, Session);
