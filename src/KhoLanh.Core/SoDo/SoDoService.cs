@@ -154,6 +154,12 @@ public sealed class SoDoService
         var s = p.Tag.Length > 0 ? p.Tag + (g is { } gy ? " (" + gy.Text + ")" : "") : "";
         _labelCache[ma] = s; return s;
     }
+    /// <summary>1.213: tách "NL 90 (8kg x1)" thành mã rút gọn "NL 90" + trọng lượng "8 kg" (Phiếu In vị trí: 2 cột riêng). Không có nhãn → ("", "").</summary>
+    public (string Tag, string Kg) LabelParts(string ma, string ten)
+    {
+        var p = SizeParts(ma, ten); if (p.Tag.Length == 0) return ("", "");
+        return (p.Tag, GoiY(ten) is { Kg: > 0 } g ? Nf(g.Kg, 3) + " kg" : "");
+    }
     /// <summary>Nhóm dùng chung pallet = cùng loại hàng + cùng size; không xác định → "" (mỗi mã 1 nhóm).</summary>
     public string GrpOf(string ma, string ten) { var p = SizeParts(ma, ten); return p.Size.Length > 0 ? (p.Pre.Length > 0 ? p.Pre : "?") + "|" + p.Size : ""; }
     public static string GrpName(string g) => g.Replace('|', ' ');
@@ -313,6 +319,8 @@ public sealed class SoDoService
     }
     public List<int> DayList(string kho, string khu) { var e = (Config.GetValueOrDefault(kho) ?? new()).FirstOrDefault(x => x.Khu == khu); return e is null ? new() : Enumerable.Range(1, e.D).ToList(); }
     private static string Nf(double v, int d = 2) => v.ToString(d == 3 ? "#,0.###" : "#,0.##", CultureInfo.InvariantCulture);
+    private string KkMa(string ma, string ten, bool rut) => rut && LabelParts(ma, ten).Tag is { Length: > 0 } t ? t : ma;
+    private string KkKg(string ma, string ten, double tl) => LabelParts(ma, ten).Kg is { Length: > 0 } k ? k : tl != 0 ? Nf(tl, 3) + " kg" : "";
     public string ShowMa(string ma, string ten, bool rut) => rut && Label(ma, ten) is { Length: > 0 } l ? l : ma;
 
     /// <summary>Dựng phiếu: theo sổ sách (mỗi mã 1 dòng, ô trống 1 dòng "trống", kèm đề xuất chuyển hàng lẫn size) hoặc phiếu trống (mỗi ô 1 dòng).</summary>
@@ -341,8 +349,8 @@ public sealed class SoDoService
                     pg.Rows.Add(new KkLine
                     {
                         Code = r.Code, Pos = r.Code, G = g, Lb = r.Known ? Label(r.Ma, r.Ten) : "", Mv = r.Known ? sugs[r.Code].GetValueOrDefault(g) ?? "" : "", First = r.First, Known = r.Known,
-                        M0 = r.Known ? r.Ma : "", T0 = r.Known ? r.Ten : "", Lo = r.Lo, Ma = r.Known ? ShowMa(r.Ma, r.Ten, rut) : "trống",
-                        Tl = r.Known && r.Tl != 0 ? Nf(r.Tl, 3) + " kg" : "", Sl = r.Known ? Nf(r.Sl0) + " " + (q?.Dv ?? "kiện") : "",
+                        M0 = r.Known ? r.Ma : "", T0 = r.Known ? r.Ten : "", Lo = r.Lo, Ma = r.Known ? KkMa(r.Ma, r.Ten, rut) : "trống",
+                        Tl = r.Known ? KkKg(r.Ma, r.Ten, r.Tl) : "", Sl = r.Known ? Nf(r.Sl0) + " " + (q?.Dv ?? "kiện") : "",
                     });
                 }
             k.Pages.Add(pg);

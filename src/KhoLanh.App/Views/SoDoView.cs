@@ -78,7 +78,7 @@ public sealed partial class SoDoView : UserControl, IPage
     private const int QDv = 4, QGk = 5;
 
     // ---------- tab Phiếu In vị trí
-    private readonly ComboBox _kKhu = new() { MinWidth = 90 }, _kDay = new() { MinWidth = 110 }, _kMode = new() { MinWidth = 140 };
+    private readonly ComboBox _kKieu = new() { MinWidth = 140 }, _kKhu = new() { MinWidth = 90 }, _kDay = new() { MinWidth = 110 }, _kMode = new() { MinWidth = 140 };
     private readonly GridModel _km = new();
     private readonly SheetGrid _kg;
     private readonly TextBlock _kInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
@@ -91,8 +91,8 @@ public sealed partial class SoDoView : UserControl, IPage
     private readonly List<Control> _kSoOnly = new(); // nút chỉ dùng ở tab Vị trí có hàng
     private static readonly GridColumn[] KkCols =
     {
-        new("d", "Dãy", 44) { ReadOnly = true }, new("vt", "Vị trí", 118), new("ma", "Mã hàng", 250),
-        new("tl", "Trọng lượng", 0) { ReadOnly = true },   // 1.133: ẩn (Mã hàng rút gọn đã có quy cách) — giữ cột rộng 0 để chỉ số cột / dữ liệu / Excel không đổi
+        new("d", "Dãy", 44) { ReadOnly = true }, new("vt", "Vị trí", 118), new("ma", "Mã hàng", 215),
+        new("tl", "Trọng lượng", 95),   // 1.213: cột riêng (1.133 từng ẩn vì nhãn rút gọn đã kèm quy cách; nay nhãn chỉ còn "NL 90")
         new("sl", "Số lượng", 95), new("ghi", "Ghi chú", 280), new("mv", "Đề xuất chuyển", 130) { ReadOnly = true },
     };
 
@@ -821,6 +821,14 @@ public sealed partial class SoDoView : UserControl, IPage
         // 1.71: tab "Vị trí trống (ghi tay)" = phiếu trắng MỌI vị trí theo sơ đồ (bỏ lựa chọn "Chỉ vị trí trống" — người dùng chốt).
         Combo(_kMode, new[] { "Mọi vị trí (phiếu trắng)" });
         _kMode.IsVisible = false;
+        Combo(_kKieu, new[] { "Mã rút gọn", "Mã 21 ký tự" });
+        _kKieu.SelectionChanged += async (_, _) =>
+        {
+            if (_loading || _k is null) return;
+            if (await KkCanLeave()) { _k = null; await KkEnsure(); return; }
+            _loading = true; _kKieu.SelectedIndex = _kKieu.SelectedIndex == 0 ? 1 : 0; _loading = false;   // giữ phiếu đang sửa: trả ô chọn về kiểu cũ
+        };
+        bar.Children.Add(Label("Mã hàng")); bar.Children.Add(_kKieu);
         bar.Children.Add(Label("Khu")); bar.Children.Add(_kKhu); bar.Children.Add(Label("Dãy")); bar.Children.Add(_kDay);
         bar.Children.Add(Btn("Tạo lại phiếu", async () => { if (await KkCanLeave()) { _k = null; await KkEnsure(); } }));
         foreach (var c in new[] { _kKhu, _kDay, _kMode })
@@ -933,7 +941,7 @@ public sealed partial class SoDoView : UserControl, IPage
             KkFillSelectors();
             var w = KkWant();
             if (w.Khu.Length == 0) { _kRows = new(); KkRender(); return Task.CompletedTask; }
-            _k = Svc.BuildKk(w.Kho, w.Khu, w.D, w.Mode, Rut); _kKey = w;
+            _k = Svc.BuildKk(w.Kho, w.Khu, w.D, w.Mode, _kKieu.SelectedIndex != 1); _kKey = w;
         }
         KkRender();
         return Task.CompletedTask;
