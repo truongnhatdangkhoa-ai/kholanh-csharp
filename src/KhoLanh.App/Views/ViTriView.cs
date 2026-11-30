@@ -152,15 +152,16 @@ public sealed partial class ViTriView : UserControl, IPage
         {
             Items =
             {
+                new TabItem { Header = "Nạp file", Content = new ScrollViewer { Content = _filePanel } },
                 new TabItem { Header = _edit ? "Lập phiếu xuất" : "Tồn theo vị trí", Content = BuildStock() },
                 new TabItem { Header = "Phiếu xuất", Content = BuildSlips() },
                 new TabItem { Header = "Lưu trữ theo ngày", Content = BuildArchive() },
                 new TabItem { Header = "Thống kê Size", Content = BuildStats() },
-                new TabItem { Header = "Nạp file", Content = new ScrollViewer { Content = _filePanel } },
                 new TabItem { Header = "Tra cứu đã xuất", Content = BuildDaXuat() },   // 1.132: thêm cuối — giữ số thứ tự tab cũ
                 new TabItem { Header = "Chuyển sang An An", Content = BuildChuyenAnAn() },   // 1.198: tab riêng cho "Trừ nhanh tồn An An"
             },
         };
+        _tabs.SelectedIndex = TLap;   // 1.221: Nạp file đứng đầu dải tab nhưng mở vào Lập phiếu
         _tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _tabs) && !_loading && Svc.Loaded) RenderTab(); };   // 1.172
         var top = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         DockPanel.SetDock(_status, Dock.Right);
@@ -227,10 +228,10 @@ public sealed partial class ViTriView : UserControl, IPage
         _loai.SelectedIndex = 0; _ngay.SelectedDate = DateTime.Today; _title.Text = ""; _gop.IsChecked = false;
         _loading = false;
         RenderAll();
-        if (Svc.Rows.Count == 0) _tabs.SelectedIndex = 4;
+        if (Svc.Rows.Count == 0) _tabs.SelectedIndex = TNap;
         if (OpenSlipId is { } id)
         {
-            OpenSlipId = null; _tabs.SelectedIndex = 1;
+            OpenSlipId = null; _tabs.SelectedIndex = TSlips;
             await Task.Delay(50);
             var i = _slipRows.FindIndex(x => x.Id == id);
             if (i >= 0) _sg.Select(i, 0); else _status.Text = $"Phiếu {id} không còn trong danh sách phiếu đang mở (xem tab Lưu trữ theo ngày).";
@@ -274,15 +275,17 @@ public sealed partial class ViTriView : UserControl, IPage
             : $"File: {i.FileName} · Ngày dữ liệu: {(i.DataDate.Length > 0 ? i.DataDate : "—")} · {Svc.Rows.Count:#,0} dòng · nạp lúc {Nap(i.ImportedAt)} · {Svc.Slips.Count} phiếu";
         RenderStock(); RenderDraft(); RenderTab();
     }
+    // 1.221: thứ tự tab (Nạp file đứng đầu); dùng hằng số, đừng viết số thẳng
+    private const int TNap = 0, TLap = 1, TSlips = 2, TArc = 3, TStats = 4, TDaXuat = 5, TChuyen = 6;
     private void RenderTab()
     {
         switch (_tabs.SelectedIndex)
         {
-            case 1: RenderSlips(); break;
-            case 2: RenderArchive(); break;
-            case 3: RenderStats(); break;
-            case 4: RenderFile(); break;
-            case 5: _ = RenderDaXuatAsync(); break;
+            case TSlips: RenderSlips(); break;
+            case TArc: RenderArchive(); break;
+            case TStats: RenderStats(); break;
+            case TNap: RenderFile(); break;
+            case TDaXuat: _ = RenderDaXuatAsync(); break;
         }
     }
     // =====================================================================================
@@ -399,10 +402,10 @@ public sealed partial class ViTriView : UserControl, IPage
         if (_xg is null || _xg.Row < 0 || _xg.Row >= _xRows.Count) return;
         var id = _xRows[_xg.Row].SlipId;
         if (id.Length == 0) { _status.Text = "Dòng này từ Excel kho gốc — không có phiếu trong app."; return; }
-        _tabs.SelectedIndex = 1; await Task.Delay(50);
+        _tabs.SelectedIndex = TSlips; await Task.Delay(50);
         var i = _slipRows.FindIndex(x => x.Id == id);
         if (i >= 0) { _sg.Select(i, 0); return; }
-        _tabs.SelectedIndex = 2; await Task.Delay(50);
+        _tabs.SelectedIndex = TArc; await Task.Delay(50);
         var g = _arcRows.FindIndex(a => a.Slips.Any(x => x.Id == id));
         if (g >= 0) _ag.Select(g, 0); else _status.Text = $"Không thấy phiếu {id} trong danh sách phiếu / lưu trữ.";
     }
@@ -894,7 +897,7 @@ public sealed partial class ViTriView : UserControl, IPage
         _loai.SelectedIndex = Array.FindIndex(ViTriService.Loai, l => l.Key == e.Loai) + 1;
         _ngay.SelectedDate = e.Ngay; _title.Text = e.Title; _gop.IsChecked = e.Gop; _onlyPick.IsChecked = true;
         _loading = false;
-        _tabs.SelectedIndex = 0;
+        _tabs.SelectedIndex = TLap;
         RenderAll();
     }
     private async Task ToggleSlip()
@@ -1145,7 +1148,7 @@ public sealed partial class ViTriView : UserControl, IPage
         catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex), "Không nạp được"); return; }
         Ui.RememberFile("vitri", path);
         _status.Text = $"Đã nạp {f.Rows.Count:#,0} dòng ({DateTime.Now:HH:mm:ss})"; RenderAll();
-        _tabs.SelectedIndex = 4;
+        _tabs.SelectedIndex = TNap;
         RenderFile();
         var msg = $"Đã nạp {r!.Rows:#,0} dòng." + (r.KeepSlips > 0 ? $"\nTrừ lại {r.KeepSlips} phiếu hôm nay" + (r.KeepSkipped > 0 ? $" ({r.KeepSkipped} ô file đã giảm sẵn — không trừ lại)" : "") + (r.KeepMissing > 0 ? $", {r.KeepMissing} dòng không còn trong file mới" : "") + "." : "");
         if (r.Recon is { } rc) msg += $"\n\nĐối chiếu phiếu với file mới: {rc.Khop} khớp · {rc.ChuaGiam} chưa giảm · {rc.Khac} lệch khác" + (rc.Moves.Count > 0 ? $" · {rc.Moves.Count} mã đổi vị trí" : "") + " — xem bảng bên dưới.";
