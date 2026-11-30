@@ -83,6 +83,25 @@ public class ThongTinXeEmailTests : IDisposable
     }
 
     [Fact]
+    public void Thu_tra_loi_ghi_ro_ngay_gio_keo_dong_tu_tao_lich_khi_LSX_chua_co_lich()
+    {
+        // chuỗi thật LSX 26.11.063: thư đầu không có ngày ETD → chưa có lịch; thư cuối "OK kéo đóng lúc 19h00 ngày 30/11" phải tự tạo lịch
+        Lx.SaveTrust("ha@x.vn", true);
+        const string S = "AN AN - LOADING AMERICAN- HĐ 538/2026- LSX 26.11.063- 40' - DDP NEW YORK- ETD";
+        var msgs = new List<LichXuatEmail.Msg>
+        {
+            M("a", "t", Now.AddDays(-5), "Vân <van@x.vn>", S, "Dear anh, chị Sản xuất : 30/11 xong VOC kiểm hàng"),
+            M("b", "t", Now.AddDays(-3), "tien ha <ha@x.vn>", "Re: " + S, "Dear all, Em gửi booking SGNM48994100 revise, New ETD: 05/12 - ETA: 14/01"),
+            M("c", "t", Now.AddMinutes(-16), "tien ha <ha@x.vn>", "Re: " + S, "Dear All!\n\nCont này OK kéo đóng tại kho An An lúc 19h00 ngày 30/11"),
+        };
+        var r = Lx.ProcessMessages(msgs, Cfg);
+        Assert.Equal(1, r.Auto);
+        Lx.Load();
+        var l = Lx.Rows.Single(x => x.Lsx.Contains("26.11.063"));
+        Assert.Equal("2026-11-30", l.Ngay); Assert.Equal("19:00", l.Gio);
+    }
+
+    [Fact]
     public void Thu_doi_lich_cho_duyet_tu_ap_khi_lich_co_sau()
     {
         Lx.SaveTrust("sale@an.vn", true);

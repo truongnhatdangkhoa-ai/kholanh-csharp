@@ -384,7 +384,7 @@ public sealed partial class TongQuanView
         {
             var rows = Svc.EmailRows();
             var (trust, only) = Svc.TrustCfg();
-            var wait = rows.Where(r => r.TrangThai.Length == 0).Where(r => !only || trust.Length == 0 || LichXuatEmail.Trusted(r.NguoiGui, trust)).OrderBy(r => r.NhanLuc).ToList();
+            var wait = rows.Where(r => r.TrangThai.Length == 0).Where(r => !only || trust.Length == 0 || LichXuatEmail.Trusted(r.NguoiGui, trust)).OrderByDescending(r => r.NhanLuc).ToList();   // 1.215: thư mới nhất lên đầu
             var hidden = rows.Count(r => r.TrangThai.Length == 0) - wait.Count;
             waitBox.Children.Clear();
             if (wait.Count == 0) waitBox.Children.Add(new TextBlock { Text = "Không có thư chờ duyệt." + (hidden > 0 ? $" ({hidden} thư của người không tin cậy đang ẩn — bỏ chọn «Chỉ hiện thư người tin cậy» ở Cài đặt để xem.)" : ""), Foreground = Muted });
@@ -393,6 +393,7 @@ public sealed partial class TongQuanView
                 var c = new StackPanel { Spacing = 3 };
                 var h = new WrapPanel { ItemSpacing = 6 };
                 h.Children.Add(Pill(r.HanhDongTen, r.HanhDong == "huy" ? "#FDE7E7" : r.HanhDong == "doi" ? "#FFF4CC" : "#E3F2FB", r.HanhDong == "huy" ? "#B42318" : r.HanhDong == "doi" ? "#8A5A00" : "#155E8C"));
+                if (r.NhanLuc.Date == DateTime.Today) h.Children.Add(Pill("Hôm nay", "#E3F4EA", "#1E7B4A"));
                 h.Children.Add(new TextBlock { Text = "LSX " + r.Lsx, FontWeight = FontWeight.Bold, Foreground = Dark, VerticalAlignment = VerticalAlignment.Center });
                 h.Children.Add(new TextBlock { Text = r.NguoiGui + " · " + r.NhanLuc.ToString("dd/MM HH:mm"), FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center });
                 c.Children.Add(h);
