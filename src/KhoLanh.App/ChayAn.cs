@@ -52,7 +52,13 @@ public static class ChayAn
         w.Closed += (_, _) => { if (_main == w) { _main = null; RemoveTray(); RemoveWake(); } };
         Sync();
         if (WindowsStartup.LaunchedAtBoot && IsServer && Enabled)
-            w.Opened += (_, _) => Dispatcher.UIThread.Post(() => { EnsureTray(); w.Hide(); });
+        {
+            // 1.209: CHỈ ẩn đúng 1 lần lúc mở máy. Trước đây handler giữ mãi: Window.Opened bắn lại mỗi lần Show() sau Hide() → bấm biểu tượng khay / mở exe lần 2
+            // thì cửa sổ hiện lên rồi bị chính handler này ẩn lại ("hiện lên rồi tự thu lại, mở không lên").
+            EventHandler? once = null;
+            once = (_, _) => { w.Opened -= once; Dispatcher.UIThread.Post(() => { EnsureTray(); w.Hide(); }); };
+            w.Opened += once;
+        }
     }
 
     /// <summary>Có biểu tượng khay khi máy là máy chủ; thôi làm máy chủ lúc đang ẩn → hiện lại cửa sổ.</summary>
