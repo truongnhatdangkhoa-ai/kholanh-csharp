@@ -151,7 +151,7 @@ internal sealed class DriveCaNhanPanel : UserControl
         };
         _setup = new Expander
         {
-            Header = "Client ID Google của máy này (Quản trị nhập 1 lần — dùng chung với Lưu trữ cá nhân)", HorizontalAlignment = HorizontalAlignment.Stretch, IsVisible = admin,
+            Header = "Client ID Google của máy này (Quản trị nhập 1 lần — dùng chung mã OAuth với Lưu trữ cá nhân, nhưng đăng nhập Gmail riêng)", HorizontalAlignment = HorizontalAlignment.Stretch, IsVisible = admin,
             Content = new StackPanel { Spacing = 6, Children =
             {
                 DuLieuView.Muted("Tạo trên Google Cloud Console: API & Services › Credentials › Create credentials › OAuth client ID › loại Desktop app; bật Google Drive API. Máy mới cũng nhập ĐÚNG Client ID này thì mới thấy bản sao lưu cũ (quyền drive.file: app chỉ thấy tệp do chính Client ID đó tạo). Hướng dẫn chi tiết: docs/LUU-TRU-CA-NHAN.md."),
@@ -161,10 +161,11 @@ internal sealed class DriveCaNhanPanel : UserControl
                 }) } },
             } },
         };
-        var acctCard = DuLieuView.Card("Tài khoản Google", _acct, new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { _signIn, _cancel, _signOut } }, _setup);
+        var acctCard = DuLieuView.Card("Gmail sao lưu của app", _acct, new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { _signIn, _cancel, _signOut } }, _setup);
         var backupCard = DuLieuView.Card("Sao lưu database lên Drive",
             _state,
             new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { _now, new TextBlock { Text = "Tự sao lưu:", VerticalAlignment = VerticalAlignment.Center }, _every } },
+            DuLieuView.Muted("Gmail này CHỈ dùng để sao lưu database của app — độc lập với Gmail của Lưu trữ cá nhân / Scan (đăng nhập, đổi, đăng xuất bên nào không ảnh hưởng bên kia)."),
             DuLieuView.Muted($"Lưu ở Drive của Gmail đang đăng nhập: {DriveCaNhanService.Root} / <tên máy> / KhoLanh_<ngày giờ>.db.gz. Hôm nay giữ mọi bản (vd mỗi giờ 1 bản); sang ngày mới, mỗi ngày cũ chỉ giữ BẢN MỚI NHẤT của ngày đó ({DriveCaNhanService.KeepDays} ngày gần nhất) + bản mới nhất mỗi tháng ({DriveCaNhanService.KeepMonths} tháng), bản thừa tự xóa ở lần sao lưu kế tiếp. Chỉ đọc database (chụp bản sao rồi tải lên) — không đụng đồng bộ giữa các máy. Khôi phục không cần mã đồng bộ: đăng nhập đúng Gmail là được, kể cả trên máy mới."));
         _grid.Columns.Add(new DataGridTextColumn { Header = "Máy", Binding = new Binding(nameof(Row.May)), Width = new DataGridLength(160) });
         _grid.Columns.Add(new DataGridTextColumn { Header = "Thời gian", Binding = new Binding(nameof(Row.At)) { StringFormat = "dd/MM/yyyy HH:mm" }, Width = new DataGridLength(140) });
