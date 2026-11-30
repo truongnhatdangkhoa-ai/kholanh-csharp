@@ -235,7 +235,7 @@ public partial class App : Application
                 Avalonia.Threading.DispatcherTimer.RunOnce(() => _ = Ui.Message(main, sn, "Cài đặt máy"), TimeSpan.FromMilliseconds(900));
             }
             main.LoggedOut += () => { ShowLogin(desktop, afterLogout: true); main.Close(); };
-            main.Closed += (_, _) => { if (!main.IsLoggingOut) desktop.Shutdown(); };
+            main.Closed += (_, _) => { if (!main.IsLoggingOut) { try { desktop.Shutdown(); } catch (InvalidOperationException) { /* đang thoát rồi (Shutdown lồng) */ } } };
             desktop.MainWindow = main;
             main.Show();
             if (login.Result is { Pending: not null } r) WatchAccounts(main, r);
