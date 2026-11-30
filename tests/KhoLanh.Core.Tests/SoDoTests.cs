@@ -213,6 +213,11 @@ public class SoDoTests : IDisposable
         Assert.Equal(2, all.Pages.Count);
         Assert.Equal(6, all.Pages[1].Rows.Count);
 
+        // 1.213: mã rút gọn chỉ còn "NL 90", trọng lượng ở cột riêng
+        var rg = pg.Rows.First(r => r.Ma != "trống");
+        Assert.DoesNotContain("(", rg.Ma);
+        Assert.Matches(@"^[\d.,]+ kg$", rg.Tl);
+        Assert.Equal(Sd.LabelParts(rg.M0, rg.T0).Tag, rg.Ma);
         // mã đầy đủ thay vì rút gọn
         Assert.Equal(KeyMa(A), Sd.BuildKk("TG1", "A", 2, "so", rut: false).Pages[0].Rows[0].Ma);
 
