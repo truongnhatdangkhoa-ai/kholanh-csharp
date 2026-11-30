@@ -294,7 +294,7 @@ public sealed partial class TongQuanView : UserControl, IPage
     {
         var st = StStyle.GetValueOrDefault(x.St, StStyle["plan"]);
         // cột nút (cuối) vừa đủ nút → mọi nút 1 dòng; cột tên giãn phần còn lại (1.125: trước 3* / 2* làm ✎ rớt dòng dù giữa còn trống)
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions(hasViec ? "28,4,*,170,108,96,84,96,Auto" : "28,4,*,108,96,84,96,Auto"), Margin = new Thickness(0) };
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions(hasViec ? "28,4,*,170,136,112,110,96,Auto" : "28,4,*,136,112,110,96,Auto"), Margin = new Thickness(0) };
         g.ColumnDefinitions[2].MinWidth = 160;
         g.Children.Add(new TextBlock { Text = n.ToString(), FontSize = 15, FontWeight = FontWeight.Bold, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center });
         var bar = new Border { Background = B(st.Bar), CornerRadius = new CornerRadius(2) }; Grid.SetColumn(bar, 1); g.Children.Add(bar);
@@ -302,7 +302,7 @@ public sealed partial class TongQuanView : UserControl, IPage
         var l1 = new WrapPanel { ItemSpacing = 6 };
         l1.Children.Add(new TextBlock { Text = x.Lsx, FontSize = 14.5, FontWeight = FontWeight.Bold, Foreground = Dark, VerticalAlignment = VerticalAlignment.Center });
         l1.Children.Add(CoBadge(x.Co));
-        if (x.Gio.Length > 0) l1.Children.Add(Pill("⏱ " + GioVn(x.Gio), "#EEF1F5", "#334155", 10.5));
+        // 1.219: bỏ nhãn giờ xuất (giờ không chính xác, không cần thiết)
         who.Children.Add(l1);
         if (x.Khach.Length > 0) who.Children.Add(new TextBlock { Text = x.Khach, FontSize = 12.5, Foreground = Muted, TextTrimming = TextTrimming.CharacterEllipsis });
         Grid.SetColumn(who, 2); g.Children.Add(who);
