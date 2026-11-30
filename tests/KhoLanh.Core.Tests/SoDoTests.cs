@@ -273,6 +273,32 @@ public class SoDoTests : IDisposable
         Assert.Contains(Perm.Items, x => x.Key == "m8");
     }
     [Fact]
+    public void Nhan_o_2_size_2_nhom_va_canh_bao_nhom_qua_60_kien()
+    {
+        var grp = new Dictionary<string, string> { ["M1"] = "NL|90", ["M2"] = "NL|90", ["M3"] = "NL|100", ["M4"] = "AĐ|90", ["M5"] = "BTP|60" };
+        string G(string ma, string ten) => grp.GetValueOrDefault(ma, "");
+        StockRow R(string vt, string ma, double sl) => new() { Vt = vt, Ma = ma, Sl = sl, Tl = 8 };
+        var rows = new[]
+        {
+            R("TG1.A.01.1.1", "M1", 50), R("TG1.A.01.1.1", "M2", 50),   // cùng nhóm, 100 kiện → vượt 60
+            R("TG1.A.01.1.2", "M1", 20), R("TG1.A.01.1.2", "M3", 20),   // 2 size
+            R("TG1.A.01.1.3", "M1", 20), R("TG1.A.01.1.3", "M4", 20),   // cùng size khác mặt hàng → "2 nhóm"
+            R("TG1.A.01.1.4", "M1", 30), R("TG1.A.01.1.4", "M2", 30),   // 60 kiện đúng ngưỡng → không cảnh báo
+            R("TG1.A.01.2.1", "M5", 45), R("TG1.A.01.2.1", "M3", 70),   // 2 size, nhóm NL|100 70 kiện → cảnh báo
+        };
+        var cfg = new Cfg { ["TG1"] = new() { new() { Khu = "A", D = 1, K = 4, T = 2 } } };
+        var b = Build(rows, cfg, _ => null, G);
+        var p1 = b.ByCode["TG1.A.01.1.1"];
+        Assert.Equal("u", Status(p1)); Assert.True(KienOver(p1));
+        var o = Assert.Single(KienOverList(p1)); Assert.Equal(100, o.Kien); Assert.Equal(2, o.Pal);
+        Assert.Equal("2 size", GroupText(b.ByCode["TG1.A.01.1.2"]));
+        Assert.Equal("2 nhóm", GroupText(b.ByCode["TG1.A.01.1.3"]));
+        Assert.False(KienOver(b.ByCode["TG1.A.01.1.4"]));                      // đúng 60 kiện: chưa vượt
+        Assert.True(KienOver(b.ByCode["TG1.A.01.2.1"]));
+        Assert.Equal(2, b.Pos.Count(p => Pass(p, new Filter { St = "kien" }, b, _ => "")));
+    }
+
+    [Fact]
     public void Nhieu_ma_chi_canh_bao_khi_khac_size_hoac_khac_mat_hang()
     {
         // nhóm = mặt hàng | size (như SoDoService.GrpOf); mã "X…" không quy ra size → mỗi mã 1 nhóm
