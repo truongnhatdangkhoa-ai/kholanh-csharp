@@ -156,7 +156,34 @@ public class UpdateService
     /// Tải KhoLanh.exe mới về <paramref name="destPath"/> (ghi tạm rồi đổi tên), kiểm tra kích thước, đầu file "MZ" và SHA-256
     /// (khớp file KhoLanh.exe.sha256 của bản phát hành). Sai thì xóa file và báo lỗi.
     /// </summary>
+    /// <summary>1.225: mạng đứng im quá thời gian này (không nhận thêm byte nào) thì bỏ lượt tải và thử lại (trước: đứng ở 15 % mãi mãi, không báo lỗi).</summary>
+    public TimeSpan StallTimeout { get; set; } = TimeSpan.FromSeconds(30);
+    public int Attempts { get; set; } = 3;
+    /// <summary>Thông báo cho người dùng khi phải thử lại ("Mạng chậm / đứt, đang tải lại lần 2…").</summary>
+    public Action<string>? Notice { get; set; }
+
     public async Task DownloadAsync(UpdateInfo info, string destPath, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try { await DownloadOnce(info, destPath, progress, ct); return; }
+            catch (Exception e) when (attempt < Math.Max(1, Attempts) && !ct.IsCancellationRequested && Retryable(e))
+            {
+                Notice?.Invoke($"Mạng chậm / bị đứt — tải lại bản {info.Version} (lần {attempt + 1}/{Attempts})…");
+                progress?.Report(0);
+                await Task.Delay(1500, ct);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new BusinessException("Mạng bị đứng khi tải bản mới (không nhận thêm dữ liệu) — kiểm tra mạng rồi bấm Cập nhật lại.");
+            }
+        }
+    }
+
+    private static bool Retryable(Exception e) => e is HttpRequestException or IOException or OperationCanceledException
+        || (e is BusinessException b && (b.Message.Contains("không đủ dung lượng") || b.Message.Contains("GitHub báo lỗi 5")));
+
+    private async Task DownloadOnce(UpdateInfo info, string destPath, IProgress<double>? progress, CancellationToken ct)
     {
         string? expected = null;
         if (info.ShaAssetId is { } shaId)
@@ -176,8 +203,12 @@ public class UpdateService
                 await using var f = File.Create(tmp);
                 var buf = new byte[1 << 16];
                 long got = 0; int n;
-                while ((n = await src.ReadAsync(buf, ct)) > 0)
+                while (true)
                 {
+                    // mỗi lần đọc có hạn chót riêng: mạng đứng im quá StallTimeout → hủy lượt này (ném OperationCanceledException)
+                    using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct); stall.CancelAfter(StallTimeout);
+                    n = await src.ReadAsync(buf, stall.Token);
+                    if (n <= 0) break;
                     await f.WriteAsync(buf.AsMemory(0, n), ct);
                     got += n;
                     if (total > 0) progress?.Report(Math.Min(1.0, (double)got / total));

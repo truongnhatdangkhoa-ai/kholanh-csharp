@@ -55,6 +55,50 @@ public class UpdateTests : IDisposable
         return (new UpdateService(_s.Settings, _s.Session, gh), gh, exe);
     }
 
+    private sealed class StallStream : Stream
+    {
+        public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException(); public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] b, int o, int c) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) { await Task.Delay(Timeout.Infinite, ct); return 0; }
+        public override long Seek(long o, SeekOrigin r) => throw new NotSupportedException(); public override void SetLength(long v) => throw new NotSupportedException(); public override void Write(byte[] b, int o, int c) => throw new NotSupportedException();
+    }
+    private sealed class StallOnce : DelegatingHandler
+    {
+        public int Exe; public bool Always;
+        public StallOnce(HttpMessageHandler inner) : base(inner) { }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/assets/11") && (Always || Exe++ == 0)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StallStream()) });
+            return base.SendAsync(req, ct);
+        }
+    }
+
+    [Fact]
+    public async Task Mang_dung_im_giua_chung_thi_bo_luot_do_va_tai_lai_khong_treo()
+    {
+        var (_, gh, exe) = Make("v99.0.0");
+        var stall = new StallOnce(gh);
+        var svc = new UpdateService(_s.Settings, _s.Session, stall) { StallTimeout = TimeSpan.FromMilliseconds(300) };
+        svc.SaveConfig("", "ghp_test", true);
+        var info = await svc.CheckAsync();
+        var notes = new List<string>(); svc.Notice = notes.Add;
+        var dest = Path.Combine(_dir, "KhoLanh.exe.moi");
+        await svc.DownloadAsync(info!, dest).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(exe, File.ReadAllBytes(dest));
+        Assert.Equal(2, stall.Exe);                       // lượt 1 đứng im → lượt 2 xong
+        Assert.Single(notes); Assert.Contains("lần 2/3", notes[0]);
+
+        // đứng im cả 3 lượt → báo lỗi rõ, không treo
+        var always = new StallOnce(gh) { Always = true };
+        var svc2 = new UpdateService(_s.Settings, _s.Session, always) { StallTimeout = TimeSpan.FromMilliseconds(200), Attempts = 2 };
+        svc2.SaveConfig("", "ghp_test", true);
+        File.Delete(dest);
+        var e = await Assert.ThrowsAsync<BusinessException>(() => svc2.DownloadAsync(info!, dest).WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.Contains("Mạng bị đứng", e.Message);
+    }
+
     [Fact]
     public async Task Newer_release_is_found_and_downloaded_with_sha_check()
     {
