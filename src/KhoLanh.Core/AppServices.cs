@@ -44,6 +44,7 @@ public class AppServices
     public KhoLanh.Core.Scan.ScanStore Scan { get; }
     /// <summary>Lưu trữ cá nhân (ghi chú / tệp riêng từng tài khoản + sao lưu Google Drive cá nhân).</summary>
     public KhoLanh.Core.LuuTru.LuuTruService LuuTru { get; }
+    public KhoLanh.Core.Scan.ScanNhanService ScanNhan { get; }
     /// <summary>Sao lưu database lên Google Drive cá nhân (đăng nhập Gmail) — Dữ liệu &amp; sao lưu › Sao lưu.</summary>
     public KhoLanh.Core.SaoLuu.DriveCaNhanService DriveCaNhan { get; }
     /// <summary>Chấm công (1.129): nạp file máy chấm công, tính giờ theo quy tắc kho, bảng công tháng.</summary>
@@ -129,6 +130,7 @@ public class AppServices
         C3d = new KhoLanh.Core.Container3D.C3dService(() => Lan, Session);
         Scan = new KhoLanh.Core.Scan.ScanStore(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".", "scan"), Session);
         LuuTru = new KhoLanh.Core.LuuTru.LuuTruService(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".", "luu-tru"), Session, Settings);
+        ScanNhan = new KhoLanh.Core.Scan.ScanNhanService(LuuTru);
         DriveCaNhan = new KhoLanh.Core.SaoLuu.DriveCaNhanService(Settings, Session, Backup, () => Lan);
         ChamCong = new KhoLanh.Core.ChamCong.ChamCongService(() => Lan, Session, Audit);
         HenGio = new KhoLanh.Core.HenGio.HenGioService(Settings, Session, Audit);

@@ -80,6 +80,12 @@ internal sealed class FakeGoogle : HttpMessageHandler
             var id = url[(LtGoogle.Api.Length + 1)..].Split('?')[0];
             if (req.Method == HttpMethod.Delete) { Files.Remove(id); return new HttpResponseMessage(HttpStatusCode.NoContent); }
             if (!Files.TryGetValue(id, out var f)) return J(new { error = new { message = "File not found" } }, HttpStatusCode.NotFound);
+            if (req.Method == HttpMethod.Patch)
+            {
+                var qs = System.Web.HttpUtility.ParseQueryString(url[(url.IndexOf('?') + 1)..]);
+                if (qs["addParents"] is { Length: > 0 } add) f.Parent = add;
+                return J(new { id });
+            }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(f.Data) };
         }
         return J(new { error = new { message = "unknown " + url } }, HttpStatusCode.BadRequest);
@@ -183,6 +189,36 @@ public class LuuTruTests : IDisposable
     private static void Link(LuuTruService svc, string refresh = "RT")
     {
         var c = svc.Config; c.Email = "nguoidung@gmail.com"; c.Refresh = Secret.Protect(refresh); svc.SaveConfig(c);
+    }
+
+
+    [Fact]
+    public async Task Scan_nhan_tu_dien_thoai_qua_Drive_ca_nhan_khong_nhan_trung()
+    {
+        var g = new FakeGoogle(); var svc = Svc(g); Link(svc, "RT-abc");
+        var nhan = new KhoLanh.Core.Scan.ScanNhanService(svc);
+        var code = await nhan.PairCodeAsync();
+        Assert.StartsWith("KLSCAN1:", code);
+        var b = code["KLSCAN1:".Length..].Replace('-', '+').Replace('_', '/'); while (b.Length % 4 != 0) b += "=";
+        var j = JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(b)))!;
+        Assert.Equal("123.apps.googleusercontent.com", (string)j["c"]!); Assert.Equal("sec", (string)j["s"]!); Assert.Equal("RT-abc", (string)j["r"]!);
+        var dir = (string)j["f"]!;
+        Assert.Equal("KhoLanh_Scan", g.Files[dir].Name);
+
+        // điện thoại tải lên 2 tệp (cùng Client + cùng tài khoản nên thấy chung thư mục)
+        g.Files["p1"] = new FakeGoogle.F { Id = "p1", Name = "Scan_1.pdf", Parent = dir, Data = new byte[] { 1, 2, 3 }, Mime = "application/pdf" };
+        g.Files["p2"] = new FakeGoogle.F { Id = "p2", Name = "Scan_1.pdf", Parent = dir, Data = new byte[] { 9 }, Mime = "application/pdf" };
+        var list = await nhan.ListAsync();
+        Assert.Equal(2, list.Count);
+
+        var got = await nhan.ReceiveAsync(list, Path.Combine(_tmp, "nhan"));
+        Assert.Equal(2, got.Count);
+        Assert.Equal(2, got.Distinct().Count());                       // tên trùng → thêm số, không ghi đè
+        Assert.Equal(new byte[] { 1, 2, 3 }.Length + 1, got.Sum(p => new FileInfo(p).Length));
+        Assert.Empty(await nhan.ListAsync());                           // đã chuyển vào Da_nhan → lần sau không nhận lại
+        Assert.Equal(2, g.In(g.Folder(dir, "Da_nhan")!.Id).Count());
+
+        await Assert.ThrowsAsync<BusinessException>(() => new KhoLanh.Core.Scan.ScanNhanService(Svc(g, "may2")).ListAsync());   // máy chưa đăng nhập Google
     }
 
     [Fact]
