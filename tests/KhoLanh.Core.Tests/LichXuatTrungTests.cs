@@ -97,7 +97,17 @@ public class LichXuatTrungTests : IDisposable
         Lx.Load();
         var l = Lx.Rows.Single();                                           // không thêm lịch riêng 26.09.020
         Assert.Equal("2026-11-27", l.Ngay); Assert.Equal("08:30", l.Gio); Assert.Contains("26.07.044", l.Lsx);
-        Assert.Equal(2, r.Auto);
+        Assert.Equal(1, r.Auto);   // 1.216: thư tạo lịch nhận 2 ngày trước hết hiệu lực tự động; chỉ thư đổi lịch trong ngày được áp
+    }
+
+    [Fact]
+    public void Thu_cu_qua_ngay_khong_tu_ap_lai_de_len_lich_da_sua_tay()
+    {
+        Lx.Add(In("2026-11-25", "26.09.020"));
+        var msgs = new List<LichXuatEmail.Msg> { M("2", "t1", Now.AddDays(-1), "LSX 26.09.020 - KEO DONG", "Dời kéo đóng sang ngày 27/11 lúc 8h30") };
+        var r = Lx.ProcessMessages(msgs, Cfg);
+        Assert.Equal(0, r.Auto);                                  // thư của hôm qua: không tự áp, nằm chờ duyệt
+        Lx.Load(); Assert.Equal("2026-11-25", Lx.Rows.Single().Ngay);
     }
 
     [Fact]

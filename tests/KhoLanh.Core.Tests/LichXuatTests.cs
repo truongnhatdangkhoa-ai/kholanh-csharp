@@ -202,8 +202,8 @@ public class LichXuatTests : IDisposable
         var cfg = new MailConfig { Auto = true, Days = 7 };
         var msgs = new List<LichXuatEmail.Msg>
         {
-            M("1", "t1", Now.AddDays(-1), "Sale <sale@an.vn>", "LSX 26.11.020 - KEO DONG - ETD 28/11", "x"),
-            M("2", "t2", Now.AddDays(-1), "Khác <k@x.vn>", "LSX 26.11.021 - KEO DONG - ETD 29/11", "x"),
+            M("1", "t1", Now.AddHours(-3), "Sale <sale@an.vn>", "LSX 26.11.020 - KEO DONG - ETD 28/11", "x"),   // 1.216: chỉ thư TRONG NGÀY mới tự áp
+            M("2", "t2", Now.AddHours(-3), "Khác <k@x.vn>", "LSX 26.11.021 - KEO DONG - ETD 29/11", "x"),
         };
         var r = Lx.ProcessMessages(msgs, cfg);
         Assert.Equal(2, r.New); Assert.Equal(1, r.Auto); Assert.Equal(1, r.Waiting);
