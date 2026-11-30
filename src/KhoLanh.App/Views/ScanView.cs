@@ -18,7 +18,7 @@ namespace KhoLanh.App.Views;
 /// làm trắng nền, chữ đen rõ (5 chế độ) → xuất PDF (A4 hoặc vừa ảnh) / ảnh JPG. Mọi xử lý chạy trên máy, không gửi ảnh đi đâu.
 /// Tài liệu lưu RIÊNG từng tài khoản trên máy; trang đang làm tự lưu nháp.
 /// </summary>
-public sealed class ScanView : UserControl, IPage
+public sealed partial class ScanView : UserControl, IPage
 {
     public string Title => "Scan tài liệu";
     public string Subtitle => "Ảnh chụp / PDF → tự cắt trang, khử bóng, nền trắng chữ đen → xuất PDF để in / gửi. Xử lý hoàn toàn trên máy.";
@@ -104,7 +104,8 @@ public sealed class ScanView : UserControl, IPage
             List = () => Store.List().Select(d => new CongCuFiles.Item(d.Id, d.Name, d.Updated, $"Tài liệu scan · {d.Pages} trang", d.Bytes, "Bộ nhớ app (sửa tiếp được)")).ToList(),
             Open = it => OpenDoc(it.Id),
             Delete = async it => { var ok = await Ui.Run(this, () => Store.Delete(it.Id)); return ok; },
-        })));
+        })),
+            ("Nhận từ điện thoại", BuildNhan()));
         Content = _tabs;
 
         DragDrop.SetAllowDrop(this, true);

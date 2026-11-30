@@ -338,6 +338,13 @@ public sealed class LtGoogle
         return await r.Content.ReadAsStringAsync(ct);
     }
 
+    /// <summary>Chuyển tệp sang thư mục khác (1.224: Scan nhận từ điện thoại → thư mục "Da_nhan").</summary>
+    public async Task MoveAsync(string access, string fileId, string fromParent, string toParent, CancellationToken ct = default)
+    {
+        var url = Api + "/" + Uri.EscapeDataString(fileId) + "?addParents=" + Uri.EscapeDataString(toParent) + "&removeParents=" + Uri.EscapeDataString(fromParent) + "&fields=id";
+        using var r = await Send(access, new HttpRequestMessage(HttpMethod.Patch, url) { Content = JsonBody(new JsonObject()) }, ct);
+    }
+
     public async Task DeleteAsync(string access, string fileId, CancellationToken ct = default)
     {
         using var r = await Send(access, new HttpRequestMessage(HttpMethod.Delete, Api + "/" + Uri.EscapeDataString(fileId)), ct, allow404: true);
