@@ -16,7 +16,7 @@ namespace KhoLanh.App.Views;
 public sealed class DongBoView : UserControl, IPage, IKeepFresh
 {
     public string Title => "Đồng bộ & sao lưu";
-    public string Subtitle => "Máy chủ: máy này nối máy chủ thế nào (trong kho / qua Internet), máy đang nối, trùng sửa. Điện thoại. Sao lưu trên máy + Google Drive cá nhân.";
+    public string Subtitle => "Máy chủ: máy này nối máy chủ thế nào (trong kho / qua Internet), máy đang nối, trùng sửa. Điện thoại. Sao lưu trên máy + Google Drive (Gmail sao lưu).";
 
     private static KhoLanh.Core.AppServices S => App.Services;
     private static bool Admin => Roles.IsAdmin(S.Session.Role);
@@ -54,7 +54,7 @@ public sealed class DongBoView : UserControl, IPage, IKeepFresh
             box.Children.Add(new TextBlock { Text = KhoLanh.Core.Lan.HeThongService.MayChuText(t, DateTime.UtcNow).Text, Classes = { "muted" }, TextWrapping = TextWrapping.Wrap, Tag = "keep", FontSize = 12.5 });
             drive = new ScrollViewer { Content = box };
         }
-        var sub = Ui.SubTabs(("Trên máy này", new LocalBackupPanel()), ("Google Drive cá nhân (Gmail)", drive));
+        var sub = Ui.SubTabs(("Trên máy này", new LocalBackupPanel()), ("Google Drive (Gmail sao lưu)", drive));
         if (start == "dcn") sub.SelectedIndex = 1;
         return sub;
     }

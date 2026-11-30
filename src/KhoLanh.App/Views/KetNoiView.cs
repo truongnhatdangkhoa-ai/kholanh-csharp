@@ -11,7 +11,7 @@ namespace KhoLanh.App.Views;
 /// <summary>
 /// KẾT NỐI (1.105 — người dùng chọn phương án A, mẫu anh-giao-dien/mau-he-thong/A1, A2): MỌI thứ "kết nối tài khoản / mã / đăng nhập Google"
 /// gom về 1 trang, mỗi kết nối 1 thẻ: tên dễ hiểu · Đã kết nối / Chưa / Lỗi · 1 nút chính, việc ít dùng vào "⋯ Thêm".
-///  • Google Sheet chung (tài khoản dùng chung + điện thoại — 1 Sheet, 1 Apps Script từ 1.104) · Gmail sao lưu (Drive cá nhân) ·
+///  • Google Sheet chung (tài khoản dùng chung + điện thoại — 1 Sheet, 1 Apps Script từ 1.104) · Gmail sao lưu (Google Drive) ·
 ///    Gmail nhận lịch xuất (1.122: bỏ Đăng nhập bằng Google) · Cập nhật phần mềm (GitHub).
 ///  • 1.108: bỏ khung "Máy mới? Chỉ cần 2 bước" + nút "Chép mã cho máy khác" (máy mới chỉ cần đăng nhập, 1.106 / 1.107); mã KLKN1- còn ở ⋯ Thêm (dự phòng).
 /// Trước đây nằm rải ở Cài đặt máy (tài khoản dùng chung, GitHub), hộp "Kết nối điện thoại…", Tài khoản (Đăng nhập Google).
