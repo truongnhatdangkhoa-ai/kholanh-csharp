@@ -303,6 +303,7 @@ public sealed class SheetGrid : UserControl
     }
     private static string FKey(GridColumn col, int c) => string.IsNullOrEmpty(col.Key) ? "#" + c : col.Key;
     internal ColumnFilter? FilterOf(int c) => c >= 0 && c < Model.ColCount && _filters.TryGetValue(FKey(Model.Columns[c], c), out var f) && f.Active ? f : null;
+    internal string CellTextForTest(int m, int c) => CellText(m, c);
     internal string CellText(int m, int c) { var raw = Model.Get(m, c); return ShowText(m, c, raw); }
 
     // ------------------------------------------------------------------ định dạng số thống nhất (1.71): 1,500.00 kg · 1,500 kiện
@@ -384,7 +385,7 @@ public sealed class SheetGrid : UserControl
 
     private void OnModelChanged()
     {
-        _sumDirty = true;
+        _sumDirty = true; if (_selBadge.IsVisible) UpdateSelSum();
         if (!_grown && Model.ColCount > 0) { _grown = true; AutoGrowColumns(); }
         else if (Model.Loads != _seenLoads) AutoGrowColumns();
         else ScheduleGrow();
@@ -473,6 +474,7 @@ public sealed class SheetGrid : UserControl
         var host = new Panel { ClipToBounds = true };
         host.Children.Add(_surface);
         host.Children.Add(_overlay);
+        host.Children.Add(_selBadge);
         _overlay.Children.Add(_editor);
         _overlay.Children.Add(_fEditor);
         g.Children.Add(host);
@@ -506,6 +508,7 @@ public sealed class SheetGrid : UserControl
         };
         _editor.LostFocus += (_, _) => { if (_editing) Commit(0, 0); };
         BuildContextMenu();
+        BuildSelBadge();
     }
 
     public new void Focus() => _surface.Focus();
@@ -1117,6 +1120,49 @@ public sealed class SheetGrid : UserControl
         try { App.Services.Settings.Set(KeyOn, string.Join("\n", _sumOn)); App.Services.Settings.Set(KeyOff, string.Join("\n", _sumOff)); } catch { /* chỉ là tuỳ chọn hiển thị */ }
         _sumDirty = true; Redraw();
     }
+
+    // ------------------------------------------------------------------ 1.223: bôi đen ô số → tổng nhanh (như thanh trạng thái Excel), mọi bảng
+    private readonly Border _selBadge = new() { IsVisible = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 14, 8), Padding = new Thickness(10, 4), CornerRadius = new CornerRadius(6), Cursor = new Cursor(StandardCursorType.Hand) };
+    private readonly TextBlock _selText = new() { FontSize = 12.5, FontWeight = FontWeight.SemiBold };
+    private double _selSum;
+    private string _selSumText = "";
+    /// <summary>Có hiện ô «Tổng / TB / số ô» khi bôi đen từ 2 ô số trở lên (mặc định bật).</summary>
+    public bool ShowSelectionSum { get; set; } = true;
+    private void BuildSelBadge()
+    {
+        _selBadge.Background = AppTheme.Brush("#1A2433"); _selText.Foreground = AppTheme.Brush("#FFFFFF");
+        _selBadge.Child = _selText; ToolTip.SetTip(_selBadge, "Bấm để chép tổng");
+        _selBadge.PointerPressed += async (_, e) =>
+        {
+            e.Handled = true;
+            if (TopLevel.GetTopLevel(this)?.Clipboard is { } cb) { await cb.SetTextAsync(_selSumText); _selText.Text = "Đã chép " + _selSumText; }
+        };
+        SelectionChanged += UpdateSelSum;
+    }
+    private void UpdateSelSum()
+    {
+        if (!ShowSelectionSum || VCount == 0 || _editing) { _selBadge.IsVisible = false; return; }
+        int v1 = Math.Min(VA, VR), v2 = Math.Max(VA, VR), c1 = Math.Min(AnchorCol, Col), c2 = Math.Max(AnchorCol, Col);
+        if (v1 == v2 && c1 == c2) { _selBadge.IsVisible = false; return; }
+        if ((long)(v2 - v1 + 1) * (c2 - c1 + 1) > 400_000) { _selBadge.IsVisible = false; return; }
+        double sum = 0, mn = double.MaxValue, mx = double.MinValue; var n = 0; var fc = -1;
+        for (var v = v1; v <= v2 && v < VCount; v++)
+        {
+            var m = ToModel(v);
+            for (var c = c1; c <= c2 && c < Model.ColCount; c++)
+            {
+                if (Model.Columns[c].Width < 4) continue;
+                if (!GridFilter.TryNumber(CellText(m, c), out var d)) continue;
+                sum += d; n++; if (d < mn) mn = d; if (d > mx) mx = d; if (fc < 0) fc = c;
+            }
+        }
+        if (n < 2) { _selBadge.IsVisible = false; return; }
+        var cls = FmtClass(fc);
+        _selSum = sum; _selSumText = NumFmt.Of(sum, cls);
+        _selText.Text = $"Tổng {_selSumText} · TB {NumFmt.Of(sum / n, cls)} · {n:#,0} ô";
+        _selBadge.IsVisible = true;
+    }
+
     private (int, int, int) _sumVer = (-1, -1, -1);
     private void ComputeSums()
     {
