@@ -2099,6 +2099,30 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v196")
     Snap(main, "40f-an-an-ngoai-so-sach");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v196) — ĐẠT: " : "Xong (v196) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.223: SHOTS_ONLY=v259 — bôi đen từ 2 ô số trở lên → ô «Tổng · TB · n ô» nổi ở góc bảng; 1 ô thì ẩn. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v259")
+{
+    void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var T = typeof(KhoLanh.App.Controls.SheetGrid);
+    var ok = true;
+    main.Navigate("m6"); P(40);
+    var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible && x.Model.RowCount > 3);
+    var col = -1;
+    for (var c = 0; c < g.Model.ColCount && col < 0; c++)
+        if (g.Model.Columns[c].Width >= 4 && Enumerable.Range(0, 3).All(r => KhoLanh.Core.Grid.GridFilter.TryNumber(g.CellTextForTest(r, c), out _))) col = c;
+    if (col < 0) { Console.WriteLine("[v259] không có cột số để thử"); Environment.Exit(1); }
+    var badge = (Avalonia.Controls.Border)T.GetField("_selBadge", bf)!.GetValue(g)!;
+    var text = (Avalonia.Controls.TextBlock)T.GetField("_selText", bf)!.GetValue(g)!;
+    g.SelectRange(new KhoLanh.Core.Grid.CellRange(0, col, 2, col)); P(5);
+    Console.WriteLine($"[v259] bôi 3 ô số cột {col}: hiện={badge.IsVisible} “{text.Text}”");
+    if (!badge.IsVisible || text.Text is not { } t1 || !t1.Contains("Tổng") || !t1.Contains("3 ô")) ok = false;
+    Snap(main, "20h-bo-den-tinh-tong");
+    g.Select(0, col); P(5);
+    Console.WriteLine($"[v259] chọn 1 ô: hiện={badge.IsVisible}");
+    if (badge.IsVisible) ok = false;
+    Environment.Exit(ok ? 0 : 1);
+}
 // 1.94: SHOTS_ONLY=v194 — bấm chuột thật ở Nhập liệu: tiêu đề cột = bôi đen cả cột (không sắp xếp), số dòng = bôi đen cả dòng, Ctrl+C chép cả dòng; bảng Nhập liệu không ô tích. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v194")
 {
