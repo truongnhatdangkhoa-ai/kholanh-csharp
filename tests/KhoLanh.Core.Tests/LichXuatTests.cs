@@ -28,6 +28,19 @@ public class LichXuatTests : IDisposable
     private static Lich L(string id, string ngay, string lsx, string st = "plan", string cont = "", double kg = 0) =>
         new() { Id = id, Ngay = ngay, Lsx = lsx, TrangThai = st, Cont = cont, Kg = kg };
 
+    [Fact]
+    public void Lich_qua_ngay_tu_chuyen_da_xuat_khi_mo_khong_can_ai_ghi()
+    {
+        var a = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-24", Lsx = "26.11.801", Gio = "10h" });
+        Lx.Load(); Assert.Equal("plan", Lx.Rows.Single(r => r.Id == a.Id).TrangThai);          // ngày mai: còn Dự kiến
+        var t = new DateTime(2026, 11, 25, 7, 0, 0); Lx.Now = () => t;                          // qua ngày, không ai sửa gì
+        Lx.Load();
+        Assert.Equal("ok", Lx.Rows.Single(r => r.Id == a.Id).TrangThai);                         // mở xem là tự "Đã xuất"
+        Lx.Now = () => Now;
+        Assert.Equal("ok", Lx.Rows.Single(r => r.Id == a.Id).TrangThai);
+        Lx.Load(); Assert.Equal("ok", Lx.Rows.Single(r => r.Id == a.Id).TrangThai);              // đã ghi xuống, đọc lại vẫn "ok"
+    }
+
     // ------------------------------------------------------------------ quyền mục Email (1.75)
 
     private sealed class NoMail : IMailSource

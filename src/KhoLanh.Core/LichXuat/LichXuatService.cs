@@ -74,6 +74,9 @@ public sealed partial class LichXuatService
         if (!CanView) throw new BusinessException("Tài khoản không có quyền xem Lịch xuất.");
         Rows = ReadAll().Where(Keep).ToList();
         Pending = ReadPend();
+        // 1.211: lịch của ngày đã qua tự chuyển "Đã xuất" cả khi chỉ MỞ xem (trước chỉ chạy lúc có người ghi lịch → qua ngày mà không ai sửa vẫn "Dự kiến").
+        // Tài khoản có quyền sửa: ghi lại luôn (Mutate gọi AutoDone); chỉ xem: tính trong bộ nhớ để hiển thị đúng.
+        if (AutoDone(Rows, Now()) > 0 && CanEdit) { try { Mutate(_ => { }); } catch { /* không ghi được thì vẫn hiển thị đúng */ } }
         LoadPnx();
         Reconcile();
     }
@@ -128,7 +131,7 @@ public sealed partial class LichXuatService
 
     // ------------------------------------------------------------------ số liệu Trang Tổng quan
 
-    public Home BuildHome(string day) => LichXuatCore.BuildHome(Rows, day, Now(), StateOf);
+    public Home BuildHome(string day) { AutoDone(Rows, Now()); return LichXuatCore.BuildHome(Rows, day, Now(), StateOf); }   // 1.211: mở app qua nửa đêm không cần tải lại
 
     /// <summary>List / phiếu xuất kho / số cont / số xe của nhóm LSX (đọc từ module Phiếu xuất kho).</summary>
     public PnxState StateOf(List<Lich> g)
