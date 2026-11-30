@@ -353,7 +353,8 @@ public class ViTriTests : IDisposable
         using var wb = new XLWorkbook(path);
         var ws = wb.Worksheet(1);
         Assert.Equal("phiếu xả : 20/11/2026", ws.Cell(1, 1).GetString());
-        Assert.Equal("Mã hàng", ws.Cell(2, 1).GetString()); Assert.Equal("Hợp đồng", ws.Cell(2, 5).GetString());
+        Assert.Equal("Mã hàng", ws.Cell(2, 1).GetString()); Assert.Equal("Trọng lượng", ws.Cell(2, 4).GetString()); Assert.Equal("Hợp đồng", ws.Cell(2, 6).GetString());
+        Assert.True(ws.Cell(3, 4).GetDouble() > 0);   // 1.214: cột Trọng lượng riêng
         Assert.Equal("A.02.01", ws.Cell(3, 2).GetString());
         Assert.Equal(7, ws.Cell(5, 3).GetDouble());
         Assert.Equal("Times New Roman", ws.Cell(3, 1).Style.Font.FontName);

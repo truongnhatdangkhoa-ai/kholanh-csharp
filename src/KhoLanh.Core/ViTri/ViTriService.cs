@@ -1119,7 +1119,7 @@ public sealed partial class ViTriService
         var tag = loai == "xuatxa" ? "XX" : loai == "thaythung" ? "XTT" : "";
         return tag.Length > 0 ? $"{tag} {day:dd.MM}" : "PhieuXuat_ViTri_" + DateTime.Now.ToString("yyMMdd-HHmm", CultureInfo.InvariantCulture);
     }
-    /// <summary>Excel phiếu xuất theo mẫu app cũ: dòng 1 "&lt;TIÊU ĐỀ&gt; : dd/mm/yyyy", cột Mã hàng | Vị trí | SL xuất | Đặc tính | Hợp đồng, Times New Roman 16, dòng Tổng.</summary>
+    /// <summary>Excel phiếu xuất theo mẫu app cũ: dòng 1 "&lt;TIÊU ĐỀ&gt; : dd/mm/yyyy", cột Mã hàng | Vị trí | SL xuất | Trọng lượng | Đặc tính | Hợp đồng, Times New Roman 16, dòng Tổng.</summary>
     public void ExportExcel(string path, List<ViewItem> items, string title, DateTime day)
     {
         if (!CanExport) throw new BusinessException("Tài khoản không có quyền xuất file Tồn kho theo vị trí.");
@@ -1127,22 +1127,22 @@ public sealed partial class ViTriService
         var ws = wb.AddWorksheet("Phieu_Xuat");
         ws.Style.Font.FontName = "Times New Roman"; ws.Style.Font.FontSize = 16;
         ws.Cell(1, 1).Value = $"{CleanTitle(title)} : {day:dd/MM/yyyy}";
-        ws.Range(1, 1, 1, 5).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Cell(1, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-        var heads = new[] { "Mã hàng", "Vị trí", "SL xuất", "Đặc tính", "Hợp đồng" };
-        for (var c = 0; c < 5; c++) { var h = ws.Cell(2, c + 1); h.Value = heads[c]; h.Style.Font.Bold = true; h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
+        ws.Range(1, 1, 1, 6).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Cell(1, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+        var heads = new[] { "Mã hàng", "Vị trí", "SL xuất", "Trọng lượng", "Đặc tính", "Hợp đồng" };
+        for (var c = 0; c < 6; c++) { var h = ws.Cell(2, c + 1); h.Value = heads[c]; h.Style.Font.Bold = true; h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
         var r = 3;
         foreach (var it in items)
         {
-            ws.Cell(r, 1).Value = it.Ma; ws.Cell(r, 2).Value = it.Vt; ws.Cell(r, 3).Value = it.X; ws.Cell(r, 4).Value = it.Dt; ws.Cell(r, 5).Value = it.Hd; r++;
+            ws.Cell(r, 1).Value = it.Ma; ws.Cell(r, 2).Value = it.Vt; ws.Cell(r, 3).Value = it.X; ws.Cell(r, 4).Value = it.Tl; ws.Cell(r, 5).Value = it.Dt; ws.Cell(r, 6).Value = it.Hd; r++;
         }
         ws.Cell(r, 1).Value = $"Tổng ({items.Count} dòng)"; ws.Cell(r, 3).Value = items.Sum(i => i.X);
-        ws.Range(r, 1, r, 5).Style.Font.Bold = true; ws.Range(r, 1, r, 5).Style.Border.TopBorder = XLBorderStyleValues.Medium;
-        ws.Range(3, 3, r, 3).Style.NumberFormat.Format = "#,##0.00"; ws.Range(3, 3, r, 3).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-        var tbl = ws.Range(2, 1, r, 5);
+        ws.Range(r, 1, r, 6).Style.Font.Bold = true; ws.Range(r, 1, r, 6).Style.Border.TopBorder = XLBorderStyleValues.Medium;
+        ws.Range(3, 3, r, 4).Style.NumberFormat.Format = "#,##0.00"; ws.Range(3, 3, r, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+        var tbl = ws.Range(2, 1, r, 6);
         tbl.Style.Border.OutsideBorder = XLBorderStyleValues.Thin; tbl.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
         tbl.Style.Border.OutsideBorderColor = XLColor.Black; tbl.Style.Border.InsideBorderColor = XLColor.Black;
         for (var i = 1; i <= r; i++) ws.Row(i).Height = 28;
-        ws.Columns(1, 5).AdjustToContents(2, r); foreach (var col in ws.Columns(1, 5)) col.Width = Math.Max(col.Width * 1.15, 10);
+        ws.Columns(1, 6).AdjustToContents(2, r); foreach (var col in ws.Columns(1, 6)) col.Width = Math.Max(col.Width * 1.15, 10);
         ws.SheetView.FreezeRows(2);
         ws.PageSetup.PageOrientation = XLPageOrientation.Portrait; ws.PageSetup.FitToPages(1, 0);
         wb.SaveInPlace(path);
