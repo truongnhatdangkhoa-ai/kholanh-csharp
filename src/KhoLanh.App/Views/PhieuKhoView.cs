@@ -452,8 +452,46 @@ public sealed class PhieuKhoView : UserControl, IPage
     }
 
     /// <summary>Chép lưới → phiếu (giữ NET từ tồn kho + trường lạ của dòng cũ theo vị trí trong mặt hàng), rồi bảo đảm mỗi mặt hàng còn 1 dòng trống cuối.</summary>
+    /// <summary>
+    /// 1.217: dòng trống GIỮA mặt hàng (vd sau khi bấm Delete xóa nội dung 1 dòng) bị gỡ hẳn — chỉ giữ 1 dòng trống cuối mỗi mặt hàng để gõ tiếp.
+    /// Dòng đầu mặt hàng mang Tên / Mã / Lô / LSX / SX: nếu bị xóa trống thì các ô đó dời sang dòng kế tiếp.
+    /// </summary>
+    private static void CompactBlankRows(GridModel gm)
+    {
+        var start = 0;
+        for (var r = 0; r <= gm.RowCount; r++)
+        {
+            if (r < gm.RowCount && gm.Get(r, CK) != "S") continue;
+            // khối dữ liệu [start, r): dòng cuối là dòng trống để gõ tiếp, các dòng trước đó mà trống hết thì gỡ
+            var n = r - start;
+            if (n >= 2)
+            {
+                var drop = new List<int>();
+                for (var i = start; i < r - 1; i++)
+                {
+                    var row = new string[CKg + 1]; for (var c = 0; c < row.Length; c++) row[c] = gm.Get(i, c);
+                    if (BlankRow(row)) drop.Add(i);
+                }
+                if (drop.Count > 0)
+                {
+                    var head = new string[CSx - CTen + 1]; for (var c = CTen; c <= CSx; c++) head[c - CTen] = gm.Get(start, c);
+                    var lock0 = gm.CellLocked; gm.CellLocked = null;   // dòng nào cũng có ô khóa (cột loại dòng) nên DeleteRows thường không gỡ được
+                    try
+                    {
+                        for (var k = drop.Count - 1; k >= 0; k--) gm.DeleteRows(drop[k], drop[k]);
+                        if (drop.Contains(start)) gm.SetCells(Enumerable.Range(CTen, CSx - CTen + 1).Select(c => (start, c, head[c - CTen])), force: true);
+                    }
+                    finally { gm.CellLocked = lock0; }
+                    r -= drop.Count;
+                }
+            }
+            start = r + 1;
+        }
+    }
+
     private void SyncSheet(Phieu p, GridModel gm)
     {
+        CompactBlankRows(gm);
         var g = -1; var j = 0; MatHang? cur = null; List<Dong> old = new(), res = new();
         void Close() { if (cur is not null) cur.DongList = res.Count > 0 ? res : new List<Dong> { new() }; cur = null; }
         var lastData = new List<int>();   // dòng dữ liệu cuối của từng mặt hàng

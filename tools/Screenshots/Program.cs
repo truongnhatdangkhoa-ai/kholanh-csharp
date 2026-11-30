@@ -4010,6 +4010,18 @@ void PxScene()
         var blank1 = Enumerable.Range(0, sg1.Model.RowCount).First(r => sg1.Model.Get(r, 0) != "S" && Enumerable.Range(6, 7).All(c => sg1.Model.Get(r, c).Length == 0));
         sg1.Model.Set(blank1, 7, "31/40"); W(4);
         if (sg1.Model.RowCount != rowsBefore + 1) Fail("gõ vào dòng trống cuối không tự thêm dòng trống mới");
+        // 1.217: Delete xóa nội dung 1 dòng giữa mặt hàng → dòng đó phải biến mất (không còn dòng trống ở giữa)
+        {
+            var sgx = sg1; var gmx = sgx.Model;
+            var rowsX = gmx.RowCount;
+            var withData = Enumerable.Range(0, gmx.RowCount).Where(r => gmx.Get(r, 0) != "S" && gmx.Get(r, 7).Length > 0).ToList();
+            if (withData.Count == 0) Fail("không có dòng dữ liệu để thử xóa");
+            var victim = withData[0];
+            gmx.SetCells(Enumerable.Range(6, 7).Select(c => (victim, c, "")));   // giống bấm Delete trên cả dòng
+            W(4);
+            if (gmx.RowCount != rowsX - 1 && withData.Count > 1) Fail($"xóa nội dung 1 dòng không gỡ dòng ({rowsX} → {gmx.RowCount})");
+            Console.WriteLine($"[PX] xóa nội dung 1 dòng: {rowsX} → {gmx.RowCount} dòng");
+        }
         Snap(main, "30b2-phieu-xuat-khau-3-mat-hang");
     }
     Snap(main, "30b-phieu-xuat-khau-nhap-lieu");
