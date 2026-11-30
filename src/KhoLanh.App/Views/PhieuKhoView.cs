@@ -363,20 +363,21 @@ public sealed class PhieuKhoView : UserControl, IPage
 
     // ---- 1.190: một lưới chung. Cột 0 = loại dòng ("S" = dòng tổng của mặt hàng, còn lại = dòng dữ liệu); mỗi mặt hàng = các dòng dữ liệu + 1 dòng trống cuối + dòng tổng.
     // Tên / Mã / Lô / LSX / Sản xuất của mặt hàng nằm ở dòng ĐẦU của nhóm (các dòng sau khóa, tô xám).
-    private const int CK = 0, CTen = 1, CMa = 2, CLo = 3, CLsx = 4, CSx = 5, CDate = 6, CSize = 7, CMr = 8, CPack = 9, CKien = 10, CMks = 11, CNt = 12, CNet = 13, CKg = 14;
+    private const int CK = 0, CTen = 1, CMa = 2, CLo = 3, CLsx = 4, CSx = 5, CDate = 6, CSize = 7, CPack = 8, CKien = 9, CMks = 10, CNt = 11, CNet = 12, CKg = 13, CMr = 14, CLast = 14;   // 1.222: Mã riêng đứng cuối
     private int[] _gIdx = Array.Empty<int>();   // dòng → số thứ tự mặt hàng
     private bool _syncing;
 
     private static GridColumn[] SheetCols() => new[]
     {
         new GridColumn("k", "", 0) { ReadOnly = true },
-        new GridColumn("ten", "Tên hàng", 96), new GridColumn("ma", "Mã hàng", 136), new GridColumn("lo", "Lô", 56), new GridColumn("lsx", "LSX", 64), new GridColumn("sx", "SX", 36),
-        new GridColumn("date", "DATE", 84), new GridColumn("size", "Size", 48), new GridColumn("mr", "Mã riêng", 62),
+        new GridColumn("ten", "Tên hàng", 96), new GridColumn("ma", "Mã hàng", 136), new GridColumn("lo", "Mã lô hàng", 92), new GridColumn("lsx", "LSX", 64), new GridColumn("sx", "SX", 36),
+        new GridColumn("date", "DATE", 84), new GridColumn("size", "Size", 48),
         new GridColumn("packing", "Packing", 98), new GridColumn("kien", "Kiện", 48, "number"), new GridColumn("mks", "MKS", 44),
         new GridColumn("nettay", "NET tay", 52, "number"), new GridColumn("net", "NET/kiện", 52, "number") { ReadOnly = true }, new GridColumn("kg", "Kg", 68, "number") { ReadOnly = true },
+        new GridColumn("mr", "Mã riêng", 62),
     };
 
-    private static bool BlankRow(string[] r) { for (var c = CDate; c <= CNt; c++) if (!string.IsNullOrWhiteSpace(r[c])) return false; return true; }
+    private static bool BlankRow(string[] r) { for (var c = CDate; c <= CNt; c++) if (!string.IsNullOrWhiteSpace(r[c])) return false; return string.IsNullOrWhiteSpace(r[CMr]); }
 
     private static List<string[]> SheetRows(Phieu p)
     {
@@ -384,10 +385,10 @@ public sealed class PhieuKhoView : UserControl, IPage
         foreach (var m in p.Mh)
         {
             var start = rows.Count;
-            foreach (var d in m.DongList) rows.Add(new[] { "", "", "", "", "", "", d.Date, d.Size, d.Ma, d.Packing, d.Kien, d.Mks, d.NetTay, "", "" });
-            if (rows.Count == start || !BlankRow(rows[^1])) rows.Add(new string[15]);
+            foreach (var d in m.DongList) rows.Add(new[] { "", "", "", "", "", "", d.Date, d.Size, d.Packing, d.Kien, d.Mks, d.NetTay, "", "", d.Ma });
+            if (rows.Count == start || !BlankRow(rows[^1])) rows.Add(new string[CLast + 1]);
             var f = rows[start]; f[CTen] = m.Ten; f[CMa] = m.Ma; f[CLo] = m.Lo; f[CLsx] = m.Lsx; f[CSx] = m.Sx;
-            var tong = new string[15]; tong[CK] = "S"; rows.Add(tong);
+            var tong = new string[CLast + 1]; tong[CK] = "S"; rows.Add(tong);
         }
         foreach (var r in rows) for (var c = 0; c < r.Length; c++) r[c] ??= "";
         return rows;
@@ -469,7 +470,7 @@ public sealed class PhieuKhoView : UserControl, IPage
                 var drop = new List<int>();
                 for (var i = start; i < r - 1; i++)
                 {
-                    var row = new string[CKg + 1]; for (var c = 0; c < row.Length; c++) row[c] = gm.Get(i, c);
+                    var row = new string[CLast + 1]; for (var c = 0; c < row.Length; c++) row[c] = gm.Get(i, c);
                     if (BlankRow(row)) drop.Add(i);
                 }
                 if (drop.Count > 0)
@@ -519,7 +520,7 @@ public sealed class PhieuKhoView : UserControl, IPage
         // mỗi mặt hàng luôn còn 1 dòng trống cuối: chèn từ dưới lên để chỉ số không lệch
         for (var i = lastData.Count - 1; i >= 0; i--)
         {
-            var r = lastData[i]; var row = new string[CKg + 1]; for (var c = 0; c < row.Length; c++) row[c] = gm.Get(r, c);
+            var r = lastData[i]; var row = new string[CLast + 1]; for (var c = 0; c < row.Length; c++) row[c] = gm.Get(r, c);
             if (!BlankRow(row)) gm.InsertRows(r + 1, 1);
         }
         Reindex(gm);
