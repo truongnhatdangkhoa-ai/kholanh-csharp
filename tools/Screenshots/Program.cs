@@ -4010,6 +4010,17 @@ void PxScene()
         var blank1 = Enumerable.Range(0, sg1.Model.RowCount).First(r => sg1.Model.Get(r, 0) != "S" && Enumerable.Range(6, 7).All(c => sg1.Model.Get(r, c).Length == 0));
         sg1.Model.Set(blank1, 7, "31/40"); W(4);
         if (sg1.Model.RowCount != rowsBefore + 1) Fail("gõ vào dòng trống cuối không tự thêm dòng trống mới");
+        // 1.218: cột tự giãn theo dữ liệu — gõ chữ dài vào "Packing" (rộng 98) thì cột phải rộng ra (sửa ô → giãn ở mức ưu tiên nền)
+        {
+            var gmw = sg1.Model; var ip = Enumerable.Range(0, gmw.ColCount).First(c => gmw.Columns[c].Key == "packing");
+            var w0 = gmw.Columns[ip].Width;
+            var rw = Enumerable.Range(0, gmw.RowCount).First(r => gmw.Get(r, 0) != "S" && gmw.Get(r, 7).Length > 0);
+            var old = gmw.Get(rw, ip);
+            gmw.Set(rw, ip, "0.800 kg x 12 gói x 6 lớp bao bì đặc biệt"); W(8);
+            Console.WriteLine($"[PX] cột Packing: {w0:0} → {gmw.Columns[ip].Width:0} px sau khi gõ chữ dài");
+            if (gmw.Columns[ip].Width <= w0 + 20) Fail("cột Packing không tự giãn theo dữ liệu");
+            gmw.Set(rw, ip, old); W(4);
+        }
         // 1.217: Delete xóa nội dung 1 dòng giữa mặt hàng → dòng đó phải biến mất (không còn dòng trống ở giữa)
         {
             var sgx = sg1; var gmx = sgx.Model;

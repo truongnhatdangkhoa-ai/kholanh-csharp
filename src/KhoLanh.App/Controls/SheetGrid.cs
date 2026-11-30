@@ -231,6 +231,53 @@ public sealed class SheetGrid : UserControl
         _sumDirty = true; UpdateScroll(); Redraw();
     }
 
+    // 1.218: TỰ GIÃN CỘT theo dữ liệu (người dùng: "một số bảng không tự co giãn theo kích thước dữ liệu, fix toàn bộ"): chữ dài hơn bề rộng cột thì cột tự rộng ra
+    // (chỉ GIÃN, không thu nhỏ — bề rộng thiết kế của từng bảng là mức tối thiểu; cột ẩn rộng 0 giữ nguyên; cột người dùng tự kéo giữ nguyên; tối đa GrowMax).
+    // Chạy khi nạp dữ liệu mới / lần đầu hiện, và sau khi sửa ô (gom 1 lần ở mức ưu tiên nền).
+    /// <summary>Tắt cho bảng cần giữ bề rộng cột cố định.</summary>
+    public bool AutoGrow { get; set; } = true;
+    public const double GrowMax = 420;
+    private readonly HashSet<string> _manualCols = new();
+    private bool _grown, _growPending;
+    private void ScheduleGrow()
+    {
+        if (!AutoGrow || _growPending) return;
+        _growPending = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { _growPending = false; AutoGrowColumns(); }, Avalonia.Threading.DispatcherPriority.Background);
+    }
+    /// <summary>Giãn các cột có chữ dài hơn bề rộng hiện tại (không bao giờ thu nhỏ). Trả true nếu có cột đổi.</summary>
+    public bool AutoGrowColumns()
+    {
+        if (!AutoGrow || Model.ColCount == 0 || Model.RowCount == 0 && Model.Columns.All(c => c.Header.Length == 0)) return false;
+        var face = new Typeface(FontFamily.Default);
+        var head = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);
+        double W(string t, Typeface tf) => new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, tf, 13, null).Width;
+        var scan = Math.Min(Model.RowCount, 4000); var changed = false;
+        for (var c = 0; c < Model.ColCount; c++)
+        {
+            var col = Model.Columns[c];
+            if (col.Width < 4 || _manualCols.Contains(FKey(col, c))) continue;
+            var need = W(col.Header + (SortCol == c ? " ▼" : ""), head) + 14 + (Filterable ? GridSurface.DropW : 0);
+            // chỉ đo vài chữ dài nhất (chọn theo độ dài) — bảng hàng chục nghìn dòng vẫn tức thì
+            var best = new List<(int len, int m)>(24);
+            for (var m = 0; m < scan; m++)
+            {
+                var len = Display is null ? Model.Get(m, c).Length : CellText(m, c).Length;
+                if (len == 0) continue;
+                if (best.Count < 24) best.Add((len, m)); else { var mi = 0; for (var i = 1; i < best.Count; i++) if (best[i].len < best[mi].len) mi = i; if (len > best[mi].len) best[mi] = (len, m); }
+            }
+            foreach (var (_, m) in best)
+            {
+                var t = CellText(m, c); var nl = t.IndexOfAny(new[] { '\r', '\n' }); if (nl >= 0) t = t[..nl] + " …";
+                need = Math.Max(need, W(t, face) + 14);
+            }
+            need = Math.Min(Math.Ceiling(need), GrowMax);
+            if (need > col.Width + 1) { col.Width = need; changed = true; }
+        }
+        if (changed) { _sumDirty = true; UpdateScroll(); Redraw(); }
+        return changed;
+    }
+
     /// <summary>1.94: sắp xếp theo cột (false = A→Z, true = Z→A, null = bỏ sắp xếp) — từ nút ▾ của cột / chuột phải.</summary>
     public void SetSort(int c, bool? desc)
     {
@@ -338,6 +385,9 @@ public sealed class SheetGrid : UserControl
     private void OnModelChanged()
     {
         _sumDirty = true;
+        if (!_grown && Model.ColCount > 0) { _grown = true; AutoGrowColumns(); }
+        else if (Model.Loads != _seenLoads) AutoGrowColumns();
+        else ScheduleGrow();
         // Nạp dữ liệu mới / đổi số dòng → lọc lại (giữ bộ lọc của cột còn tồn tại); sửa ô thì giữ nguyên các dòng đang hiện như Excel.
         if (Model.Loads != _seenLoads || Model.RowCount != _seenRows)
         {
@@ -1471,6 +1521,7 @@ public sealed class SheetGrid : UserControl
             if (_drag == Drag.Resize)
             {
                 _g.Model.Columns[_resizeCol].Width = Math.Max(30, _resizeStartW + p.X - _resizeStartX);
+                _g._manualCols.Add(FKey(_g.Model.Columns[_resizeCol], _resizeCol));   // 1.218: cột người dùng tự kéo thì không tự giãn nữa
                 _g.UpdateScrollPublic(); _g.Redraw(); return;
             }
             // tự cuộn khi kéo ra mép
