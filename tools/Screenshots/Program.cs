@@ -2796,6 +2796,23 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chayan")
     if (KhoLanh.App.ChayAn.ShouldHide(Nut, false, false, KhoLanh.App.ChayAn.IsServer, KhoLanh.App.ChayAn.Enabled, false)) Bad("tắt chạy ẩn mà vẫn ẩn");
     s.Settings.Set(KhoLanh.App.ChayAn.Key, "1"); KhoLanh.App.ChayAn.Sync();
     if (!KhoLanh.App.ChayAn.TrayShown) Bad("bật lại chạy ẩn mà không có khay");
+    {   // 1.209: mở máy cùng Windows (--tu-khoi-dong) → ẩn ĐÚNG 1 lần; bấm khay / mở exe lần 2 → hiện lên và Ở LẠI (trước: Opened bắn lại → tự ẩn)
+        var prog = typeof(KhoLanh.App.WindowsStartup).Assembly.GetType("KhoLanh.App.Program")!;
+        var prop = prog.GetProperty("Args")!; var old = prop.GetValue(null);
+        prop.SetValue(null, new[] { "--tu-khoi-dong" });
+        try
+        {
+            var mw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; mw.Show(); P(30);
+            Console.WriteLine($"[CHAYAN] mở cùng Windows: cửa sổ hiện = {mw.IsVisible}");
+            if (mw.IsVisible) Bad("mở cùng Windows trên máy chủ phải tự ẩn");
+            KhoLanh.App.ChayAn.ShowMain(); P(40);
+            if (!mw.IsVisible) Bad("bấm khay xong cửa sổ lại tự ẩn (lỗi 'hiện lên rồi thu lại')");
+            KhoLanh.App.ChayAn.HideToTray(mw).GetAwaiter().GetResult(); P(); KhoLanh.App.ChayAn.ShowMain(); P(40);
+            if (!mw.IsVisible) Bad("mở lần 2 cũng bị tự ẩn lại");
+            mw.Close();
+        }
+        finally { prop.SetValue(null, old); }
+    }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (chayan) — ĐẠT: " : "Xong (chayan) — CHƯA ĐẠT: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "he")

@@ -52,7 +52,13 @@ public static class ChayAn
         w.Closed += (_, _) => { if (_main == w) { _main = null; RemoveTray(); RemoveWake(); } };
         Sync();
         if (WindowsStartup.LaunchedAtBoot && IsServer && Enabled)
-            w.Opened += (_, _) => Dispatcher.UIThread.Post(() => { EnsureTray(); w.Hide(); });
+        {
+            // 1.209: CHỈ ẩn đúng 1 lần lúc mở máy. Trước đây handler giữ mãi: Window.Opened bắn lại mỗi lần Show() sau Hide() → bấm biểu tượng khay / mở exe lần 2
+            // thì cửa sổ hiện lên rồi bị chính handler này ẩn lại ("hiện lên rồi tự thu lại, mở không lên").
+            EventHandler? once = null;
+            once = (_, _) => { w.Opened -= once; Dispatcher.UIThread.Post(() => { EnsureTray(); w.Hide(); }); };
+            w.Opened += once;
+        }
     }
 
     /// <summary>Có biểu tượng khay khi máy là máy chủ; thôi làm máy chủ lúc đang ẩn → hiện lại cửa sổ.</summary>
@@ -86,6 +92,12 @@ public static class ChayAn
         w.Activate();
     }
 
+    private static async Task SafeExit()
+    {
+        try { await ExitAsync(); }
+        catch (Exception e) { try { var w = _main; if (w is not null) await Ui.Message(w, "Không thoát được: " + Ui.Describe(e), "Thoát hẳn"); } catch { } }
+    }
+
     public static async Task ExitAsync()
     {
         var w = _main; if (w is null) return;
@@ -99,7 +111,11 @@ public static class ChayAn
         if (!await Ui.Confirm(w, "Thoát hẳn Kho Lạnh trên máy chủ?\n\nCác máy khác sẽ mất máy chủ: từng máy làm riêng trên dữ liệu trong máy và tự gửi phần sửa khi máy chủ mở lại.", "Thoát hẳn", "Thoát hẳn")) return;
         ExitRequested = true;
         RemoveTray();
-        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+        // 1.210: "Thoát hẳn" không có tác dụng — Shutdown() êm có thể bị chặn / ném lỗi (cửa sổ con hủy đóng, Shutdown lồng nhau "Already shutting down" từ
+        // handler Closed của cửa sổ chính) → tiến trình còn sống nhưng không còn cửa sổ lẫn khay (mất máy chủ ẩn, không mở lại được). Luôn có đường thoát cứng sau 4 giây (như cập nhật).
+        try { (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown(); }
+        catch (Exception e) { try { App.Services?.Audit.Log(s.Session.Username, "Thoát hẳn: Shutdown lỗi", e.Message); } catch { } }
+        _ = Task.Delay(4000).ContinueWith(_ => { try { App.Services?.Lan.Dispose(); } catch { } Environment.Exit(0); });
     }
 
     // ---- mở KhoLanh.exe lần nữa trên máy chủ đang ẩn → hiện lại cửa sổ đó (không chạy bản thứ 2 tranh cổng máy chủ)
@@ -151,7 +167,7 @@ public static class ChayAn
             var menu = new NativeMenu();
             var open = new NativeMenuItem("Mở Kho Lạnh"); open.Click += (_, _) => ShowMain(); menu.Items.Add(open);
             menu.Items.Add(new NativeMenuItemSeparator());
-            var quit = new NativeMenuItem("Thoát hẳn (tắt máy chủ)…"); quit.Click += (_, _) => _ = ExitAsync(); menu.Items.Add(quit);
+            var quit = new NativeMenuItem("Thoát hẳn (tắt máy chủ)…"); quit.Click += (_, _) => _ = SafeExit(); menu.Items.Add(quit);
             _tray = new TrayIcon { ToolTipText = "Kho Lạnh — máy chủ đang chạy", Menu = menu, IsVisible = true };
             try { _tray.Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://KhoLanh/Assets/app.ico"))); } catch { }
             _tray.Clicked += (_, _) => ShowMain();
