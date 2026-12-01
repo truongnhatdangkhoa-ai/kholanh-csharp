@@ -98,7 +98,7 @@ public sealed class ChungTuView : UserControl, IPage
             if (!ReferenceEquals(e.Source, _kinds)) return;
             PlaceBody();
             if (_loading || _kinds.SelectedItem is not TabItem { Tag: string key } || key == _mod) return;
-            SaveForm(); _mod = key; Svc.Mod = key; RenderAll(); SaveForm();
+            SaveForm(); SaveSignersIfDirty(); _mod = key; Svc.Mod = key; RenderAll(); SaveForm();
         };
 
         _tabs = new TabControl
@@ -123,6 +123,7 @@ public sealed class ChungTuView : UserControl, IPage
         Content = root;
         PlaceBody();
         AttachedToVisualTree += async (_, _) => { if (!Ui.SkipReload(this)) await LoadAsync(); };   // 1.136: quay lại trang dữ liệu chưa đổi → không đọc lại
+        DetachedFromVisualTree += (_, _) => SaveSignersIfDirty();
     }
 
     /// <summary>Nội dung (2 tab con) dùng chung cho 3 loại chứng từ: gắn vào tab loại đang chọn.</summary>
@@ -305,8 +306,7 @@ public sealed class ChungTuView : UserControl, IPage
 
     private IEnumerable<Group> Cursor()
     {
-        var s = _gg.Selection;
-        for (var r = Math.Max(0, s.R1); r <= s.R2 && r < _groups.Count; r++) yield return _groups[r];
+        foreach (var r in _gg.SelectedRows) if (r < _groups.Count) yield return _groups[r];
     }
 
     private void ShowItems()
@@ -435,8 +435,7 @@ public sealed class ChungTuView : UserControl, IPage
 
     private IEnumerable<Row> SelectedRows()
     {
-        var s = _rg.Selection;
-        for (var r = Math.Max(0, s.R1); r <= s.R2 && r < _rows.Count; r++) yield return _rows[r];
+        foreach (var r in _rg.PickedRows) if (r < _rows.Count) yield return _rows[r];
     }
 
     private async Task DoTach(bool v)
@@ -503,10 +502,8 @@ public sealed class ChungTuView : UserControl, IPage
         var info = new TextBlock { Text = "Người ký (in trên phiếu = DÒNG ĐẦU của bảng; dòng sau lưu sẵn tên thay thế).", FontWeight = FontWeight.SemiBold, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4), Tag = "keep" };
         var save = Btn("Lưu người ký", async () =>
         {
-            var rows = new List<Dictionary<string, string>>();
-            var k = K(_mod);
-            for (var r = 0; r < _sm.RowCount; r++) rows.Add(k.SignCols.Select((c, i) => (c, v: _sm.Get(r, i))).ToDictionary(x => x.c, x => x.v));
-            if (await Act(() => Svc.SaveSigners(_mod, rows), "Đã lưu người ký")) { _signDirty = false; _info.Refresh(); }
+            var rows = SignerRows(); var mod = _mod;
+            if (await Act(() => Svc.SaveSigners(mod, rows), "Đã lưu người ký")) { _signDirty = false; _info.Refresh(); }
         });
         save.IsEnabled = _edit;
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 0, 4) };
@@ -516,6 +513,25 @@ public sealed class ChungTuView : UserControl, IPage
         _sg.Height = 170;
         dock.Children.Add(info); dock.Children.Add(tools); dock.Children.Add(Framed(_sg));
         return dock;
+    }
+
+    private List<Dictionary<string, string>> SignerRows()
+    {
+        var rows = new List<Dictionary<string, string>>();
+        var k = K(_mod);
+        for (var r = 0; r < _sm.RowCount; r++) rows.Add(k.SignCols.Select((c, i) => (c, v: _sm.Get(r, i))).ToDictionary(x => x.c, x => x.v));
+        return rows;
+    }
+
+    /// <summary>
+    /// Bảng người ký đã sửa mà chưa bấm Lưu → tự lưu khi chuyển loại phiếu / rời trang (trước đây chuyển loại phiếu thì bảng nạp lại
+    /// theo loại mới và mất thay đổi, không báo).
+    /// </summary>
+    private void SaveSignersIfDirty()
+    {
+        if (!_signDirty || !_edit) return;
+        try { Svc.SaveSigners(_mod, SignerRows()); _signDirty = false; _status.Text = "Đã tự lưu người ký (" + DateTime.Now.ToString("HH:mm:ss") + ")"; }
+        catch (Exception e) { _status.Text = "Chưa lưu được người ký: " + (e is BusinessException ? e.Message : Ui.Describe(e)); }
     }
 
     private void RenderSigners()

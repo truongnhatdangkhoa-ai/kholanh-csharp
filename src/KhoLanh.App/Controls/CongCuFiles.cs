@@ -90,7 +90,7 @@ public static class CongCuFiles
                 : (items.Count > 0 ? $"{items.Count} tài liệu lưu để sửa tiếp · " : "") + $"{list.Count} file đã xuất. Bấm đúp một dòng để mở. File luôn nằm ở cột “Nơi lưu trên máy”.";
         }
 
-        int Row() { var ch = grid.CheckedRows; return ch.Count > 0 ? ch[0] : grid.Selection.R1; }
+        int Row() { var ch = grid.CheckedRows; return ch.Count > 0 ? ch[0] : grid.Row; }
         Item? SelItem() { var r = Row(); return r >= 0 && r < items.Count ? items[r] : null; }
         CcFile? Sel() { var r = Row() - items.Count; return r >= 0 && r < list.Count ? list[r] : null; }
         List<int> PickedRows()

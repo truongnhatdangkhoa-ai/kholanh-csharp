@@ -449,9 +449,7 @@ public sealed partial class ChamCongView : UserControl, IPage
 
     private List<CcDong> SelRows()
     {
-        var checkedRows = _cg.CheckedRows;
-        var idx = checkedRows.Count > 0 ? checkedRows : Enumerable.Range(_cg.Selection.R1, _cg.Selection.R2 - _cg.Selection.R1 + 1).ToList();
-        return idx.Where(i => i >= 0 && i < _cRows.Count).Select(i => _cRows[i]).ToList();
+        return _cg.PickedRows.Where(i => i < _cRows.Count).Select(i => _cRows[i]).ToList();
     }
 
     private async Task PhepSel(string loai)

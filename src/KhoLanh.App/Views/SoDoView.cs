@@ -18,7 +18,7 @@ namespace KhoLanh.App.Views;
 /// Tồn lấy từ Tồn kho theo vị trí (chỉ đọc); cấu hình kho, quy cách, khóa kiểm kê lưu ở database so-do-vi-tri.
 /// Giao diện mới: sơ đồ trực quan từng dãy (tầng × khoang), bấm ô xem chi tiết; phiếu in vị trí sửa thẳng trên bảng.
 /// </summary>
-public sealed partial class SoDoView : UserControl, IPage
+public sealed partial class SoDoView : UserControl, IPage, IUnsaved
 {
     public string Title => "Sơ đồ kho";
     public string Subtitle => "Sơ đồ từng dãy (tầng × khoang) theo tồn vị trí; pallet theo tầng, quy cách, phiếu in vị trí, kiểm kê và khóa kiểm kê — dùng chung dữ liệu với app cũ.";
@@ -85,6 +85,8 @@ public sealed partial class SoDoView : UserControl, IPage
     private readonly TextBlock _kInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly Button _bMerge, _bMove, _bMoveAll, _bUndo;
     private SoDoService.KkSheet? _k;
+    /// <summary>Phiếu In vị trí đang sửa dở (chưa xuất Excel / in) → cửa sổ chính không dựng lại trang khi quay lại.</summary>
+    public bool HasUnsaved => _k is { Dirty: true, Out: false };
     private List<(int Pi, SoDoService.KkLine L)> _kRows = new();
     private (string Kho, string Khu, int D, string Mode) _kKey;
     private string _kSelKho = "";   // kho mà ô Khu / Dãy của Phiếu In đang chứa danh sách
@@ -796,9 +798,8 @@ public sealed partial class SoDoView : UserControl, IPage
     }
     private void QcFill(bool goiY, bool all = false)
     {
-        var sel = _qg.Selection;
         var cells = new List<(int, int, string)>();
-        var range = all ? Enumerable.Range(0, _qRows.Count).Where(r => !HasQc(Svc.QcOf(_qRows[r].Ma))) : Enumerable.Range(sel.R1, Math.Max(0, Math.Min(sel.R2, _qRows.Count - 1) - sel.R1 + 1));
+        var range = all ? Enumerable.Range(0, _qRows.Count).Where(r => !HasQc(Svc.QcOf(_qRows[r].Ma))) : _qg.SelectedRows.Where(r => r < _qRows.Count);
         var n = 0;
         foreach (var r in range)
         {
@@ -1057,11 +1058,12 @@ public sealed partial class SoDoView : UserControl, IPage
     private void KkDelRows()
     {
         if (_k is null || _kRows.Count == 0) return;
-        var s = _kg.Selection; var lines = _kRows.Skip(s.R1).Take(Math.Max(1, s.R2 - s.R1 + 1)).ToList();
+        var picked = _kg.SelectedRows.Where(r => r < _kRows.Count).ToList();
+        var lines = picked.Select(r => _kRows[r]).ToList();
         _k.Snap();
         foreach (var (pi, l) in lines) _k.Pages[pi].Rows.Remove(l);
         _k.Dirty = true;
-        KkRender(s.R1);
+        KkRender(picked.Count > 0 ? picked.Min() : 0);
     }
     private async Task KkPrint()
     {

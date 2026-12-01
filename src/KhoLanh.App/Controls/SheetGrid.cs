@@ -112,6 +112,23 @@ public sealed class SheetGrid : UserControl
     public event Action? ChecksChanged;
     /// <summary>Các dòng dữ liệu đã tích (theo thứ tự dòng).</summary>
     public IReadOnlyList<int> CheckedRows => Enumerable.Range(0, Model.RowCount).Where(IsChecked).ToList();
+    /// <summary>
+    /// Các dòng DỮ LIỆU đang bôi đen, theo thứ tự đang thấy — đúng cả khi bảng đang sắp xếp / lọc.
+    /// KHÔNG dùng <c>Enumerable.Range(Selection.R1, Selection.Rows)</c> cho thao tác hàng loạt: <see cref="Selection"/> chỉ đổi 2 đầu vùng chọn
+    /// sang chỉ số dữ liệu, khi sắp xếp / lọc các dòng ở giữa là dòng KHÁC (bỏ sót / làm nhầm dòng ẩn). Dòng trống dự phòng không tính.
+    /// </summary>
+    public IReadOnlyList<int> SelectedRows
+    {
+        get
+        {
+            var s = VSel; var l = new List<int>();
+            if (s.R1 < 0) return l;
+            for (var v = s.R1; v <= s.R2; v++) { var m = ToModel(v); if (m >= 0 && m < Model.RowCount) l.Add(m); }
+            return l;
+        }
+    }
+    /// <summary>Dòng đã tích (nếu có), không thì dòng đang bôi đen (<see cref="SelectedRows"/>) — cho nút xóa / gộp / mở hàng loạt.</summary>
+    public IReadOnlyList<int> PickedRows { get { var c = CheckedRows; return c.Count > 0 ? c : SelectedRows; } }
     /// <summary>Nạp dữ liệu mới / thêm / xóa dòng → bỏ tích (chỉ số dòng đã đổi).</summary>
     private void SyncTicks()
     {

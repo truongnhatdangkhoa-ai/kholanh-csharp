@@ -866,7 +866,7 @@ public sealed partial class ViTriView : UserControl, IPage
     }
 
     private Slip? CurSlip() => _sg.Row >= 0 && _sg.Row < _slipRows.Count ? _slipRows[_sg.Row] : null;
-    private List<Slip> SelSlips() { var s = _sg.Selection; return Enumerable.Range(s.R1, s.Rows).Where(r => r >= 0 && r < _slipRows.Count).Select(r => _slipRows[r]).ToList(); }
+    private List<Slip> SelSlips() => _sg.PickedRows.Where(r => r < _slipRows.Count).Select(r => _slipRows[r]).ToList();
 
     private void ShowSlipDetail()
     {

@@ -276,7 +276,7 @@ public sealed class DriveCaNhanService
     public void StartAuto(TimeSpan? every = null)
     {
         StopAuto();
-        _timer = new Timer(_ => { _ = TickAsync(); }, null, TimeSpan.FromSeconds(45), every ?? TimeSpan.FromSeconds(60));
+        _timer = new Timer(_ => { _ = Task.Run(async () => { try { await TickAsync(); } catch { } }); }, null, TimeSpan.FromSeconds(45), every ?? TimeSpan.FromSeconds(60));
     }
     public void StopAuto() { _timer?.Dispose(); _timer = null; }
 

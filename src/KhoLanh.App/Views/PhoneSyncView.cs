@@ -66,7 +66,7 @@ public sealed class PhoneSyncView : UserControl, IPage
         }
         body.Children.Add(row); body.Children.Add(cols);
         Content = new ScrollViewer { Content = body };
-        PhoneAutoSync.Ran += OnAutoRan;
+        AttachedToVisualTree += (_, _) => { PhoneAutoSync.Ran -= OnAutoRan; PhoneAutoSync.Ran += OnAutoRan; };
         DetachedFromVisualTree += (_, _) => PhoneAutoSync.Ran -= OnAutoRan;
         Paint();
     }

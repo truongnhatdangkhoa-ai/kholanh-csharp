@@ -461,8 +461,7 @@ public sealed class AnAnView : UserControl, IPage
 
     private List<int> SelectedPlRows()
     {
-        var s = _plg.Selection;
-        return Enumerable.Range(s.R1, s.Rows).Where(r => r >= 0 && r < _plRows.Count).Select(r => _plRows[r]).ToList();
+        return _plg.PickedRows.Where(r => r < _plRows.Count).Select(r => _plRows[r]).ToList();
     }
 
     private async Task MoveSelected()
@@ -789,7 +788,7 @@ public sealed class AnAnView : UserControl, IPage
         }));
         if (_edit) bar.Children.Add(Btn("✓ Xác nhận ghi chú dòng chọn", async () =>
         {
-            var s = _tdg.Selection; var keys = Enumerable.Range(s.R1, s.Rows).Where(r => r >= 0 && r < _tdItems.Count).Select(r => _tdItems[r].G.Key).ToList();
+            var keys = _tdg.PickedRows.Where(r => r < _tdItems.Count).Select(r => _tdItems[r].G.Key).ToList();
             var n = keys.Count(k => Svc.Tdt.Confirm(k));
             if (n == 0) { await Ui.Message(this, "Bôi đen các dòng đã có ghi chú cần xác nhận (ghi chú vẫn đúng ở lần nạp này)."); return; }
             await Act(Svc.SaveTdt, $"Đã xác nhận {n} ghi chú");
@@ -901,8 +900,7 @@ public sealed class AnAnView : UserControl, IPage
 
     private List<string> SelectedDt()
     {
-        var s = _dtg.Selection;
-        return Enumerable.Range(s.R1, s.Rows).Where(r => r >= 0 && r < _dtRows.Count).Select(r => _dtRows[r].Label).ToList();
+        return _dtg.PickedRows.Where(r => r < _dtRows.Count).Select(r => _dtRows[r].Label).ToList();
     }
 
     private void RenderDt()

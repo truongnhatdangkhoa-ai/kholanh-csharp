@@ -139,10 +139,7 @@ public static class Ui
         string logPath = "";
         try
         {
-            var dir = Path.Combine(App.DataFolder, "logs");
-            Directory.CreateDirectory(dir);
-            logPath = Path.Combine(dir, "loi.log");
-            File.AppendAllText(logPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} bản {KhoLanh.Core.Services.UpdateService.Current}\n{e}\n\n");
+            logPath = KhoLanh.Core.TroLy.TroLyService.AppendErrorLog(App.DataFolder, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} bản {KhoLanh.Core.Services.UpdateService.Current}\n{e}\n\n");
         }
         catch { logPath = ""; }
         return "Có lỗi xảy ra: " + string.Join("\n→ ", parts) + (logPath.Length > 0 ? $"\n\nChi tiết đã ghi vào {logPath}" : "");

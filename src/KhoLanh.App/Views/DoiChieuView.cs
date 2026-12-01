@@ -347,8 +347,8 @@ public sealed partial class DoiChieuView : UserControl, IPage
 
     private List<Item> SelectedItems()
     {
-        var s = _grid.Selection; var l = new List<Item>();
-        for (var r = s.R1; r <= s.R2 && r < _rowItem.Count; r++) if (_rowItem[r] is { } it && !l.Contains(it)) l.Add(it);
+        var l = new List<Item>();
+        foreach (var r in _grid.SelectedRows) if (r < _rowItem.Count && _rowItem[r] is { } it && !l.Contains(it)) l.Add(it);
         return l;
     }
 

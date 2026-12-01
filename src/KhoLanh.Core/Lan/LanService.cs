@@ -801,7 +801,26 @@ public sealed partial class LanService : ISheetSource, IDisposable
             INSERT INTO lan_conflicts(at, machine, username, db_key, sheet, status, base_data, client_data, server_data, result_data, note)
             VALUES(@at, @machine, @user, @db, @sheet, @status, @b, @client, @server, @result, @note)
             """, new { at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), machine, user, db, sheet, status, b, client, server, result, note });
+        PruneConflicts(c, DateTime.Now);
     }
+
+    /// <summary>Số ngày giữ mục trùng sửa ĐÃ XỬ LÝ / đã tự gộp (hết hạn hoàn tác) và mục CHỜ xử lý.</summary>
+    public const int ConflictKeepDays = 30, ConflictPendingKeepDays = 180;
+
+    /// <summary>
+    /// Dọn bảng lan_conflicts — mỗi mục chứa tới 4 bản ĐẦY ĐỦ của cả bảng dữ liệu (gốc / máy con / máy chủ / kết quả), trước đây không bao giờ xóa
+    /// nên máy chủ dùng lâu thì database phình (hàng trăm MB) và mở tab Trùng sửa chậm dần. Giữ mục đã xử lý / đã tự gộp <see cref="ConflictKeepDays"/> ngày,
+    /// mục còn chờ <see cref="ConflictPendingKeepDays"/> ngày.
+    /// </summary>
+    internal static int PruneConflicts(Microsoft.Data.Sqlite.SqliteConnection c, DateTime now)
+    {
+        var done = now.AddDays(-ConflictKeepDays).ToString("yyyy-MM-dd HH:mm:ss");
+        var pending = now.AddDays(-ConflictPendingKeepDays).ToString("yyyy-MM-dd HH:mm:ss");
+        return c.Execute("DELETE FROM lan_conflicts WHERE (status <> 'cho' AND at < @done) OR at < @pending", new { done, pending });
+    }
+
+    /// <summary>Dọn lan_conflicts lúc mở app (máy chủ ít khi có trùng sửa mới thì vẫn được dọn).</summary>
+    public int PruneConflicts() { try { using var c = _db.Open(); return PruneConflicts(c, DateTime.Now); } catch { return 0; } }
 
     // =====================================================================================
     // Phía máy không làm chủ: tìm máy chủ, đọc / ghi, sổ chờ

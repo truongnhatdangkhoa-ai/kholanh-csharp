@@ -17,7 +17,7 @@ namespace KhoLanh.App.Views;
 /// Module Đối chiếu kiểm kê (C#, nghiệp vụ theo "Số liệu kiểm kê" của app cũ — không dùng WebView2).
 /// Số liệu kiểm kê = các trang Nhập liệu (mẫu Kiểm kê); đối chiếu với Tồn kho An An theo mã, với Kế toán theo kg, với Tồn theo vị trí trên sơ đồ; lệnh đếm; chốt kỳ.
 /// </summary>
-public sealed partial class KiemKeView : UserControl, IPage
+public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
 {
     public string Title => "Đối chiếu kiểm kê";
     public string Subtitle => "Số liệu kiểm kê (trang Nhập liệu) ↔ Tồn kho An An, Kế toán và Tồn theo vị trí; gợi ý nguyên nhân lệch, lệnh đếm theo dãy, chốt kỳ kiểm kê.";
@@ -79,6 +79,7 @@ public sealed partial class KiemKeView : UserControl, IPage
     private readonly CheckBox _ktOnlyLech = new() { Content = "Chỉ dòng lệch", IsChecked = true, FontSize = 12.5 };
     private List<Row> _kRows = new();
     private bool _ktDirty;
+    public bool HasUnsaved => _ktDirty;
 
     // ---------- tab Theo vị trí
     private readonly WrapPanel _khoBar = new() { ItemSpacing = 6, LineSpacing = 6 };
@@ -801,7 +802,7 @@ public sealed partial class KiemKeView : UserControl, IPage
     }
     private async Task ExportOrders(bool sel)
     {
-        var list = sel ? _orders.Skip(_og.Selection.R1).Take(Math.Max(1, _og.Selection.R2 - _og.Selection.R1 + 1)).ToList() : _orders;
+        var list = sel ? _og.PickedRows.Where(r => r < _orders.Count).Select(r => _orders[r]).ToList() : _orders;
         if (list.Count == 0) return;
         var path = await Ui.SaveFile(this, "Xuất phiếu đếm", Ui.SafeFileName($"Phieu dem {KhoLabel(_kho)} {DateTime.Today:dd.MM.yyyy}") + ".xlsx", "xlsx", "Excel");
         if (path is null) return;

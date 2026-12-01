@@ -24,6 +24,12 @@ public interface IPage
 /// <summary>1.72: màn hình KHÔNG giữ lại khi chuyển menu (luôn dựng mới khi mở).</summary>
 public interface IKeepFresh { }
 
+/// <summary>
+/// Màn hình có phần sửa CHƯA LƯU (bảng dán số kế toán, bảng quy định, phiếu in sửa dở…). Khi còn thay đổi chưa lưu, cửa sổ chính
+/// KHÔNG dựng lại trang lúc quay lại (dù dữ liệu đã đổi) và không bỏ trang khỏi bộ giữ — trước đây dựng lại là mất phần đang sửa, không báo.
+/// </summary>
+public interface IUnsaved { bool HasUnsaved { get; } }
+
 public partial class MainWindow : Window
 {
     public event Action? LoggedOut;
@@ -220,7 +226,8 @@ public partial class MainWindow : Window
         // danh mục / Mã hóa / tồn (An An, Gửi, vị trí, Sổ kho) đổi — kể cả do máy khác qua LAN (1.72).
         if (s.Session.Can(KhoLanh.Core.DanhMuc.DanhMucService.PermKey))
         {
-            Avalonia.Threading.DispatcherTimer.RunOnce(() => { RefreshDmBadge(); _dmTimer.Start(); }, TimeSpan.FromSeconds(30));
+            var closedEarly = false; Closed += (_, _) => closedEarly = true;   // đăng xuất trong 30 s đầu: không khởi động bộ đếm trên cửa sổ đã đóng (chạy mãi, giữ cửa sổ cũ trong bộ nhớ)
+            Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (closedEarly) return; RefreshDmBadge(); _dmTimer.Start(); }, TimeSpan.FromSeconds(30));
             _dmTimer.Tick += (_, _) => RefreshDmBadge(onlyIfChanged: true);
             Closed += (_, _) => _dmTimer.Stop();
         }
@@ -278,6 +285,7 @@ public partial class MainWindow : Window
             _ = Task.Run(() => KhoLanh.Core.TroLy.TroLyMoRong.TuanShort(tl.WeeklyData())).ContinueWith(t =>
             {
                 if (t.IsCompletedSuccessfully) Avalonia.Threading.Dispatcher.UIThread.Post(() => Ui.Notify(this, "Báo cáo tuần của Trợ lý", t.Result + "\nBấm để mở Trợ lý › Báo cáo tuần.", Avalonia.Controls.Notifications.NotificationType.Information, () => Navigate("troly"), 20));
+                else _ = t.Exception;   // đánh dấu đã xem lỗi — không thành «lỗi chưa bắt» trong loi.log
             });
         }
     });
@@ -466,6 +474,7 @@ public partial class MainWindow : Window
         {
             _dmBusy = false;
             if (t.Status == TaskStatus.RanToCompletion && t.Result is { } n) SetBadge("m3dm", n);   // lỗi: chỉ là số gợi ý, bỏ qua
+            else _ = t.Exception;   // đánh dấu đã xem lỗi (chạy mỗi phút — không thì mỗi lần lỗi ghi 1 «lỗi chưa bắt» vào loi.log)
             if (_dmAgain) { _dmAgain = false; RefreshDmBadge(); }
         }));
     }
@@ -536,7 +545,7 @@ public partial class MainWindow : Window
         if (Environment.GetEnvironmentVariable("KL_DEBUG_CACHE") == "1" && _cache.TryGetValue(key, out var cd) && cd.Vers is not null && vers is not null)
             Console.WriteLine($"[CACHE] {key} seq {cd.Seq}/{seq} deps [{string.Join(",", DepsOf(key))}] đổi [{string.Join(",", DepsOf(key).Where(k => (cd.Vers.TryGetValue(k, out var a) ? a : 0) != (vers.TryGetValue(k, out var b) ? b : 0)))}]");
         if (page is null && CacheEnabled && _cache.TryGetValue(key, out var c0)
-            && (c0.Seq == seq || (vers is not null && c0.Vers is not null && ReadTrack.Fresh(DepsOf(key), c0.Vers, vers))))
+            && (c0.Seq == seq || (vers is not null && c0.Vers is not null && ReadTrack.Fresh(DepsOf(key), c0.Vers, vers)) || c0.Page is IUnsaved { HasUnsaved: true }))
         { page = c0.Page; reused = true; _cache[key] = (c0.Page, seq, vers, DateTime.Now); }
         else if (_cache.TryGetValue(key, out var stale)) DropPre(stale.Page);   // 1.181: bản nạp sẵn đã cũ → gỡ khỏi chỗ nạp ngầm
         if (page is not null) DropPre(page);   // 1.181: trang nạp sẵn còn đang gắn ở chỗ nạp ngầm → gỡ ra trước khi hiện
@@ -755,9 +764,11 @@ public partial class MainWindow : Window
     public void ClearPageCache() { _cache.Clear(); _preHost.Children.Clear(); lock (_deps) _deps.Clear(); }
     private void TrimCache()
     {
-        while (_cache.Count > CacheMax)   // bỏ màn hình lâu không mở
+        while (_cache.Count > CacheMax)   // bỏ màn hình lâu không mở (trang còn phần sửa chưa lưu thì giữ)
         {
-            var old = _cache.OrderBy(x => x.Value.At).First();
+            var cand = _cache.Where(x => x.Value.Page is not IUnsaved { HasUnsaved: true }).OrderBy(x => x.Value.At).ToList();
+            if (cand.Count == 0) break;
+            var old = cand[0];
             _cache.Remove(old.Key); DropPre(old.Value.Page); lock (_deps) _deps.Remove(old.Key);
         }
     }

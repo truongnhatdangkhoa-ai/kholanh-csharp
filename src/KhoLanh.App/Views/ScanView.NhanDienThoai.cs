@@ -89,7 +89,7 @@ public sealed partial class ScanView
         if (all) pick = _nItems.ToList();
         else
         {
-            var rows = _ng!.CheckedRows.Count > 0 ? _ng.CheckedRows.ToList() : new List<int> { _ng.Selection.R1 };
+            var rows = _ng!.CheckedRows.Count > 0 ? _ng.CheckedRows.ToList() : new List<int> { _ng.Row };
             pick = rows.Where(r => r >= 0 && r < _nItems.Count).Select(r => _nItems[r]).ToList();
         }
         if (pick.Count == 0) { _nStatus.Text = "Chọn (hoặc tích) ít nhất 1 file."; return; }

@@ -181,8 +181,7 @@ internal sealed class DriveCaNhanPanel : UserControl
         body.Children.Add(listCard);
         body.Children.Add(_msg);
         Content = new ScrollViewer { Content = body };
-        Svc.StatusChanged += OnStatus;
-        AttachedToVisualTree += (_, _) => { Render(); _ = LoadList(); };
+        AttachedToVisualTree += (_, _) => { Svc.StatusChanged -= OnStatus; Svc.StatusChanged += OnStatus; Render(); _ = LoadList(); };
         DetachedFromVisualTree += (_, _) => Svc.StatusChanged -= OnStatus;
     }
 

@@ -5,9 +5,12 @@ Phần mềm quản lý kho lạnh chạy trên Windows, viết bằng C# (.NET 
 
 ![Tổng quan](docs/anh/05-tong-quan.png)
 
-## Đồng bộ qua Google Drive
+## Đồng bộ giữa các máy
 
-Máy ở mạng khác (không nối LAN) tải dữ liệu từ máy chính qua thư mục Google Drive, có thể gửi thay đổi ngược lên (ban ngày LAN ở công ty, ban đêm máy ở nhà làm độc lập; sao lưu tự động lên Drive mỗi ngày, khôi phục máy ở nhà, khóa gửi lên theo tài khoản) — xem [docs/DONG-BO-GOOGLE-DRIVE.md](docs/DONG-BO-GOOGLE-DRIVE.md).
+Một máy chủ (máy Quản trị bật ở Hệ thống › Đồng bộ & sao lưu) giữ dữ liệu chính; các máy khác tự nối qua mạng LAN (xem [docs/MANG-LAN.md](docs/MANG-LAN.md))
+hoặc qua Internet bằng đường hầm Cloudflare (xem [docs/MAY-CHU-TU-XA.md](docs/MAY-CHU-TU-XA.md)). Mất máy chủ thì máy con làm riêng + sổ chờ, nối lại tự gộp;
+máy đơn có thể dùng bản sao lưu Google Drive mới nhất của máy chủ (xem [docs/SAO-LUU-DRIVE-CA-NHAN.md](docs/SAO-LUU-DRIVE-CA-NHAN.md)).
+Đồng bộ qua thư mục Google Drive dùng chung đã bỏ từ 1.121.
 
 ## Máy chủ trên Google Cloud
 
@@ -40,6 +43,7 @@ App đang được dựng lại theo từng module (từ bản 1.7.0 đã gỡ c
 | So sánh & Tra cứu bảng | Viết bằng C#, theo "So sánh & Tra cứu bảng" (M22) của app cũ. Nạp 2 bảng Excel / CSV (chọn sheet, dòng tiêu đề tự đoán), chọn cột khóa (tự chọn cột trùng tên). **So sánh**: giống nhau / khác số liệu theo các cột trùng tên / chỉ có ở A / chỉ có ở B / mã trùng; xem 2 bảng song song căn theo khóa (ô khác tô vàng); tùy chọn không phân biệt hoa thường, bỏ dấu, dung sai số; xuất Excel 6 sheet. **Tra cứu** kiểu VLOOKUP: kéo các cột của B sang A, mã nhiều dòng ở B → lấy đầu / cuối / cộng / nối / đếm; xuất Excel kèm sheet "Không tìm thấy". Lõi khớp `cc-bang-engine.js`. Quyền "So sánh & Tra cứu bảng". Ô ngày hiện dd/mm/yyyy. |
 | Lưu trữ cá nhân (1.60) | Công cụ › **Lưu trữ cá nhân** (quyền `m19`), làm lại M19 của app cũ theo kiểu mới: ghi chú / liên kết / ảnh / tệp **riêng từng tài khoản** trong 1 bảng (lọc cột, tìm không dấu, lọc loại / thẻ, ghim), **ngăn** bên trái, khung sửa bên phải, kéo thả tệp, thùng rác, thẻ số (số mục, dung lượng, trạng thái sao lưu). Tab **Sao lưu & Google**: **đăng nhập Gmail cá nhân ngay trong module** (OAuth trình duyệt, quyền `drive.file`), tự sao lưu Google Drive (khi có thay đổi / mỗi giờ / 6 giờ / mỗi ngày), giữ bản theo ngày, khôi phục (bản mới nhất hoặc theo ngày), xuất / nạp `.zip`, **nạp Lưu trữ cá nhân của app cũ** (đọc `config/luu-tru/<tài khoản>/data.json`, cùng định dạng). Hướng dẫn tạo OAuth client: [docs/LUU-TRU-CA-NHAN.md](docs/LUU-TRU-CA-NHAN.md). |
 | Bảng tự giãn cột theo dữ liệu (1.218) | Mọi bảng: chữ dài hơn cột thì cột tự rộng ra (tối đa 420 px; chỉ giãn, không thu; cột ẩn / cột tự kéo giữ nguyên) — khi nạp dữ liệu và sau khi sửa ô |
+| Rà soát toàn app (1.254) | Nút xóa / gộp / mở / tô màu nhiều dòng lấy đúng các dòng đang thấy khi bảng đang sắp xếp hoặc lọc (trước có thể làm nhầm dòng ẩn); Tổng quan / Trợ lý / Đồng bộ điện thoại / Sao lưu Drive tự cập nhật lại sau khi quay về trang; trang còn sửa chưa lưu không bị dựng lại mất dữ liệu; Người ký chứng từ tự lưu khi chuyển loại phiếu; dọn trùng sửa LAN cũ + giới hạn loi.log (database / log không phình khi dùng lâu); bỏ code và ảnh không dùng |
 | Sửa lỗi Áp dụng số liệu kiểm kê (1.253) | Đối chiếu kiểm kê › Số liệu kiểm kê: bấm «Áp dụng» không còn báo «Call from invalid thread»; sửa cùng kiểu lỗi ở Chia lệnh, Lưu số kế toán, Lưu bảng chuyển đổi mã |
 | Mọi trang in không còn dòng chữ đầu / chân trang (1.252) | Trang in mở từ file Excel (Sơ đồ kho › Phiếu In vị trí / Danh sách vị trí, Tồn theo vị trí › phiếu xuất…) và phiếu NXT Bột/Sốt cũng bỏ ngày giờ, tiêu đề, đường dẫn file, số trang trình duyệt tự in; lề giấy giữ ở mọi trang |
 | In chứng từ kho không còn dòng chữ đầu / chân trang (1.251) | Trang in phiếu (TBB / Xả / Kiểm) không còn ngày giờ, tiêu đề, đường dẫn file và số trang do trình duyệt tự in ở mép giấy; lề giấy giữ nguyên ở mọi trang |

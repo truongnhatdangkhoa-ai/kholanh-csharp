@@ -628,7 +628,7 @@ public sealed class SoKhoView : UserControl, IPage
         }
         private async Task DelSel()
         {
-            var sel = _g.Selection; var ids = Enumerable.Range(sel.R1, sel.Rows).Where(r => r >= 0 && r < _shown.Count).Select(r => _shown[r].Id).ToList();
+            var ids = _g.PickedRows.Where(r => r < _shown.Count).Select(r => _shown[r].Id).ToList();
             if (ids.Count == 0) { await Ui.Message(this, "Bôi chọn các dòng cần xóa trong bảng sổ cái."); return; }
             if (!await Ui.Confirm(this, $"Xóa {ids.Count} dòng sổ? Hoàn tác được trong 30 ngày.", "Xóa dòng", "Xóa")) return;
             if (await Ui.RunAsync(this, () => Task.Run(() => Svc.DeleteLines(ids, $"Xóa {ids.Count} dòng ở sổ cái")))) RaiseChanged();

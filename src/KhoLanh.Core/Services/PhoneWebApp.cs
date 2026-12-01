@@ -63,21 +63,28 @@ public sealed class PhoneWebApp
     /// <summary>Web App từ chối mã (code "AUTH") — chuyển thành BusinessException sau khi ghi nhật ký.</summary>
     private sealed class AuthException(string msg) : Exception(msg);
 
+    private static readonly HttpClient Shared = new(new SocketsHttpHandler { AllowAutoRedirect = true, PooledConnectionLifetime = TimeSpan.FromMinutes(10) }) { Timeout = Timeout.InfiniteTimeSpan };
+
     private async Task<JsonObject> CallCoreAsync(string action, JsonObject? payload, int timeoutSec, CancellationToken ct)
     {
         if (Url.Length == 0) throw new BusinessException("Chưa nhập đường dẫn Web App (Vị Trí Bột › 📱 Điện thoại › Kết nối).");
         if (Token.Length == 0) throw new BusinessException("Chưa nhập mã PC_TOKEN.");
         var body = new JsonObject { ["token"] = Token, ["action"] = action };
         if (payload is not null) foreach (var (k, v) in payload) body[k] = v?.DeepClone();
-        using var h = _handler is null ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = true }) : new HttpClient(_handler, false);
-        h.Timeout = TimeSpan.FromSeconds(timeoutSec);
+        // Dùng chung 1 HttpClient (giữ kết nối TLS tới Google giữa các lần gọi; trước mỗi lần gọi tạo + bỏ 1 bộ kết nối — đồng bộ 5 phút / đẩy ngay gọi hàng chục lần mỗi giờ)
+        using var own = _handler is null ? null : new HttpClient(_handler, false) { Timeout = Timeout.InfiniteTimeSpan };
+        var h = own ?? Shared;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(timeoutSec));
         HttpResponseMessage res;
-        try { res = await h.PostAsync(Url, new StringContent(body.ToJsonString(), Encoding.UTF8, new MediaTypeHeaderValue("text/plain")), ct); }
+        try { res = await h.PostAsync(Url, new StringContent(body.ToJsonString(), Encoding.UTF8, new MediaTypeHeaderValue("text/plain")), cts.Token); }
         catch (HttpRequestException e) { throw new BusinessException("Không kết nối được Web App (kiểm tra mạng / đường dẫn): " + e.Message); }
-        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new BusinessException($"Web App không phản hồi sau {timeoutSec} giây."); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new BusinessException($"Web App không phản hồi sau {timeoutSec} giây."); }
         using (res)
         {
-            var text = await res.Content.ReadAsStringAsync(ct);
+            string text;
+            try { text = await res.Content.ReadAsStringAsync(cts.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new BusinessException($"Web App không trả hết dữ liệu sau {timeoutSec} giây."); }
             JsonObject? o = null; try { o = JsonNode.Parse(text) as JsonObject; } catch (JsonException) { }
             if (o is null) throw new BusinessException($"Web App trả về trang lạ (HTTP {(int)res.StatusCode}). Đường dẫn phải kết thúc bằng /exec và quyền truy cập là \"Bất kỳ ai\".");
             if (o["ok"]?.GetValue<bool>() != true)

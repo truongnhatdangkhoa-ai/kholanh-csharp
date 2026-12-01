@@ -78,10 +78,11 @@ public sealed partial class TroLyView : UserControl, IPage
         body.Children.Add(tabs);
         Content = body;
 
-        Svc.Scanned += OnScanned;
         DetachedFromVisualTree += (_, _) => Svc.Scanned -= OnScanned;
         AttachedToVisualTree += (_, _) =>
         {
+            Svc.Scanned -= OnScanned; Svc.Scanned += OnScanned;   // gắn lại sau khi trang được giữ sẵn
+
             LoadChuY();
             if (Svc.Last is null) _ = Scan(false); else { Svc.Refresh(); Render(); }
         };
