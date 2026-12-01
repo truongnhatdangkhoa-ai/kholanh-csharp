@@ -778,11 +778,29 @@ public sealed class SheetGrid : UserControl
 
     private void DeleteSelectedRows()
     {
-        var keep = VSel.R1;
+        var keep = VSel.R1; var top = TopRow; var col = Col;
         if (_map is null) Model.DeleteRows(Selection.R1, Selection.R2);
         else foreach (var m in SelModelRows().Where(m => m < Model.RowCount).OrderByDescending(m => m).ToList()) Model.DeleteRows(m, m);
         ReportHardLock();
-        SelectV(keep, Col);
+        KeepPlace(keep, col, top);
+    }
+
+    /// <summary>1.243: sau khi xóa dòng, con trỏ ở lại đúng vị trí (dòng kế tiếp dời lên) và bảng giữ nguyên chỗ cuộn — không nhảy xuống dòng cuối.
+    /// Đặt lại thêm 1 lần sau khi giao diện xếp xong (lượt vẽ / giãn cột chạy sau có thể làm thanh cuộn đổi chỗ).</summary>
+    private void KeepPlace(int row, int col, int top)
+    {
+        void Apply()
+        {
+            row = Math.Clamp(row, 0, Math.Max(0, TotalRows - 1));
+            VR = row; VA = row; Col = col; AnchorCol = col;
+            TopRow = Math.Clamp(top, 0, Math.Max(0, TotalRows - 1));
+            if (row < TopRow) TopRow = row;
+            else if (row >= TopRow + VisibleRows) TopRow = row - VisibleRows + 1;
+            UpdateScroll(); Redraw();
+        }
+        Apply();
+        SelectionChanged?.Invoke();
+        Avalonia.Threading.Dispatcher.UIThread.Post(Apply, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     /// <summary>Ctrl+mũi tên: nhảy tới mép khối dữ liệu như Excel.</summary>
@@ -1052,7 +1070,7 @@ public sealed class SheetGrid : UserControl
         menu.Items.Add(sepSort); menu.Items.Add(sAz); menu.Items.Add(sZa); menu.Items.Add(sNo); menu.Items.Add(fit);
         // 1.93: thao tác với dòng đã tích (ô tích chọn dòng)
         var sepTick = new Separator();
-        var tDel = Item("Xóa dòng đã tích", () => { var rows = CheckedRows.OrderByDescending(m => m).ToList(); SetChecked(rows, false); foreach (var m in rows) Model.DeleteRows(m, m); });
+        var tDel = Item("Xóa dòng đã tích", () => { var rows = CheckedRows.OrderByDescending(m => m).ToList(); SetChecked(rows, false); var keep = VR; var top = TopRow; var col = Col; foreach (var m in rows) Model.DeleteRows(m, m); KeepPlace(keep, col, top); });
         var tCopy = Item("Chép dòng đã tích", async () =>
         {
             if (TopLevel.GetTopLevel(this)?.Clipboard is not { } cb) return;
