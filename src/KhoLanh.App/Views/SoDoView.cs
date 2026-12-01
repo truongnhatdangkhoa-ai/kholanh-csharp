@@ -70,7 +70,7 @@ public sealed partial class SoDoView : UserControl, IPage
     private readonly TextBlock _zInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 6) };
 
     // ---------- tab Quy cách
-    private readonly ComboBox _qF = new() { MinWidth = 150 }, _qG = new() { MinWidth = 140 };
+    private readonly ComboBox _qF = new() { MinWidth = 150 }, _qG = new() { MinWidth = 140 }, _qP = new() { MinWidth = 190 };
     private readonly TextBox _qQ = new() { Watermark = "Tìm mã, tên…", Width = 220 };
     private readonly TextBlock _qInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly GridModel _qm = new();
@@ -691,7 +691,10 @@ public sealed partial class SoDoView : UserControl, IPage
     {
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 4) };
         Combo(_qF, new[] { "Tất cả mã", "Chưa có quy cách", "Đã có quy cách" }, 1);
-        bar.Children.Add(_qF); bar.Children.Add(_qG); bar.Children.Add(_qQ); bar.Children.Add(_qInfo);
+        Combo(_qP, new[] { "Chỉ Thành phẩm tạm", "Mọi phân loại" }, 0);   // 1.242: chỉ Thành Phẩm Tạm (phân loại Tồn kho An An) mới cần khai gói / kiện, còn lại mặc định kiện
+        ToolTip.SetTip(_qP, "Phân loại theo Tồn kho An An. Chỉ Thành Phẩm Tạm cần nhập gói/kiện; mã khác mặc định tính theo kiện.");
+        _qP.SelectionChanged += (_, _) => { if (!_loading) RenderQc(); };
+        bar.Children.Add(_qP); bar.Children.Add(_qF); bar.Children.Add(_qG); bar.Children.Add(_qQ); bar.Children.Add(_qInfo);
         _qF.SelectionChanged += (_, _) => { if (!_loading) RenderQc(); };
         _qG.SelectionChanged += (_, _) => { if (!_loading) RenderQc(); };
         _qQ.TextChanged += (_, _) => { if (!_loading) RenderQc(); };
@@ -728,6 +731,7 @@ public sealed partial class SoDoView : UserControl, IPage
         var fg = _qG.SelectedIndex > 0 ? _qG.SelectedItem as string : null; var qq = (_qQ.Text ?? "").Trim().ToLowerInvariant();
         var rows = all.Where(x =>
         {
+            if (_qP.SelectedIndex == 0 && Svc.TamKnown && !Svc.NeedQc(x.Key)) return false;
             var has = HasQc(Svc.QcOf(x.Key));
             if (_qF.SelectedIndex == 1 && has) return false;
             if (_qF.SelectedIndex == 2 && !has) return false;
@@ -739,11 +743,12 @@ public sealed partial class SoDoView : UserControl, IPage
         var loOf = Svc.B.Pos.SelectMany(p => p.It).Where(i => i.Lo.Length > 0).GroupBy(i => i.Ma).ToDictionary(g => g.Key, g => { var d = g.Select(i => i.Lo).Distinct().ToList(); return string.Join("  |  ", d.Take(3)) + (d.Count > 3 ? $"  (+{d.Count - 3} lô)" : ""); });
         var data = rows.Select(x =>
         {
-            var q = Svc.QcOf(x.Key);
+            var q = Svc.QcOf(x.Key); var imp = Svc.IsImplicitKien(x.Key);
             return new[]
             {
                 x.Key, Svc.Label(x.Key, x.Ten), x.Ten, GoiY(x.Ten)?.Text ?? "", q is { Saved: true } ? q.Dv : "", q is { Saved: true, Gk: > 0 } ? q.Gk.ToString(CultureInfo.InvariantCulture) : "",
-                x.N.ToString(CultureInfo.InvariantCulture), HasQc(q) ? "Đã lưu " + Ts(q!.Ts) : "Chưa có", loOf.GetValueOrDefault(x.Key, ""),
+                x.N.ToString(CultureInfo.InvariantCulture), imp ? "Mặc định kiện" : HasQc(q) ? "Đã lưu " + Ts(q!.Ts) : "Chưa có", loOf.GetValueOrDefault(x.Key, ""),
+                !Svc.TamKnown ? "" : Svc.TamSet.Contains(KeyMa(x.Key)) ? "Thành phẩm tạm" : "Khác",
             };
         }).ToList();
         _loading = true;
@@ -752,7 +757,7 @@ public sealed partial class SoDoView : UserControl, IPage
             new GridColumn("ma", "Mã hàng", 190) { ReadOnly = true }, new GridColumn("rg", "Mã rút gọn", 170) { ReadOnly = true }, new GridColumn("ten", "Tên hàng", 300) { ReadOnly = true },
             new GridColumn("gy", "Gợi ý theo tên", 105) { ReadOnly = true }, new GridColumn("dv", "Đơn vị ✎", 75) { ReadOnly = !_edit }, new GridColumn("gk", "Gói/kiện ✎", 80, "number") { ReadOnly = !_edit },
             new GridColumn("n", "Số dòng tồn", 85, "number") { ReadOnly = true }, new GridColumn("st", "Trạng thái", 140) { ReadOnly = true },
-            new GridColumn("lo", "Lô (tham khảo)", 330) { ReadOnly = true },
+            new GridColumn("lo", "Lô (tham khảo)", 330) { ReadOnly = true }, new GridColumn("pl", "Phân loại An An", 120) { ReadOnly = true },
         }, data);
         _qm.ReadOnly = !_edit;
         _loading = false;
