@@ -46,12 +46,12 @@ public static class XlsxHtml
             table{border-collapse:collapse;table-layout:fixed}
             td{padding:1px 3px;overflow:hidden;vertical-align:bottom;word-wrap:break-word}
             .nm{font:11px Arial,sans-serif;color:#666;margin-bottom:4px}
-            @media print{body{background:#fff}.bar{display:none}.sheet{margin:0;box-shadow:none;padding:0;width:auto!important;page-break-after:always}.sheet:last-child{page-break-after:auto}.nm{display:none}}
+            @media print{body{background:#fff}.bar{display:none}.sheet{margin:0;box-shadow:none;padding:10mm 8mm;width:auto!important;page-break-after:always;-webkit-box-decoration-break:clone;box-decoration-break:clone}.sheet:last-child{page-break-after:auto}.nm{display:none}}
             """);
         var landscapeAny = wb.Worksheets.Any(w => w.PageSetup.PageOrientation == XLPageOrientation.Landscape);
         var portraitAny = wb.Worksheets.Any(w => w.PageSetup.PageOrientation != XLPageOrientation.Landscape);
         // khổ giấy in theo sheet đầu (nếu có cả hai hướng, trình duyệt cho chọn khi in)
-        sb.Append("@page{size:A4 ").Append(wb.Worksheets.First().PageSetup.PageOrientation == XLPageOrientation.Landscape && !portraitAny || (landscapeAny && wb.Worksheets.First().PageSetup.PageOrientation == XLPageOrientation.Landscape) ? "landscape" : "portrait").Append(";margin:10mm}");
+        sb.Append("@page{size:A4 ").Append(wb.Worksheets.First().PageSetup.PageOrientation == XLPageOrientation.Landscape && !portraitAny || (landscapeAny && wb.Worksheets.First().PageSetup.PageOrientation == XLPageOrientation.Landscape) ? "landscape" : "portrait").Append(";margin:0}");   // 1.252: lề trang = 0 → trình duyệt không in đầu / chân trang (ngày giờ, tiêu đề, đường dẫn file, số trang); lề giấy = padding .sheet lặp mỗi trang
         sb.Append("</style></head><body><div class=\"bar\"><b>").Append(H(title)).Append("</b><span>").Append(wb.Worksheets.Count).Append(" trang tính</span><button onclick=\"window.print()\">In / Lưu PDF</button><span style=\"opacity:.75\">Chọn máy in hoặc “Lưu dưới dạng PDF”.</span></div>");
         foreach (var ws in wb.Worksheets)
         {
