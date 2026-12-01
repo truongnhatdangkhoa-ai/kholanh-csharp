@@ -20,7 +20,7 @@ namespace KhoLanh.App.Views;
 public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
 {
     public string Title => "Đối chiếu kiểm kê";
-    public string Subtitle => "Số liệu kiểm kê (trang Nhập liệu) ↔ Tồn kho An An, Kế toán và Tồn theo vị trí; gợi ý nguyên nhân lệch, lệnh đếm theo dãy, chốt kỳ kiểm kê.";
+    public string Subtitle => "Số liệu kiểm kê (trang Nhập liệu) ↔ Tồn kho An An, Kế toán (+ Tồn kho gửi) — nguồn số liệu nạp riêng ở tab Nguồn dữ liệu; gợi ý nguyên nhân lệch, chốt kỳ kiểm kê.";
 
     private static KiemKeService Svc => App.Services.KiemKe;
     private static readonly IBrush Line_ = AppTheme.Brush("#D0D7E2");
@@ -52,7 +52,6 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private readonly HashSet<string> _pick = new();
 
     // ---------- tab Đối chiếu An An
-    private readonly ComboBox _src = new() { MinWidth = 230 };
     private readonly TextBlock _srcInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     private readonly WrapPanel _kpi = new() { ItemSpacing = 6, LineSpacing = 6, Margin = new Thickness(0, 6, 0, 0) };
     private readonly WrapPanel _todo = new() { ItemSpacing = 6, LineSpacing = 6, Margin = new Thickness(0, 0, 0, 4) };
@@ -81,23 +80,6 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private bool _ktDirty;
     public bool HasUnsaved => _ktDirty;
 
-    // ---------- tab Theo vị trí
-    private readonly WrapPanel _khoBar = new() { ItemSpacing = 6, LineSpacing = 6 };
-    private readonly ComboBox _khu = new() { MinWidth = 120 };
-    private readonly WarehouseMap _map = new() { ShowTangBar = false };
-    private readonly TextBlock _vtInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
-    private readonly StackPanel _vdet = new() { Spacing = 6 };
-    private string _kho = "TG1";
-
-    // ---------- tab Lệnh đếm
-    private readonly TextBox _people = new() { Watermark = "Người đếm, cách nhau bằng dấu phẩy (VD: An, Bình, Cường)", Width = 380 };
-    private readonly CheckBox _onlyStock = new() { Content = "Chỉ dãy có hàng", IsChecked = true, FontSize = 12.5 };
-    private readonly CheckBox _withBook = new() { Content = "Phiếu đếm có cột Sổ sách", IsChecked = false, FontSize = 12.5 };
-    private readonly GridModel _om = new() { ReadOnly = true };
-    private readonly SheetGrid _og;
-    private List<Order> _orders = new();
-    private readonly TextBlock _oInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
-
     // ---------- tab Chốt kỳ
     private readonly StackPanel _ready = new() { Spacing = 4 };
     private readonly GridModel _hm = new() { ReadOnly = true };
@@ -116,22 +98,8 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         _kg = new SheetGrid(_km) { SpareRows = 30 };
         _km.Changed += () => { if (!_loading) { _ktDirty = true; KtInfo(); } };
         _krg = new SheetGrid(_krm) { SpareRows = 0, CellBackground = KBg };
-        _og = new SheetGrid(_om) { SpareRows = 0, CellBackground = OBg };
         _hg = new SheetGrid(_hm) { SpareRows = 0 };
         _hg.SelectionChanged += ShowBan;
-        _map.Picked += VtPick;
-        _map.Fill = p => Svc.Vt?.Cells.GetValueOrDefault(p.Code) is { } c ? VtBrush(c.St) : null;
-        _map.CellText = p =>
-        {
-            if (Svc.Vt?.Cells.GetValueOrDefault(p.Code) is not { } c) return "";
-            return c.St switch
-            {
-                VtLech => Math.Abs(c.Cnt - c.Exp) <= VtTol ? "sai lô" : (c.Cnt - c.Exp > 0 ? "+" : "") + Q(c.Cnt - c.Exp),
-                VtChua => Q(c.Exp),
-                VtThua => "+" + Q(c.Cnt),
-                _ => "",
-            };
-        };
         _bChot = Btn("🔒 Chốt kỳ kiểm kê…", async () => await DoChot(), primary: true);
         _bMo = Btn("Hủy chốt…", async () => await MoChot(), danger: true);
 
@@ -139,12 +107,11 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         {
             Items =
             {
-                new TabItem { Header = "Đối chiếu An An", Content = BuildAn() },
+                // 1.256: tab Nguồn dữ liệu (nguồn riêng + ghép mã) đứng đầu; bỏ Tồn kho gửi (gộp vào Nguồn), Theo vị trí, Lệnh đếm
+                new TabItem { Header = "Nguồn dữ liệu", Content = BuildNguon() },
                 new TabItem { Header = "Số liệu kiểm kê", Content = BuildPages() },
+                new TabItem { Header = "Đối chiếu An An", Content = BuildAn() },
                 new TabItem { Header = "Đối chiếu kế toán", Content = BuildKt() },
-                new TabItem { Header = "Tồn kho gửi", Content = BuildGui() },
-                new TabItem { Header = "Theo vị trí", Content = BuildVt() },
-                new TabItem { Header = "Lệnh đếm", Content = BuildOrders() },
                 new TabItem { Header = "Chốt kỳ", Content = BuildChot() },
             },
         };
@@ -214,11 +181,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         _ktDirty = false;
         _loading = true;
         _latest.IsChecked = Svc.LatestOnly;
-        _people.Text = string.Join(", ", Svc.People);
-        Combo(_src, new[] { "Tồn kho An An hiện tại", "Bản chụp tồn" }, Svc.StockSrc == "snap" ? 1 : 0);
         _loading = false;
-        var khos = Svc.SoDo.Loaded ? Svc.SoDo.KhoList() : new List<string>();
-        if (!khos.Contains(_kho)) _kho = khos.FirstOrDefault() ?? "TG1";
         RenderAll();
     }
     private static void Combo(ComboBox c, IEnumerable<string> items, int sel = 0) { var l = items.ToList(); c.ItemsSource = l; c.SelectedIndex = l.Count == 0 ? -1 : Math.Clamp(sel, 0, l.Count - 1); }
@@ -246,7 +209,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     {
         var s = Svc.Summary;
         _info.Text = $"{Svc.Chosen.Count} trang kiểm kê · {Svc.Lines.Count:#,0} dòng · "
-            + (Svc.Stock.Count == 0 ? "chưa có Tồn kho An An" : (Svc.StockSrc == "snap" ? "đối chiếu với bản chụp tồn" : $"Tồn kho An An: {Svc.StockFile} (ngày {Svc.StockDate})"))
+            + (Svc.Stock.Count == 0 ? "chưa nạp Tồn kho An An" : $"Tồn kho An An: {Svc.StockFile} (ngày {Svc.StockDate})")
             + (Svc.Kt.Map.Count > 0 ? $" · Kế toán {Svc.Kt.Map.Count:#,0} mã" : "")
             + (s.Total > 0 ? $" · {s.Open} mã lệch" : "");
         var cur = Svc.CurrentChot;
@@ -260,17 +223,17 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         }
         RenderTab();
     }
+    /// <summary>Chỉ số tab (1.256) — dùng hằng, không viết số thẳng.</summary>
+    internal const int TNguon = 0, TSo = 1, TAn = 2, TKt = 3, TChot = 4;
     private void RenderTab()
     {
         switch (_tabs.SelectedIndex)
         {
-            case 0: RenderAn(); break;
-            case 1: RenderPages(); break;
-            case 2: RenderKt(); break;
-            case 3: RenderGui(); break;
-            case 4: RenderVt(); break;
-            case 5: RenderOrders(); break;
-            case 6: RenderChot(); break;
+            case TNguon: RenderNguon(); break;
+            case TSo: RenderPages(); break;
+            case TAn: RenderAn(); break;
+            case TKt: RenderKtResult(); break;
+            case TChot: RenderChot(); break;
         }
     }
 
@@ -376,11 +339,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private Control BuildAn()
     {
         var srcRow = new ToolRow { Margin = new Thickness(0, 4, 0, 0) };
-        srcRow.Children.Add(Label("Đối chiếu với", true)); srcRow.Children.Add(_src);
-        _src.SelectionChanged += async (_, _) => { if (_loading) return; var want = _src.SelectedIndex == 1 ? "snap" : "live"; if (want != Svc.StockSrc && !await Act(() => Svc.SetStockSrc(want))) { _loading = true; _src.SelectedIndex = Svc.StockSrc == "snap" ? 1 : 0; _loading = false; } };
-        if (_edit) srcRow.Children.Add(Btn("📂 Nạp file tồn…", async () => await PickStockFile(), tip: "Nạp file tồn của bạn (đọc theo mẫu file Tồn kho An An) làm nguồn đối chiếu — không ghi đè module Tồn kho An An"));
-        if (_edit) srcRow.Children.Add(Btn("📸 Chụp tồn kho", async () => { if (await Ui.Confirm(this, $"Chụp Tồn kho An An hiện tại ({Svc.StockFile}, ngày {Svc.StockDate}) làm bản cố định để đối chiếu? Nạp file tồn mới sau đó sẽ không làm đổi kết quả đối chiếu.", "Chụp tồn kho", "Chụp")) await Act(() => Svc.SnapStock(), "Đã chụp tồn kho"); },
-            tip: "Giữ cố định số tồn lúc kiểm kê — nạp file tồn mới sau đó không làm đổi đối chiếu"));
+        srcRow.Children.Add(Btn("Nguồn: Tồn kho An An ›", () => { _nSrc = KiemKeService.NguonAn; _tabs.SelectedIndex = TNguon; }, tip: "Nạp / đổi file tồn An An và ghép mã ở tab Nguồn dữ liệu"));
         _chot.LostFocus += async (_, _) => { var v = (_chot.Text ?? "").Trim(); if (_loading || v == Svc.ChotDate || !_edit) return; if (!await Act(() => Svc.SetChotDate(v), "Đã đặt ngày chốt tồn")) { _loading = true; _chot.Text = Svc.ChotDate; _loading = false; } };
         srcRow.Children.Add(new TextBlock { Text = "Ngày chốt tồn:", FontSize = 12, VerticalAlignment = VerticalAlignment.Center }); srcRow.Children.Add(_chot);
         srcRow.Children.Add(_srcInfo);
@@ -400,7 +359,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private void RenderAn()
     {
         _loading = true; _chot.Text = Svc.ChotDate; _loading = false;
-        _srcInfo.Text = Svc.StockSrc == "snap" ? "Bản chụp: " + Svc.SnapInfo : Svc.SnapInfo.Length > 0 ? "Có bản chụp: " + Svc.SnapInfo : "";
+        _srcInfo.Text = Svc.SnapInfo.Length > 0 ? Svc.SnapInfo : "Chưa nạp file Tồn kho An An";
         RenderKpi(); RenderTodo(); RenderAnGrid();
     }
     private void SetFlt(string key) { _fltKey = key; _loading = true; _flt.SelectedIndex = Math.Max(0, Array.FindIndex(Flts, f => f.Key == key)); _loading = false; RenderKpi(); RenderAnGrid(); }
@@ -420,12 +379,12 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private void RenderTodo()
     {
         _todo.Children.Clear(); var s = Svc.Summary;
-        if (Svc.Lines.Count == 0) { _todo.Children.Add(Label("📝 Chưa có số liệu kiểm kê — chọn trang ở tab “Số liệu kiểm kê”.", fg: Warn)); _todo.Children.Add(Btn("Mở Số liệu kiểm kê", () => _tabs.SelectedIndex = 1)); }
+        if (Svc.Lines.Count == 0) { _todo.Children.Add(Label("📝 Chưa có số liệu kiểm kê — chọn trang ở tab “Số liệu kiểm kê”.", fg: Warn)); _todo.Children.Add(Btn("Mở Số liệu kiểm kê", () => _tabs.SelectedIndex = TSo)); }
         if (Svc.Stock.Count == 0) _todo.Children.Add(Label("📦 Chưa có Tồn kho An An — nạp file ở module Tồn kho An An.", fg: Warn));
         if (s.Auto > 0 && _edit && !Svc.Locked)
             _todo.Children.Add(Btn($"🪄 Sửa {s.Auto} mã kiểm kê gõ sai theo mã An An", async () => await FixAll(), tip: "Cặp mã chỉ khác 1–2 ký tự và cùng số kg — đổi mã ở trang Nhập liệu nguồn"));
         if (Svc.Adj.NReview > 0) _todo.Children.Add(Label($"⚠ {Svc.Adj.NReview} phát sinh nhập / xuất cần rà (ngày trống / trước ngày đếm / xuất quá số có) — chọn mã để xem.", fg: Warn));
-        if (Svc.Recounts.Count > 0 && !Svc.LatestOnly) _todo.Children.Add(Btn($"⚠ {Svc.Recounts.Count} nhóm đếm ở 2 ngày — xem", () => _tabs.SelectedIndex = 1));
+        if (Svc.Recounts.Count > 0 && !Svc.LatestOnly) _todo.Children.Add(Btn($"⚠ {Svc.Recounts.Count} nhóm đếm ở 2 ngày — xem", () => _tabs.SelectedIndex = TSo));
     }
     private List<Row> AnFiltered()
     {
@@ -546,23 +505,15 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private static readonly GridColumn[] KtCols = { new("ma", "Mã hàng", 235), new("ten", "Tên hàng", 180), new("tl", "Trọng lượng", 85, "number"), new("sl", "Số lượng", 80, "number"), new("net", "Net (kg)", 95, "number") };
     private Control BuildKt()
     {
-        var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };
-        head.Children.Add(Muted("Dán thẳng từ Excel (Ctrl+V) hoặc nạp file: Mã hàng, Tên hàng, Trọng lượng, Số lượng, Net. Net trống thì tính Số lượng × Trọng lượng."));
-        var b = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
-        if (_edit)
-        {
-            b.Children.Add(Btn("📂 Nạp file Excel…", async () => await KtFile()));
-            b.Children.Add(Btn("💾 Lưu số kế toán", async () => await KtSave(), primary: true));
-            b.Children.Add(Btn("Xóa hết", async () => { if (await Ui.Confirm(this, "Xóa toàn bộ số kế toán đã lưu?", "Xóa số kế toán", "Xóa")) await Act(() => Svc.SaveKeToan(Array.Empty<KtRow>(), ""), "Đã xóa số kế toán"); }, danger: true));
-        }
-        head.Children.Add(b); head.Children.Add(_ktInfo);
-        var left = new DockPanel(); DockPanel.SetDock(head, Dock.Top); left.Children.Add(head); left.Children.Add(Framed(_kg));
         var rh = new WrapPanel { ItemSpacing = 8, Margin = new Thickness(0, 0, 0, 6) };
         rh.Children.Add(_ktOnlyLech);
         _ktOnlyLech.IsCheckedChanged += (_, _) => { if (!_loading) RenderKtResult(); };
         var right = new DockPanel(); DockPanel.SetDock(rh, Dock.Top); right.Children.Add(rh); right.Children.Add(Framed(_krg));
-        // 1.57: 2 bảng cạnh nhau → 2 tab con (màn hình nhỏ mỗi bảng chỉ còn nửa trang).
-        return new Border { Margin = new Thickness(0, 8, 0, 0), Child = Ui.SubTabs(("Kiểm kê ↔ Kế toán (kg)", right), ("Số liệu kế toán", left)) };
+        // 1.256: bảng số kế toán (dán / nạp) chuyển sang tab Nguồn dữ liệu › Kế toán; ở đây chỉ còn kết quả đối chiếu
+        rh.Children.Add(Btn("Nguồn: Kế toán ›", () => { _nSrc = KiemKeService.NguonKt; _tabs.SelectedIndex = TNguon; }));
+        rh.Children.Add(Btn("Nguồn: Tồn kho gửi ›", () => { _nSrc = KiemKeService.NguonGui; _tabs.SelectedIndex = TNguon; }));
+        _ktHead = Framed(_kg);   // nguồn Kế toán ở tab Nguồn dữ liệu hiện bảng này
+        return new Border { Margin = new Thickness(0, 8, 0, 0), Child = right };
     }
     private void RenderKt()
     {
@@ -605,209 +556,6 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         _krg.Refresh();
     }
     private IBrush? KBg(int r, int c) => r >= 0 && r < _kRows.Count && c == 7 ? (_kRows[r].KtStatus == "Khớp" ? OkBg : _kRows[r].KtStatus == "Lệch" ? BadBg : WarnBg) : null;
-
-    // =====================================================================================
-    // Tab Tồn kho gửi (đổi mã 19 → 21, cộng vào đối chiếu Kế toán)
-    // =====================================================================================
-
-    private readonly CheckBox _guiOn = new() { Content = "Tính tồn kho gửi vào đối chiếu Kế toán (Tổng = kiểm kê + kho gửi)" };
-    private readonly TextBlock _guiInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
-    private readonly GridModel _gm = new() { ReadOnly = true }, _gmap = new();
-    private SheetGrid _gg = null!, _gmg = null!;
-    private List<KhoGui.Line> _gRows = new();
-    private Control BuildGui()
-    {
-        _gg = new SheetGrid(_gm) { SpareRows = 0, CellBackground = (r, c) => r < _gRows.Count && c == 2 ? (_gRows[r].Ma.Length != 21 ? BadBg : _gRows[r].Via == "tay" ? OkBg : null) : null };
-        _gmg = new SheetGrid(_gmap) { SpareRows = 20 };
-        _guiOn.IsCheckedChanged += async (_, _) => { if (_loading) return; var v = _guiOn.IsChecked == true; if (v != Svc.GuiOn && !await Act(() => Svc.SetGuiOn(v), v ? "Đã bật tồn kho gửi" : "Đã tắt tồn kho gửi")) { _loading = true; _guiOn.IsChecked = Svc.GuiOn; _loading = false; } };
-        _guiOn.IsEnabled = _edit;
-        var bar = new ToolRow { Margin = new Thickness(0, 0, 0, 6) };
-        bar.Children.Add(_guiOn); bar.Children.Add(Btn("⟳ Đọc lại Tồn kho gửi", async () => await Act(Svc.ReloadGui, "Đã đọc lại tồn kho gửi")));
-        var head = new StackPanel { Spacing = 4 }; head.Children.Add(bar); head.Children.Add(_guiInfo);
-        head.Children.Add(Muted("Tồn kho gửi lấy từ module Tồn kho gửi › Dữ Liệu. Mã kho gửi 18–19 ký tự tự đổi sang mã 21 theo Mã hóa sản phẩm (ký tự 8–13 suy từ Số lô + Size: TGS / AD / Ecuador / TGC / BTP thường); có trong bảng chuyển đổi thì dùng bảng. Dòng không đổi được (tô đỏ) không tính vào tổng."));
-        var left = new DockPanel(); DockPanel.SetDock(head, Dock.Top); left.Children.Add(head); left.Children.Add(Framed(_gg));
-        var mbar = new ToolRow { Margin = new Thickness(0, 0, 0, 6) };
-        if (_edit)
-        {
-            mbar.Children.Add(Btn("💾 Lưu bảng", async () => { var gm = GuiMapFromGrid(); await Act(() => Svc.SaveGuiMap(gm), "Đã lưu bảng chuyển đổi mã"); }, primary: true));
-            mbar.Children.Add(Btn("＋ Thêm dòng không đổi được", () =>
-            {
-                var cur = GuiMapFromGrid().ToList(); var have = cur.Select(x => KhoGui.NormMa(x.Gui)).ToHashSet();
-                foreach (var b in Svc.Gui.Bad.Select(x => x.MaGui).Distinct()) if (have.Add(b)) cur.Add((b, ""));
-                LoadGuiMap(cur);
-            }, tip: "Đưa các mã kho gửi chưa đổi được vào bảng để gõ mã 21 ký tự"));
-        }
-        var right = new DockPanel(); var mh = new StackPanel(); mh.Children.Add(mbar); mh.Children.Add(Muted("Cột 1: mã kho gửi (19 ký tự) · Cột 2: mã 21 ký tự. Bảng ưu tiên hơn tự động; dùng chung với app cũ."));
-        DockPanel.SetDock(mh, Dock.Top); right.Children.Add(mh); right.Children.Add(Framed(_gmg));
-        return Ui.SubTabs(("Tồn kho gửi (đã đổi mã)", left), ("Bảng chuyển đổi mã", right));
-    }
-    private IEnumerable<(string Gui, string Ma)> GuiMapFromGrid() { for (var r = 0; r < _gmap.RowCount; r++) yield return (_gmap.Get(r, 0).Trim(), _gmap.Get(r, 1).Trim()); }
-    private void LoadGuiMap(IEnumerable<(string Gui, string Ma)> rows)
-    {
-        _gmap.ReadOnly = !_edit || Svc.Locked;
-        _gmap.Load(new[] { new GridColumn("g", "Mã kho gửi", 190), new GridColumn("m", "Mã 21 ký tự", 210) }, rows.Select(x => new[] { x.Gui, x.Ma }));
-        _gmg.Refresh();
-    }
-    private void RenderGui()
-    {
-        _loading = true; _guiOn.IsChecked = Svc.GuiOn; _loading = false;
-        var g = Svc.Gui;
-        _guiInfo.Text = Svc.GuiInfo + (g.N > 0 ? $" · đổi bằng bảng {g.NTay} · tự động {g.NAuto} · không đổi được {g.Bad.Count} dòng ({Kg(g.KgBad)} kg) · tổng tính được {Kg(g.KgAll)} kg / {g.Map.Count} mã" : "")
-            + (Svc.GuiOn ? " · ĐANG tính vào đối chiếu Kế toán" : " · chưa tính vào đối chiếu");
-        _gRows = g.Detail.OrderBy(x => x.Ma.Length == 21 ? 1 : 0).ThenByDescending(x => Math.Abs(x.Kg)).ToList();
-        _gm.Load(new[]
-        {
-            new GridColumn("mg", "Mã kho gửi", 180), new GridColumn("ma", "Mã 21 ký tự", 190), new GridColumn("via", "Cách đổi", 150), new GridColumn("ten", "Tên hàng", 220),
-            new GridColumn("lo", "Số lô", 120), new GridColumn("size", "Size", 80), new GridColumn("k", "Số kiện", 70, "number"), new GridColumn("kg", "Kg", 90, "number"), new GridColumn("why", "Ghi chú", 220),
-        }, _gRows.Select(x => new[] { x.MaGui, x.Ma.Length == 21 ? x.Ma : "", x.Via == "tay" ? "Bảng chuyển đổi" : x.Via == "auto" ? "Tự động · " + x.Rule : "Không đổi được", x.Ten, x.Lo, x.Size, x.Kien is double k ? Kg(k) : "", Kg(x.Kg), x.Why }));
-        _gg.Refresh();
-        LoadGuiMap(Svc.GuiMap);
-    }
-
-    // =====================================================================================
-    // Tab Theo vị trí
-    // =====================================================================================
-
-    private static IBrush VtBrush(string st) => st switch { VtKhop => OkBg, VtLech => BadBg, VtThua => PurpleBg, VtChua => TodoBg, _ => AppTheme.Card };
-    private Control BuildVt()
-    {
-        var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
-        bar.Children.Add(_khoBar); bar.Children.Add(Label("Khu")); bar.Children.Add(_khu);
-        _khu.SelectionChanged += (_, _) => { if (!_loading) RenderMap(); };
-        void Legend(string text, IBrush bg) { var s = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 }; s.Children.Add(new Border { Width = 16, Height = 12, Background = bg, BorderBrush = Line_, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }); s.Children.Add(Label(text, size: 12)); bar.Children.Add(s); }
-        Legend("Chưa đếm (số = sổ sách)", TodoBg); Legend("Khớp", OkBg); Legend("Lệch (số = chênh kiện)", BadBg); Legend("Thừa hàng (sổ trống)", PurpleBg); Legend("Trống đúng", AppTheme.Card);
-        var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(_vtInfo);
-        var left = new DockPanel(); DockPanel.SetDock(head, Dock.Top); left.Children.Add(head);
-        left.Children.Add(Framed(new ScrollViewer { Content = _map, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }));
-        var det = new Border { Child = new ScrollViewer { Content = _vdet, Padding = new Thickness(0, 0, 8, 0) }, Margin = new Thickness(0, 8, 0, 0) };
-        return Split(left, det, "*,10,340");
-    }
-    private void RenderVt()
-    {
-        _khoBar.Children.Clear();
-        if (!Svc.SoDo.Loaded || Svc.Vt is null) { _vtInfo.Text = "Chưa đọc được Sơ đồ kho / Tồn theo vị trí."; _map.SetData(new(), null); return; }
-        foreach (var kho in Svc.SoDo.KhoList())
-        {
-            var days = Svc.Vt.Days.Values.Where(d => d.Kho == kho).ToList(); int exp = days.Sum(d => d.NExp), done = days.Sum(d => d.NDone);
-            var b = new Button { Content = $"{KhoLabel(kho)} · {(exp > 0 ? done * 100 / exp : 0)}%", Padding = new Thickness(12, 5), FontSize = 13, CornerRadius = new CornerRadius(14) };
-            if (kho == _kho) b.Classes.Add("primary");
-            ToolTip.SetTip(b, $"Đã đếm {done}/{exp} vị trí có hàng");
-            var k = kho; b.Click += (_, _) => { _kho = k; RenderVt(); };
-            _khoBar.Children.Add(b);
-        }
-        _loading = true;
-        var khus = Svc.SoDo.KhuList(_kho); var cur = _khu.SelectedItem as string;
-        var items = new[] { "Tất cả khu" }.Concat(khus.Select(k => "Khu " + k)).ToList();
-        Combo(_khu, items, Math.Max(0, cur is null ? 0 : items.IndexOf(cur)));
-        _loading = false;
-        RenderMap();
-    }
-    private static string KhoLabel(string k) => SoDoCore.KhoLabel(k);
-    private void RenderMap()
-    {
-        var v = Svc.Vt!; var b = Svc.SoDo.B;
-        var khu = _khu.SelectedIndex <= 0 ? "ALL" : (_khu.SelectedItem as string ?? "").Replace("Khu ", "");
-        var sections = new List<WarehouseMap.Section>();
-        foreach (var e in (b.Cfg.GetValueOrDefault(_kho) ?? new()).Where(e => khu == "ALL" || e.Khu == khu))
-        {
-            var blocks = new List<WarehouseMap.Block>();
-            for (var d = 1; d <= e.D; d++)
-            {
-                var cells = new Dictionary<(int, int), SoDoCore.Pos>(); var nt = SoDoCore.TangOf(e, d);
-                for (var t = 1; t <= nt; t++) for (var k = 1; k <= e.K; k++) if (b.ByCode.GetValueOrDefault(SoDoCore.CodeOf(_kho, e.Khu, d, t, k)) is { } p) cells[(t, k)] = p;
-                if (cells.Count > 0) blocks.Add(new WarehouseMap.Block(e.Khu, d, nt, e.K, false, cells));
-            }
-            var days = v.Days.Values.Where(x => x.Kho == _kho && x.Khu == e.Khu).ToList();
-            sections.Add(new WarehouseMap.Section($"Khu {e.Khu}  ·  đã đếm {days.Sum(x => x.NDone)}/{days.Sum(x => x.NExp)} vị trí có hàng  ·  {days.Sum(x => x.NLech)} lệch  ·  {days.Sum(x => x.NThua)} thừa", blocks));
-        }
-        _map.SetData(sections, null);
-        var S = v.S;
-        _vtInfo.Text = $"Toàn bộ kho: {S["coHang"]:#,0} vị trí có hàng · chưa đếm {S[VtChua]:#,0} · khớp {S[VtKhop]:#,0} · lệch {S[VtLech]:#,0} · thừa hàng {S[VtThua]:#,0}"
-            + (v.Bad.Count > 0 ? $" · ⚠ {v.Bad.Count} dòng kiểm kê không vẽ được (không có / sai vị trí)" : "");
-        VtPick(null);
-    }
-    private void VtPick(SoDoCore.Pos? p)
-    {
-        _vdet.Children.Clear();
-        if (p is null || Svc.Vt?.Cells.GetValueOrDefault(p.Code) is not { } c)
-        {
-            _vdet.Children.Add(Label("Chi tiết vị trí", true, 15));
-            _vdet.Children.Add(Muted("Bấm một ô để xem sổ sách ↔ số đếm theo mã · lô."));
-            if (Svc.Vt is { Bad.Count: > 0 } v)
-            {
-                _vdet.Children.Add(Label($"Dòng kiểm kê không vẽ được ({v.Bad.Count})", true, 13.5, Warn));
-                foreach (var (r, why) in v.Bad.Take(30)) _vdet.Children.Add(Muted($"{r.Page} · dòng {r.Row} · {r.Ma}: {why}"));
-            }
-            return;
-        }
-        _vdet.Children.Add(new TextBlock { Text = c.P.Code, FontSize = 17, FontWeight = FontWeight.Bold, Foreground = Dark });
-        _vdet.Children.Add(new Border { Background = VtBrush(c.St), BorderBrush = Line_, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2), HorizontalAlignment = HorizontalAlignment.Left, Child = new TextBlock { Text = VtText(c.St), FontSize = 12 } });
-        _vdet.Children.Add(Label($"Sổ sách {Q(c.Exp)} kiện ({c.NExp} dòng) · Kiểm kê {Q(c.Cnt)} kiện ({c.NCnt} dòng)"));
-        foreach (var i in c.Items)
-        {
-            var s = new StackPanel();
-            s.Children.Add(new TextBlock { Text = Svc.SoDo.ShowMa(i.Ma, "", true) is { Length: > 0 } m && m != i.Ma ? m : i.Ma, FontWeight = FontWeight.SemiBold, FontSize = 12.5 });
-            s.Children.Add(Muted((i.Lo.Length > 0 ? "Lô " + i.Lo + " · " : "") + $"sổ {Q(i.Exp)} · đếm {Q(i.Cnt)}" + (Math.Abs(i.Diff) > VtTol ? $" · chênh {D(i.Diff)}" : " · khớp")));
-            if (i.Note.Length > 0) s.Children.Add(Muted(i.Note));
-            _vdet.Children.Add(new Border { BorderBrush = Line_, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 4), Background = Math.Abs(i.Diff) > VtTol ? BadBg : null, Child = s });
-        }
-        if (c.Lines.Count > 0)
-        {
-            _vdet.Children.Add(Label("Dòng kiểm kê", true, 13.5));
-            foreach (var l in c.Lines) _vdet.Children.Add(Muted($"{l.Page} · dòng {l.Row} · {l.Ma}" + (l.Lo.Length > 0 ? " · lô " + l.Lo : "") + $" · {Q(l.Kien)} kiện"));
-        }
-    }
-
-    // =====================================================================================
-    // Tab Lệnh đếm
-    // =====================================================================================
-
-    private Control BuildOrders()
-    {
-        var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
-        bar.Children.Add(_people); bar.Children.Add(_onlyStock);
-        bar.Children.Add(Btn("Chia lệnh", async () => { if (_edit) { var ppl = PeopleList(); await Act(() => Svc.SetPeople(ppl)); } RenderOrders(); }, primary: true, tip: "Mỗi dãy 1 lệnh, chia đều cho người đếm theo số vị trí có hàng"));
-        bar.Children.Add(_withBook);
-        if (_export)
-        {
-            bar.Children.Add(Btn("Xuất phiếu đếm (dòng đang chọn)", async () => await ExportOrders(sel: true)));
-            bar.Children.Add(Btn("Xuất phiếu đếm tất cả", async () => await ExportOrders(sel: false)));
-        }
-        _onlyStock.IsCheckedChanged += (_, _) => { if (!_loading) RenderOrders(); };
-        var hint = Muted("Phạm vi theo kho đang chọn ở tab “Theo vị trí”. Tiến độ tự cập nhật theo các trang kiểm kê đã chọn (vị trí có hàng đã có dòng kiểm kê / tổng vị trí có hàng). Phiếu đếm mặc định KHÔNG in số sổ sách để đếm khách quan.");
-        var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(hint); head.Children.Add(_oInfo);
-        _oInfo.Margin = new Thickness(0, 4, 0, 6);
-        var p = new DockPanel(); DockPanel.SetDock(head, Dock.Top); p.Children.Add(head); p.Children.Add(Framed(_og));
-        return p;
-    }
-    private List<string> PeopleList() => (_people.Text ?? "").Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
-    private void RenderOrders()
-    {
-        if (!Svc.SoDo.Loaded) { _oInfo.Text = "Chưa đọc được Sơ đồ kho / Tồn theo vị trí."; _orders = new(); _om.Load(Array.Empty<GridColumn>(), Array.Empty<string[]>()); return; }
-        _orders = MakeOrders(Svc.SoDo.B, _kho, "ALL", _onlyStock.IsChecked == true, PeopleList());
-        var pr = _orders.Select(o => Progress(o, Svc.Vt)).ToList();
-        _om.Load(new[]
-        {
-            new GridColumn("id", "Lệnh (dãy)", 120), new GridColumn("ng", "Người đếm", 130), new GridColumn("pos", "Số vị trí", 75, "number"), new GridColumn("exp", "Vị trí có hàng", 95, "number"),
-            new GridColumn("done", "Đã đếm", 75, "number"), new GridColumn("pct", "Tiến độ", 70), new GridColumn("lech", "Lệch", 60, "number"), new GridColumn("thua", "Thừa", 60, "number"), new GridColumn("st", "Trạng thái", 130),
-        }, _orders.Select((o, i) => new[] { $"{KhoLabel(o.Kho)} · {o.Khu} · Dãy {SoDoCore.Two(o.D)}", o.Nguoi, o.NPos.ToString(CultureInfo.InvariantCulture), o.NExp.ToString(CultureInfo.InvariantCulture), pr[i].NDone.ToString(CultureInfo.InvariantCulture), pr[i].Pct + "%", pr[i].Lech.ToString(CultureInfo.InvariantCulture), pr[i].Thua.ToString(CultureInfo.InvariantCulture), ProgText(pr[i].State) }));
-        _og.Refresh();
-        int exp = pr.Sum(x => x.NExp), done = pr.Sum(x => x.NDone);
-        _oInfo.Text = $"{KhoLabel(_kho)}: {_orders.Count} lệnh · đã đếm {done:#,0}/{exp:#,0} vị trí có hàng ({(exp > 0 ? done * 100 / exp : 0)}%) · {pr.Count(x => x.State == "xong")} lệnh xong khớp · {pr.Count(x => x.State == "xong-lech")} lệnh xong còn lệch";
-    }
-    private IBrush? OBg(int r, int c)
-    {
-        if (r < 0 || r >= _orders.Count || c != 8) return null;
-        return Progress(_orders[r], Svc.Vt).State switch { "xong" => OkBg, "xong-lech" => BadBg, "dang" => WarnBg, "chua" => TodoBg, _ => null };
-    }
-    private async Task ExportOrders(bool sel)
-    {
-        var list = sel ? _og.PickedRows.Where(r => r < _orders.Count).Select(r => _orders[r]).ToList() : _orders;
-        if (list.Count == 0) return;
-        var path = await Ui.SaveFile(this, "Xuất phiếu đếm", Ui.SafeFileName($"Phieu dem {KhoLabel(_kho)} {DateTime.Today:dd.MM.yyyy}") + ".xlsx", "xlsx", "Excel");
-        if (path is null) return;
-        if (await Ui.Run(this, () => Svc.ExportOrders(path, list, _withBook.IsChecked == true))) Ui.Exported(this, path);
-    }
 
     // =====================================================================================
     // Tab Chốt kỳ

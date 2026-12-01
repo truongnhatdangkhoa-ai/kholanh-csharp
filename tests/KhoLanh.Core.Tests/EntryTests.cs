@@ -132,12 +132,28 @@ public class GopTrang248Tests : IDisposable
         var b = e.Save(e.Create("Kho 2 E - 2", new EntryService.Template("t", "t", c2, false)), c2,
             new List<string[]> { new[] { "E.02.1.1", "7", "lẻ" } });
         var m = e.Merge(new[] { a, b }, "Kho 2 E gộp");
-        Assert.Equal(new[] { "Vị trí", "Số lượng", "Ghi chú" }, m.Columns.Select(x => x.Header));   // khớp theo tên cột, cột mới nối cuối
+        Assert.Equal(new[] { "Vị trí", "Số lượng", "Ghi chú", "Nguồn gộp" }, m.Columns.Select(x => x.Header));   // khớp theo tên cột, cột mới nối cuối; 1.256 cột ẩn nguồn gộp
+        Assert.Equal(0, m.Columns[3].Width);
         var rows = e.LoadWithColors(e.Pages().Single(p => p.Id == m.Id));
         Assert.Equal(3, rows.Count);
         Assert.Equal(new[] { "E.01.1.1", "E.01.1.2", "E.02.1.1" }, rows.Select(r => r[0]));
         Assert.Equal("lẻ", rows[2][2]);
-        Assert.Contains("sl", CellColors.Codes(rows[0][3]).Keys);                                    // màu ô đi theo
+        Assert.Contains("sl", CellColors.Codes(rows[0][4]).Keys);                                    // màu ô đi theo
+        Assert.Equal(new[] { a.Id, a.Id, b.Id }, rows.Select(r => r[3]));                             // nguồn từng dòng
+
+        // 1.256: tách lại — dòng thêm sau khi gộp đi theo dòng trên; tên = tên trang gốc; cột trống của phần đó bỏ
+        var mp = e.Pages().Single(p => p.Id == m.Id);
+        var mr = e.LoadWithColors(mp).Select(r => (IReadOnlyList<string>)r).ToList();
+        mr.Insert(2, new[] { "E.01.1.9", "1", "", "", "" });
+        mp = e.Save(mp, mp.Columns, mr);
+        var parts = e.Split(mp);
+        Assert.Equal(new[] { "Kho 2 E - 1", "Kho 2 E - 2" }, parts.Select(p => p.Name));
+        var p1 = e.LoadWithColors(e.Pages().Single(p => p.Id == parts[0].Id));
+        Assert.Equal(new[] { "E.01.1.1", "E.01.1.2", "E.01.1.9" }, p1.Select(r => r[0]));
+        Assert.Equal(new[] { "Vị trí", "Số lượng" }, parts[0].Columns.Select(x => x.Header));
+        Assert.Contains("sl", CellColors.Codes(p1[0][2]).Keys);
+        Assert.Equal(new[] { "Vị trí", "Số lượng", "Ghi chú" }, parts[1].Columns.Select(x => x.Header));
+        Assert.Throws<BusinessException>(() => e.Split(a));
         Assert.Equal(2, e.Pages().Count(p => p.Id == a.Id || p.Id == b.Id));                           // trang cũ giữ nguyên
         Assert.Throws<BusinessException>(() => e.Merge(new[] { a }, "x"));
 
@@ -146,7 +162,7 @@ public class GopTrang248Tests : IDisposable
         var (_, _, sheets) = EntryService.ReadExcel(path);
         Assert.Equal(new[] { "Kho 2 E - 1", "Kho 2 E - 2", "Kho 2 E gộp" }, sheets);
         var (_, r2, _) = EntryService.ReadExcel(path, "Kho 2 E gộp");
-        Assert.Equal(3, r2.Count);
+        Assert.Equal(4, r2.Count);   // 3 dòng gộp + 1 dòng thêm sau khi gộp
 
         // chuyển file sang Lưu trữ cá nhân (ngăn «Nhập liệu», chưa đăng nhập Google → chỉ trên máy)
         var (sync, note) = _s.CongCuFiles.SendAsync(path, "Nhập liệu", "Nhập liệu").GetAwaiter().GetResult();

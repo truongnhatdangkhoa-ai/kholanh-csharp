@@ -373,6 +373,14 @@ var vtDemo = new List<(string Vt, string Ma, string Ten, string Lo, int Sl, doub
     s.Entry.Save(kp2, kp2.Columns, rest);
 
     var kk = s.KiemKe; kk.Load();
+    {   // 1.256: Đối chiếu kiểm kê không đọc module Tồn kho An An — nạp cùng dữ liệu vào nguồn riêng
+        var kMeta = System.Text.Json.Nodes.JsonNode.Parse(s.Lan.Read("ton-kho-an-an", "LoadDataMeta")) as System.Text.Json.Nodes.JsonArray;
+        var mj = kMeta is { Count: > 0 } && kMeta[0]?["data"]?.ToString() is { } md ? System.Text.Json.Nodes.JsonNode.Parse(md.StartsWith("__JSON__") ? md[8..] : md) : null;
+        var hd = (mj?["headers"] as System.Text.Json.Nodes.JsonArray ?? new()).Select(x => x?.ToString() ?? "").ToList();
+        var kData = (System.Text.Json.Nodes.JsonNode.Parse(s.Lan.Read("ton-kho-an-an", "LoadData")) as System.Text.Json.Nodes.JsonArray ?? new())
+            .Select(o => Enumerable.Range(0, hd.Count).Select(i => o?["c" + i]?.ToString() ?? "").ToArray()).ToList();
+        if (hd.Count > 0) kk.LoadStockFile(hd, kData, mj?["fileName"]?.ToString() ?? "Ton kho.xlsx", mj?["dataDate"]?.ToString() ?? "");
+    }
     kk.SetChosen(new[] { kp1.Id, kp2.Id }, latestOnly: true);
     kk.SaveKeToan(stock.Select((r, i) => new KhoLanh.Core.KiemKe.KiemKeCore.KtRow(r.Ma, r.Ten, r.Tl.ToString(ic), r.Ton.ToString(ic), ((r.Ton + (i == 3 ? 15 : 0)) * r.Tl).ToString(ic))), "Dán từ file kế toán");
     kk.SetPeople(new[] { "Anh Tuấn", "Chị Hoa", "Anh Phúc" });
@@ -1956,6 +1964,23 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
     Console.WriteLine($"[v260] đã nhập: {after.Done} · nhãn hiện {pills}");
     if (!after.Done || pills != 1) ok = false;
     Snap(main, "v260-danh-sach-trang");
+    {   // 1.256: mở module = bảng trống như Excel (không tự mở trang cũ); gõ vào mới tạo trang
+        var bfD = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var nPages = s.Entry.Pages().Count;
+        main.Show("m6", new KhoLanh.App.Views.EntryView()); P(40);
+        var ev2 = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.EntryView>().First();
+        var pg0 = typeof(KhoLanh.App.Views.EntryView).GetField("_page", bfD)!.GetValue(ev2);
+        var draft = (bool)typeof(KhoLanh.App.Views.EntryView).GetField("_draft", bfD)!.GetValue(ev2)!;
+        var g2 = ev2.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+        Console.WriteLine($"[v260] mở module: trang đang mở {(pg0 is null ? "(không)" : "CÓ")} · bảng trống {draft} · {g2.Model.ColCount - 1} cột · {nPages} trang");
+        if (pg0 is not null || !draft) ok = false;
+        Snap(main, "v260-mo-bang-trong");
+        g2.Model.SetCells(new[] { (0, 0, "E.01.1.1"), (0, 1, "5") }); P(30);
+        var pg1n = typeof(KhoLanh.App.Views.EntryView).GetField("_page", bfD)!.GetValue(ev2) as KhoLanh.Core.Entry.EntryService.PageInfo;
+        P(120);
+        Console.WriteLine($"[v260] gõ vào bảng trống → trang «{pg1n?.Name}» · {s.Entry.Pages().Count} trang");
+        if (pg1n is null || s.Entry.Pages().Count != nPages + 1) ok = false;
+    }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v260) — ĐẠT: " : "Xong (v260) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.116: SHOTS_ONLY=v209 — Nhập liệu kiểm kê: gõ lô "22.05 L16" → "22.05.<năm> L16"; ô tự điền (Ngày nhập) khóa tạm: gõ không sửa, nhấn đúp mới sửa. Thoát mã 1 nếu hỏng.
@@ -3594,28 +3619,42 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
     if (key == "m9")
     {
         var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
-                tc.SelectedIndex = 0; Pump();
+        tc.SelectedIndex = KiemKeView.TAn; Pump();
         var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
         g.Select(0, 1); Pump(); Snap(main, "26-doi-chieu-kiem-ke");
-        tc.SelectedIndex = 1; Pump(); Snap(main, "26b-kiem-ke-so-lieu");
-        tc.SelectedIndex = 2; Pump(); Snap(main, "26c-kiem-ke-ke-toan");
-        {
-            var guiRows = new System.Text.Json.Nodes.JsonArray(new[] { ("VRHLBTN0040IME10046", "L1", "BTP40", 120.0, 12.0), ("VRHLBTN0050IME10023", "TGS-9", "TGS 50", 48.0, 4.0), ("ABC", "", "", 7.0, 1.0) }
-                .Select(x => (System.Text.Json.Nodes.JsonNode)KhoLanh.Core.TonKhoGui.GuiStore.RowToDb(new KhoLanh.Core.TonKhoGui.GuiRow { MaHang = x.Item1, TenHang = "TÔM TCT " + x.Item3, SoLo = x.Item2, Size = x.Item3, TrongLuong = x.Item4, SoKien = x.Item5 })).ToArray());
-            s.Lan.Write("ton-kho-gui", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["DuLieuChinh"] = guiRows });
-            s.KiemKe.SetGuiOn(true);
+        tc.SelectedIndex = KiemKeView.TSo; Pump(); Snap(main, "26b-kiem-ke-so-lieu");
+        tc.SelectedIndex = KiemKeView.TKt; Pump(); Snap(main, "26c-kiem-ke-ke-toan");
+        {   // 1.256: tồn kho gửi nạp vào nguồn riêng (19 ký tự → 21: 1 dòng tự đoán, 1 dòng sai mã)
+            var gl = new[] { ("VRHLBTN0040IME10046", "L1", "BTP40", 120.0, 12.0), ("VRHLBTN0050IME10023", "TGS-9", "TGS 50", 48.0, 4.0), ("ABC", "", "", 7.0, 1.0) }
+                .Select(x => new KhoLanh.Core.KiemKe.KhoGui.Line { Ma = x.Item1, Ten = "TÔM TCT " + x.Item3, Lo = x.Item2, Size = x.Item3, Kg = x.Item4, Kien = x.Item5 }).ToList();
+            s.KiemKe.SaveGui(gl, "Bao cao NXT THP 30.11.xls", "30/11/2026");
+            s.KiemKe.SaveKeToan(s.KiemKe.KtRows.Append(new KhoLanh.Core.KiemKe.KiemKeCore.KtRow("TP-BTP40-L1", "BTP 40 (mã kế toán riêng)", "10", "5", "50")), "File NXT ke toan T11.xlsx");
         }
-        tc.SelectedIndex = 3; for (var i = 0; i < 8; i++) { Thread.Sleep(30); Pump(); } Snap(main, "26h-kiem-ke-ton-kho-gui");
-        Console.WriteLine($"[KK-GUI] {s.KiemKe.GuiInfo} · auto {s.KiemKe.Gui.NAuto} · bad {s.KiemKe.Gui.Bad.Count} · kg {s.KiemKe.Gui.KgAll}");
+        tc.SelectedIndex = KiemKeView.TNguon; for (var i = 0; i < 8; i++) { Thread.Sleep(30); Pump(); } Snap(main, "26h-kiem-ke-nguon-an-an");
+        var kv0 = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
+        var bfN = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        void NSrc(string src, int seg)
+        {
+            typeof(KiemKeView).GetField("_nSrc", bfN)!.SetValue(kv0, src);
+            ((KhoLanh.App.Controls.Seg)typeof(KiemKeView).GetField("_nSeg", bfN)!.GetValue(kv0)!).Selected = seg;
+            typeof(KiemKeView).GetMethod("RenderNguon", bfN)!.Invoke(kv0, null); for (var i = 0; i < 8; i++) { Thread.Sleep(30); Pump(); }
+        }
+        NSrc("gui", 0); Snap(main, "26i-kiem-ke-nguon-ton-kho-gui");
+        NSrc("gui", 1); Snap(main, "26j-kiem-ke-ghep-ma-gui");
+        var nGhep = s.KiemKe.GhepList("gui");
+        Console.WriteLine($"[KK-NGUON] gửi: {string.Join(", ", nGhep.Select(x => x.From + "→" + (x.To.Length > 0 ? x.To : "?") + " " + x.St))}");
+        if (!nGhep.Any(x => x.St == "auto") || !nGhep.Any(x => x.St == "bad")) { Console.WriteLine("[KK-NGUON] LỖI: thiếu mã tự đoán / chưa ghép"); Environment.ExitCode = 1; }
+        NSrc("kt", 1); Snap(main, "26k-kiem-ke-ghep-ma-ke-toan");
+        var tabNames = tc.Items.OfType<TabItem>().Select(t => t.Header?.ToString()).ToList();
+        Console.WriteLine("[KK-NGUON] tab: " + string.Join(" · ", tabNames));
+        if (tabNames.Contains("Theo vị trí") || tabNames.Contains("Lệnh đếm") || tabNames.Contains("Tồn kho gửi")) { Console.WriteLine("[KK-NGUON] LỖI: còn tab đã bỏ"); Environment.ExitCode = 1; }
         var xp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kk-bao-cao.xlsx"); s.KiemKe.ExportReport(xp);
         using (var xb = new ClosedXML.Excel.XLWorkbook(xp)) Console.WriteLine("[KK-GUI] sheet Excel: " + string.Join(", ", xb.Worksheets.Select(w => w.Name)));
-        tc.SelectedIndex = 4; Pump(); Snap(main, "26d-kiem-ke-vi-tri");
-        tc.SelectedIndex = 5; Pump(); Snap(main, "26e-kiem-ke-lenh-dem");
-        tc.SelectedIndex = 6; Pump(); Snap(main, "26f-kiem-ke-chua-chot");
+        tc.SelectedIndex = KiemKeView.TChot; Pump(); Snap(main, "26f-kiem-ke-chua-chot");
         s.KiemKe.DoChot("Kiểm kê cuối tháng 11 — còn lệch đã báo kế toán");
         main.Navigate("m3"); main.Navigate("m9"); for (var i = 0; i < 30; i++) { Thread.Sleep(50); Pump(); }
         tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
-        tc.SelectedIndex = 6; Pump();
+        tc.SelectedIndex = KiemKeView.TChot; Pump();
         var hg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
         hg.Select(0, 0); Pump(); Snap(main, "26g-kiem-ke-da-chot");
         s.KiemKe.MoChot("demo");

@@ -13,15 +13,20 @@ namespace KhoLanh.Core.KiemKe;
 
 /// <summary>
 /// Module Đối chiếu kiểm kê (C#, theo "Số liệu kiểm kê" của app cũ). Database "so-lieu-kiem-ke".
-/// CHỈ ĐỌC: Nhập liệu (trang kiểm kê), Tồn kho An An (LoadData), Tồn theo vị trí + Sơ đồ kho (qua SoDoService), Tổng hợp (tên hàng).
-/// GHI (sheet riêng của app mới, tiền tố CS_): trang đã chọn, số kế toán, lịch sử + bản chốt; bản chụp tồn TonChot / TonChotMeta cùng dạng app cũ.
+/// CHỈ ĐỌC: Nhập liệu (trang kiểm kê), Tồn theo vị trí + Sơ đồ kho (qua SoDoService), Tổng hợp (tên hàng).
+/// 1.256 — NGUỒN RIÊNG: số tồn An An / kế toán / tồn kho gửi đều nạp từ file NGAY TRONG module này (không đọc module Tồn kho An An / Tồn kho gửi):
+/// An An = TonChot / TonChotMeta (cùng dạng app cũ), kế toán = CS_KeToan, kho gửi = CS_Gui; mỗi nguồn có bảng ghép mã riêng CS_GhepMa (dùng lại các kỳ sau)
+/// và bản trước lần nạp (sheet + "_Truoc") để hoàn tác.
+/// GHI (sheet riêng của app mới, tiền tố CS_): trang đã chọn, nguồn, ghép mã, lịch sử + bản chốt.
 /// Sửa mã gõ sai ghi thẳng vào trang Nhập liệu nguồn (cần quyền Sửa Nhập liệu).
 /// </summary>
 public sealed class KiemKeService
 {
     public const string Db = "so-lieu-kiem-ke", PermKey = "m9";
     public const string SheetState = "CS_TrangThai", SheetKt = "CS_KeToan", SheetKtMeta = "CS_KeToanMeta", SheetChot = "CS_ChotLichSu", SheetChotBan = "CS_ChotBan",
-        SheetSnap = "TonChot", SheetSnapMeta = "TonChotMeta";
+        SheetSnap = "TonChot", SheetSnapMeta = "TonChotMeta", SheetGui = "CS_Gui", SheetGuiMeta = "CS_GuiMeta", SheetGhep = "CS_GhepMa", Truoc = "_Truoc";
+    /// <summary>Mã 3 nguồn dữ liệu của tab Nguồn dữ liệu.</summary>
+    public const string NguonAn = "an", NguonKt = "kt", NguonGui = "gui";
     private const string DbAn = "ton-kho-an-an";
     private readonly Func<ISheetSource> _src;
     private readonly Session _session;
@@ -46,14 +51,20 @@ public sealed class KiemKeService
     public List<Page> Pages { get; private set; } = new();            // mọi trang Nhập liệu có dạng kiểm kê
     public HashSet<string> Chosen { get; private set; } = new();
     public bool LatestOnly { get; private set; }
-    public string StockSrc { get; private set; } = "live";             // live = Tồn kho An An hiện tại · snap = bản chụp tồn
+    public string StockSrc => "snap";                                  // 1.256: chỉ còn nguồn = file nạp ở module này
     public List<string> People { get; private set; } = new();
     public Extracted Ex { get; private set; } = new();
     public string ChotDate { get; private set; } = "";
     /// <summary>Tính tồn kho gửi (module Tồn kho gửi, đổi mã 19 → 21) vào đối chiếu Kế toán.</summary>
     public bool GuiOn { get; private set; }
     public List<KhoGui.Line> GuiRows { get; private set; } = new();
-    public List<(string Gui, string Ma)> GuiMap { get; private set; } = new();
+    /// <summary>Bảng ghép mã kho gửi 18–19 ký tự → mã 21 (từ CS_GhepMa nguồn "gui"; dùng cả ở Tồn kho gửi › Chuyển sang An An).</summary>
+    public List<(string Gui, string Ma)> GuiMap => GhepOf(NguonGui).Select(kv => (kv.Key, kv.Value)).ToList();
+    /// <summary>Bảng ghép mã từng nguồn: mã trong file (đã chuẩn hóa) → mã 21 ký tự.</summary>
+    public Dictionary<string, Dictionary<string, string>> Ghep { get; private set; } = new();
+    public Dictionary<string, string> GhepOf(string src) => Ghep.TryGetValue(src, out var d) ? d : new();
+    public string GuiFile { get; private set; } = "";
+    public string GuiDate { get; private set; } = "";
     public KhoGui.Result Gui { get; private set; } = new();
     public string GuiInfo { get; private set; } = "";
     public const string DbCuoiKy = "so-lieu-cuoi-ky", SheetGuiMap = "DC_ChuyenDoi";
@@ -74,7 +85,8 @@ public sealed class KiemKeService
     public VtCmp? Vt { get; private set; }
     public List<Chot> Chots { get; private set; } = new();
     public bool Loaded { get; private set; }
-    public List<Stock> Stock => StockSrc == "snap" && StockSnap.Count > 0 ? StockSnap : StockLive;
+    /// <summary>Tồn An An đem đi đối chiếu = bản nạp ở module này, mã đã qua bảng ghép mã nguồn An An.</summary>
+    public List<Stock> Stock { get; private set; } = new();
     private Dictionary<string, string> _tenMap = new();
 
     public sealed class Chot { public string Id = "", Kind = "", At = "", By = "", LyDo = ""; public int Ver, NMa, NChenh, KtLech; public double KgChenh; }
@@ -107,20 +119,9 @@ public sealed class KiemKeService
         ChotDate = PhatSinh.IsoOk(S(sj?["chotDate"])) ? S(sj?["chotDate"]) : "";
         GuiOn = S(sj?["gui"]) is "true" or "1";
         LoadGui();
-        StockSrc = S(sj?["stock"]) == "snap" ? "snap" : "live";
         People = (sj?["people"] as JsonArray ?? new JsonArray()).Select(S).Where(x => x.Length > 0).ToList();
-        // Tồn kho An An (module Tồn kho An An)
-        var meta = Read(DbAn, "LoadDataMeta"); var mj = meta.Count > 0 && meta[0] is JsonObject mo ? JsonOf(S(mo["data"])) as JsonObject : null;
-        var headers = (mj?["headers"] as JsonArray ?? new JsonArray()).Select(S).ToList();
-        StockFile = S(mj?["fileName"]); StockDate = S(mj?["dataDate"]);
-        if (headers.Count == 0) StockLive = new();
-        else
-        {
-            var data = Read(DbAn, "LoadData").OfType<JsonObject>().Select(o => Enumerable.Range(0, headers.Count).Select(i => S(o["c" + i])).ToArray()).ToList();
-            string[] grp;
-            try { grp = PhanLoaiM1.Classify(headers, data, ManualAssign(mj), CustomFilters()).Primary; } catch { grp = Array.Empty<string>(); }
-            StockLive = MakeStock(headers, data, grp);
-        }
+        LoadGhep();
+        StockLive = new();   // 1.256: không đọc module Tồn kho An An nữa
         // bản chụp tồn
         StockSnap = Read(Db, SheetSnap).OfType<JsonObject>().Select(o => new Stock
         {
@@ -128,7 +129,8 @@ public sealed class KiemKeService
             Tl = o["tl"] is null || S(o["tl"]).Length == 0 ? null : Num0(o["tl"]),
         }).Where(s => s.Ma.Length > 0).ToList();
         var sm = Read(Db, SheetSnapMeta); var smj = sm.Count > 0 && sm[0] is JsonObject smo ? JsonOf(S(smo["data"])) as JsonObject : null;
-        SnapInfo = smj is null ? "" : $"{S(smj["file"])} (dữ liệu ngày {S(smj["date"])}) · chụp {AtText(S(smj["at"]))}{(S(smj["by"]).Length > 0 ? " · " + S(smj["by"]) : "")}";
+        SnapInfo = smj is null ? "" : $"{S(smj["file"])} (dữ liệu ngày {S(smj["date"])}) · nạp {AtText(S(smj["at"]))}{(S(smj["by"]).Length > 0 ? " · " + S(smj["by"]) : "")}";
+        StockFile = S(smj?["file"]); StockDate = S(smj?["date"]);
         // kế toán
         KtRows = Read(Db, SheetKt).OfType<JsonObject>().Select(o => new KtRow(S(o["ma"]), S(o["ten"]), S(o["tl"]), S(o["sl"]), S(o["net"]))).ToList();
         var km = Read(Db, SheetKtMeta); var kmj = km.Count > 0 && km[0] is JsonObject kmo ? JsonOf(S(kmo["data"])) as JsonObject : null;
@@ -178,7 +180,8 @@ public sealed class KiemKeService
         Ex = ExtractRows(chosen, ChotDate);
         Recounts = FindRecount(Ex.Rows);
         if (LatestOnly) { Lines = KiemKeCore.LatestOnly(Ex.Rows, out var d); Dropped = d; } else { Lines = Ex.Rows; Dropped = new(); }
-        Kt = MakeKeToan(KtRows);
+        Stock = StockSnap.Select(MapStock).ToList();
+        Kt = MakeKeToan(KtRows.Select(MapKt));
         Adj = PhatSinh.Build(Ex.Mv, Lines, ChotDate);
         Gui = KhoGui.Build(GuiRows, GuiMap);
         T = BuildTotals(Lines, Stock, Kt.Map.Count > 0 ? Kt : null, Adj, GuiOn && Gui.Map.Count > 0 ? Gui.Map : null);
@@ -209,15 +212,17 @@ public sealed class KiemKeService
         SaveState(); Recompute();
         Log("chọn trang kiểm kê", $"{Chosen.Count} trang" + (latestOnly ? ", chỉ lấy lần đếm mới nhất" : ""));
     }
-    /// <summary>Đọc tồn kho gửi (module Tồn kho gửi › Dữ Liệu) + bảng chuyển đổi mã (Số liệu cuối kỳ › DC_ChuyenDoi, dùng chung với app cũ).</summary>
+    /// <summary>1.256: tồn kho gửi = file nạp ở module này (sheet CS_Gui), KHÔNG đọc module Tồn kho gửi.</summary>
     private void LoadGui()
     {
-        GuiRows = Read(TonKhoGui.GuiStore.Db, TonKhoGui.GuiStore.SRows).OfType<JsonObject>().Select(TonKhoGui.GuiStore.RowFromDb)
-            .Where(r => r.MaHang.Trim().Length > 0)
-            .Select(r => new KhoGui.Line { Ma = r.MaHang, Ten = r.TenHang, Lo = r.SoLo, Size = r.Size, Phieu = r.PhieuNhap, Ngay = r.NgayNhapKho, Kg = r.TrongLuong, Kien = r.SoKien }).ToList();
-        GuiMap = Read(DbCuoiKy, SheetGuiMap).OfType<JsonObject>().Select(o => (KhoGui.NormMa(S(o["gui"])), KhoGui.NormMa(S(o["ma"])))).Where(x => x.Item1.Length > 0 && x.Item2.Length > 0).ToList();
-        var meta = Read(TonKhoGui.GuiStore.Db, TonKhoGui.GuiStore.SMeta); var mj = meta.Count > 0 && meta[0] is JsonObject mo ? JsonOf(S(mo["data"])) as JsonObject : null;
-        GuiInfo = GuiRows.Count == 0 ? "Module Tồn kho gửi chưa có dữ liệu." : $"Tồn kho gửi: {GuiRows.Count:#,0} dòng" + (S(mj?["dataDate"]).Length > 0 ? $" · số liệu ngày {S(mj?["dataDate"])}" : "");
+        GuiRows = Read(Db, SheetGui).OfType<JsonObject>().Select(o => new KhoGui.Line
+        {
+            Ma = S(o["ma"]), Ten = S(o["ten"]), Lo = S(o["lo"]), Size = S(o["size"]), Phieu = S(o["phieu"]), Ngay = S(o["ngay"]), Kg = Num0(o["kg"]),
+            Kien = o["kien"] is null || S(o["kien"]).Length == 0 ? null : Num0(o["kien"]),
+        }).Where(r => r.Ma.Trim().Length > 0).ToList();
+        var meta = Read(Db, SheetGuiMeta); var mj = meta.Count > 0 && meta[0] is JsonObject mo ? JsonOf(S(mo["data"])) as JsonObject : null;
+        GuiFile = S(mj?["file"]); GuiDate = S(mj?["date"]);
+        GuiInfo = GuiRows.Count == 0 ? "Chưa nạp file Tồn kho gửi (tab Nguồn dữ liệu)." : $"{GuiFile} · {GuiRows.Count:#,0} dòng" + (GuiDate.Length > 0 ? $" · số liệu ngày {GuiDate}" : "") + (mj is null ? "" : $" · nạp {AtText(S(mj["at"]))}{(S(mj["by"]).Length > 0 ? " · " + S(mj["by"]) : "")}");
     }
     public void SetGuiOn(bool on)
     {
@@ -225,56 +230,17 @@ public sealed class KiemKeService
         LoadGui(); GuiOn = on; SaveState(); Recompute(); Log(on ? "bật tồn kho gửi" : "tắt tồn kho gửi", GuiInfo);
     }
     public void ReloadGui() { LoadGui(); Recompute(); }
-    /// <summary>Lưu bảng chuyển đổi mã kho gửi → mã 21 (ghi đè sheet DC_ChuyenDoi).</summary>
-    public void SaveGuiMap(IEnumerable<(string Gui, string Ma)> rows)
-    {
-        RequireEdit(); RequireOpen();
-        var list = new List<(string, string)>(); var seen = new HashSet<string>();
-        foreach (var (g0, m0) in rows)
-        {
-            var g = KhoGui.NormMa(g0); var m = KhoGui.NormMa(m0);
-            if (g.Length == 0 && m.Length == 0) continue;
-            if (g.Length == 0 || m.Length == 0) throw new BusinessException($"Dòng chuyển đổi “{g0} → {m0}” thiếu mã.");
-            if (m.Length != 21) throw new BusinessException($"Mã đích “{m}” phải đủ 21 ký tự.");
-            if (!seen.Add(g)) throw new BusinessException($"Mã kho gửi “{g}” bị trùng trong bảng chuyển đổi.");
-            list.Add((g, m));
-        }
-        _src().Write(DbCuoiKy, new Dictionary<string, JsonArray?> { [SheetGuiMap] = new JsonArray(list.Select(x => (JsonNode)new JsonObject { ["gui"] = x.Item1, ["ma"] = x.Item2 }).ToArray()) });
-        GuiMap = list; Recompute(); Log("lưu bảng chuyển đổi mã kho gửi", $"{list.Count} dòng");
-    }
-
     public void SetChotDate(string iso)
     {
         RequireEdit(); RequireOpen();
         var t = (iso ?? "").Trim(); if (t.Length > 0 && !PhatSinh.IsoOk(t)) throw new BusinessException("Ngày chốt tồn phải có dạng năm-tháng-ngày (VD 2026-12-31).");
         ChotDate = t; SaveState(); Recompute(); Log("đặt ngày chốt tồn", t.Length > 0 ? t : "(bỏ)");
     }
-    public void SetStockSrc(string src)
-    {
-        RequireEdit(); RequireOpen();
-        if (src == "snap" && StockSnap.Count == 0) throw new BusinessException("Chưa có bản chụp tồn — bấm “Chụp tồn kho” trước.");
-        StockSrc = src == "snap" ? "snap" : "live"; SaveState(); Recompute();
-    }
     public void SetPeople(IEnumerable<string> people)
     {
         RequireEdit();
         People = people.Select(s => s.Trim()).Where(s => s.Length > 0).Distinct().ToList(); SaveState();
     }
-    /// <summary>Chụp Tồn kho An An hiện tại làm bản cố định để đối chiếu (cùng dạng TonChot của app cũ).</summary>
-    public int SnapStock()
-    {
-        RequireEdit(); RequireOpen();
-        if (StockLive.Count == 0) throw new BusinessException("Tồn kho An An chưa có dữ liệu — nạp file ở module Tồn kho An An trước.");
-        var rows = new JsonArray(StockLive.Select(s => (JsonNode)new JsonObject { ["ma"] = s.Ma, ["ten"] = s.Ten, ["hd"] = s.Hd, ["dt"] = s.Dt, ["nhom"] = s.Nhom, ["ton"] = s.Ton, ["tl"] = s.Tl is { } t ? t : "" }).ToArray());
-        var meta = new JsonObject { ["at"] = Iso(), ["file"] = StockFile, ["date"] = StockDate, ["n"] = StockLive.Count, ["origin"] = new JsonObject { ["type"] = "module", ["label"] = "module Tồn kho An An" }, ["by"] = UserName };
-        _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetSnap] = rows, [SheetSnapMeta] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
-        StockSnap = StockLive.Select(s => new Stock { Ma = s.Ma, Key = s.Key, Ten = s.Ten, Hd = s.Hd, Dt = s.Dt, Nhom = s.Nhom, Ton = s.Ton, Tl = s.Tl }).ToList();
-        SnapInfo = $"{StockFile} (dữ liệu ngày {StockDate}) · chụp {AtText(S(meta["at"]))} · {UserName}";
-        StockSrc = "snap"; SaveState(); Recompute();
-        Log("chụp tồn kho An An", $"{StockLive.Count} dòng, file {StockFile}");
-        return StockLive.Count;
-    }
-
     /// <summary>1.220: nguồn tồn = FILE người dùng nạp (đúng mẫu file Tồn kho An An: tiêu đề tự dò, phân loại như module) — chỉ lưu riêng ở Đối chiếu
     /// (cùng chỗ bản chụp tồn), KHÔNG ghi vào module Tồn kho An An.</summary>
     public int LoadStockFile(IReadOnlyList<string> headers, IReadOnlyList<string[]> data, string fileName, string dataDate)
@@ -286,9 +252,10 @@ public sealed class KiemKeService
         if (stock.Count == 0) throw new BusinessException("File không có dòng tồn nào đọc được — cần cột “Mã hàng” và “Tồn cuối” như file Tồn kho An An.");
         var rows = new JsonArray(stock.Select(x => (JsonNode)new JsonObject { ["ma"] = x.Ma, ["ten"] = x.Ten, ["hd"] = x.Hd, ["dt"] = x.Dt, ["nhom"] = x.Nhom, ["ton"] = x.Ton, ["tl"] = x.Tl is { } t ? t : "" }).ToArray());
         var meta = new JsonObject { ["at"] = Iso(), ["file"] = fileName, ["date"] = dataDate, ["n"] = stock.Count, ["origin"] = new JsonObject { ["type"] = "file", ["label"] = "file người dùng nạp" }, ["by"] = UserName };
-        _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetSnap] = rows, [SheetSnapMeta] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
+        WriteWithBackup(new Dictionary<string, JsonArray?> { [SheetSnap] = rows, [SheetSnapMeta] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
         StockSnap = stock; SnapInfo = $"{fileName} (dữ liệu ngày {dataDate}) · nạp {AtText(S(meta["at"]))} · {UserName}";
-        StockSrc = "snap"; SaveState(); Recompute();
+        StockFile = fileName; StockDate = dataDate;
+        Recompute();
         Log("nạp file tồn làm nguồn đối chiếu", $"{stock.Count} dòng, file {fileName}");
         return stock.Count;
     }
@@ -299,7 +266,7 @@ public sealed class KiemKeService
         var list = rows.Where(r => (r.Ma + r.Tl + r.Sl + r.Net).Trim().Length > 0).ToList();
         var arr = new JsonArray(list.Select((r, i) => (JsonNode)new JsonObject { ["id"] = "k" + i, ["ma"] = r.Ma.Trim(), ["ten"] = r.Ten.Trim(), ["tl"] = r.Tl.Trim(), ["sl"] = r.Sl.Trim(), ["net"] = r.Net.Trim() }).ToArray());
         var meta = new JsonObject { ["src"] = src, ["at"] = Iso(), ["by"] = UserName, ["n"] = list.Count };
-        _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetKt] = arr, [SheetKtMeta] = list.Count == 0 ? new JsonArray() : new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
+        WriteWithBackup(new Dictionary<string, JsonArray?> { [SheetKt] = arr, [SheetKtMeta] = list.Count == 0 ? new JsonArray() : new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
         KtRows = list; KtInfo = list.Count == 0 ? "" : $"{src} · {AtText(S(meta["at"]))} · {UserName}";
         Recompute();
         Log("lưu số kế toán", $"{list.Count} dòng ({src})");
@@ -369,14 +336,20 @@ public sealed class KiemKeService
         var o = new List<Check>
         {
             new(Lines.Count > 0 ? $"Có số liệu kiểm kê ({Chosen.Count} trang, {Lines.Count:#,0} dòng)" : "Chưa chọn trang kiểm kê nào", Lines.Count > 0 ? "ok" : "block"),
-            new(Stock.Count > 0 ? (StockSrc == "snap" ? "Đối chiếu với bản chụp tồn: " + SnapInfo : $"Đối chiếu với Tồn kho An An hiện tại ({StockFile}, ngày {StockDate})") : "Chưa có Tồn kho An An", Stock.Count > 0 ? "ok" : "block"),
+            new(Stock.Count > 0 ? "Tồn kho An An: " + SnapInfo : "Chưa nạp file Tồn kho An An (tab Nguồn dữ liệu)", Stock.Count > 0 ? "ok" : "block"),
             new(Kt.Map.Count > 0 ? $"Có số Kế toán ({Kt.Map.Count:#,0} mã)" : "Chưa có số Kế toán (không bắt buộc)", Kt.Map.Count > 0 ? "ok" : "warn"),
+            ChoGhep(),
             new(Summary.Open == 0 ? "Không còn mã lệch tồn kho" : $"Còn {Summary.Open} mã lệch ({Summary.KgLech:#,0.00} kg) — vẫn chốt được, bản chốt ghi “chốt còn chênh” kèm lý do", Summary.Open == 0 ? "ok" : "warn"),
             new(Ex.KhongMa + Ex.SoLoi == 0 ? "Dữ liệu kiểm kê không có dòng lỗi" : $"{Ex.KhongMa} dòng có số nhưng thiếu mã, {Ex.SoLoi} dòng số không đọc được", Ex.KhongMa + Ex.SoLoi == 0 ? "ok" : "warn"),
             new(Recounts.Count == 0 ? "Không có vị trí bị đếm ở 2 ngày" : $"{Recounts.Count} nhóm vị trí · mã bị đếm ở ≥ 2 ngày" + (LatestOnly ? " (đang chỉ lấy lần mới nhất)" : " — cân nhắc “Chỉ lấy lần đếm mới nhất”"), Recounts.Count == 0 || LatestOnly ? "ok" : "warn"),
             new(Locked ? $"Kỳ đã chốt (bản v{CurrentChot!.Ver})" : "Kỳ chưa chốt", Locked ? "block" : "ok"),
         };
         return o;
+    }
+    private Check ChoGhep()
+    {
+        var parts = new[] { NguonAn, NguonKt, NguonGui }.Select(x => (x, n: GhepList(x).Count(i => i.St is "bad" or "auto"))).Where(x => x.n > 0).Select(x => $"{TenNguon(x.x)} {x.n}").ToList();
+        return new(parts.Count == 0 ? "Mã ở các nguồn đều đã ghép" : "Còn mã chưa ghép / chưa xác nhận: " + string.Join(" · ", parts) + " (tab Nguồn dữ liệu › Ghép mã)", parts.Count == 0 ? "ok" : "warn");
     }
     public Chot DoChot(string lyDo)
     {
@@ -448,7 +421,7 @@ public sealed class KiemKeService
         RequireExport();
         using var wb = new XLWorkbook();
         var rows = (onlyRows ?? T.Rows.Where(r => r.Status is not (ChiKT or ChiGui))).ToList();
-        var src = StockSrc == "snap" ? "bản chụp tồn " + SnapInfo : $"Tồn kho An An {StockFile} (ngày {StockDate})";
+        var src = "Tồn kho An An " + SnapInfo;
         var hasMv = Adj.List.Count > 0;
         var anHead = new List<string> { "Mã hàng", "Tên hàng", "Kiểm kê (kiện)" };
         if (hasMv) anHead.AddRange(new[] { "Nhập sau ngày đếm (kiện)", "Xuất sau ngày đếm (kiện)", "Nhập (kg)", "Xuất (kg)" });
@@ -511,5 +484,179 @@ public sealed class KiemKeService
         wb.SaveInPlace(path);
         Log("xuất phiếu đếm", $"{orders.Count} lệnh — {Path.GetFileName(path)}");
     }
+
+    // ================================================================== 1.256: nguồn dữ liệu riêng + ghép mã từng nguồn
+
+    /// <summary>Sheet dữ liệu + sheet thông tin của từng nguồn.</summary>
+    public static (string Data, string Meta) SheetsOf(string src) => src switch
+    {
+        NguonAn => (SheetSnap, SheetSnapMeta), NguonKt => (SheetKt, SheetKtMeta), NguonGui => (SheetGui, SheetGuiMeta),
+        _ => throw new BusinessException("Nguồn dữ liệu không hợp lệ: " + src),
+    };
+    public static string TenNguon(string src) => src switch { NguonAn => "Tồn kho An An", NguonKt => "Kế toán", NguonGui => "Tồn kho gửi", _ => src };
+
+    /// <summary>Ghi nguồn mới, chép bản đang có sang sheet "_Truoc" (để Hoàn tác lần nạp).</summary>
+    private void WriteWithBackup(Dictionary<string, JsonArray?> sheets)
+    {
+        var all = new Dictionary<string, JsonArray?>(sheets);
+        foreach (var k in sheets.Keys) all[k + Truoc] = Read(Db, k);
+        _src().Write(Db, all);
+    }
+    /// <summary>Có bản trước lần nạp gần nhất (để hoàn tác).</summary>
+    public bool CanUndo(string src) { var (d, m) = SheetsOf(src); return Read(Db, d + Truoc).Count > 0 || Read(Db, m + Truoc).Count > 0; }
+    /// <summary>Hoàn tác lần nạp gần nhất của nguồn: đổi chỗ bản hiện tại và bản trước (bấm lại = làm lại).</summary>
+    public void UndoNguon(string src)
+    {
+        RequireEdit(); RequireOpen();
+        var (d, m) = SheetsOf(src);
+        var bd = Read(Db, d + Truoc); var bm = Read(Db, m + Truoc);
+        if (bd.Count == 0 && bm.Count == 0) throw new BusinessException("Chưa có lần nạp trước để hoàn tác.");
+        _src().Write(Db, new Dictionary<string, JsonArray?> { [d] = bd, [m] = bm, [d + Truoc] = Read(Db, d), [m + Truoc] = Read(Db, m) });
+        Load(); Log("hoàn tác lần nạp nguồn", TenNguon(src));
+    }
+    /// <summary>Xóa dữ liệu 1 nguồn (giữ bản trước để hoàn tác). Bảng ghép mã giữ nguyên.</summary>
+    public void XoaNguon(string src)
+    {
+        RequireEdit(); RequireOpen();
+        var (d, m) = SheetsOf(src);
+        WriteWithBackup(new Dictionary<string, JsonArray?> { [d] = new JsonArray(), [m] = new JsonArray() });
+        Load(); Log("xóa nguồn", TenNguon(src));
+    }
+
+    /// <summary>Đọc file báo cáo tồn kho gửi (cùng mẫu module Tồn kho gửi) → dòng (chưa lưu).</summary>
+    public static (List<KhoGui.Line> Rows, string Date) ReadGuiFile(string path)
+    {
+        var book = TonKho.SheetText.Read(path);
+        if (book.SheetNames.Count == 0) throw new BusinessException("File không có sheet nào.");
+        foreach (var sh in book.SheetNames)
+        {
+            var raw = TonKhoGui.GuiRaw.ReadRaw(path, sh, book);
+            if (ReadGuiRaw(raw) is { Count: > 0 } rows) return (rows, TonKho.DataDate.Guess(Path.GetFileName(path)));
+        }
+        throw new BusinessException("Không thấy bảng tồn kho gửi theo mẫu (cần cột Mã hàng / Tên hàng / Số lô / Size / Số kiện / Trọng lượng).");
+    }
+    /// <summary>Bảng (đọc từ file hoặc dán từ Excel) → dòng tồn kho gửi; null / rỗng = không khớp mẫu.</summary>
+    public static List<KhoGui.Line>? ReadGuiRaw(IReadOnlyList<object?[]> raw)
+    {
+        var ex = TonKhoGui.GuiData.Extract(raw);
+        return ex?.Rows.Where(r => r.MaHang.Trim().Length > 0)
+            .Select(r => new KhoGui.Line { Ma = r.MaHang, Ten = r.TenHang, Lo = r.SoLo, Size = r.Size, Phieu = r.PhieuNhap, Ngay = r.NgayNhapKho, Kg = r.TrongLuong, Kien = r.SoKien }).ToList();
+    }
+    /// <summary>Lưu tồn kho gửi vào nguồn riêng (THAY bản cũ, giữ bản trước để hoàn tác); bật cộng kho gửi vào đối chiếu kế toán.</summary>
+    public int SaveGui(IReadOnlyList<KhoGui.Line> rows, string fileName, string dataDate)
+    {
+        RequireEdit(); RequireOpen();
+        if (rows.Count == 0) throw new BusinessException("Không có dòng tồn kho gửi nào đọc được.");
+        var arr = new JsonArray(rows.Select((r, i) => (JsonNode)new JsonObject
+        {
+            ["id"] = "g" + i, ["ma"] = r.Ma.Trim(), ["ten"] = r.Ten, ["lo"] = r.Lo, ["size"] = r.Size, ["phieu"] = r.Phieu, ["ngay"] = r.Ngay, ["kg"] = r.Kg, ["kien"] = r.Kien is { } k ? k : "",
+        }).ToArray());
+        var meta = new JsonObject { ["file"] = fileName, ["date"] = dataDate, ["at"] = Iso(), ["by"] = UserName, ["n"] = rows.Count };
+        WriteWithBackup(new Dictionary<string, JsonArray?> { [SheetGui] = arr, [SheetGuiMeta] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
+        LoadGui();
+        if (!GuiOn) { GuiOn = true; SaveState(); }
+        Recompute();
+        Log("nạp tồn kho gửi làm nguồn đối chiếu", $"{rows.Count} dòng, file {fileName}");
+        return rows.Count;
+    }
+
+    // ---------- ghép mã
+
+    /// <summary>Mã trong file → khóa ghép (bỏ khoảng trắng, tiền tố TPC-, viết hoa).</summary>
+    public static string GhepKey(string? ma) => KhoGui.NormMa(ma);
+    private void LoadGhep()
+    {
+        var g = new Dictionary<string, Dictionary<string, string>>();
+        foreach (var o in Read(Db, SheetGhep).OfType<JsonObject>())
+        {
+            var src = S(o["src"]); var from = GhepKey(S(o["from"])); var to = GhepKey(S(o["to"]));
+            if (src.Length == 0 || from.Length == 0 || to.Length == 0) continue;
+            if (!g.TryGetValue(src, out var d)) g[src] = d = new();
+            d[from] = to;
+        }
+        // lần đầu: chép bảng chuyển đổi mã kho gửi đang có (Số liệu cuối kỳ › DC_ChuyenDoi) để khỏi ghép lại
+        if (!g.ContainsKey(NguonGui))
+        {
+            var old = Read(DbCuoiKy, SheetGuiMap).OfType<JsonObject>().Select(o => (GhepKey(S(o["gui"])), GhepKey(S(o["ma"])))).Where(x => x.Item1.Length > 0 && x.Item2.Length == 21).ToList();
+            if (old.Count > 0)
+            {
+                g[NguonGui] = old.GroupBy(x => x.Item1).ToDictionary(x => x.Key, x => x.Last().Item2);
+                Ghep = g;
+                if (CanEdit) try { SaveGhep(); } catch { /* chỉ đọc / mất kết nối: dùng trong bộ nhớ, lần sau chép lại */ }
+                return;
+            }
+        }
+        Ghep = g;
+    }
+    private void SaveGhep()
+    {
+        var at = Iso();
+        var arr = new JsonArray(Ghep.SelectMany(p => p.Value.OrderBy(x => x.Key, StringComparer.Ordinal).Select(kv => (JsonNode)new JsonObject { ["src"] = p.Key, ["from"] = kv.Key, ["to"] = kv.Value })).ToArray());
+        _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetGhep] = arr });
+    }
+    private Stock MapStock(Stock s)
+    {
+        if (!GhepOf(NguonAn).TryGetValue(GhepKey(s.Ma), out var to)) return s;
+        return new Stock { Ma = to, Key = NormKey(to), Ten = s.Ten, Dt = s.Dt, Hd = s.Hd, Nhom = s.Nhom, Ton = s.Ton, Tl = s.Tl };
+    }
+    private KtRow MapKt(KtRow r) => GhepOf(NguonKt).TryGetValue(GhepKey(r.Ma), out var to) ? r with { Ma = to } : r;
+
+    /// <summary>
+    /// 1 mã trong nguồn: St = "ok" (đủ 21 ký tự, dùng thẳng) · "tay" (đã ghép / xác nhận) · "auto" (app tự đoán — kho gửi theo Mã hóa sản phẩm, chưa xác nhận)
+    /// · "bad" (chưa ghép được → KHÔNG vào đối chiếu). To = mã đem đi đối chiếu.
+    /// </summary>
+    public sealed record GhepItem(string From, string Ten, string To, string St, string Why, int Rows, double Kg, double Kien);
+
+    public List<GhepItem> GhepList(string src)
+    {
+        var map = GhepOf(src);
+        IEnumerable<(string Ma, string Ten, string Lo, string Size, double Kg, double Kien)> rows = src switch
+        {
+            NguonAn => StockSnap.Select(s => (s.Ma, s.Ten, "", "", s.Ton * (s.Tl ?? 0), s.Ton)),
+            NguonKt => KtRows.Where(r => r.Ma.Trim().Length > 0).Select(r => { double? tl = Num(r.Tl), sl = Num(r.Sl), net = Num(r.Net); if (tl is double a && double.IsNaN(a)) tl = null; if (sl is double b && double.IsNaN(b)) sl = null; if (net is double c && double.IsNaN(c)) net = null; return (r.Ma, r.Ten, "", "", net ?? (sl ?? 0) * (tl ?? 0), sl ?? 0); }),
+            NguonGui => GuiRows.Select(r => (r.Ma, r.Ten, r.Lo, r.Size, r.Kg, r.Kien ?? 0)),
+            _ => throw new BusinessException("Nguồn dữ liệu không hợp lệ: " + src),
+        };
+        var o = new List<GhepItem>();
+        foreach (var g in rows.GroupBy(r => GhepKey(r.Ma)).Where(g => g.Key.Length > 0))
+        {
+            var f = g.First(); var rowsN = g.Count(); var kg = Math.Round(g.Sum(x => x.Kg), 4); var kien = Math.Round(g.Sum(x => x.Kien), 4);
+            var ten = g.Select(x => x.Ten).FirstOrDefault(t => t.Trim().Length > 0) ?? "";
+            if (map.TryGetValue(g.Key, out var to)) { o.Add(new(g.Key, ten, to, "tay", "Đã ghép", rowsN, kg, kien)); continue; }
+            if (g.Key.Length == 21) { o.Add(new(g.Key, ten, g.Key, "ok", "", rowsN, kg, kien)); continue; }
+            if (src == NguonGui && KhoGui.AutoMa21(g.Key, f.Lo, f.Size) is { } a && a.Ma.Length == 21) { o.Add(new(g.Key, ten, a.Ma, "auto", "Tự đoán theo Mã hóa sản phẩm (" + a.Rule + ")", rowsN, kg, kien)); continue; }
+            var why = src == NguonGui && KhoGui.AutoMa21(g.Key, f.Lo, f.Size) is { Why.Length: > 0 } b ? b.Why : $"Mã {g.Key.Length} ký tự (cần 21) — chưa có trong bảng ghép mã";
+            o.Add(new(g.Key, ten, "", "bad", why, rowsN, kg, kien));
+        }
+        return o.OrderBy(x => x.St switch { "bad" => 0, "auto" => 1, "tay" => 2, _ => 3 }).ThenBy(x => x.From, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Ghép tay / sửa / bỏ ghép (To rỗng = bỏ). Mã đích phải đủ 21 ký tự.</summary>
+    public int SetGhep(string src, IEnumerable<(string From, string To)> items)
+    {
+        RequireEdit(); RequireOpen(); SheetsOf(src);
+        if (!Ghep.TryGetValue(src, out var d)) Ghep[src] = d = new();
+        var n = 0;
+        foreach (var (f0, t0) in items)
+        {
+            var f = GhepKey(f0); var t = GhepKey(t0);
+            if (f.Length == 0) continue;
+            if (t.Length == 0) { if (d.Remove(f)) n++; continue; }
+            if (t.Length != 21) throw new BusinessException($"Mã đích “{t}” của “{f}” phải đủ 21 ký tự.");
+            if (!d.TryGetValue(f, out var cur) || cur != t) { d[f] = t; n++; }
+        }
+        if (n == 0) return 0;
+        SaveGhep(); Recompute();
+        Log("ghép mã " + TenNguon(src), $"{n} mã");
+        return n;
+    }
+    /// <summary>Xác nhận các mã app tự đoán (kho gửi) → thành mã đã ghép (dùng lại các kỳ sau).</summary>
+    public int ConfirmAuto(string src, IEnumerable<string> froms)
+    {
+        var want = froms.Select(GhepKey).ToHashSet();
+        var list = GhepList(src).Where(x => x.St == "auto" && (want.Count == 0 || want.Contains(x.From))).Select(x => (x.From, x.To)).ToList();
+        return list.Count == 0 ? 0 : SetGhep(src, list);
+    }
+
     public SoDoService SoDo => _sodo;
 }
