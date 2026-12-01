@@ -158,7 +158,7 @@ public sealed class SoDoService
     public (string Tag, string Kg) LabelParts(string ma, string ten)
     {
         var p = SizeParts(ma, ten); if (p.Tag.Length == 0) return ("", "");
-        return (p.Tag, GoiY(ten) is { Kg: > 0 } g ? Nf(g.Kg, 3) + " kg" : "");
+        return (p.Tag, GoiY(ten) is { Kg: > 0 } g ? Nf(g.Kg, 3) + " kg" + (g.Gk > 1 ? " x " + g.Gk : "") : "");   // 1.238: giữ cả "x 6" (gói / kiện) — "1.8 kg x 6"
     }
     /// <summary>Nhóm dùng chung pallet = cùng loại hàng + cùng size; không xác định → "" (mỗi mã 1 nhóm).</summary>
     public string GrpOf(string ma, string ten) { var p = SizeParts(ma, ten); return p.Size.Length > 0 ? (p.Pre.Length > 0 ? p.Pre : "?") + "|" + p.Size : ""; }
@@ -436,7 +436,7 @@ public sealed class SoDoService
         }
         if (!any) return ("", false);
         var qty = Nf(Math.Round(kien, 1)) + (goiRieng > 0 ? " + " + Nf(goiRieng) + " gói" : "");
-        return ("Tổng: " + qty, byGrp.Values.Any(v => v > SoDoCore.KienMax));   // 1.235: chỉ tổng số kiện (không kg)
+        return (qty, byGrp.Values.Any(v => v > SoDoCore.KienMax));   // 1.235: chỉ số kiện, không chữ «Tổng», không kg (1.237) (không kg)
     }
 
     /// <summary>Excel phiếu in vị trí: mỗi dãy 1 sheet, Times New Roman 15, viền sẵn, A4 đứng vừa 1 trang ngang.</summary>

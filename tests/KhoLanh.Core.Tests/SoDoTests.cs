@@ -216,7 +216,7 @@ public class SoDoTests : IDisposable
         // 1.213: mã rút gọn chỉ còn "NL 90", trọng lượng ở cột riêng
         var rg = pg.Rows.First(r => r.Ma != "trống");
         Assert.DoesNotContain("(", rg.Ma);
-        Assert.Matches(@"^[\d.,]+ kg$", rg.Tl);
+        Assert.Matches(@"^[\d.,]+ kg( x \d+)?$", rg.Tl);
         Assert.Equal(Sd.LabelParts(rg.M0, rg.T0).Tag, rg.Ma);
         // mã đầy đủ thay vì rút gọn
         Assert.Equal(KeyMa(A), Sd.BuildKk("TG1", "A", 2, "so", rut: false).Pages[0].Rows[0].Ma);
@@ -237,7 +237,7 @@ public class SoDoTests : IDisposable
         Assert.All(Enumerable.Range(4, 5), r => Assert.Equal("", ws.Cell(r, 6).GetString()));
         var first = k.Visible().First().L;
         var (tx, _) = Sd.PosTotal(k.Visible().Select(x => x.L).Where(l => l.Code == first.Code).ToList());
-        Assert.Matches(@"^Tổng: [\d.,]+$", tx);
+        Assert.Matches(@"^[\d.,]+( \+ [\d.,]+ gói)?$", tx);
         Assert.Equal(tx, ws.Cell(4, 5).GetString());
         // vị trí nhiều dòng: ô tổng gộp qua các dòng của vị trí đó
         var runs = k.Visible().Select(x => x.L).GroupBy(l => l.Code).Where(g => g.Count() > 1).ToList();
