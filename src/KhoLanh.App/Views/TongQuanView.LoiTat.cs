@@ -28,7 +28,7 @@ public sealed partial class TongQuanView
         new("m8", "Sơ đồ kho", "map", Array.Empty<string>()),
         new("m4", "Báo cáo rã đông", "snow", new[] { "Số liệu nạp", "Số liệu đã lưu" }),
         new("m5", "Đối chiếu hàng ngày", "compare", new[] { "Đối chiếu", "Xuất kiểm", "Liên kết file", "Lịch sử ghi file" }),
-        new("m9", "Đối chiếu kiểm kê", "chart", new[] { "Kiểm kê nhanh", "Đối chiếu An An", "Số liệu kiểm kê", "Đối chiếu kế toán", "Tồn kho gửi", "Theo vị trí", "Lệnh đếm", "Chốt kỳ" }),
+        new("m9", "Đối chiếu kiểm kê", "chart", new[] { "Nguồn dữ liệu", "Số liệu kiểm kê", "Đối chiếu An An", "Đối chiếu kế toán", "Chốt kỳ" }),
         new("m24cc", "Chấm công", "calendar", new[] { "Bảng công", "Chi tiết ngày", "Nhân viên", "Cấu hình" }),
         new("m3", "Tổng hợp", "layers", new[] { "Mã hóa sản phẩm", "Dữ liệu tổng hợp", "Ánh xạ tên hàng" }),
         new("m14", "Container 3D", "cube", Array.Empty<string>()),

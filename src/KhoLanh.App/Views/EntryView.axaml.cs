@@ -68,6 +68,7 @@ public partial class EntryView : UserControl, IPage
         _model.Changed += () =>
         {
             if (_loading) return;
+            if (_draft && !MaterializeDraft()) return;
             _dirty = true; SaveState.Text = "Chưa lưu…";
             _autosave.Stop(); _autosave.Start();
             UpdateStatus();
@@ -86,9 +87,61 @@ public partial class EntryView : UserControl, IPage
         SaveButton.IsVisible = ImportButton.IsVisible = ColumnsButton.IsVisible = TemplateButton.IsVisible = ColorButton.IsVisible = edit;
         ExportButton.IsVisible = ExportPagesButton.IsVisible = Svc.CanExport;
         LuuTruButton.IsVisible = Svc.CanExport && App.Services.LuuTru.CanUse;
-        MergeButton.IsEnabled = DoneButton.IsEnabled = edit;
+        MergeButton.IsEnabled = DoneButton.IsEnabled = SplitButton.IsEnabled = edit;
         _model.ReadOnly = !edit;
+        _closed = true;   // 1.256: mở module KHÔNG tự mở trang cũ — hiện bảng trống như Excel (tránh nhập nhầm vào trang đã nhập)
         ReloadList(selectId: null);
+        if (_page is null) OpenDraft();
+    }
+
+    // ------------------------------------------------------------------ 1.256: bảng trống khi mở module (như mở Excel)
+
+    /// <summary>Đang hiện bảng trống chưa thành trang: gõ / dán vào ô đầu tiên thì mới tạo trang (mẫu Trống) và lưu.</summary>
+    private bool _draft;
+
+    private void OpenDraft()
+    {
+        if (!Svc.CanEdit || TrashToggle.IsChecked == true) return;
+        var tpl = Svc.Templates().FirstOrDefault(t => t.Id == "trong") ?? EntryService.BuiltIn[0];
+        _loading = true;
+        _page = null; _draft = true; _closed = true;
+        LoadModel(tpl.Columns, Array.Empty<string[]>());
+        _model.ReadOnly = false;
+        _loading = false;
+        _dirty = false;
+        _grid.IsVisible = true; EmptyText.IsVisible = false;
+        _grid.Refresh(); _grid.Select(0, 0);
+        PageList.SelectedItem = null;
+        SyncCombo();
+        PageCombo.PlaceholderText = "Trang mới (chưa lưu)";
+        SaveState.Text = "Bảng trống — gõ / dán để tạo trang mới, hoặc chọn trang ở ô Trang";
+        StatusText.Text = ""; RecheckKk();
+        Dispatcher.UIThread.Post(() => _grid.Focus());
+    }
+
+    /// <summary>Lần sửa đầu tiên trên bảng trống → tạo trang thật (tên theo ngày giờ, đổi tên sau) rồi lưu như thường.</summary>
+    private bool MaterializeDraft()
+    {
+        _draft = false;
+        try
+        {
+            var tpl = Svc.Templates().FirstOrDefault(t => t.Id == "trong") ?? EntryService.BuiltIn[0];
+            var p = Svc.Create($"Trang {DateTime.Now:dd/MM/yyyy HH:mm}", tpl with { Columns = PageCols });
+            _page = p; _closed = false;
+            var ticked = _items.Where(i => i.Checked).Select(i => i.Page.Id).ToHashSet();
+            _items = Svc.Pages(false).Select(x => new Item(x) { Checked = ticked.Contains(x.Id) }).ToList();
+            _syncing = true;
+            try { PageList.ItemsSource = _items; PageList.SelectedItem = _items.FirstOrDefault(i => i.Page.Id == p.Id); CountText.Text = $"{_items.Count} trang"; }
+            finally { _syncing = false; }
+            SyncCombo();
+            return true;
+        }
+        catch (Exception e)
+        {
+            _draft = true;
+            SaveState.Text = "Chưa tạo được trang: " + (e is BusinessException ? e.Message : Ui.Describe(e));
+            return false;
+        }
     }
 
     // ------------------------------------------------------------------ danh sách
@@ -109,11 +162,11 @@ public partial class EntryView : UserControl, IPage
         CountText.Text = $"{shown.Count} trang";
         SyncChecks();
         var trash = TrashToggle.IsChecked == true;
-        RestoreButton.IsVisible = trash; RenameButton.IsVisible = MergeButton.IsVisible = DoneButton.IsVisible = !trash;
+        RestoreButton.IsVisible = trash; RenameButton.IsVisible = MergeButton.IsVisible = DoneButton.IsVisible = SplitButton.IsVisible = !trash;
         var target = shown.FirstOrDefault(i => i.Page.Id == selectId) ?? (_page is null && !trash && !_closed ? shown.FirstOrDefault() : null);
         if (target is not null) PageList.SelectedItem = target;
         SyncCombo();
-        EmptyText.IsVisible = _page is null;
+        EmptyText.IsVisible = _page is null && !_draft;
         EmptyText.Text = trash ? "Chọn một trang trong thùng rác để xem hoặc khôi phục."
             : _closed && _items.Count > 0 ? "Đã đóng trang. Chọn trang ở ô “Trang” phía trên (hoặc tab Danh sách trang), hoặc bấm “+ Trang mới”."
             : "Chưa có trang nào. Bấm “+ Trang mới” để bắt đầu nhập (chọn mẫu có sẵn hoặc bảng trống).";
@@ -130,7 +183,7 @@ public partial class EntryView : UserControl, IPage
             var list = trash ? new List<Item>() : _items;
             PageCombo.ItemsSource = list;
             PageCombo.SelectedItem = list.FirstOrDefault(i => i.Page.Id == _page?.Id);
-            PageCombo.PlaceholderText = trash ? "(đang xem thùng rác)" : list.Count == 0 ? "(chưa có trang)" : "Chọn trang…";
+            PageCombo.PlaceholderText = trash ? "(đang xem thùng rác)" : _draft ? "Trang mới (chưa lưu)" : list.Count == 0 ? "(chưa có trang)" : "Chọn trang…";
             CloseButton.IsVisible = _page is not null;
         }
         finally { _syncing = false; }
@@ -147,6 +200,7 @@ public partial class EntryView : UserControl, IPage
         _grid.IsVisible = false; SaveState.Text = ""; StatusText.Text = ""; RecheckKk();
         PageList.SelectedItem = null;
         FillList(null);
+        OpenDraft();   // 1.256: đóng trang → về bảng trống như Excel
     }
 
     private async void OnComboSelected(object? sender, SelectionChangedEventArgs e)
@@ -205,7 +259,7 @@ public partial class EntryView : UserControl, IPage
         try { rows = Svc.LoadWithColors(p); }
         catch (BusinessException ex) { _ = Ui.Message(this, ex.Message); return; }
         _loading = true;
-        _closed = false;
+        _closed = false; _draft = false;
         _page = p;
         LoadModel(p.Columns, rows);
         _model.ReadOnly = !Svc.CanEdit || p.Deleted;
@@ -223,8 +277,9 @@ public partial class EntryView : UserControl, IPage
 
     private void OnTrashToggle(object? sender, RoutedEventArgs e)
     {
-        _page = null; _grid.IsVisible = false; SaveState.Text = ""; StatusText.Text = ""; RecheckKk();
+        _page = null; _draft = false; _grid.IsVisible = false; SaveState.Text = ""; StatusText.Text = ""; RecheckKk();
         ReloadList(null);
+        if (_page is null && TrashToggle.IsChecked != true) OpenDraft();
     }
 
     private async void OnNew(object? sender, RoutedEventArgs e)
@@ -316,6 +371,25 @@ public partial class EntryView : UserControl, IPage
             await Ui.Run(this, () => { foreach (var p in pages) Svc.Delete(p.Id); });
         _page = null;
         ReloadList(merged.Id);
+        Tabs.SelectedIndex = 0;
+    }
+
+    /// <summary>1.256: tách trang đã gộp về các trang theo trang gốc.</summary>
+    private async void OnSplit(object? sender, RoutedEventArgs e)
+    {
+        var pages = await TickedPagesAsync(true);
+        if (pages is null) return;
+        var merged = pages.Where(EntryService.IsMerged).ToList();
+        if (merged.Count == 0) { await Ui.Message(this, "Chọn (hoặc tích) 1 trang đã gộp bằng «Gộp trang» rồi bấm Tách trang.\n\nTrang gộp từ bản trước 1.256 không ghi nguồn từng dòng nên không tách được.", "Tách trang"); return; }
+        var m = merged[0];
+        if (!await Ui.Confirm(this, $"Tách trang “{m.Name}” ({m.Rows:#,0} dòng) lại thành các trang theo trang gốc?\nDòng thêm sau khi gộp đi theo dòng phía trên. Trang gộp giữ nguyên (hỏi đưa vào thùng rác ở bước sau).", "Tách trang", "Tách")) return;
+        List<EntryService.PageInfo>? parts = null;
+        if (!await Ui.RunAsync(this, () => Task.Run(() => parts = Svc.Split(m)))) return;
+        foreach (var i in _items) i.Checked = false;
+        if (await Ui.Confirm(this, $"Đã tách thành {parts!.Count} trang: {string.Join(", ", parts.Select(p => $"“{p.Name}” ({p.Rows:#,0} dòng)"))}.\n\nĐưa trang gộp “{m.Name}” vào thùng rác? (Khôi phục lại được — bấm Đóng để giữ.)", "Tách trang", "Đưa vào thùng rác"))
+            await Ui.Run(this, () => Svc.Delete(m.Id));
+        _page = null;
+        ReloadList(parts[0].Id);
         Tabs.SelectedIndex = 0;
     }
 
@@ -522,7 +596,7 @@ public partial class EntryView : UserControl, IPage
     /// <summary>Nạp cột trang + cột ẩn màu ô (cuối, rộng 0); cột công thức chỉ đọc (tự tính).</summary>
     private void LoadModel(IEnumerable<GridColumn> cols, IEnumerable<string[]> rows)
     {
-        var list = cols.Select(c => { var x = c.Clone(); x.ReadOnly = c.Formula.Length > 0; if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
+        var list = cols.Select(c => { var x = c.Clone(); x.ReadOnly = c.Formula.Length > 0 || c.Key == EntryService.GopKey; if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
         list.Add(new GridColumn(EntryService.ColorKey, "", 0) { ReadOnly = true });
         _model.Load(list, rows);
     }

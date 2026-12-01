@@ -47,3 +47,67 @@ public class RaSoat254Tests : IDisposable
         Assert.True(new FileInfo(f + ".cu").Length > TroLyService.ErrorLogMax);
     }
 }
+
+/// <summary>1.256 — Đối chiếu kiểm kê: nguồn dữ liệu riêng (không đọc module Tồn kho gửi) + bảng ghép mã từng nguồn, dùng lại các kỳ sau.</summary>
+public class NguonKiemKe256Tests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "kl-nkk-" + Guid.NewGuid().ToString("N"));
+    private readonly KhoLanh.Core.AppServices _s;
+    public NguonKiemKe256Tests()
+    {
+        Directory.CreateDirectory(_dir);
+        _s = new KhoLanh.Core.AppServices(Path.Combine(_dir, "kho.db"));
+        _s.Auth.CreateFirstAdmin("admin", "Quản trị", "matkhau123");
+        _s.Auth.Login("admin", "matkhau123");
+    }
+    public void Dispose() { _s.Lan.Dispose(); SqliteConnection.ClearAllPools(); try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Ton_kho_gui_nap_rieng_ghep_ma_19_sang_21_va_dung_lai()
+    {
+        var kk = _s.KiemKe;
+        // bảng chuyển đổi cũ (Số liệu cuối kỳ) được chép sang bảng ghép mã kho gửi ở lần mở đầu
+        _s.Lan.Write(KhoLanh.Core.KiemKe.KiemKeService.DbCuoiKy, new Dictionary<string, System.Text.Json.Nodes.JsonArray?>
+        {
+            [KhoLanh.Core.KiemKe.KiemKeService.SheetGuiMap] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["gui"] = "26BTP5MKS01AN0001AB", ["ma"] = "26BTP5MXXXR00KS01AN01" }),
+        });
+        // module Tồn kho gửi có dữ liệu nhưng Đối chiếu KHÔNG đọc
+        _s.Lan.Write("ton-kho-gui", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["DuLieuChinh"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["Mã hàng"] = "X", ["Trọng Lượng (KG)"] = 99 }) });
+        kk.Load();
+        Assert.Empty(kk.GuiRows);
+        Assert.Equal("26BTP5MXXXR00KS01AN01", kk.GhepOf("gui")["26BTP5MKS01AN0001AB"]);
+
+        var rows = new List<KhoLanh.Core.KiemKe.KhoGui.Line>
+        {
+            new() { Ma = "26BTP5MKS01AN0001AB", Ten = "BTP 50", Lo = "LA01", Size = "50", Kg = 100, Kien = 10 },          // đã ghép (bảng cũ)
+            new() { Ma = "26NL90TKS02AN0004AB", Ten = "NL 90", Lo = "TGS 01", Size = "90", Kg = 50, Kien = 5 },           // tự đoán (TGS)
+            new() { Ma = "SAI123", Ten = "Lạ", Lo = "", Size = "", Kg = 7, Kien = 1 },                                 // không ghép được
+        };
+        Assert.Equal(3, kk.SaveGui(rows, "NXT 30.11.xls", "30/11/2026"));
+        Assert.True(kk.GuiOn);
+        var g = kk.GhepList("gui");
+        Assert.Equal(new[] { "bad", "auto", "tay" }, g.Select(x => x.St));
+        Assert.Equal(150, kk.Gui.KgAll);   // dòng sai mã không tính
+        Assert.Equal(1, kk.ConfirmAuto("gui", Array.Empty<string>()));
+        Assert.Throws<KhoLanh.Core.Services.BusinessException>(() => kk.SetGhep("gui", new[] { ("SAI123", "NGAN") }));
+        kk.SetGhep("gui", new[] { ("SAI123", "26XXXXXXXXR00XXXXXXX1") });
+        Assert.DoesNotContain(kk.GhepList("gui"), x => x.St is "bad" or "auto");
+        Assert.Equal(157, kk.Gui.KgAll);
+
+        // kỳ sau: nạp file mới → ghép mã dùng lại, không phải ghép lại
+        var again = new KhoLanh.Core.KiemKe.KiemKeService(() => _s.Lan, _s.Session, _s.Audit, _s.Entry, _s.SoDo); again.Load();
+        again.SaveGui(rows, "NXT 31.12.xls", "31/12/2026");
+        Assert.DoesNotContain(again.GhepList("gui"), x => x.St is "bad" or "auto");
+        again.UndoNguon("gui");
+        Assert.Contains("30.11", again.GuiInfo);
+
+        // kế toán: mã không đủ 21 ký tự → chờ ghép; ghép xong vào đối chiếu
+        again.SaveKeToan(new[] { new KhoLanh.Core.KiemKe.KiemKeCore.KtRow("TP-BTP50", "BTP 50", "", "", "100") }, "Dán");
+        Assert.Equal("bad", again.GhepList("kt").Single().St);
+        again.SetGhep("kt", new[] { ("TP-BTP50", "26BTP5MXXXR00KS01AN01") });
+        Assert.True(again.Kt.Map.ContainsKey("26BTP5MXXXR00KS01AN01"));
+        again.XoaNguon("kt");
+        Assert.Empty(again.KtRows);
+        Assert.Equal("26BTP5MXXXR00KS01AN01", again.GhepOf("kt")["TP-BTP50"]);   // xóa nguồn giữ bảng ghép mã
+    }
+}

@@ -39,6 +39,9 @@ public sealed class EntryService
 
     /// <summary>Khóa lưu màu tô ô của một dòng ("c1:y,c3:r" — theo mã cột, xem <see cref="CellColors"/>).</summary>
     public const string ColorKey = "_bg";
+    /// <summary>1.256: cột ẩn (rộng 0) của trang GỘP — mỗi dòng ghi mã trang gốc để «Tách trang» chia lại đúng.</summary>
+    public const string GopKey = "_gop";
+    public static bool IsMerged(PageInfo p) => p.Columns.Any(c => c.Key == GopKey);
 
     public static readonly Template[] BuiltIn =
     {
@@ -471,13 +474,16 @@ public sealed class EntryService
         if (pages.Count < 2) throw new BusinessException("Chọn ít nhất 2 trang để gộp.");
         static string H(string s) => (s ?? "").Trim().ToLowerInvariant();
         var cols = pages[0].Columns.Select(Clone).ToList();
-        var rows = new List<(Dictionary<int, string> cells, string bg)>();   // trang sau có thể thêm cột → dựng dòng cuối cùng
+        cols.RemoveAll(c => c.Key == GopKey);   // gộp lại một trang đã gộp: dòng giữ nguồn gốc cũ nếu có
+        var rows = new List<(Dictionary<int, string> cells, string bg, string src)>();   // trang sau có thể thêm cột → dựng dòng cuối cùng
         foreach (var p in pages)
         {
+            var gopIdx = p.Columns.FindIndex(c => c.Key == GopKey);
             var map = new int[p.Columns.Count];
             for (var c = 0; c < p.Columns.Count; c++)
             {
                 var sc = p.Columns[c];
+                if (sc.Key == GopKey) { map[c] = -1; continue; }
                 var i = cols.FindIndex(x => x.Key == sc.Key);
                 if (i < 0) i = cols.FindIndex(x => H(x.Header) == H(sc.Header) && H(sc.Header).Length > 0);
                 if (i < 0)
@@ -492,27 +498,77 @@ public sealed class EntryService
             {
                 if (r.Take(p.Columns.Count).All(string.IsNullOrWhiteSpace)) continue;
                 var cells = new Dictionary<int, string>(); var s2 = "";
-                for (var c = 0; c < p.Columns.Count && c < r.Length; c++) if (!string.IsNullOrEmpty(r[c])) cells[map[c]] = r[c];
+                for (var c = 0; c < p.Columns.Count && c < r.Length; c++) if (map[c] >= 0 && !string.IsNullOrEmpty(r[c])) cells[map[c]] = r[c];
                 if (r.Length > p.Columns.Count && r[p.Columns.Count] is { Length: > 0 } bg)
                 {   // màu ô theo mã cột — đổi sang mã cột của trang gộp
                     var codes = CellColors.Codes(bg).Select(kv => (key: p.Columns.FindIndex(x => x.Key == kv.Key) is var ci && ci >= 0 ? cols[map[ci]].Key : kv.Key, code: kv.Value));
                     foreach (var g in codes.GroupBy(x => x.code)) s2 = CellColors.Set(s2, g.Select(x => x.key).ToList(), g.Key);
                 }
-                rows.Add((cells, s2));
+                rows.Add((cells, s2, gopIdx >= 0 && gopIdx < r.Length && r[gopIdx].Length > 0 ? r[gopIdx] : p.Id));
             }
         }
+        cols.Add(new GridColumn(GopKey, "Nguồn gộp", 0) { ReadOnly = true });
+        var gi = cols.Count - 1;
         var tpl = new Template(pages[0].Template, pages[0].Name, cols, false);
         var np = Create(name, tpl);
         var full = rows.Select(x =>
         {
             var nr = new string[cols.Count + 1]; Array.Fill(nr, "");
             foreach (var (c, v) in x.cells) nr[c] = v;
+            nr[gi] = x.src;
             nr[cols.Count] = x.bg;
             return (IReadOnlyList<string>)nr;
         }).ToList();
         var saved = Save(np, cols, full);
         _audit.Log(_session.Username, "Nhập liệu: gộp trang", $"{string.Join(" + ", pages.Select(p => p.Name))} → {saved.Name} ({rows.Count} dòng)");
         return saved;
+    }
+
+    /// <summary>
+    /// 1.256: TÁCH trang đã gộp về các trang theo nguồn (cột ẩn <see cref="GopKey"/>; dòng thêm sau khi gộp đi theo dòng phía trên).
+    /// Tên = tên trang gốc (còn trong danh sách / thùng rác) hoặc «tên trang gộp (phần n)»; bỏ cột trống hết trong phần đó (trừ cột công thức / tự điền).
+    /// Trang gộp giữ nguyên (nơi gọi hỏi đưa vào thùng rác).
+    /// </summary>
+    public List<PageInfo> Split(PageInfo merged)
+    {
+        Require(Perm.Edit);
+        var gi = merged.Columns.FindIndex(c => c.Key == GopKey);
+        if (gi < 0) throw new BusinessException($"Trang “{merged.Name}” không phải trang gộp (tạo bằng «Gộp trang» từ bản 1.256) nên không tách được.");
+        var rows = LoadWithColors(merged);
+        var nc = merged.Columns.Count;
+        var groups = new List<(string Src, List<string[]> Rows)>(); string cur = "";
+        foreach (var r in rows)
+        {
+            if (r.Take(nc).Where((_, i) => i != gi).All(string.IsNullOrWhiteSpace)) continue;
+            var src = gi < r.Length && r[gi].Trim().Length > 0 ? r[gi].Trim() : cur;
+            if (src.Length == 0) src = "?";
+            cur = src;
+            var g = groups.FindIndex(x => x.Src == src);
+            if (g < 0) { groups.Add((src, new())); g = groups.Count - 1; }
+            groups[g].Rows.Add(r);
+        }
+        if (groups.Count < 2) throw new BusinessException("Trang gộp chỉ còn dòng của 1 trang gốc — không có gì để tách.");
+        var all = Pages(false).Concat(Pages(true)).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
+        var outp = new List<PageInfo>(); var n = 0;
+        foreach (var (src, list) in groups)
+        {
+            n++;
+            var keep = Enumerable.Range(0, nc).Where(c => c != gi && (merged.Columns[c].Formula.Length > 0 || merged.Columns[c].Auto.Length > 0 || list.Any(r => c < r.Length && r[c].Trim().Length > 0))).ToList();
+            var cols = keep.Select(c => Clone(merged.Columns[c])).ToList();
+            var name = all.TryGetValue(src, out var orig) ? orig.Name : $"{merged.Name} (phần {n})";
+            var np = Create(name, new Template(merged.Template, name, cols, false));
+            var data = list.Select(r =>
+            {
+                var nr = keep.Select(c => c < r.Length ? r[c] : "").ToList();
+                var bg = r.Length > nc ? r[nc] : "";
+                var ks = cols.Select(c => c.Key).ToHashSet();
+                nr.Add(CellColors.Join(CellColors.Codes(bg).Where(kv => ks.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value)));
+                return (IReadOnlyList<string>)nr;
+            }).ToList();
+            outp.Add(Save(np, cols, data));
+        }
+        _audit.Log(_session.Username, "Nhập liệu: tách trang gộp", $"{merged.Name} → {string.Join(", ", outp.Select(p => $"{p.Name} ({p.Rows} dòng)"))}");
+        return outp;
     }
 
     private static void WriteSheet(XLWorkbook wb, string title, IReadOnlyList<GridColumn> columns, IReadOnlyList<IReadOnlyList<string>> rows)
@@ -527,6 +583,7 @@ public sealed class EntryService
             h.Style.Font.Bold = true;
             h.Style.Fill.BackgroundColor = XLColor.FromHtml("#DCE6F1");
             ws.Column(c + 1).Width = Math.Max(6, columns[c].Width / 7.5);
+            if (columns[c].Key == GopKey) ws.Column(c + 1).Hide();   // cột ẩn nguồn gộp
         }
         var n = rows.Count;
         while (n > 0 && rows[n - 1].Take(columns.Count).All(string.IsNullOrWhiteSpace)) n--;

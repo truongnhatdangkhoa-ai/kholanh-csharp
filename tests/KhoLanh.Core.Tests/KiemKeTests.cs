@@ -120,6 +120,8 @@ public class KiemKeTests : IDisposable
         }).ToArray());
         var meta = new JsonObject { ["headers"] = new JsonArray(headers.Select(h => (JsonNode)h).ToArray()), ["fileName"] = "TON KHO 21.11.xlsx", ["dataDate"] = "21/11/2026" };
         _s.Lan.Write("ton-kho-an-an", new Dictionary<string, JsonArray?> { ["LoadData"] = arr, ["LoadDataMeta"] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
+        // 1.256: Đối chiếu kiểm kê KHÔNG đọc module Tồn kho An An — nạp cùng file vào nguồn riêng của module
+        Kk.LoadStockFile(headers, rows.Select((r, i) => new[] { (100 + i).ToString(), r.ma, "Tôm " + r.ma[^6..], "MKS", "XXX", "Ctn", r.ton.ToString(System.Globalization.CultureInfo.InvariantCulture), r.tl.ToString(System.Globalization.CultureInfo.InvariantCulture) }).ToList(), "TON KHO 21.11.xlsx", "21/11/2026");
     }
     private EntryService.PageInfo Page(string name, params string[][] rows)
     {
@@ -169,24 +171,19 @@ public class KiemKeTests : IDisposable
         Kk.SaveKeToan(new[] { new KiemKeCore.KtRow(A, "", "", "", "100"), new KiemKeCore.KtRow(B, "", "", "", "100") }, "Dán tay");
         Assert.Equal(2, Kk.Summary.KtLech);   // B lệch 20 kg, D kế toán không có
 
-        // chụp tồn rồi tồn hiện tại đổi: đối chiếu vẫn theo bản chụp
-        Assert.Equal(3, Kk.SnapStock());
-        SeedStock((A, 9, 10), (B, 10, 10), (D, 3, 10));
+        // 1.256: nạp lại module Tồn kho An An KHÔNG đổi kết quả (nguồn riêng); nạp file vào nguồn riêng thì đổi, hoàn tác được
+        _s.Lan.Write("ton-kho-an-an", new Dictionary<string, JsonArray?> { ["LoadData"] = new JsonArray() });
         Kk.Load();
-        Assert.Equal("snap", Kk.StockSrc);
         Assert.Equal(Khop, Kk.T.Rows.Single(r => r.Key == A).Status);
-        Kk.SetStockSrc("live");
-        Assert.Equal(Thua, Kk.T.Rows.Single(r => r.Key == A).Status);
-
-        // 1.220: nguồn tồn = file người dùng nạp (không đụng module Tồn kho An An)
         var hd = new[] { "Item ID", "Mã hàng", "Tên hàng", "Đặc tính", "Hợp đồng", "ĐVT", "Tồn cuối", "Trọng lượng" };
         Assert.Equal(1, Kk.LoadStockFile(hd, new List<string[]> { new[] { "1", A, "Tôm", "MKS", "XXX", "Ctn", "7", "10" } }, "FILE.xlsx", "28/11/2026"));
-        Assert.Equal("snap", Kk.StockSrc);
         Assert.Equal(7, Kk.Stock.Single().Ton);
         Assert.Contains("FILE.xlsx", Kk.SnapInfo);
-        Assert.Equal(3, Kk.StockLive.Count);   // module An An giữ nguyên
         Assert.Throws<BusinessException>(() => Kk.LoadStockFile(hd, new List<string[]>(), "R.xlsx", ""));
-        Kk.SetStockSrc("live");
+        Assert.True(Kk.CanUndo(KiemKeService.NguonAn));
+        Kk.UndoNguon(KiemKeService.NguonAn);
+        Assert.Equal(3, Kk.Stock.Count);
+        Assert.Equal(Khop, Kk.T.Rows.Single(r => r.Key == A).Status);
 
         // chốt: khóa thay đổi, lưu bản chốt, hủy chốt cần lý do
         Assert.Throws<BusinessException>(() => Kk.DoChot(" "));
