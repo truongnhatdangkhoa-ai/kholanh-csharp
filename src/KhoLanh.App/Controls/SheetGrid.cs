@@ -1363,7 +1363,7 @@ public sealed class SheetGrid : UserControl
                         if (nl >= 0) shown = shown[..nl] + " …";
                         var ft = new FormattedText(shown, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _g.RowBold?.Invoke(mr) == true ? HeadFace : Face, 13, _g.CellForeground?.Invoke(mr, c) ?? Text);
                         var num = m.Columns[c].Type == "number" || (m.Columns[c].Type == "text" && !_g.IsCodeColumn(c) && LooksNumber(raw));
-                        var tx = num ? cx + cw - ft.Width - 6 : cx + 6;
+                        var tx = m.Columns[c].Center ? cx + (cw - ft.Width) / 2 : num ? cx + cw - ft.Width - 6 : cx + 6;
                         using (dc.PushClip(rect.Deflate(new Thickness(2, 0))))
                             dc.DrawText(ft, new Point(Math.Max(cx + 4, tx), y + (rh - ft.Height) / 2));
                     }

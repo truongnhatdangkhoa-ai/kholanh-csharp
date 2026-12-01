@@ -25,8 +25,10 @@ public sealed class GridColumn
     public string Auto { get; set; } = "";
     /// <summary>Nhập liệu (1.62): công thức kiểu Excel cho cả cột (vd "=[Số lượng]*[Trọng lượng]"); rỗng = cột nhập tay.</summary>
     public string Formula { get; set; } = "";
+    /// <summary>1.246: canh giữa ô (cột Size có cả số "60" lẫn chữ "61/70" — số canh phải, chữ canh trái nên lệch nhau).</summary>
+    public bool Center { get; set; }
     public GridColumn() { }
-    public GridColumn Clone() => new(Key, Header, Width, Type) { ReadOnly = ReadOnly, Auto = Auto, Formula = Formula };
+    public GridColumn Clone() => new(Key, Header, Width, Type) { ReadOnly = ReadOnly, Auto = Auto, Formula = Formula, Center = Center };
     public GridColumn(string key, string header, double width = 110, string type = "text") { Key = key; Header = header; Width = width; Type = type; }
 }
 

@@ -126,7 +126,11 @@ public class Luong2N3K2Tests
     {
         var cot = KkKiemTra.Cols(KkCols)!;
         Assert.Equal((0, 1, 4, 8), (cot.Vt, cot.Ma, cot.Sl, cot.SlXuat));
-        var k = Kk(new[] { R("TG1.A.01.1.1", "M1", "5"), R("TG1.A.01.1.2", "M1", "3"), R("tg1.a.1.1.1", "m1 ", "2"), R("TG1.A.01.1.1", "M2", "1"), R("", "M1", "1"), R("TG1.A.01.1.1", "M1") });
+        var data = new[] { R("TG1.A.01.1.1", "M1", "5"), R("TG1.A.01.1.2", "M1", "3"), R("tg1.a.1.1.1", "m1 ", "2"), R("TG1.A.01.1.1", "M2", "1"), R("", "M1", "1"), R("TG1.A.01.1.1", "M1") };
+        Assert.Equal(0, Kk(data).TrungDong);              // 1.246: mặc định KHÔNG báo trùng
+        KkKiemTra.BaoTrung = true;
+        KkKiemTra.KetQua k;
+        try { k = Kk(data); } finally { KkKiemTra.BaoTrung = false; }
         Assert.Equal(3, k.TrungDong);                     // dòng 1, 3, 6 (viết thường / thiếu số 0 vẫn là cùng ô + cùng mã)
         Assert.False(k.Muc(0, 1)); Assert.False(k.Muc(0, 0));
         Assert.Contains("dòng 3, 6", k.Tip(0, 1));

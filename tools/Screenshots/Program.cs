@@ -3165,7 +3165,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "l3")
     ev.OpenAt(pg.Id, 0); W(800);
     var kk = (KhoLanh.Core.KiemKe.KkKiemTra.KetQua)typeof(EntryView).GetField("_kk", bf)!.GetValue(ev)!;
     Console.WriteLine($"[L3] kiểm kê: {kk.TomTat()} · đỏ = {kk.CoDo}");
-    if (kk.TrungDong != 2 || kk.ViTriLa != 1 || kk.MaLa != 1 || kk.SoLoi != 3) Fail("đếm sai (cần 2 trùng · 1 vị trí lạ · 1 mã lạ · 3 số lỗi)");
+    if (kk.TrungDong != 0 || kk.ViTriLa != 1 || kk.MaLa != 1 || kk.SoLoi != 3) Fail("đếm sai (cần 0 trùng · 1 vị trí lạ · 1 mã lạ · 3 số lỗi)");
     var btn = ev.GetVisualDescendants().OfType<Button>().First(b => b.Name == "KkCheckButton");
     if (!btn.IsVisible || !(KhoLanh.App.Controls.Icon.TextOf(btn.Content) ?? "").Contains("2 dòng trùng")) Fail("dòng tóm tắt dưới lưới chưa hiện");
     var g = ev.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
