@@ -1910,7 +1910,10 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
     void Key(Avalonia.Input.Key k, Avalonia.Input.RawInputModifiers md, Avalonia.Input.PhysicalKey pk) { main.KeyPress(k, md, pk, null); main.KeyRelease(k, md, pk, null); P(10); }
     grid.Focus(); grid.Select(5, Col("Ghi chú")); P(3);
     var n1 = m.RowCount; var g6 = m.Get(6, Col("Ghi chú"));
+    grid.TopRow = 0; grid.OffsetX = 0; grid.UpdateScrollPublic(); grid.Select(5, 0); grid.Select(5, m.ColCount - 1, extend: true); grid.OffsetX = 0; grid.UpdateScrollPublic(); P(3);   // chọn nguyên dòng
     Key(Avalonia.Input.Key.OemPlus, Avalonia.Input.RawInputModifiers.Control | Avalonia.Input.RawInputModifiers.Shift, Avalonia.Input.PhysicalKey.Equal);
+    P(10); Console.WriteLine($"[v260] chèn khi chọn nguyên dòng: OffsetX {grid.OffsetX}, cột {grid.Col}");
+    if (grid.OffsetX > 1 || grid.Col != 0) ok = false;
     Console.WriteLine($"[v260] Ctrl + \"+\": {n1} → {m.RowCount} dòng, dòng 6 '{m.Get(6, Col("Ghi chú"))}', dòng 7 '{m.Get(7, Col("Ghi chú"))}'");
     if (m.RowCount != n1 + 1 || m.Get(6, Col("Ghi chú")) != "" || m.Get(7, Col("Ghi chú")) != g6) ok = false;
     grid.Select(6, Col("Ghi chú")); P(3);
@@ -1938,6 +1941,12 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
     Console.WriteLine($"[v260] kéo chuột thật: {got2}");
     if (!got2.Contains("E.01.1.2, ") || !got2.Contains("E.01.1.3")) ok = false;   // «E.01.1.1» được chuẩn hóa theo kho dòng trên (TG2.…)
     Snap(main, "v260-xoa-dong-giu-vi-tri");
+    // 1.248: tab Danh sách trang có nút Gộp trang + Xuất Excel
+    ev.GetVisualDescendants().OfType<TabControl>().First(t => t.Name == "Tabs").SelectedIndex = 1; P(20);
+    var btns = ev.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.Name).ToList();
+    Console.WriteLine($"[v260] nút Danh sách trang: {string.Join(", ", btns.Where(n => n is not null))}");
+    if (!btns.Contains("MergeButton") || !btns.Contains("ExportPagesButton") || !btns.Contains("LuuTruButton")) ok = false;
+    Snap(main, "v260-danh-sach-trang");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v260) — ĐẠT: " : "Xong (v260) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.116: SHOTS_ONLY=v209 — Nhập liệu kiểm kê: gõ lô "22.05 L16" → "22.05.<năm> L16"; ô tự điền (Ngày nhập) khóa tạm: gõ không sửa, nhấn đúp mới sửa. Thoát mã 1 nếu hỏng.

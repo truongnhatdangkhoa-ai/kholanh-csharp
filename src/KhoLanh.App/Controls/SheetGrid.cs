@@ -811,9 +811,10 @@ public sealed class SheetGrid : UserControl
     {
         if (Model.ReadOnly) return;
         var sel = Selection; var n = sel.Rows; var at = below ? sel.R2 + 1 : sel.R1;
-        if (_map is not null) { _sortKey = null; _filters.Clear(); HideFilterEditor(false); ApplyFilter(); }
+        var col = VSel.C1; var offX = OffsetX; var top = TopRow;   // 1.248: chọn nguyên dòng thì Col = cột cuối → trước đây bảng cuộn ngang sang tận phải
+        if (_map is not null) { _sortKey = null; _filters.Clear(); HideFilterEditor(false); ApplyFilter(); top = TopRow; }
         Model.InsertRows(at, n);
-        SelectV(ToVisual(at), Col);
+        KeepPlace(ToVisual(at), col, top, offX);
     }
 
     private void DeleteSelectedRows()

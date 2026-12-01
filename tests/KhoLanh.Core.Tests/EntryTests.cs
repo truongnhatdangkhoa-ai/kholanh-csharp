@@ -108,3 +108,50 @@ public class EntryTests : IDisposable
         Assert.Throws<BusinessException>(() => _s.Entry.Create("Q", EntryService.BuiltIn[0]));
     }
 }
+
+public class GopTrang248Tests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-gop-" + Guid.NewGuid().ToString("N"));
+    private readonly AppServices _s;
+    public GopTrang248Tests()
+    {
+        _s = new AppServices(Path.Combine(_dir, "kho.db"));
+        _s.Auth.CreateFirstAdmin("admin", "Quản trị", "matkhau1");
+        _s.Auth.Login("admin", "matkhau1");
+    }
+    public void Dispose() { SqliteConnection.ClearAllPools(); try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Gop_trang_noi_dong_theo_thu_tu_giu_mau_va_xuat_moi_trang_1_sheet()
+    {
+        var e = _s.Entry;
+        var c1 = new List<GridColumn> { new("vt", "Vị trí", 100), new("sl", "Số lượng", 90, "number") };
+        var c2 = new List<GridColumn> { new("x1", "Vị trí", 100), new("sl", "Số lượng", 90, "number"), new("gc", "Ghi chú", 120) };
+        var a = e.Save(e.Create("Kho 2 E - 1", new EntryService.Template("t", "t", c1, false)), c1,
+            new List<string[]> { new[] { "E.01.1.1", "5", CellColors.Set("", new[] { "sl" }, CellColors.Palette[0].Code) }, new[] { "E.01.1.2", "3", "" } });
+        var b = e.Save(e.Create("Kho 2 E - 2", new EntryService.Template("t", "t", c2, false)), c2,
+            new List<string[]> { new[] { "E.02.1.1", "7", "lẻ" } });
+        var m = e.Merge(new[] { a, b }, "Kho 2 E gộp");
+        Assert.Equal(new[] { "Vị trí", "Số lượng", "Ghi chú" }, m.Columns.Select(x => x.Header));   // khớp theo tên cột, cột mới nối cuối
+        var rows = e.LoadWithColors(e.Pages().Single(p => p.Id == m.Id));
+        Assert.Equal(3, rows.Count);
+        Assert.Equal(new[] { "E.01.1.1", "E.01.1.2", "E.02.1.1" }, rows.Select(r => r[0]));
+        Assert.Equal("lẻ", rows[2][2]);
+        Assert.Contains("sl", CellColors.Codes(rows[0][3]).Keys);                                    // màu ô đi theo
+        Assert.Equal(2, e.Pages().Count(p => p.Id == a.Id || p.Id == b.Id));                           // trang cũ giữ nguyên
+        Assert.Throws<BusinessException>(() => e.Merge(new[] { a }, "x"));
+
+        var path = Path.Combine(_dir, "gop.xlsx");
+        e.ExportPages(path, new[] { a, b, m });
+        var (_, _, sheets) = EntryService.ReadExcel(path);
+        Assert.Equal(new[] { "Kho 2 E - 1", "Kho 2 E - 2", "Kho 2 E gộp" }, sheets);
+        var (_, r2, _) = EntryService.ReadExcel(path, "Kho 2 E gộp");
+        Assert.Equal(3, r2.Count);
+
+        // chuyển file sang Lưu trữ cá nhân (ngăn «Nhập liệu», chưa đăng nhập Google → chỉ trên máy)
+        var (sync, note) = _s.CongCuFiles.SendAsync(path, "Nhập liệu", "Nhập liệu").GetAwaiter().GetResult();
+        Assert.Equal("local", sync);
+        Assert.Contains("Nhập liệu", note);
+        Assert.Contains(_s.LuuTru.Store.Ngans(), n => n.Name == "Nhập liệu");
+    }
+}
