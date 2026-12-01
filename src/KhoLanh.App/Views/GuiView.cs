@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using KhoLanh.App.Controls;
@@ -316,6 +317,9 @@ public sealed partial class GuiView : UserControl, IPage
     private List<GuiRow> _pxRows = new(); private readonly Dictionary<GuiRow, double> _pxSel = new(); private List<string[]> _pxSnap = new(); private int _pxQtyCol;
     private List<GuiStore.Slip> _plRows = new();
     private TabControl _pxTabs = null!;
+    // 1.249: tổng các dòng đã chọn theo Size (giữ khi lọc / tìm size khác) + nút xem riêng dòng đã chọn
+    private readonly WrapPanel _pxSum = new() { ItemSpacing = 6, LineSpacing = 4, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly ToggleButton _pxOnly = new() { Content = "Chỉ dòng đã chọn" };
 
     private Control BuildPx()
     {
@@ -330,9 +334,12 @@ public sealed partial class GuiView : UserControl, IPage
         {
             bar.Children.Add(_pxMa);
             bar.Children.Add(Btn("Tạo phiếu xuất", async () => await CreateSlip(), primary: true));
-            bar.Children.Add(Btn("Bỏ chọn", () => { _pxSel.Clear(); RenderPx(); }));
+            bar.Children.Add(Btn("Bỏ chọn", () => { _pxSel.Clear(); _pxOnly.IsChecked = false; RenderPx(); }));
+            ToolTip.SetTip(_pxOnly, "Chỉ hiện các dòng đã chọn (mọi nhóm / size) — bỏ bộ lọc cột để thấy đủ");
+            _pxOnly.IsCheckedChanged += (_, _) => { if (_loading) return; if (_pxOnly.IsChecked == true) _pxg.ClearFilters(); RenderPx(); };
+            bar.Children.Add(_pxOnly);
         }
-        var create = Page(new StackPanel { Children = { bar, _pxInfo } }, Framed(_pxg));
+        var create = Page(new StackPanel { Children = { bar, _pxInfo, _pxSum } }, Framed(_pxg));
         var lbar = Bar();
         lbar.Children.Add(Btn("👁 Xem / Sửa phiếu", async () => await OpenSlip(), primary: true));
         if (_export) lbar.Children.Add(Btn("⬇ Xuất Excel phiếu", async () => await ExportSlip()));
@@ -346,6 +353,7 @@ public sealed partial class GuiView : UserControl, IPage
     private List<GuiRow> PxSource()
     {
         IEnumerable<GuiRow> src = D.Rows.Where(GuiService.InStock);
+        if (_pxOnly.IsChecked == true) return src.Where(_pxSel.ContainsKey).ToList();
         var gi = _pxGrp.SelectedIndex;
         if (gi > 0) { var set = D.GroupRows(GuiData.Groups[gi - 1].Id).ToHashSet(); src = src.Where(set.Contains); }
         var q = JsText.Fuzzy(_pxQ.Text);
@@ -371,7 +379,29 @@ public sealed partial class GuiView : UserControl, IPage
         _pxg.CheckCol = _pxQtyCol;   // 1.50: tích ô đầu dòng = xuất hết (số kiện; dòng chỉ có kg thì số kg)
         _pxg.CheckFill = r => r < _pxRows.Count ? (_pxRows[r].SoKien > 0 ? Raw(_pxRows[r].SoKien) : Raw(_pxRows[r].TrongLuong)) : "";
         _pxSnap = _pxm.Snapshot(); _pxg.Refresh();
+        PaintPxSum();
         _pxInfo.Text = $"{N(_pxRows.Count)} dòng còn tồn · đang chọn {N(_pxSel.Count)} dòng, tổng SL {N(_pxSel.Sum(kv => kv.Value))}, tổng {Kg(_pxSel.Sum(kv => GuiService.KgXuat(kv.Key, kv.Value)))} kg xuất. Tích ô đầu dòng = lấy hết (hoặc gõ SL). Dòng chỉ có kg (0 kiện) thì SL xuất là SỐ KG. Phiếu trừ tồn NGAY khi tạo.";
+    }
+
+    /// <summary>1.249: «Đã chọn» theo từng Size: SL đã chọn / tồn của size đó (mọi dòng còn tồn), số dòng, kg xuất — không phụ thuộc bộ lọc đang bật.</summary>
+    private void PaintPxSum()
+    {
+        _pxSum.Children.Clear();
+        if (_pxSel.Count == 0) { _pxSum.IsVisible = false; return; }
+        _pxSum.IsVisible = true;
+        var stock = D.Rows.Where(GuiService.InStock).GroupBy(r => r.Size ?? "").ToDictionary(g => g.Key, g => g.Sum(r => r.SoKien));
+        _pxSum.Children.Add(new TextBlock { Text = $"Đã chọn {N(_pxSel.Count)} dòng · {N(_pxSel.Where(kv => kv.Key.SoKien > 0).Sum(kv => kv.Value))} kiện · {Kg(_pxSel.Sum(kv => GuiService.KgXuat(kv.Key, kv.Value)))} kg:", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        foreach (var g in _pxSel.GroupBy(kv => kv.Key.Size ?? "").OrderBy(g => g.Key, StringComparer.CurrentCulture))
+        {
+            var kien = g.Where(kv => kv.Key.SoKien > 0).Sum(kv => kv.Value);
+            var ton = stock.TryGetValue(g.Key, out var t) ? t : 0;
+            var kg = g.Sum(kv => GuiService.KgXuat(kv.Key, kv.Value));
+            var size = g.Key.Length == 0 ? "(không size)" : g.Key;
+            var pill = new Border { Classes = { "pill", kien >= ton && ton > 0 ? "ok" : "info" }, Padding = new Thickness(8, 2), CornerRadius = new CornerRadius(10),
+                Child = new TextBlock { Text = $"{size}: {N(kien)} / {N(ton)} kiện · {g.Count()} dòng · {Kg(kg)} kg" } };
+            ToolTip.SetTip(pill, $"Size {size}: đã chọn {N(kien)} kiện trên tổng tồn {N(ton)} kiện của size này (mọi dòng còn tồn), {g.Count()} dòng, {Kg(kg)} kg xuất.");
+            _pxSum.Children.Add(pill);
+        }
     }
 
     private void OnPxEdited()

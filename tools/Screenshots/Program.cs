@@ -3815,6 +3815,17 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
         pg.SetChecked(new[] { 2 }, true); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
         Console.WriteLine($"[GUI] tích chọn dòng 3: SL = {pg.Model.Get(2, pg.Model.ColCount - 1)} (số kiện {pg.Model.Get(2, 6)})");
         Snap(main, "41-gui-px-tich-chon");
+        {   // 1.249: tổng đã chọn theo Size vẫn hiện khi lọc cột Size sang size khác
+            var gv = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.GuiView>().First();
+            var sumP = (WrapPanel)typeof(KhoLanh.App.Views.GuiView).GetField("_pxSum", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(gv)!;
+            var sz0 = pg.Model.Get(0, 3); var other = Enumerable.Range(0, pg.Model.RowCount).Select(r => pg.Model.Get(r, 3)).FirstOrDefault(x => x != sz0 && x != pg.Model.Get(2, 3)) ?? sz0;
+            pg.SetFilter(3, other); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
+            var txt = string.Join(" | ", sumP.Children.Select(c => c is TextBlock t ? t.Text : (c as Border)?.Child is TextBlock bt ? bt.Text : ""));
+            Console.WriteLine($"[GUI] lọc size {other} · tổng đã chọn: {txt}");
+            if (!sumP.IsVisible || sumP.Children.Count < 2) { Console.WriteLine("[GUI] SAI: không hiện tổng đã chọn theo size"); Environment.ExitCode = 1; }
+            Snap(main, "41-gui-px-tong-da-chon");
+            pg.ClearFilters(); for (var i = 0; i < 5; i++) { Thread.Sleep(30); Pump(); }
+        }
         pg.SetChecked(new[] { 2 }, false); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
         var tao = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == "Tạo phiếu xuất");
         tao.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 25; i++) { Thread.Sleep(30); Pump(); }
