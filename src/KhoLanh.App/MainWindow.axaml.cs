@@ -165,6 +165,10 @@ public partial class MainWindow : Window
         ToolTip.SetTip(SearchButton, "Tìm nhanh (Alt + H)");
         RefreshButton.Content = Controls.Icon.Make("refresh", 16);   // 1.139: làm mới trang đang mở
         ToolTip.SetTip(RefreshButton, "Làm mới");
+        // 1.255: nút kiểm tra cập nhật LUÔN hiện cho MỌI tài khoản (1.234 chỉ đặt trong menu tài khoản — người dùng không thấy).
+        // Có bản đã tải sẵn thì nút «Cập nhật» (xanh) hiện thay chỗ.
+        CheckUpdateButton.Content = Controls.Icon.Make("download", 16);
+        ToolTip.SetTip(CheckUpdateButton, $"Kiểm tra cập nhật phần mềm (đang dùng bản {KhoLanh.Core.Services.UpdateService.Current})");
         // 1.97: biểu tượng tài khoản theo quyền (phương án B): ô màu + hình khiên / cặp / người, tên, nhãn quyền
         var shownName = string.IsNullOrWhiteSpace(u.FullName) ? u.Username : u.FullName;
         UserButton.Content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children =
@@ -340,13 +344,13 @@ public partial class MainWindow : Window
     {
         UpdateButton.Content = Controls.Icon.Label("Cập nhật", "download");
         ToolTip.SetTip(UpdateButton, $"Đã tải xong bản {v}. Bấm để dùng ngay (app tự mở lại, dữ liệu giữ nguyên).");
-        UpdateButton.IsVisible = true;
+        UpdateButton.IsVisible = true; CheckUpdateButton.IsVisible = false;
     });
 
     private async void OnUpdateClick(object? sender, RoutedEventArgs e)
     {
         var v = AppUpdater.StagedVersion;
-        if (v is null) { UpdateButton.IsVisible = false; return; }
+        if (v is null) { UpdateButton.IsVisible = false; CheckUpdateButton.IsVisible = true; return; }
         if (!await Ui.Confirm(this, $"Cập nhật lên bản {v} ngay bây giờ?\n\nTrước khi cập nhật, phần mềm kiểm tra GitHub một lần nữa: nếu đã có bản mới hơn thì tải luôn bản đó (vài chục giây) và cập nhật thẳng lên bản mới nhất; không có thì dùng bản đã tải.\n\nPhần mềm sẽ tự đóng và mở lại sau vài giây. Dữ liệu giữ nguyên. Nhớ lưu việc đang làm dở trước.", "Cập nhật phần mềm", "Cập nhật")) return;
         await CheckNewerThenApply();
     }
@@ -369,7 +373,7 @@ public partial class MainWindow : Window
         try { newer = await AppUpdater.UpgradeStagedAsync(progress, cts.Token); }
         finally { cts.Cancel(); w.Close(); await shown; }
         var final = AppUpdater.StagedVersion;
-        if (final is null) { UpdateButton.IsVisible = false; return; }
+        if (final is null) { UpdateButton.IsVisible = false; CheckUpdateButton.IsVisible = true; return; }
         if (await Ui.Run(this, () => { if (!AppUpdater.ApplyAndRestart()) throw new KhoLanh.Core.Services.BusinessException("Không áp dụng được bản mới — thử lại sau khi mở lại phần mềm."); }))
             AppUpdater.ExitForUpdate();
     }
@@ -920,13 +924,14 @@ public partial class MainWindow : Window
     {
         if (!OperatingSystem.IsWindows() || AppUpdater.ExePath is null) { await Ui.Message(this, "Chỉ cập nhật được khi chạy KhoLanh.exe trên Windows."); return; }
         if (AppUpdater.StagedVersion is not null) { OnUpdateClick(sender, e); return; }   // đã tải sẵn → hỏi + áp dụng như nút «Cập nhật»
-        if (!App.Services.Updates.HasToken)
+        // 1.255: không chặn khi máy chưa có mã GitHub — kho phát hành công khai đọc được không cần mã; kho riêng tư thì hỏi GitHub sẽ báo rõ cần mã
+        if (AppUpdater.Busy) { await Ui.Message(this, "Đang tải bản mới ở nền — khi xong nút «Cập nhật» màu xanh sẽ hiện trên thanh menu."); return; }
+        Version? v = null;
+        if (!await Ui.RunAsync(this, async () => v = await AppUpdater.CheckAndStageAsync(quiet: false)))   // lỗi mạng / thư mục không ghi được… hiện hộp báo tiếng Việt
         {
-            await Ui.Message(this, "Máy này chưa có mã truy cập GitHub nên chưa hỏi được bản mới.\n\nCách xử lý: nhờ tài khoản Quản trị đăng nhập 1 lần trên máy này (máy tự nhận mã), rồi bấm lại.");
+            if (!App.Services.Updates.HasToken) await Ui.Message(this, "Nếu báo cần mã truy cập GitHub: nhờ tài khoản Quản trị đăng nhập 1 lần trên máy này (máy tự nhận mã), rồi bấm lại.");
             return;
         }
-        Version? v = null;
-        if (!await Ui.RunAsync(this, async () => v = await AppUpdater.CheckAndStageAsync(quiet: false))) return;   // lỗi mạng / thư mục không ghi được… hiện hộp báo tiếng Việt
         if (v is null) { await Ui.Message(this, $"Đang dùng bản mới nhất ({UpdateService.Current})."); return; }
         if (await Ui.Confirm(this, $"Đã tải xong bản {v}. Cập nhật ngay (phần mềm tự mở lại, dữ liệu giữ nguyên)?\n\nNhớ lưu việc đang làm dở trước.", "Cập nhật phần mềm", "Cập nhật ngay"))
             if (await Ui.Run(this, () => { if (!AppUpdater.ApplyAndRestart()) throw new KhoLanh.Core.Services.BusinessException("Không áp dụng được bản mới — thử lại sau khi mở lại phần mềm."); }))
