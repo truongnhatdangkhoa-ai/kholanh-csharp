@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using KhoLanh.App.Controls;
 using KhoLanh.Core.Grid;
 using KhoLanh.Core.Modules;
@@ -104,7 +105,7 @@ public sealed partial class SoDoView : UserControl, IPage
         _zg = new SheetGrid(_zm) { SpareRows = 0 };
         _qg = new SheetGrid(_qm) { SpareRows = 0, CellBackground = QcBg };
         _qm.Changed += () => { if (!_loading) QcInfo(); };
-        _kg = new SheetGrid(_km) { SpareRows = 0, CellBackground = KkBg };
+        _kg = new SheetGrid(_km) { SpareRows = 0, CellBackground = KkBg, Display = (_, c, t) => c == 4 ? SoDoService.SlKhongDonVi(t) : t };   // 1.239: Số lượng không ghi «kiện» (có thể là gói)
         _kg.DoubleTapped += (_, _) => { if (_kg.Col == 6 && KkCur() is { Mv.Length: > 0 }) KkMoveOne(); };   // 1.232: bấm đúp ô «Đề xuất chuyển» = chuyển nhanh dòng đó
         _km.Changed += () => { if (!_loading) KkFromGrid(); };
         _bMerge = Btn("Gộp size", KkMerge, tip: "Trong cùng vị trí: các dòng cùng nhãn size + cùng trọng lượng + cùng đơn vị → cộng thành 1 dòng");
@@ -161,7 +162,7 @@ public sealed partial class SoDoView : UserControl, IPage
         bool gon; try { gon = App.Services.Settings.Get(colKey, "0") == "1"; } catch { gon = false; }
         var bGon = new Button { FontSize = 12.5, Padding = new Thickness(10, 4) };
         void ApplyGon() { hdr.IsVisible = !gon; bGon.Content = gon ? "▸ Mở rộng đầu trang" : "▾ Thu gọn"; ToolTip.SetTip(bGon, gon ? "Hiện lại Kho / Khu và các thẻ số" : "Ẩn Kho / Khu và các thẻ số để thấy bảng giá trị rộng hơn"); }
-        bGon.Click += (_, _) => { gon = !gon; ApplyGon(); try { App.Services.Settings.Set(colKey, gon ? "1" : "0"); } catch { } };
+        bGon.Click += (_, _) => { gon = !gon; ApplyGon(); this.FindAncestorOfType<FillScroll>()?.Reset(); InvalidateMeasure(); try { App.Services.Settings.Set(colKey, gon ? "1" : "0"); } catch { } };   // 1.239: FillScroll nhớ phần cao thêm của lúc trước → Reset để tính lại, không kẹt ở trạng thái thu gọn
         ApplyGon();
         tools.Children.Insert(0, bGon);
         top.Children.Add(infoRow); top.Children.Add(hdr);
@@ -805,7 +806,10 @@ public sealed partial class SoDoView : UserControl, IPage
         var ch = QcChanges(out var bad);
         if (bad.Count > 0) { await Ui.Message(this, "Chưa lưu được vì có dòng sai:\n\n" + string.Join("\n", bad.Take(12)) + (bad.Count > 12 ? $"\n… và {bad.Count - 12} dòng nữa" : ""), "Kiểm tra quy cách"); return; }
         if (ch.Count == 0) { _status.Text = "Không có thay đổi quy cách."; return; }
-        await Act(() => Svc.SaveQc(ch), $"Đã lưu quy cách {ch.Count} mã");
+        if (!await Act(() => Svc.SaveQc(ch), $"Đã lưu quy cách {ch.Count} mã — mã vừa lưu chuyển sang “Đã có quy cách” (đổi ô lọc để xem)")) return;
+        // 1.239: phiếu in đang mở dựng từ quy cách cũ → dựng lại để Tổng VT / đơn vị theo quy cách mới
+        if (_k is not null && _k.Dirty && !_k.Out) _status.Text += " · Phiếu In đang sửa dở: bấm “Tạo lại phiếu” để áp quy cách mới";
+        else await KkRebuildIfClean();
     }
     private IBrush? QcBg(int r, int c)
     {
