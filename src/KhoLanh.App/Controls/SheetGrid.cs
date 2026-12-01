@@ -776,6 +776,16 @@ public sealed class SheetGrid : UserControl
     }
     private bool Writable(int c) => c >= 0 && c < Model.ColCount && !Model.Columns[c].ReadOnly;
 
+    /// <summary>1.245: chèn dòng trống. Đang sắp xếp / lọc thì dòng trống mới bị xếp lên đầu hoặc bị lọc mất (nhìn như "không chèn được") → bỏ sắp xếp + lọc trước, rồi chèn đúng chỗ.</summary>
+    private void InsertAt(bool below)
+    {
+        if (Model.ReadOnly) return;
+        var sel = Selection; var n = sel.Rows; var at = below ? sel.R2 + 1 : sel.R1;
+        if (_map is not null) { _sortKey = null; _filters.Clear(); HideFilterEditor(false); ApplyFilter(); }
+        Model.InsertRows(at, n);
+        SelectV(ToVisual(at), Col);
+    }
+
     private void DeleteSelectedRows()
     {
         var keep = VSel.R1; var top = TopRow; var col = VSel.C1; var offX = OffsetX;   // cột ĐẦU vùng chọn (chọn nguyên dòng thì Col = cột cuối → bảng cuộn ngang sang tận phải)
@@ -1045,8 +1055,8 @@ public sealed class SheetGrid : UserControl
                 Item("Chép", async () => await CopyAsync(), "Ctrl+C"),
                 Item("Dán", async () => await PasteAsync(), "Ctrl+V"),
                 new Separator(),
-                Item("Chèn dòng phía trên", () => Model.InsertRows(Selection.R1, Selection.Rows)),
-                Item("Chèn dòng phía dưới", () => Model.InsertRows(Selection.R2 + 1, Selection.Rows)),
+                Item("Chèn dòng phía trên", () => InsertAt(false)),
+                Item("Chèn dòng phía dưới", () => InsertAt(true)),
                 Item("Xóa dòng đang chọn", DeleteSelectedRows),
                 Item("Xóa nội dung", ClearSelection, "Delete"),
                 new Separator(),
@@ -1178,7 +1188,7 @@ public sealed class SheetGrid : UserControl
         if (n < 2) { _selBadge.IsVisible = false; return; }
         var cls = FmtClass(fc);
         _selSum = sum; _selSumText = NumFmt.Of(sum, cls);
-        _selText.Text = $"Tổng {_selSumText} · TB {NumFmt.Of(sum / n, cls)} · {n:#,0} ô";
+        _selText.Text = $"Tổng {_selSumText} · {n:#,0} ô";
         _selBadge.IsVisible = true;
     }
 

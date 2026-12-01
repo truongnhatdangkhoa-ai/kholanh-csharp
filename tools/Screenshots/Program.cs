@@ -1898,6 +1898,14 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
     var t3 = grid.TopRow; grid.Select(grid.TopRow + 3, Col("Ghi chú")); P(5); var r3 = grid.VR; Del();
     Console.WriteLine($"[v260] cuộn đáy: TopRow {t3} → {grid.TopRow}, dòng nhìn thấy {r3} → {grid.VR}");
     if (grid.VR != r3 || grid.TopRow < t3 - 1) ok = false;
+    // chèn dòng (menu chuột phải): dòng trống chèn đúng chỗ, các dòng dưới dời xuống
+    grid.Select(10, Col("Ghi chú")); P(3);
+    var n0 = m.RowCount; var g10 = m.Get(10, Col("Ghi chú"));
+    var surf = (Avalonia.Controls.Control)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_surface", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(grid)!;
+    var ins = surf.ContextMenu!.Items.OfType<Avalonia.Controls.MenuItem>().First(i => (i.Header as string) == "Chèn dòng phía trên");
+    ins.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent)); P(60);
+    Console.WriteLine($"[v260] chèn dòng: {n0} → {m.RowCount} dòng, ô cũ ở dòng 10 '{g10}' → dòng 10 '{m.Get(10, Col("Ghi chú"))}' · dòng 11 '{m.Get(11, Col("Ghi chú"))}'");
+    if (m.RowCount != n0 + 1 || m.Get(10, Col("Ghi chú")) != "" || m.Get(11, Col("Ghi chú")) != g10) ok = false;
     Snap(main, "v260-xoa-dong-giu-vi-tri");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v260) — ĐẠT: " : "Xong (v260) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
