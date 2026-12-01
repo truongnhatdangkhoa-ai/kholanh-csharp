@@ -103,7 +103,7 @@ public sealed class GuiService
         var rows = pv.Extracted?.Rows ?? new();
         var today = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         pv.Check = NapExcel.CheckM2(rows.Select(r => (r.MaHang, r.SoLo, r.PhieuNhap, r.Size, r.QuyCach, r.NgayNhapKho, r.SoKienRaw, r.TrongLuongRaw)).ToList(), today);
-        if (pv.Extracted is null) { pv.Check.Errors.Clear(); pv.Check.Errors.Add("Không tìm thấy đủ cột theo mẫu (Mã hàng / Tên hàng / Số lô / Size / Quy cách / Ngày nhập kho / Phiếu nhập-Voucher / Tồn cuối kỳ) trong sheet \"" + sheet + "\"."); }
+        if (pv.Extracted is null) { pv.Check.Errors.Clear(); pv.Check.Errors.Add("Không tìm thấy đủ cột theo mẫu (Mã hàng / Tên hàng / Số lô / Size / Quy cách / Ngày nhập kho / Phiếu nhập-Voucher / Tồn cuối kỳ) trong sheet \"" + sheet + "\". " + GuiData.WhyNot(pv.Raw)); }
         else if (pv.Extracted.ReadInfo.Length > 0) pv.Check.Infos.Add(pv.Extracted.ReadInfo);
         if (pv.Book.SheetNames.Count > 1) pv.Check.Infos.Add($"File có {pv.Book.SheetNames.Count} sheet — đang xem sheet “{sheet}”.");
         var active = Slips.Count(IsActive);
