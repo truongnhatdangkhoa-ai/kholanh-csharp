@@ -195,4 +195,25 @@ public class TonKhoGuiTests : IDisposable
         var p = Path.Combine(_dir, "cs-out.xlsx"); CustomSummary.Export(d, all).Save(p);
         using var wb = new XLWorkbook(p); Assert.Equal("TỔNG CHỌN", wb.Worksheet(1).Cell(all.Shown.Count + 2, 1).GetString());
     }
+
+    // 1.229: báo cáo mới của kho (Long An Logistics): cột «Số lượng» thay «Số kiện», tiêu đề 2 dòng ("Mã hàng\nItem"), nhóm TỒN CUỐI KỲ ở cột 16
+    [Fact]
+    public void Doc_bao_cao_NXT_moi_co_cot_So_luong_thay_So_kien()
+    {
+        object?[] R(params object?[] a) => a;
+        var raw = new List<object?[]>
+        {
+            R("LONG AN LOGISTICS"), R("BÁO CÁO NHẬP XUẤT TỒN KHO CHI TIẾT THEO KHÁCH HÀNG"), R("Từ ngày 30/11/2026 đến ngày 30/11/2026"), R("", "", "CÔNG TY"),
+            R("STT\nNo", "Mã hàng\nItem", "Tên hàng\nDescription", "Số lô", "Size", "Quy cách", "Ngày nhập kho", "Phiếu nhập\nVoucher", "Ngày sản xuất", "Hạn sử dụng", "TỒN ĐẦU KỲ", "", "NHẬP TRONG KỲ", "", "XUẤT TRONG KỲ", "", "TỒN CUỐI KỲ"),
+            R("", "", "", "", "", "", "", "", "", "", "Số lượng", "Trọng Lượng\n(KG)", "Số lượng", "Trọng Lượng\n(KG)", "Số lượng", "Trọng Lượng\n(KG)", "Số lượng", "Trọng Lượng\n(KG)"),
+            R("1", "VRHLBTN0050IME10052 ", "TÔM TCT BTP50", "L15NÂU", "BTP50", "10.8", "30/03/2026", "A2603-0577", "13/02/26", "13/02/28", "150", "1,620.0000", "0", "0.0000", "0", "0.0000", "150", "1,620.0000"),
+            R("2", "VRHOITN0105JPA10023 ", "TÔM NL105", "L15NÂU", "NL105", "8", "30/03/2026", "A2603-0577", "28/03/26", "28/03/28", "50", "400.0000", "0", "0.0000", "0", "0.0000", "50", "400.0000"),
+        };
+        var ex = GuiData.Extract(raw);
+        Assert.NotNull(ex);
+        Assert.Equal(2, ex!.Rows.Count);
+        Assert.Equal(150, ex.Rows[0].SoKien); Assert.Equal(1620, ex.Rows[0].TrongLuong, 3);
+        Assert.Equal("BTP50", ex.Rows[0].Size); Assert.Equal("A2603-0577", ex.Rows[0].PhieuNhap);
+        Assert.Contains("TỒN CUỐI KỲ", ex.ReadInfo);
+    }
 }
