@@ -100,6 +100,7 @@ public sealed class SoDoService
             if (Snaps.TryGetValue(S(r["lk"]), out var a))
                 a.Add(new StockRow { Ma = S(r["ma"]), Ten = S(r["ten"]), Lo = S(r["lo"]), Vt = S(r["vt"]), Sl = Num(r["sl"]), Tl = Num(r["tl"]) });
         LoadDictionaries();
+        LoadTam();
         Rebuild();
         Loaded = true;
     }
@@ -131,7 +132,29 @@ public sealed class SoDoService
         B = Build(Rows, Config, QcOf, GrpOf);
     }
 
-    public Qc? QcOf(string ma) => QcMap.GetValueOrDefault(KeyMa(ma));
+    // 1.242: chỉ mã thuộc «Thành Phẩm Tạm» (phân loại Tồn kho An An) mới cần khai gói / kiện; mã khác mặc định kiện — không tính là thiếu quy cách.
+    public HashSet<string> TamSet { get; private set; } = new();
+    public bool TamKnown { get; private set; }
+    private static readonly Qc ImplicitKien = new() { Dv = "kiện", Gk = 0, Saved = true, Ts = "" };
+    private void LoadTam()
+    {
+        TamSet = new(); TamKnown = false;
+        try
+        {
+            var meta = Read("ton-kho-an-an", "LoadDataMeta"); var mj = meta.Count > 0 && meta[0] is JsonObject mo ? JsonOf(S(mo["data"])) as JsonObject : null;
+            var headers = (mj?["headers"] as JsonArray ?? new JsonArray()).Select(x => x?.ToString() ?? "").ToList(); if (headers.Count == 0) return;
+            var rows = Read("ton-kho-an-an", "LoadData").OfType<JsonObject>().Select(o => Enumerable.Range(0, headers.Count).Select(i => o["c" + i]?.ToString() ?? "").ToArray()).ToList();
+            if (rows.Count == 0) return;
+            var grp = KiemKe.PhanLoaiM1.Classify(headers, rows, KiemKe.PhanLoaiM1.ManualOf(mj), KiemKe.PhanLoaiM1.CustomOf(Read("ton-kho-an-an", "DieuKienTuThem"))).Primary;
+            foreach (var st in KiemKe.KiemKeCore.MakeStock(headers, rows, grp)) if (st.Nhom == "tptam") TamSet.Add(KeyMa(st.Ma));
+            TamKnown = true;
+        }
+        catch { TamSet = new(); TamKnown = false; }
+    }
+    /// <summary>Mã này có cần khai quy cách gói / kiện không (chưa biết phân loại An An → cần như cũ).</summary>
+    public bool NeedQc(string ma) => !TamKnown || TamSet.Contains(KeyMa(ma));
+    public bool IsImplicitKien(string ma) => TamKnown && !TamSet.Contains(KeyMa(ma)) && !QcMap.ContainsKey(KeyMa(ma));
+    public Qc? QcOf(string ma) { var k = KeyMa(ma); return QcMap.TryGetValue(k, out var q) ? q : TamKnown && !TamSet.Contains(k) ? ImplicitKien : null; }
     public string DvOf(string ma) => QcOf(ma)?.Dv ?? "kiện";
 
     /// <summary>(tiền tố, size, nhãn) theo quy tắc size-label.js: mã phải đủ 21 ký tự, size từ ký tự 14–17 (hoặc NN/NNN trong tên).</summary>
