@@ -1885,9 +1885,9 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
     // kiểu 2: chọn NGUYÊN dòng (bấm số dòng) rồi xóa; kiểu 3: bảng đang sắp xếp
     void Del() { typeof(KhoLanh.App.Controls.SheetGrid).GetMethod("DeleteSelectedRows", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(grid, null); P(10); }
     grid.TopRow = 20; grid.Select(30, 0); grid.Select(30, m.ColCount - 1, extend: true); P(5);
-    var t1 = grid.TopRow; Del();
-    Console.WriteLine($"[v260] nguyên dòng: TopRow {t1} → {grid.TopRow}, dòng chọn {grid.Selection.R1}");
-    if (grid.Selection.R1 != 30 || Math.Abs(grid.TopRow - t1) > 1) ok = false;
+    grid.OffsetX = 0; grid.UpdateScrollPublic(); P(3); var t1 = grid.TopRow; Del();
+    Console.WriteLine($"[v260] nguyên dòng: TopRow {t1} → {grid.TopRow}, dòng chọn {grid.Selection.R1}, OffsetX {grid.OffsetX}, cột {grid.Selection.C1}");
+    if (grid.Selection.R1 != 30 || Math.Abs(grid.TopRow - t1) > 1 || grid.OffsetX > 1 || grid.Selection.C1 != 0) ok = false;
     grid.SetSort(Col("Ghi chú"), false); P(10);
     grid.TopRow = 20; grid.Select(30, Col("Ghi chú")); P(5);
     var t2 = grid.TopRow; var r2 = grid.VR; Del();
