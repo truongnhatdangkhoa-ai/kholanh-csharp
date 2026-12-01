@@ -417,6 +417,9 @@ public sealed class SoDoService
         return n;
     }
 
+    /// <summary>1.231: cột Số lượng ở phiếu in bỏ chữ «kiện» ("50 kiện" → "50"); đơn vị gói vẫn giữ để khỏi nhầm.</summary>
+    public static string SlKhongDonVi(string sl) => System.Text.RegularExpressions.Regex.Replace(sl ?? "", @"\s+kiện\s*$", "");
+
     /// <summary>Excel phiếu in vị trí: mỗi dãy 1 sheet, Times New Roman 15, viền sẵn, A4 đứng vừa 1 trang ngang.</summary>
     public void ExportKk(string path, KkSheet k)
     {
@@ -433,24 +436,24 @@ public sealed class SoDoService
             ws.Style.Font.FontName = "Times New Roman"; ws.Style.Font.FontSize = 15;
             var title = $"PHIẾU IN VỊ TRÍ — {KhoLabel(k.Kho)} · Khu {k.Khu} · Dãy {Two(pg.N)}";
             var sub = "Ngày: " + ngay + " · " + (k.Mode == "rong" ? "Vị trí trống — ghi tay" : k.Mode == "trong" ? "Phiếu trống" : "Theo sổ sách" + (DataDate.Length > 0 ? " (dữ liệu ngày " + DataDate + ")" : ""));
-            ws.Cell(1, 1).Value = title; ws.Range(1, 1, 1, 5).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Row(1).Height = 24;
-            ws.Cell(2, 1).Value = sub; ws.Range(2, 1, 2, 5).Merge(); ws.Row(2).Height = 21;
-            var head = new[] { "Vị trí", "Mã hàng", "Trọng lượng", "Số lượng", "Ghi chú" };
-            for (var c = 0; c < 5; c++) { var h = ws.Cell(3, c + 1); h.Value = head[c]; h.Style.Font.Bold = true; h.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8E8E8"); h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
+            ws.Cell(1, 1).Value = title; ws.Range(1, 1, 1, 6).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Row(1).Height = 24;
+            ws.Cell(2, 1).Value = sub; ws.Range(2, 1, 2, 6).Merge(); ws.Row(2).Height = 21;
+            var head = new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" };   // 1.231: Tr.lượng cho gọn + cột Kiểm kê (ghi tay)
+            for (var c = 0; c < 6; c++) { var h = ws.Cell(3, c + 1); h.Value = head[c]; h.Style.Font.Bold = true; h.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8E8E8"); h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
             ws.Row(3).Height = 24;
             var r = 4;
             foreach (var x in lines)
             {
-                ws.Cell(r, 1).SetValue(x.Code); ws.Cell(r, 2).SetValue(x.Ma == "trống" ? "" : x.Ma); ws.Cell(r, 3).SetValue(x.Tl); ws.Cell(r, 4).SetValue(x.Sl); ws.Cell(r, 5).SetValue(x.Ghi);
-                ws.Row(r).Height = k.Blank ? 30 : 21; r++;
+                ws.Cell(r, 1).SetValue(x.Code); ws.Cell(r, 2).SetValue(x.Ma == "trống" ? "" : x.Ma); ws.Cell(r, 3).SetValue(x.Tl); ws.Cell(r, 4).SetValue(SlKhongDonVi(x.Sl)); ws.Cell(r, 6).SetValue(x.Ghi);
+                ws.Row(r).Height = k.Blank ? 30 : 26; r++;   // dòng cao hơn một chút để có chỗ ghi tay
             }
             var last = Math.Max(3, r - 1);
-            var tbl = ws.Range(3, 1, last, 5);
+            var tbl = ws.Range(3, 1, last, 6);
             tbl.Style.Border.OutsideBorder = XLBorderStyleValues.Thin; tbl.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
             ws.Range(4, 3, last, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-            ws.Range(4, 1, last, 5).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            if (k.Blank) { ws.Column(1).Width = 20; for (var c = 2; c <= 5; c++) ws.Column(c).Width = 19; }
-            else { ws.Columns(1, 5).AdjustToContents(3, last); foreach (var col in ws.Columns(1, 5)) col.Width = Math.Max(col.Width * 1.1, 10); ws.Column(5).Width = Math.Max(ws.Column(5).Width, 16); }
+            ws.Range(4, 1, last, 6).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            if (k.Blank) { ws.Column(1).Width = 20; for (var c = 2; c <= 4; c++) ws.Column(c).Width = 17; ws.Column(5).Width = 17; ws.Column(6).Width = 24; }
+            else { ws.Columns(1, 4).AdjustToContents(3, last); foreach (var col in ws.Columns(1, 4)) col.Width = Math.Max(col.Width * 1.1, 10); ws.Column(5).Width = 16; ws.Column(6).Width = Math.Max(24, 0); }   // 2 cột ghi tay (Kiểm kê, Ghi chú) để trống rộng
             ws.SheetView.FreezeRows(3);
             ws.PageSetup.PaperSize = XLPaperSize.A4Paper; ws.PageSetup.PageOrientation = XLPageOrientation.Portrait; ws.PageSetup.FitToPages(1, 0);
             ws.PageSetup.Margins.Left = 0.4; ws.PageSetup.Margins.Right = 0.4; ws.PageSetup.Margins.Top = 0.5; ws.PageSetup.Margins.Bottom = 0.6;

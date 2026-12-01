@@ -231,6 +231,11 @@ public class SoDoTests : IDisposable
         Assert.Equal(XLPaperSize.A4Paper, ws.PageSetup.PaperSize);
         Assert.DoesNotContain(Enumerable.Range(4, 10).Select(r => ws.Cell(r, 2).GetString()), v => v == "trống");
         Assert.Equal(4 + k.Visible().Count(), ws.LastRowUsed()!.RowNumber() + 1);
+        // 1.231: tiêu đề gọn + cột Kiểm kê ghi tay + Số lượng không còn chữ «kiện»
+        Assert.Equal(new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" }, Enumerable.Range(1, 6).Select(c => ws.Cell(3, c).GetString()).ToArray());
+        Assert.DoesNotContain(Enumerable.Range(4, 10).Select(r => ws.Cell(r, 4).GetString()), v => v.Contains("kiện"));
+        Assert.All(Enumerable.Range(4, 5), r => Assert.Equal("", ws.Cell(r, 5).GetString()));
+        Assert.Equal("50", SoDoService.SlKhongDonVi("50 kiện")); Assert.Equal("3 gói", SoDoService.SlKhongDonVi("3 gói"));
     }
 
     [Fact]
