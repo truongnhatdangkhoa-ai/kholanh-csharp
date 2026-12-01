@@ -51,6 +51,9 @@
             <Button x:Name="OpenButton" Content="Mở trang" Classes="primary" Click="OnOpenPage"/>
             <Button x:Name="RenameButton" Content="Đổi tên" Click="OnRename"/>
             <Button x:Name="RestoreButton" Content="Khôi phục" Click="OnRestore" IsVisible="False"/>
+            <Button x:Name="MergeButton" Content="Gộp trang" Click="OnMerge" ToolTip.Tip="Tích 2 trang trở lên → gộp thành 1 trang mới (trang cũ giữ nguyên)"/>
+            <Button x:Name="ExportPagesButton" Content="Xuất Excel" Click="OnExportPages" ToolTip.Tip="Xuất các trang đã tích (chưa tích thì trang đang chọn) — mỗi trang 1 sheet"/>
+            <Button x:Name="LuuTruButton" Content="Lưu vào Lưu trữ cá nhân" Click="OnToLuuTru" ToolTip.Tip="Xuất các trang đã tích (chưa tích thì trang đang chọn) ra Excel rồi cất vào Lưu trữ cá nhân, ngăn «Nhập liệu» (lên Drive nếu đã đăng nhập Google)"/>
             <Button x:Name="DeleteButton" Content="Xóa" Classes="danger" Click="OnDelete"/>
           </WrapPanel>
         </Border>

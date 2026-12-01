@@ -124,21 +124,31 @@ public sealed class CongCuFileService
         return e;
     }
 
-    private (string, string) DoSync(CcFile e)
+    /// <summary>1.248: chép 1 file bất kỳ (vd Excel Nhập liệu vừa xuất ra file tạm) vào Lưu trữ cá nhân ngăn <paramref name="ngan"/>,
+    /// rồi đẩy lên Drive nếu đã đăng nhập Google. Không ghi vào danh sách Đã lưu của Công cụ. Trả (trạng thái "ok" / "local" / "err", câu báo).</summary>
+    public async Task<(string Sync, string Note)> SendAsync(string path, string tool, string ngan = NganName, CancellationToken ct = default)
+    {
+        _ses.RequireLogin();
+        try { return await Task.Run(() => DoSync(new CcFile { Tool = tool, Path = path }, ngan), ct); }
+        catch (BusinessException b) { return ("err", b.Message); }
+        catch (Exception ex) { return ("err", "Không lưu được vào Lưu trữ cá nhân: " + ex.Message); }
+    }
+
+    private (string, string) DoSync(CcFile e, string nganName = NganName)
     {
         if (!_lt.CanUse) throw new BusinessException("Tài khoản này chưa có quyền “Lưu trữ cá nhân” — nhờ Quản trị cấp quyền rồi thử lại.");
         if (!e.Exists) throw new BusinessException("File đã bị xóa / di chuyển khỏi " + e.Path + " nên không lưu được.");
         var store = _lt.Store;
-        var ngan = store.Ngans().FirstOrDefault(n => n.Name == NganName)?.Id ?? store.AddNgan(NganName).Id;
+        var ngan = store.Ngans().FirstOrDefault(n => n.Name == nganName)?.Id ?? store.AddNgan(nganName).Id;
         var files = e.IsDir ? Directory.GetFiles(e.Path).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).Take(100).ToArray() : new[] { e.Path };
         if (files.Length == 0) throw new BusinessException("Thư mục trống — không có gì để lưu.");
         foreach (var f in files) store.AddFile(ngan, f, e.Tool + " · " + _now().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture));
         var n = files.Length > 1 ? $"{files.Length} file" : "file";
         if (!_lt.Config.Linked)
-            return ("local", $"Đã lưu {n} vào Lưu trữ cá nhân (ngăn “{NganName}”) trên máy này. Chưa đăng nhập Google nên chưa lên Drive — đăng nhập ở Hệ thống › Kết nối.");
+            return ("local", $"Đã lưu {n} vào Lưu trữ cá nhân (ngăn “{nganName}”) trên máy này. Chưa đăng nhập Google nên chưa lên Drive — đăng nhập ở Hệ thống › Kết nối.");
         try { _lt.BackupAsync(auto: true).GetAwaiter().GetResult(); }
         catch (BusinessException b) when (b.Message.StartsWith("Đang sao lưu")) { return ("local", $"Đã lưu {n} vào Lưu trữ cá nhân; Drive đang bận, sẽ tự đẩy lên ở lượt sau."); }
         catch (Exception ex) { return ("local", $"Đã lưu {n} vào Lưu trữ cá nhân nhưng chưa đẩy lên Drive: " + (ex is BusinessException ? ex.Message : ex.Message)); }
-        return ("ok", $"Đã lưu {n} vào Lưu trữ cá nhân (ngăn “{NganName}”) và đồng bộ lên Google Drive.");
+        return ("ok", $"Đã lưu {n} vào Lưu trữ cá nhân (ngăn “{nganName}”) và đồng bộ lên Google Drive.");
     }
 }

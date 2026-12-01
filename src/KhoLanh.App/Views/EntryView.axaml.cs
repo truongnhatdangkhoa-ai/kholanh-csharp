@@ -82,7 +82,9 @@ public partial class EntryView : UserControl, IPage
         NewButton.IsEnabled = RenameButton.IsEnabled = DeleteButton.IsEnabled = RestoreButton.IsEnabled = edit;
         Tabs.SelectionChanged += (_, e) => { if (e.Source == Tabs && Tabs.SelectedIndex == 1) Dispatcher.UIThread.Post(() => PageList.ScrollIntoView(PageList.SelectedItem ?? new object())); };
         SaveButton.IsVisible = ImportButton.IsVisible = ColumnsButton.IsVisible = TemplateButton.IsVisible = ColorButton.IsVisible = edit;
-        ExportButton.IsVisible = Svc.CanExport;
+        ExportButton.IsVisible = ExportPagesButton.IsVisible = Svc.CanExport;
+        LuuTruButton.IsVisible = Svc.CanExport && App.Services.LuuTru.CanUse;
+        MergeButton.IsEnabled = edit;
         _model.ReadOnly = !edit;
         ReloadList(selectId: null);
     }
@@ -105,7 +107,7 @@ public partial class EntryView : UserControl, IPage
         CountText.Text = $"{shown.Count} trang";
         SyncChecks();
         var trash = TrashToggle.IsChecked == true;
-        RestoreButton.IsVisible = trash; RenameButton.IsVisible = !trash;
+        RestoreButton.IsVisible = trash; RenameButton.IsVisible = MergeButton.IsVisible = !trash;
         var target = shown.FirstOrDefault(i => i.Page.Id == selectId) ?? (_page is null && !trash && !_closed ? shown.FirstOrDefault() : null);
         if (target is not null) PageList.SelectedItem = target;
         SyncCombo();
@@ -178,6 +180,8 @@ public partial class EntryView : UserControl, IPage
         var del = trash ? "Xóa hẳn" : "Xóa";
         DeleteButton.Content = n > 0 ? $"{del} {n} trang" : del;
         RestoreButton.Content = n > 0 ? $"Khôi phục {n} trang" : "Khôi phục";
+        MergeButton.Content = n >= 2 ? $"Gộp {n} trang" : "Gộp trang";
+        ExportPagesButton.Content = n > 0 ? $"Xuất Excel {n} trang" : "Xuất Excel";
         CountText.Text = n > 0 ? $"{shown.Count} trang · đã tích {n}" : $"{shown.Count} trang";
     }
 
@@ -267,6 +271,68 @@ public partial class EntryView : UserControl, IPage
         if (!await Ui.Run(this, () => Svc.Delete(_page.Id, forever))) return;
         _dirty = false; _page = null; _grid.IsVisible = false; SaveState.Text = ""; StatusText.Text = ""; RecheckKk();
         ReloadList(null);
+    }
+
+    /// <summary>1.248: các trang đã tích theo thứ tự tạo (cũ → mới) — bản mới nhất trong máy (đã lưu trang đang sửa dở).</summary>
+    private async Task<List<EntryService.PageInfo>?> TickedPagesAsync(bool fallbackCurrent)
+    {
+        var ids = Ticked().Select(i => i.Page.Id).ToList();
+        if (ids.Count == 0 && fallbackCurrent && PageList.SelectedItem is Item it) ids.Add(it.Page.Id);
+        if (ids.Count == 0) return new();
+        if (_dirty && _page is not null && ids.Contains(_page.Id) && !await SaveAsync(quiet: true)) return null;
+        var all = Svc.Pages(TrashToggle.IsChecked == true);
+        return all.Where(p => ids.Contains(p.Id)).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
+    }
+
+    private async void OnMerge(object? sender, RoutedEventArgs e)
+    {
+        var pages = await TickedPagesAsync(false);
+        if (pages is null) return;
+        if (pages.Count < 2) { await Ui.Message(this, "Tích ô đầu dòng của 2 trang trở lên rồi bấm Gộp trang.", "Gộp trang"); return; }
+        var rows = pages.Sum(p => p.Rows);
+        var name = await Ui.Prompt(this, $"Gộp {pages.Count} trang ({string.Join(", ", pages.Select(p => p.Name))}) · {rows:#,0} dòng thành 1 trang MỚI theo thứ tự tạo trang.\nCác trang cũ giữ nguyên.\n\nTên trang mới:", "Gộp trang", pages[0].Name + " (gộp)");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        EntryService.PageInfo? merged = null;
+        if (!await Ui.RunAsync(this, () => Task.Run(() => merged = Svc.Merge(pages, name)))) return;
+        foreach (var i in _items) i.Checked = false;
+        if (await Ui.Confirm(this, $"Đã gộp thành trang “{merged!.Name}” ({merged.Rows:#,0} dòng).\n\nĐưa {pages.Count} trang cũ vào thùng rác? (Khôi phục lại được — bấm Đóng để giữ.)", "Gộp trang", "Đưa vào thùng rác"))
+            await Ui.Run(this, () => { foreach (var p in pages) Svc.Delete(p.Id); });
+        _page = null;
+        ReloadList(merged.Id);
+        Tabs.SelectedIndex = 0;
+    }
+
+    private async void OnExportPages(object? sender, RoutedEventArgs e)
+    {
+        var pages = await TickedPagesAsync(true);
+        if (pages is null) return;
+        if (pages.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng các trang cần xuất (hoặc chọn 1 trang).", "Xuất Excel"); return; }
+        var file = pages.Count == 1 ? pages[0].Name : $"Nhap lieu {pages.Count} trang {DateTime.Now:dd-MM-yyyy}";
+        var path = await Ui.SaveFile(this, "Xuất Excel", Ui.SafeFileName(file) + ".xlsx", "xlsx", "Excel");
+        if (path is null) return;
+        if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportPages(path, pages)))) Ui.Exported(this, path);
+    }
+
+    /// <summary>1.248: chuyển file sang Lưu trữ cá nhân — xuất Excel ra file tạm (tên theo trang) rồi chép vào ngăn «Nhập liệu».</summary>
+    private async void OnToLuuTru(object? sender, RoutedEventArgs e)
+    {
+        var pages = await TickedPagesAsync(true);
+        if (pages is null) return;
+        if (pages.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng các trang cần lưu (hoặc chọn 1 trang).", "Lưu trữ cá nhân"); return; }
+        var name = (pages.Count == 1 ? pages[0].Name : $"Nhap lieu {pages.Count} trang") + $" {DateTime.Now:dd-MM-yyyy HHmm}";
+        var dir = Path.Combine(Path.GetTempPath(), "KhoLanh-nhap-lieu-" + Guid.NewGuid().ToString("N")[..8]);
+        var path = Path.Combine(dir, Ui.SafeFileName(name) + ".xlsx");
+        (string Sync, string Note) r = ("err", "");
+        var ok = await Ui.RunAsync(this, async () =>
+        {
+            Directory.CreateDirectory(dir);
+            await Task.Run(() => Svc.ExportPages(path, pages));
+            r = await App.Services.CongCuFiles.SendAsync(path, "Nhập liệu", "Nhập liệu");
+        });
+        try { Directory.Delete(dir, true); } catch { }
+        if (!ok) return;
+        if (r.Sync == "err") await Ui.Message(this, r.Note, "Chưa lưu được");
+        else Ui.Notify(this, "Lưu trữ cá nhân", r.Note, r.Sync == "ok" ? Avalonia.Controls.Notifications.NotificationType.Success : Avalonia.Controls.Notifications.NotificationType.Information);
     }
 
     private async void OnRestore(object? sender, RoutedEventArgs e)

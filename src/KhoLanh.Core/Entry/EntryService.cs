@@ -421,7 +421,81 @@ public sealed class EntryService
     {
         Require(Perm.Export);
         using var wb = new XLWorkbook();
-        var ws = wb.Worksheets.Add(SafeSheetName(title));
+        WriteSheet(wb, title, columns, rows);
+        wb.SaveInPlace(path);
+        _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{title} → {path}");
+    }
+
+    /// <summary>1.248: xuất nhiều trang vào 1 file Excel — mỗi trang 1 sheet (tên trang; trùng tên thì thêm số).</summary>
+    public void ExportPages(string path, IReadOnlyList<PageInfo> pages)
+    {
+        Require(Perm.Export);
+        if (pages.Count == 0) throw new BusinessException("Chưa chọn trang nào để xuất.");
+        using var wb = new XLWorkbook();
+        foreach (var p in pages) WriteSheet(wb, p.Name, p.Columns, LoadWithColors(p).Select(r => (IReadOnlyList<string>)r).ToList());
+        wb.SaveInPlace(path);
+        _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{pages.Count} trang ({string.Join(", ", pages.Select(p => p.Name))}) → {path}");
+    }
+
+    /// <summary>
+    /// 1.248: gộp nhiều trang thành 1 trang MỚI (các trang cũ giữ nguyên). Cột = cột trang đầu + cột của trang sau chưa có (khớp theo mã cột, rồi theo tên cột);
+    /// dòng nối theo thứ tự trang, giữ màu ô; cột công thức tính lại khi lưu.
+    /// </summary>
+    public PageInfo Merge(IReadOnlyList<PageInfo> pages, string name)
+    {
+        Require(Perm.Edit);
+        if (pages.Count < 2) throw new BusinessException("Chọn ít nhất 2 trang để gộp.");
+        static string H(string s) => (s ?? "").Trim().ToLowerInvariant();
+        var cols = pages[0].Columns.Select(Clone).ToList();
+        var rows = new List<(Dictionary<int, string> cells, string bg)>();   // trang sau có thể thêm cột → dựng dòng cuối cùng
+        foreach (var p in pages)
+        {
+            var map = new int[p.Columns.Count];
+            for (var c = 0; c < p.Columns.Count; c++)
+            {
+                var sc = p.Columns[c];
+                var i = cols.FindIndex(x => x.Key == sc.Key);
+                if (i < 0) i = cols.FindIndex(x => H(x.Header) == H(sc.Header) && H(sc.Header).Length > 0);
+                if (i < 0)
+                {
+                    var nc = sc.Clone();
+                    while (cols.Any(x => x.Key == nc.Key)) nc.Key += "_g";
+                    cols.Add(nc); i = cols.Count - 1;
+                }
+                map[c] = i;
+            }
+            foreach (var r in LoadWithColors(p))
+            {
+                if (r.Take(p.Columns.Count).All(string.IsNullOrWhiteSpace)) continue;
+                var cells = new Dictionary<int, string>(); var s2 = "";
+                for (var c = 0; c < p.Columns.Count && c < r.Length; c++) if (!string.IsNullOrEmpty(r[c])) cells[map[c]] = r[c];
+                if (r.Length > p.Columns.Count && r[p.Columns.Count] is { Length: > 0 } bg)
+                {   // màu ô theo mã cột — đổi sang mã cột của trang gộp
+                    var codes = CellColors.Codes(bg).Select(kv => (key: p.Columns.FindIndex(x => x.Key == kv.Key) is var ci && ci >= 0 ? cols[map[ci]].Key : kv.Key, code: kv.Value));
+                    foreach (var g in codes.GroupBy(x => x.code)) s2 = CellColors.Set(s2, g.Select(x => x.key).ToList(), g.Key);
+                }
+                rows.Add((cells, s2));
+            }
+        }
+        var tpl = new Template(pages[0].Template, pages[0].Name, cols, false);
+        var np = Create(name, tpl);
+        var full = rows.Select(x =>
+        {
+            var nr = new string[cols.Count + 1]; Array.Fill(nr, "");
+            foreach (var (c, v) in x.cells) nr[c] = v;
+            nr[cols.Count] = x.bg;
+            return (IReadOnlyList<string>)nr;
+        }).ToList();
+        var saved = Save(np, cols, full);
+        _audit.Log(_session.Username, "Nhập liệu: gộp trang", $"{string.Join(" + ", pages.Select(p => p.Name))} → {saved.Name} ({rows.Count} dòng)");
+        return saved;
+    }
+
+    private static void WriteSheet(XLWorkbook wb, string title, IReadOnlyList<GridColumn> columns, IReadOnlyList<IReadOnlyList<string>> rows)
+    {
+        var sn = SafeSheetName(title); var k = 2;
+        while (wb.Worksheets.Any(w => w.Name.Equals(sn, StringComparison.OrdinalIgnoreCase))) { var suf = $" ({k++})"; sn = SafeSheetName(title)[..Math.Min(SafeSheetName(title).Length, 31 - suf.Length)] + suf; }
+        var ws = wb.Worksheets.Add(sn);
         for (var c = 0; c < columns.Count; c++)
         {
             var h = ws.Cell(1, c + 1);
@@ -454,8 +528,6 @@ public sealed class EntryService
         range.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
         range.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         ws.SheetView.FreezeRows(1);
-        wb.SaveInPlace(path);
-        _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{title} → {path}");
     }
 
     private static string SafeSheetName(string s)
