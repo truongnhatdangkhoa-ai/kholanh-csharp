@@ -418,6 +418,13 @@ public sealed class SoDoService
     }
 
     /// <summary>1.231: cột Số lượng ở phiếu in bỏ chữ «kiện» ("50 kiện" → "50"); đơn vị gói vẫn giữ để khỏi nhầm.</summary>
+    /// <summary>1.240: ô chỉ gồm số ("1,380", "50") ghi dạng SỐ (định dạng #,##0.##) để bôi đen tính tổng nhanh / SUM được; còn chữ ("5 gói", "70 + 5 gói") giữ chữ.</summary>
+    private static void SetNumOrText(ClosedXML.Excel.IXLCell c, string t)
+    {
+        if (System.Text.RegularExpressions.Regex.IsMatch(t ?? "", @"^\d{1,3}(,\d{3})*(\.\d+)?$|^\d+(\.\d+)?$") && double.TryParse(t!.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d))
+        { c.SetValue(d); c.Style.NumberFormat.Format = "#,##0.##"; }
+        else c.SetValue(t ?? "");
+    }
     public static string SlKhongDonVi(string sl) => System.Text.RegularExpressions.Regex.Replace(sl ?? "", @"\s+kiện\s*$", "");
 
     /// <summary>1.232: tổng 1 vị trí cho phiếu in — 1.235: chỉ «Tổng: n» kiện, không ghi kg; (gói đổi ra kiện theo Quy cách, thiếu quy cách thì ghi riêng «+ n gói»); over = có nhóm cùng mặt hàng + size vượt <see cref="SoDoCore.KienMax"/> kiện.</summary>
@@ -465,7 +472,7 @@ public sealed class SoDoService
             var r = 4;
             foreach (var x in lines)
             {
-                ws.Cell(r, 1).SetValue(x.Code); ws.Cell(r, 2).SetValue(x.Ma == "trống" ? "" : x.Ma); ws.Cell(r, 3).SetValue(x.Tl); ws.Cell(r, 4).SetValue(SlKhongDonVi(x.Sl)); ws.Cell(r, cGh).SetValue(x.Ghi);
+                ws.Cell(r, 1).SetValue(x.Code); ws.Cell(r, 2).SetValue(x.Ma == "trống" ? "" : x.Ma); ws.Cell(r, 3).SetValue(x.Tl); SetNumOrText(ws.Cell(r, 4), SlKhongDonVi(x.Sl)); ws.Cell(r, cGh).SetValue(x.Ghi);
                 ws.Row(r).Height = k.Blank ? 30 : 26; r++;   // dòng cao hơn một chút để có chỗ ghi tay
             }
             if (hasTot)   // mẫu B: gộp ô «Tổng vị trí» theo từng vị trí (các dòng liền nhau cùng vị trí)
@@ -473,7 +480,7 @@ public sealed class SoDoService
                 {
                     var e0 = s0; while (e0 + 1 < lines.Count && lines[e0 + 1].Code == lines[s0].Code) e0++;
                     var (txt, over) = PosTotal(lines.GetRange(s0, e0 - s0 + 1));
-                    var cell = ws.Cell(4 + s0, cTot); cell.SetValue(txt); cell.Style.Font.Bold = true;
+                    var cell = ws.Cell(4 + s0, cTot); SetNumOrText(cell, txt); cell.Style.Font.Bold = true;
                     if (over) cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2D6");
                     if (e0 > s0) { var m = ws.Range(4 + s0, cTot, 4 + e0, cTot); m.Merge(); }
                     s0 = e0 + 1;
