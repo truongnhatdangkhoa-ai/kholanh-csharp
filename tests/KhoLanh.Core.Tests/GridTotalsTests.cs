@@ -84,3 +84,18 @@ public class ViFormat137Tests
         Assert.True(GridTotals.IsViFormat(new[] { "3.891", "12.345" }));
     }
 }
+
+public class GridFill247Tests
+{
+    [Fact]
+    public void Keo_vi_tri_xuong_tang_so_cuoi_nhu_Excel()
+    {
+        Assert.Equal("E.01.1.2", KhoLanh.Core.Grid.GridFill.Next(new[] { "E.01.1.1" }, 0, true));
+        Assert.Equal("E.01.1.4", KhoLanh.Core.Grid.GridFill.Next(new[] { "E.01.1.1" }, 2, true));
+        Assert.Equal("TG2.E.01.10", KhoLanh.Core.Grid.GridFill.Next(new[] { "TG2.E.01.09" }, 0, true));
+        Assert.Equal("A.05", KhoLanh.Core.Grid.GridFill.Next(new[] { "A.01", "A.03" }, 0, true));     // bước 2
+        Assert.Equal("Kho A", KhoLanh.Core.Grid.GridFill.Next(new[] { "Kho A" }, 3, true));          // không có số cuối → chép
+        Assert.Equal("IMA1", KhoLanh.Core.Grid.GridFill.Next(new[] { "IMA1" }, 1, false));           // cột không tăng dần → chép
+        Assert.Equal("y", KhoLanh.Core.Grid.GridFill.Next(new[] { "x", "y" }, 1, false));
+    }
+}
