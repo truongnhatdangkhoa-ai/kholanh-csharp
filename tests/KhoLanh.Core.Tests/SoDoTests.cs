@@ -231,10 +231,20 @@ public class SoDoTests : IDisposable
         Assert.Equal(XLPaperSize.A4Paper, ws.PageSetup.PaperSize);
         Assert.DoesNotContain(Enumerable.Range(4, 10).Select(r => ws.Cell(r, 2).GetString()), v => v == "trống");
         Assert.Equal(4 + k.Visible().Count(), ws.LastRowUsed()!.RowNumber() + 1);
-        // 1.231: tiêu đề gọn + cột Kiểm kê ghi tay + Số lượng không còn chữ «kiện»
-        Assert.Equal(new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" }, Enumerable.Range(1, 6).Select(c => ws.Cell(3, c).GetString()).ToArray());
+        // 1.231 + 1.232 (mẫu B): tiêu đề gọn, cột «Tổng vị trí» gộp ô theo vị trí, 2 cột ghi tay trống, Số lượng không còn chữ «kiện»
+        Assert.Equal(new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Tổng vị trí", "Kiểm kê", "Ghi chú" }, Enumerable.Range(1, 7).Select(c => ws.Cell(3, c).GetString()).ToArray());
         Assert.DoesNotContain(Enumerable.Range(4, 10).Select(r => ws.Cell(r, 4).GetString()), v => v.Contains("kiện"));
-        Assert.All(Enumerable.Range(4, 5), r => Assert.Equal("", ws.Cell(r, 5).GetString()));
+        Assert.All(Enumerable.Range(4, 5), r => Assert.Equal("", ws.Cell(r, 6).GetString()));
+        var first = k.Visible().First().L;
+        var (tx, _) = Sd.PosTotal(k.Visible().Select(x => x.L).Where(l => l.Code == first.Code).ToList());
+        Assert.Matches(@"^[\d.,]+ · [\d.,]+ kg$", tx);
+        Assert.Equal(tx, ws.Cell(4, 5).GetString());
+        // vị trí nhiều dòng: ô tổng gộp qua các dòng của vị trí đó
+        var runs = k.Visible().Select(x => x.L).GroupBy(l => l.Code).Where(g => g.Count() > 1).ToList();
+        foreach (var g in runs) { var row = 4 + k.Visible().Select(x => x.L).ToList().IndexOf(g.First()); Assert.True(ws.Cell(row, 5).IsMerged()); }
+        // phiếu trắng không có cột tổng
+        var blank = Path.Combine(_dir, "trang.xlsx"); var kt = Sd.BuildKk("TG1", "A", 1, "trong"); Sd.ExportKk(blank, kt);
+        using (var wb2 = new XLWorkbook(blank)) Assert.Equal("Kiểm kê", wb2.Worksheet(1).Cell(3, 5).GetString());
         Assert.Equal("50", SoDoService.SlKhongDonVi("50 kiện")); Assert.Equal("3 gói", SoDoService.SlKhongDonVi("3 gói"));
     }
 

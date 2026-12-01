@@ -420,12 +420,34 @@ public sealed class SoDoService
     /// <summary>1.231: cột Số lượng ở phiếu in bỏ chữ «kiện» ("50 kiện" → "50"); đơn vị gói vẫn giữ để khỏi nhầm.</summary>
     public static string SlKhongDonVi(string sl) => System.Text.RegularExpressions.Regex.Replace(sl ?? "", @"\s+kiện\s*$", "");
 
+    /// <summary>1.232: tổng 1 vị trí cho phiếu in — «số lượng · kg» (gói đổi ra kiện theo Quy cách, thiếu quy cách thì ghi riêng «+ n gói»); over = có nhóm cùng mặt hàng + size vượt <see cref="SoDoCore.KienMax"/> kiện.</summary>
+    public (string Text, bool Over) PosTotal(IReadOnlyList<KkLine> run)
+    {
+        double kien = 0, goiRieng = 0, kg = 0; var byGrp = new Dictionary<string, double>(); var any = false;
+        foreach (var x in run)
+        {
+            if (!x.Known || x.Ma == "trống" || SlParse(x.Sl) is not { } q) continue;
+            any = true;
+            var isGoi = q.U.StartsWith("gói", StringComparison.OrdinalIgnoreCase);
+            var gk = isGoi && QcOf(x.M0)?.Gk is > 0 and var g0 ? g0 : 0;
+            var k1 = isGoi ? (gk > 0 ? q.N / gk : 0) : q.N;
+            if (isGoi && gk == 0) goiRieng += q.N; else kien += k1;
+            if (k1 > 0) { var key = x.G.Length > 0 ? x.G : x.Lb + "|" + x.Ma; byGrp[key] = byGrp.GetValueOrDefault(key) + k1; }
+            if (SlParse(x.Tl) is { } w) kg += w.N * q.N;
+        }
+        if (!any) return ("", false);
+        var qty = Nf(Math.Round(kien, 1)) + (goiRieng > 0 ? " + " + Nf(goiRieng) + " gói" : "");
+        return (qty + " · " + Nf(Math.Round(kg, 1), 1) + " kg", byGrp.Values.Any(v => v > SoDoCore.KienMax));
+    }
+
     /// <summary>Excel phiếu in vị trí: mỗi dãy 1 sheet, Times New Roman 15, viền sẵn, A4 đứng vừa 1 trang ngang.</summary>
     public void ExportKk(string path, KkSheet k)
     {
         RequireExport();
         using var wb = new XLWorkbook();
         var used = new HashSet<string>();
+        var hasTot = k.Mode == "so";                    // 1.232: phiếu có số liệu thêm cột «Tổng vị trí» (gộp ô theo vị trí); phiếu trắng giữ nguyên
+        var nc = hasTot ? 7 : 6; var cTot = hasTot ? 5 : 0; var cKk = nc - 1; var cGh = nc;
         var ngay = DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         foreach (var pg in k.Pages)
         {
@@ -436,24 +458,40 @@ public sealed class SoDoService
             ws.Style.Font.FontName = "Times New Roman"; ws.Style.Font.FontSize = 15;
             var title = $"PHIẾU IN VỊ TRÍ — {KhoLabel(k.Kho)} · Khu {k.Khu} · Dãy {Two(pg.N)}";
             var sub = "Ngày: " + ngay + " · " + (k.Mode == "rong" ? "Vị trí trống — ghi tay" : k.Mode == "trong" ? "Phiếu trống" : "Theo sổ sách" + (DataDate.Length > 0 ? " (dữ liệu ngày " + DataDate + ")" : ""));
-            ws.Cell(1, 1).Value = title; ws.Range(1, 1, 1, 6).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Row(1).Height = 24;
-            ws.Cell(2, 1).Value = sub; ws.Range(2, 1, 2, 6).Merge(); ws.Row(2).Height = 21;
-            var head = new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" };   // 1.231: Tr.lượng cho gọn + cột Kiểm kê (ghi tay)
-            for (var c = 0; c < 6; c++) { var h = ws.Cell(3, c + 1); h.Value = head[c]; h.Style.Font.Bold = true; h.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8E8E8"); h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
+            ws.Cell(1, 1).Value = title; ws.Range(1, 1, 1, nc).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Row(1).Height = 24;
+            ws.Cell(2, 1).Value = sub; ws.Range(2, 1, 2, nc).Merge(); ws.Row(2).Height = 21;
+            var head = hasTot ? new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Tổng vị trí", "Kiểm kê", "Ghi chú" } : new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" };   // 1.231: Tr.lượng cho gọn + cột Kiểm kê (ghi tay)
+            for (var c = 0; c < nc; c++) { var h = ws.Cell(3, c + 1); h.Value = head[c]; h.Style.Font.Bold = true; h.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8E8E8"); h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
             ws.Row(3).Height = 24;
             var r = 4;
             foreach (var x in lines)
             {
-                ws.Cell(r, 1).SetValue(x.Code); ws.Cell(r, 2).SetValue(x.Ma == "trống" ? "" : x.Ma); ws.Cell(r, 3).SetValue(x.Tl); ws.Cell(r, 4).SetValue(SlKhongDonVi(x.Sl)); ws.Cell(r, 6).SetValue(x.Ghi);
+                ws.Cell(r, 1).SetValue(x.Code); ws.Cell(r, 2).SetValue(x.Ma == "trống" ? "" : x.Ma); ws.Cell(r, 3).SetValue(x.Tl); ws.Cell(r, 4).SetValue(SlKhongDonVi(x.Sl)); ws.Cell(r, cGh).SetValue(x.Ghi);
                 ws.Row(r).Height = k.Blank ? 30 : 26; r++;   // dòng cao hơn một chút để có chỗ ghi tay
             }
+            if (hasTot)   // mẫu B: gộp ô «Tổng vị trí» theo từng vị trí (các dòng liền nhau cùng vị trí)
+                for (var s0 = 0; s0 < lines.Count;)
+                {
+                    var e0 = s0; while (e0 + 1 < lines.Count && lines[e0 + 1].Code == lines[s0].Code) e0++;
+                    var (txt, over) = PosTotal(lines.GetRange(s0, e0 - s0 + 1));
+                    var cell = ws.Cell(4 + s0, cTot); cell.SetValue(txt); cell.Style.Font.Bold = true;
+                    if (over) cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2D6");
+                    if (e0 > s0) { var m = ws.Range(4 + s0, cTot, 4 + e0, cTot); m.Merge(); }
+                    s0 = e0 + 1;
+                }
             var last = Math.Max(3, r - 1);
-            var tbl = ws.Range(3, 1, last, 6);
+            var tbl = ws.Range(3, 1, last, nc);
             tbl.Style.Border.OutsideBorder = XLBorderStyleValues.Thin; tbl.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-            ws.Range(4, 3, last, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-            ws.Range(4, 1, last, 6).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            if (k.Blank) { ws.Column(1).Width = 20; for (var c = 2; c <= 4; c++) ws.Column(c).Width = 17; ws.Column(5).Width = 17; ws.Column(6).Width = 24; }
-            else { ws.Columns(1, 4).AdjustToContents(3, last); foreach (var col in ws.Columns(1, 4)) col.Width = Math.Max(col.Width * 1.1, 10); ws.Column(5).Width = 16; ws.Column(6).Width = Math.Max(24, 0); }   // 2 cột ghi tay (Kiểm kê, Ghi chú) để trống rộng
+            ws.Range(4, 3, last, hasTot ? 5 : 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            ws.Range(4, 1, last, nc).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            var fixedC = hasTot ? 5 : 4;
+            if (k.Blank) { ws.Column(1).Width = 20; for (var c = 2; c <= fixedC; c++) ws.Column(c).Width = 17; ws.Column(cKk).Width = 17; ws.Column(cGh).Width = 24; }
+            else
+            {
+                ws.Columns(1, 4).AdjustToContents(3, last); foreach (var col in ws.Columns(1, 4)) col.Width = Math.Max(col.Width * 1.1, 10);
+                if (hasTot) ws.Column(cTot).Width = 19;
+                ws.Column(cKk).Width = 16; ws.Column(cGh).Width = 24;   // 2 cột ghi tay (Kiểm kê, Ghi chú) để trống rộng
+            }
             ws.SheetView.FreezeRows(3);
             ws.PageSetup.PaperSize = XLPaperSize.A4Paper; ws.PageSetup.PageOrientation = XLPageOrientation.Portrait; ws.PageSetup.FitToPages(1, 0);
             ws.PageSetup.Margins.Left = 0.4; ws.PageSetup.Margins.Right = 0.4; ws.PageSetup.Margins.Top = 0.5; ws.PageSetup.Margins.Bottom = 0.6;
