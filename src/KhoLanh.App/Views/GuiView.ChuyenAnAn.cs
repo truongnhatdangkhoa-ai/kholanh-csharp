@@ -179,7 +179,7 @@ public sealed partial class GuiView
         catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex), "Không chuyển được"); }
     }
 
-    private string? NaPickHs() { var r = _naHsG.Selection.R1; return r >= 0 && r < _naHsIds.Count ? _naHsIds[r] : null; }
+    private string? NaPickHs() { var r = _naHsG.Row; return r >= 0 && r < _naHsIds.Count ? _naHsIds[r] : null; }
 
     private async Task NaReviewed()
     {

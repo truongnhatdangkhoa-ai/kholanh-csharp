@@ -672,8 +672,9 @@ public partial class EntryView : UserControl, IPage
         var keys = Enumerable.Range(sel.C1, sel.Cols).Where(c => c < cols.Count).Select(c => cols[c].Key).ToList();
         if (keys.Count == 0 || cc < 0) return;
         var cells = new List<(int, int, string)>();
-        var last = Math.Min(sel.R2, Math.Max(_model.RowCount, _model.UsedRows()) + 50);
-        for (var r = sel.R1; r <= last; r++)
+        var limit = Math.Max(_model.RowCount, _model.UsedRows()) + 50;
+        var vs = _grid.VSel;   // theo dòng ĐANG HIỆN — bảng đang sắp xếp / lọc thì dòng chọn không liền nhau trong dữ liệu
+        foreach (var r in Enumerable.Range(Math.Max(0, vs.R1), Math.Max(0, vs.Rows)).Select(_grid.ToModel).Where(r => r >= 0 && r <= limit))
         {
             var nv = CellColors.Set(_model.Get(r, cc), keys, code);
             if (nv != _model.Get(r, cc) && (r < _model.RowCount || nv.Length > 0)) cells.Add((r, cc, nv));
@@ -751,9 +752,8 @@ public partial class EntryView : UserControl, IPage
     private List<string> UnknownCodes()
     {
         if (_page is null || Sugs is null) return new();
-        var sel = _grid.Selection; var o = new List<string>(); var seen = new HashSet<string>();
-        var r2 = Math.Min(sel.R2, _model.RowCount - 1);
-        for (var r = Math.Max(0, sel.R1); r <= r2; r++)
+        var o = new List<string>(); var seen = new HashSet<string>();
+        foreach (var r in _grid.SelectedRows)
             for (var c = 0; c < _model.ColCount; c++)
             {
                 if (!IsCodeCol(_model.Columns[c])) continue;

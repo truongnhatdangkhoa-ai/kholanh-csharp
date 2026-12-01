@@ -389,10 +389,7 @@ public sealed class RaDongView : UserControl, IPage
     /// <summary>Dòng được chọn để thao tác: các dòng đã tích; chưa tích dòng nào thì vùng đang bôi đen.</summary>
     private static List<int> PickedRows(SheetGrid g)
     {
-        var ticked = g.CheckedRows;
-        if (ticked.Count > 0) return ticked.ToList();
-        var s = g.Selection;
-        return Enumerable.Range(s.R1, s.Rows).ToList();
+        return g.PickedRows.ToList();
     }
 
     private async Task DeleteSelected()
@@ -774,10 +771,10 @@ public sealed class RaDongView : UserControl, IPage
 
     private (List<RaDongService.Saved> rows, List<string> days) SavedSelection()
     {
-        var s = _sGrid.Selection;
         var rows = new List<RaDongService.Saved>(); var days = new List<string>();
-        for (var r = s.R1; r <= s.R2 && r < _sRowItem.Count; r++)
+        foreach (var r in _sGrid.SelectedRows)
         {
+            if (r >= _sRowItem.Count) continue;
             if (_sRowItem[r] is { } it) rows.Add(it);
             if (!days.Contains(_sRowDay[r])) days.Add(_sRowDay[r]);
         }

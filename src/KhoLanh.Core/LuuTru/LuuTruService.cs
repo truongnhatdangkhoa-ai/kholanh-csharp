@@ -364,7 +364,8 @@ public sealed class LuuTruService
     {
         StopAuto();
         var p = every ?? TimeSpan.FromSeconds(60);
-        _timer = new Timer(_ => { _ = TickAsync(); }, null, TimeSpan.FromSeconds(20), p);
+        // bọc lỗi cả phần kiểm lịch (đọc cài đặt / file có thể lỗi IO) — chạy mỗi phút, lỗi lọt ra thành «lỗi chưa bắt» lặp lại trong loi.log
+        _timer = new Timer(_ => { _ = Task.Run(async () => { try { await TickAsync(); } catch { } }); }, null, TimeSpan.FromSeconds(20), p);
     }
 
     public void StopAuto() { _timer?.Dispose(); _timer = null; }

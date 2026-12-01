@@ -257,7 +257,7 @@ public sealed class DanhMucMaView : UserControl, IPage
     private async Task DeleteSel()
     {
         if (_save.IsEnabled) { _save.Stop(); Save(); }
-        var sel = _g.Selection; var rowsPick = _g.CheckedRows.Count > 0 ? _g.CheckedRows.ToList() : Enumerable.Range(sel.R1, sel.Rows).ToList();   // 1.188: có dòng đã tích thì xóa các dòng tích, không thì vùng bôi đen
+        var sel = _g.Selection; var rowsPick = _g.PickedRows;   // dòng đã tích, không thì vùng bôi đen (đúng cả khi bảng đang sắp xếp / lọc)
         var ids = rowsPick.Where(r => r >= 0 && r < _m.RowCount).Select(r => _m.Get(r, CId)).Where(x => x.Length > 0).Distinct().ToList();
         if (ids.Count == 0) { await Ui.Message(this, "Chọn ô / số dòng của các mã cần xóa trước."); return; }
         if (!await Ui.Confirm(this, $"Xóa {ids.Count} mã khỏi danh mục? (Không xóa mã trong tồn kho / phiếu.)", "Xóa mã", "Xóa")) return;
@@ -288,7 +288,7 @@ public sealed class DanhMucMaView : UserControl, IPage
         if (Svc.CanEdit)
         {
             mb.Children.Add(Btn("Thêm tất cả vào danh mục", () => AddMissing(_xl.Missing), primary: true));
-            mb.Children.Add(Btn("Thêm các dòng đang chọn", () => { var sel = _mg.Selection; return AddMissing(Enumerable.Range(sel.R1, sel.Rows).Where(r => r < _xl.Missing.Count).Select(r => _xl.Missing[r]).ToList()); }));
+            mb.Children.Add(Btn("Thêm các dòng đang chọn", () => AddMissing(_mg.PickedRows.Where(r => r < _xl.Missing.Count).Select(r => _xl.Missing[r]).ToList())));
         }
         mb.Children.Add(new TextBlock { Text = "Diễn giải tự dựng từ Mã hóa sản phẩm (sửa lại được trên lưới).", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Classes = { "muted" } });
         var mh = new StackPanel { Spacing = 6 }; mh.Children.Add(_mh); mh.Children.Add(mb);

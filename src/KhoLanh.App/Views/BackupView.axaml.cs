@@ -26,7 +26,7 @@ public partial class BackupView : UserControl, IPage
         UpdAutoBox.IsEnabled = admin;
         UpdRollbackButton.IsVisible = admin && AppUpdater.HasPrevious;
         BuildBoot();
-        AppUpdater.Progress += OnUpdProgress;
+        AttachedToVisualTree += (_, _) => { AppUpdater.Progress -= OnUpdProgress; AppUpdater.Progress += OnUpdProgress; };
         DetachedFromVisualTree += (_, _) => AppUpdater.Progress -= OnUpdProgress;
     }
 

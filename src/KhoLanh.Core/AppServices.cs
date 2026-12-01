@@ -111,6 +111,7 @@ public class AppServices
         Accounts.Updates = Updates;
         Remember = new LoginMemory(Settings);
         Lan = new LanService(Db, Modules, Settings, Session, Audit);
+        Lan.PruneConflicts();   // dọn trùng sửa LAN cũ (mỗi mục giữ cả bảng dữ liệu — không dọn thì database phình)
         Legacy.Target = Lan;
         Drive = new DriveSyncService(() => Lan, Settings);
         Backup.IsRemote = () => Lan.Role == LanService.RoleRemote;

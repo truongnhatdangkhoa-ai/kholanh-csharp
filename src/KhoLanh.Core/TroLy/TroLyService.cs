@@ -573,11 +573,20 @@ public sealed partial class TroLyService
     /// <summary>Ghi lỗi chưa được bắt (UnhandledException / UnobservedTaskException) vào logs/loi.log theo cùng dạng Ui.Describe.</summary>
     public static void LogUnhandled(string dataDir, Exception e, string where)
     {
-        try
-        {
-            var dir = Path.Combine(dataDir, "logs"); Directory.CreateDirectory(dir);
-            File.AppendAllText(Path.Combine(dir, "loi.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} bản {UpdateService.Current} [{where}]\n{e}\n\n");
-        }
+        try { AppendErrorLog(dataDir, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} bản {UpdateService.Current} [{where}]\n{e}\n\n"); }
         catch { /* ghi log lỗi không bao giờ được làm hỏng app */ }
+    }
+
+    /// <summary>Giới hạn logs/loi.log: quá mức này thì đổi tên thành loi.log.cu (đè bản cũ hơn) rồi ghi file mới — dùng lâu không phình.</summary>
+    public const long ErrorLogMax = 1_000_000;
+
+    /// <summary>Ghi 1 mục vào logs/loi.log (tạo thư mục, xoay vòng khi quá <see cref="ErrorLogMax"/>). Trả đường dẫn file. Ném lỗi IO cho nơi gọi tự bỏ qua.</summary>
+    public static string AppendErrorLog(string dataDir, string text)
+    {
+        var dir = Path.Combine(dataDir, "logs"); Directory.CreateDirectory(dir);
+        var f = Path.Combine(dir, "loi.log");
+        try { if (File.Exists(f) && new FileInfo(f).Length > ErrorLogMax) File.Move(f, f + ".cu", true); } catch { }
+        File.AppendAllText(f, text);
+        return f;
     }
 }

@@ -435,9 +435,7 @@ public sealed class LuuTruView : UserControl, IPage
 
     private List<LtRec> SelectedRecs()
     {
-        var sel = _g.Selection;
-        var shown = new HashSet<int>(_g.ShownRows);
-        var list = Enumerable.Range(sel.R1, Math.Max(0, sel.R2 - sel.R1 + 1)).Where(i => i >= 0 && i < _rows.Count && shown.Contains(i)).Select(i => _rows[i]).ToList();
+        var list = _g.SelectedRows.Where(i => i < _rows.Count).Select(i => _rows[i]).ToList();
         if (list.Count == 0 && _cur is not null) list.Add(_cur);
         return list;
     }

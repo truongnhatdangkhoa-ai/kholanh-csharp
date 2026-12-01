@@ -27,11 +27,11 @@ public partial class LanView : UserControl, IPage
         InitializeComponent();
         var lan = App.Services.Lan;
         _subscribed = lan;
-        lan.Changed += OnLanChanged;
         LoadPlan();
         _timer.Tick += (_, _) => Refresh();
-        AttachedToVisualTree += (_, _) => { _timer.Start(); Refresh(); };
-        DetachedFromVisualTree += (_, _) => _timer.Stop();
+        // nghe LAN chỉ khi đang hiện (trước nghe mãi từ hàm dựng → mỗi lần mở trang thêm 1 bản giữ trong bộ nhớ, vẫn vẽ lại ngầm)
+        AttachedToVisualTree += (_, _) => { _subscribed.Changed -= OnLanChanged; _subscribed.Changed += OnLanChanged; _timer.Start(); Refresh(); };
+        DetachedFromVisualTree += (_, _) => { _timer.Stop(); _subscribed.Changed -= OnLanChanged; };
         Refresh();
     }
 

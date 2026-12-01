@@ -609,7 +609,7 @@ public sealed partial class GuiView : UserControl, IPage
             gbar.Children.Add(Label("Gộp vào nhóm:")); gbar.Children.Add(_dtGroup);
             gbar.Children.Add(Btn("Gộp dòng chọn", async () =>
             {
-                var s = _dtg.Selection; var sel = Enumerable.Range(s.R1, s.Rows).Where(r => r >= 0 && r < _dtVals.Count).Select(r => _dtVals[r]).ToList();
+                var sel = _dtg.PickedRows.Where(r => r < _dtVals.Count).Select(r => _dtVals[r]).ToList();
                 if (sel.Count == 0) { await Ui.Message(this, "Bôi đen các dòng đặc tính cần gộp."); return; }
                 var vs = sel.Where(v => !D.DtGroupMap.ContainsKey(v)).ToList();
                 if (vs.Count == 0) { await Ui.Message(this, "Các đặc tính đã chọn đều ĐÃ GỘP (đang khóa, hiện mờ). Muốn gộp lại vào nhóm khác: bấm “Bỏ gộp dòng chọn” trước."); return; }
@@ -618,7 +618,7 @@ public sealed partial class GuiView : UserControl, IPage
             }, primary: true, tip: "Bôi đen các dòng chưa gộp rồi chọn nhóm"));
             gbar.Children.Add(Btn("Bỏ gộp dòng chọn", async () =>
             {
-                var s = _dtg.Selection; var vs = Enumerable.Range(s.R1, s.Rows).Where(r => r >= 0 && r < _dtVals.Count).Select(r => _dtVals[r]).ToList();
+                var vs = _dtg.PickedRows.Where(r => r < _dtVals.Count).Select(r => _dtVals[r]).ToList();
                 await Act(() => { foreach (var v in vs) Svc.Unmerge(v); }, "Đã bỏ gộp");
             }));
             gbar.Children.Add(Btn("⇄ Chuyển Số lô (CKQ) → Đặc tính…", async () => await MapLotDialog(), tip: "Đặc tính CKQ lấy Số lô làm đặc tính — chuyển từng Số lô sang đặc tính thật"));

@@ -80,8 +80,8 @@ public sealed partial class TongQuanView : UserControl, IPage
 
         var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         timer.Tick += (_, _) => { if (_dayOff == 0) PaintDay(); };
-        Svc.Changed += OnChanged; Svc.EmailScanned += OnEmail;
-        AttachedToVisualTree += async (_, _) => { timer.Start(); await LoadAsync(); };
+        // nghe sự kiện mỗi lần GẮN (trang giữ sẵn 1.136 bị gỡ rồi gắn lại — trước chỉ nghe 1 lần ở hàm dựng nên quay lại Tổng quan không tự cập nhật)
+        AttachedToVisualTree += async (_, _) => { Svc.Changed -= OnChanged; Svc.EmailScanned -= OnEmail; Svc.Changed += OnChanged; Svc.EmailScanned += OnEmail; timer.Start(); await LoadAsync(); };
         DetachedFromVisualTree += (_, _) => { timer.Stop(); Svc.Changed -= OnChanged; Svc.EmailScanned -= OnEmail; };
     }
 

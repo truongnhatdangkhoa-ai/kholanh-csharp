@@ -36,8 +36,7 @@ public sealed class TongHopView : UserControl, IPage
     private readonly SheetGrid _segGrid;
     private readonly TextBlock _segInfo = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly StackPanel _segButtons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
-    private readonly Panel _builderHost = new();
-    private int _seg = 1; // 0 = Danh sách mã hàng
+    private int _seg = 1; // đoạn mã đang xem (1…; Danh sách mã hàng ở Danh mục mã hàng)
     private readonly TextBox _find = new() { Watermark = "Tìm mã / diễn giải (Enter = tìm tiếp)", Width = 280 };
 
     // --- Dữ liệu tổng hợp
@@ -170,7 +169,6 @@ public sealed class TongHopView : UserControl, IPage
         row1.Children.Add(_segButtons);
         head.Children.Add(row1);
         head.Children.Add(_segInfo);
-        head.Children.Add(_builderHost);
         var right = new DockPanel();
         DockPanel.SetDock(head, Dock.Top);
         right.Children.Add(head);
@@ -183,38 +181,20 @@ public sealed class TongHopView : UserControl, IPage
 
     private void ShowSegment(int seg)
     {
-        _seg = seg;
         _loading = true;
         _segModel.ReadOnly = !_edit;
         _segButtons.Children.Clear();
-        _builderHost.Children.Clear();
-        if (seg > 0)
+        // Tab 0 (Danh sách mã hàng) đã chuyển sang Danh mục mã hàng từ 1.96 — chỉ còn các đoạn mã (seg ≥ 1)
+        seg = Math.Max(1, seg); _seg = seg;
+        var def = TongHopService.Segs[seg - 1];
+        _segModel.Load(new[] { new GridColumn("ma", $"Mã ({def.Length} ký tự)", 140), new GridColumn("ten", "Tên", 420) },
+            Svc.SegmentData[seg].Select(e => new[] { e.Code, e.Name }));
+        if (_edit)
         {
-            var def = TongHopService.Segs[seg - 1];
-            _segModel.Load(new[] { new GridColumn("ma", $"Mã ({def.Length} ký tự)", 140), new GridColumn("ten", "Tên", 420) },
-                Svc.SegmentData[seg].Select(e => new[] { e.Code, e.Name }));
-            if (_edit)
-            {
-                _segButtons.Children.Add(Btn("Nhập Excel…", async () => await ImportSegment()));
-                _segButtons.Children.Add(Btn("Áp danh sách chuẩn", ApplyStandard));
-            }
-            if (Svc.CanExport) _segButtons.Children.Add(Btn("Xuất Excel…", async () => await ExportSegment()));
+            _segButtons.Children.Add(Btn("Nhập Excel…", async () => await ImportSegment()));
+            _segButtons.Children.Add(Btn("Áp danh sách chuẩn", ApplyStandard));
         }
-        else
-        {
-            _segModel.Load(new[] { new GridColumn("ma", "Mã hàng (21 ký tự)", 200), new GridColumn("note", "Diễn giải", 640), new GridColumn("du", "Đủ mã", 90) { ReadOnly = true } },
-                Svc.Results.Select(r => new[] { r.Code, r.Note, "" }));
-            if (_edit)
-            {
-                _segButtons.Children.Add(Btn("Nhập Excel…", async () => await ImportResults()));
-                _segButtons.Children.Add(Btn("Điền diễn giải còn trống", FillNotes));
-                _segButtons.Children.Add(Btn("Làm gọn diễn giải", async () => await CleanNotes()));
-                _segButtons.Children.Add(Btn("Xóa mã trùng", async () => await RemoveDups()));
-                _segButtons.Children.Add(Btn("Nạp danh sách mặc định", async () => await LoadDefault()));
-                _builderHost.Children.Add(BuildComboBuilder());
-            }
-            if (Svc.CanExport) _segButtons.Children.Add(Btn("Xuất Excel…", async () => await ExportResults()));
-        }
+        if (Svc.CanExport) _segButtons.Children.Add(Btn("Xuất Excel…", async () => await ExportSegment()));
         _loading = false;
         _segGrid.Refresh();
         _segGrid.Select(0, 0);
@@ -225,14 +205,9 @@ public sealed class TongHopView : UserControl, IPage
     private void PullSegGrid()
     {
         var n = _segModel.UsedRows();
-        if (_seg > 0)
-            Svc.SegmentData[_seg] = Enumerable.Range(0, n).Select(r => new TongHopService.Entry(_segModel.Get(r, 0).Trim(), _segModel.Get(r, 1).Trim()))
-                .Where(e => e.Code.Length > 0 || e.Name.Length > 0).ToList();
-        else
-            Svc.Results = Enumerable.Range(0, n).Select(r => (code: _segModel.Get(r, 0).Trim(), note: _segModel.Get(r, 1)))
-                .Where(x => x.code.Length > 0 || x.note.Length > 0)
-                .Select((x, i) => new TongHopService.Result { Stt = i + 1, Code = x.code, Note = x.note, Complete = x.code.Length == TongHopService.CodeLength })
-                .ToList();
+        if (_seg < 1) return;   // không bao giờ ghi Danh sách mã hàng từ đây (đã ở Danh mục mã hàng — ghi từ bảng này từng làm mất mã)
+        Svc.SegmentData[_seg] = Enumerable.Range(0, n).Select(r => new TongHopService.Entry(_segModel.Get(r, 0).Trim(), _segModel.Get(r, 1).Trim()))
+            .Where(e => e.Code.Length > 0 || e.Name.Length > 0).ToList();
         UpdateSegInfo();
     }
 
@@ -247,13 +222,6 @@ public sealed class TongHopView : UserControl, IPage
             _segInfo.Text = $"{def.Seg}. {def.Name} · {def.Range} · {list.Count:#,0} mã" +
                             (wrong > 0 ? $" · {wrong} mã sai độ dài (tô đỏ)" : "") + (dup > 0 ? $" · {dup} mã trùng (tô vàng)" : "") +
                             (_edit ? " — gõ hoặc dán thẳng từ Excel (cột Mã, cột Tên)." : "");
-        }
-        else
-        {
-            var r = Svc.Results;
-            var bad = r.Count(x => x.Code.Length != TongHopService.CodeLength);
-            _segInfo.Text = $"Danh sách mã hàng · {r.Count:#,0} mã" + (bad > 0 ? $" · {bad} mã chưa đủ 21 ký tự (tô đỏ)" : "") +
-                            " · Đoạn mã chưa khai báo ở Mã hóa sản phẩm tô vàng. Dán cột mã hàng từ Excel vào cột đầu; diễn giải trống được tự ghép khi bấm “Điền diễn giải còn trống”.";
         }
     }
 
@@ -271,8 +239,6 @@ public sealed class TongHopView : UserControl, IPage
             for (var i = 0; i < _segModel.RowCount && count < 2; i++) if (TongHopService.Norm(_segModel.Get(i, 0)) == n) count++;
             return count > 1 ? Warn : null;
         }
-        if (c == 0 && code.Length != TongHopService.CodeLength) return Bad;
-        if (c == 0 && Svc.UnknownSegments(code).Count > 0) return Warn;
         return null;
     }
 
@@ -340,119 +306,6 @@ public sealed class TongHopView : UserControl, IPage
         var path = await Ui.SaveFile(this, "Xuất Excel", Ui.SafeFileName($"Ma-hoa-{def.Seg}-{def.Name}") + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
         if (await Ui.Run(this, () => Svc.ExportList(path, def.Name, new[] { "Mã", "Tên" }, Svc.SegmentData[_seg].Select(e => new[] { e.Code, e.Name })))) Ui.Exported(this, path);
-    }
-
-    private async Task ImportResults()
-    {
-        var rows = await PickExcelRows();
-        if (rows is null || rows.Count == 0) return;
-        // dòng đầu có chữ "mã hàng" → là tiêu đề
-        var head = rows[0].Select(TongHopService.NormSearch).ToList();
-        int ci = head.FindIndex(h => h.Contains("ma hang") || h == "ma" || h == "code"), ni = head.FindIndex(h => h.Contains("dien giai") || h.Contains("ghi chu") || h.Contains("ten hang"));
-        var start = ci >= 0 ? 1 : 0;
-        if (ci < 0) { ci = 0; ni = rows[0].Count > 1 ? 1 : -1; }
-        var have = new HashSet<string>(Svc.Results.Select(r => TongHopService.Norm(r.Code)));
-        int add = 0, dup = 0;
-        foreach (var r in rows.Skip(start))
-        {
-            var code = r.ElementAtOrDefault(ci)?.Trim().ToUpperInvariant() ?? "";
-            if (code.Length == 0) continue;
-            if (!have.Add(TongHopService.Norm(code))) { dup++; continue; }
-            var note = ni >= 0 ? r.ElementAtOrDefault(ni)?.Trim() ?? "" : "";
-            Svc.Results.Add(new TongHopService.Result { Code = code, Note = note.Length > 0 ? note : Svc.BuildNote(code), Complete = code.Length == TongHopService.CodeLength });
-            add++;
-        }
-        Svc.Renumber();
-        Reload(); MarkDirty();
-        await Ui.Message(this, $"Đã thêm {add} mã mới" + (dup > 0 ? $", bỏ qua {dup} mã đã có." : "."));
-    }
-
-    private async Task ExportResults()
-    {
-        var path = await Ui.SaveFile(this, "Xuất Excel", "Danh-sach-ma-hang.xlsx", "xlsx", "Excel");
-        if (path is null) return;
-        if (await Ui.Run(this, () => Svc.ExportList(path, "Danh sách mã hàng", new[] { "STT", "Mã hàng", "Diễn giải", "Đủ mã" },
-                Svc.Results.Select((r, i) => new[] { (i + 1).ToString(), r.Code, r.Note, r.Code.Length == TongHopService.CodeLength ? "Hợp lệ" : "Thiếu ký tự" })))) Ui.Exported(this, path);
-    }
-
-    private void FillNotes()
-    {
-        if (Svc.RefreshNotes()) { Reload(); MarkDirty(); }
-        else _segInfo.Text = "Không có dòng nào cần điền diễn giải (dòng trống diễn giải nhưng mã chưa đủ / chưa khai báo thì không ghép được).";
-    }
-
-    private async Task CleanNotes()
-    {
-        var changed = Svc.Results.Where(r => r.Note.Length > 0 && TongHopService.CleanNote(r.Note) != r.Note).ToList();
-        if (changed.Count == 0) { await Ui.Message(this, "Diễn giải đã gọn — không có dòng nào cần sửa."); return; }
-        if (!await Ui.Confirm(this, $"Có {changed.Count} diễn giải có dấu phẩy / khoảng trắng thừa. Làm gọn ngay?", "Làm gọn diễn giải", "Làm gọn")) return;
-        foreach (var r in changed) r.Note = TongHopService.CleanNote(r.Note);
-        Reload(); MarkDirty();
-    }
-
-    private async Task RemoveDups()
-    {
-        var n = Svc.Results.Count - Svc.Results.Select(r => TongHopService.Norm(r.Code)).Where(c => c.Length > 0).Distinct().Count() - Svc.Results.Count(r => r.Code.Trim().Length == 0);
-        if (n <= 0) { await Ui.Message(this, "Không có mã trùng."); return; }
-        if (!await Ui.Confirm(this, $"Xóa {n} dòng mã trùng (giữ dòng xuất hiện đầu tiên)?", "Xóa mã trùng", "Xóa")) return;
-        Svc.RemoveDuplicates();
-        Reload(); MarkDirty();
-    }
-
-    private async Task LoadDefault()
-    {
-        var d = TongHopService.DefaultCodes();
-        if (!await Ui.Confirm(this, $"Thêm các mã còn thiếu từ danh sách mặc định ({d.Rows.Count:#,0} mã)? Mã đang có (và diễn giải đã sửa) được giữ nguyên.", "Danh sách mặc định", "Thêm")) return;
-        var n = Svc.AddDefaultCodes();
-        if (n > 0) { Reload(); MarkDirty(); }
-        await Ui.Message(this, n > 0 ? $"Đã thêm {n:#,0} mã còn thiếu." : "Danh sách đã có đủ các mã mặc định.");
-    }
-
-    // ----- ghép mã theo tổ hợp
-
-    private Control BuildComboBuilder()
-    {
-        var boxes = new List<AutoCompleteBox>();
-        var preview = new TextBlock { FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        var note = new TextBlock { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap };
-        var wrap = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
-        string Code(int i) { var t = (boxes[i].Text ?? "").Trim(); var k = t.IndexOf(" — ", StringComparison.Ordinal); return k >= 0 ? t[..k] : t; }
-        void Update()
-        {
-            var parts = TongHopService.Segs.Select((d, i) => { var c = Code(i); return c.Length == d.Length ? c : new string('·', d.Length); }).ToList();
-            var code = string.Concat(parts);
-            preview.Text = code;
-            var ok = !code.Contains('·');
-            note.Text = ok ? Svc.BuildNote(code) : "Chọn đủ 10 tổ hợp (gõ mã hoặc tên để tìm).";
-        }
-        foreach (var d in TongHopService.Segs)
-        {
-            var box = new AutoCompleteBox
-            {
-                Watermark = $"{d.Seg}. {d.Name}", Width = d.Seg is 1 or 6 or 8 or 9 ? 200 : 150, FilterMode = AutoCompleteFilterMode.ContainsOrdinal,
-                ItemsSource = Svc.SegmentData[d.Seg].Where(e => e.Code.Length == d.Length).Select(e => $"{e.Code} — {e.Name}").ToList(),
-                MinimumPrefixLength = 0, FontSize = 12,
-            };
-            box.TextChanged += (_, _) => Update();
-            boxes.Add(box); wrap.Children.Add(box);
-        }
-        var add = Btn("Thêm vào danh sách", async () =>
-        {
-            Update();
-            var code = preview.Text ?? "";
-            if (code.Contains('·')) { await Ui.Message(this, "Chưa chọn đủ 10 tổ hợp."); return; }
-            if (Svc.Results.Any(r => TongHopService.Norm(r.Code) == TongHopService.Norm(code))) { await Ui.Message(this, $"Mã {code} đã có trong danh sách."); return; }
-            Svc.Results.Add(new TongHopService.Result { Stt = Svc.Results.Count + 1, Code = code, Note = Svc.BuildNote(code), Complete = true });
-            Reload(); MarkDirty();
-            _segGrid.Select(Svc.Results.Count - 1, 0);
-        }, primary: true);
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        line.Children.Add(new TextBlock { Text = "Ghép mã:", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold });
-        line.Children.Add(preview); line.Children.Add(add);
-        var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(wrap); panel.Children.Add(line); panel.Children.Add(note);
-        Update();
-        return new Expander { Header = "Ghép mã theo tổ hợp tự chọn", Content = panel, HorizontalAlignment = HorizontalAlignment.Stretch };
     }
 
     // =====================================================================================
