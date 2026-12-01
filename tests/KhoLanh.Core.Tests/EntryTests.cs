@@ -155,3 +155,33 @@ public class GopTrang248Tests : IDisposable
         Assert.Contains(_s.LuuTru.Store.Ngans(), n => n.Name == "Nhập liệu");
     }
 }
+
+public class DaNhap250Tests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-danhap-" + Guid.NewGuid().ToString("N"));
+    private readonly AppServices _s;
+    public DaNhap250Tests()
+    {
+        _s = new AppServices(Path.Combine(_dir, "kho.db"));
+        _s.Auth.CreateFirstAdmin("admin", "Quản trị", "matkhau1");
+        _s.Auth.Login("admin", "matkhau1");
+    }
+    public void Dispose() { SqliteConnection.ClearAllPools(); try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Danh_dau_da_nhap_xong_giu_khi_luu_lai_va_bo_duoc()
+    {
+        var e = _s.Entry;
+        var tpl = EntryService.BuiltIn[0];
+        var a = e.Create("Kho 2 E - 1", tpl); var b = e.Create("Kho 2 E - 2", tpl);
+        e.SetDone(new[] { a.Id }, true);
+        var pa = e.Pages().Single(p => p.Id == a.Id);
+        Assert.True(pa.Done); Assert.Equal("admin", pa.DoneBy);
+        Assert.False(e.Pages().Single(p => p.Id == b.Id).Done);
+        var saved = e.Save(a, tpl.Columns, new List<string[]> { tpl.Columns.Select(_ => "x").ToArray() });   // bản trong bộ nhớ (chưa có cờ) lưu đè
+        Assert.True(saved.Done);
+        Assert.True(e.Pages().Single(p => p.Id == a.Id).Done);
+        e.SetDone(new[] { a.Id }, false);
+        Assert.False(e.Pages().Single(p => p.Id == a.Id).Done);
+    }
+}
