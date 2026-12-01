@@ -336,15 +336,24 @@ public partial class EntryView : UserControl, IPage
         var pages = await TickedPagesAsync(true);
         if (pages is null) return;
         if (pages.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng các trang cần lưu (hoặc chọn 1 trang).", "Lưu trữ cá nhân"); return; }
-        var name = (pages.Count == 1 ? pages[0].Name : $"Nhap lieu {pages.Count} trang") + $" {DateTime.Now:dd-MM-yyyy HHmm}";
+        // 1.256: MỖI TRANG 1 FILE Excel riêng (trước: nhiều trang gộp vào 1 file nhiều sheet → Lưu trữ cá nhân chỉ thấy 1 file)
+        var stamp = $" {DateTime.Now:dd-MM-yyyy HHmm}";
         var dir = Path.Combine(Path.GetTempPath(), "KhoLanh-nhap-lieu-" + Guid.NewGuid().ToString("N")[..8]);
-        var path = Path.Combine(dir, Ui.SafeFileName(name) + ".xlsx");
         (string Sync, string Note) r = ("err", "");
         var ok = await Ui.RunAsync(this, async () =>
         {
             Directory.CreateDirectory(dir);
-            await Task.Run(() => Svc.ExportPages(path, pages));
-            r = await App.Services.CongCuFiles.SendAsync(path, "Nhập liệu", "Nhập liệu");
+            await Task.Run(() =>
+            {
+                var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var pg in pages)
+                {
+                    var baseName = Ui.SafeFileName(pg.Name + stamp); var fn = baseName; var k = 2;
+                    while (!used.Add(fn)) fn = $"{baseName} ({k++})";
+                    Svc.ExportPages(Path.Combine(dir, fn + ".xlsx"), new[] { pg });
+                }
+            });
+            r = await App.Services.CongCuFiles.SendAsync(pages.Count == 1 ? Directory.GetFiles(dir)[0] : dir, "Nhập liệu", "Nhập liệu");
         });
         try { Directory.Delete(dir, true); } catch { }
         if (!ok) return;
