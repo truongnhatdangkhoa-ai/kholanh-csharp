@@ -1946,6 +1946,15 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
     var btns = ev.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.Name).ToList();
     Console.WriteLine($"[v260] nút Danh sách trang: {string.Join(", ", btns.Where(n => n is not null))}");
     if (!btns.Contains("MergeButton") || !btns.Contains("ExportPagesButton") || !btns.Contains("LuuTruButton")) ok = false;
+    // 1.250: tích xanh «Đã nhập» — tích 1 trang, bấm nút, dòng hiện nhãn
+    var lst = ev.GetVisualDescendants().OfType<ListBox>().First(l => l.Name == "PageList");
+    var pg1 = lst.ItemsSource!.Cast<KhoLanh.App.Views.EntryView.Item>().First();
+    pg1.Checked = true; P(3);
+    ev.GetVisualDescendants().OfType<Button>().First(b => b.Name == "DoneButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(30);
+    var after = lst.ItemsSource!.Cast<KhoLanh.App.Views.EntryView.Item>().First(i => i.Page.Id == pg1.Page.Id);
+    var pills = lst.GetVisualDescendants().OfType<TextBlock>().Count(t => t.Text == "✓ Đã nhập" && t.IsEffectivelyVisible);
+    Console.WriteLine($"[v260] đã nhập: {after.Done} · nhãn hiện {pills}");
+    if (!after.Done || pills != 1) ok = false;
     Snap(main, "v260-danh-sach-trang");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v260) — ĐẠT: " : "Xong (v260) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }

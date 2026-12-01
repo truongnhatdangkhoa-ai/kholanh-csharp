@@ -27,7 +27,13 @@ public sealed class EntryService
 
     public EntryService(Func<ISheetSource> source, Session session, AuditService audit) { _src = source; _session = session; _audit = audit; }
 
-    public record PageInfo(string Id, string Name, string Template, string CreatedAt, string UpdatedAt, string UpdatedBy, int Rows, bool Deleted, List<GridColumn> Columns);
+    public record PageInfo(string Id, string Name, string Template, string CreatedAt, string UpdatedAt, string UpdatedBy, int Rows, bool Deleted, List<GridColumn> Columns)
+    {
+        /// <summary>1.250: người dùng xác nhận "Đã nhập xong" (tích xanh ở Danh sách trang) — ai / lúc nào; rỗng = chưa.</summary>
+        public string DoneBy { get; init; } = "";
+        public string DoneAt { get; init; } = "";
+        public bool Done => DoneAt.Length > 0;
+    }
     /// <summary>Mẫu cột. <paramref name="Edited"/> = mẫu có sẵn đã được sửa (lưu đè trong sheet "Mau", "Về mặc định" để bỏ).</summary>
     public record Template(string Id, string Name, List<GridColumn> Columns, bool BuiltIn, bool Edited = false);
 
@@ -171,14 +177,31 @@ public sealed class EntryService
         var cols = ParseCols(S(o["cot"]));
         if (S(o["mau"]) == "kiem-ke") cols = UpgradeKiemKe(cols);   // 1.71
         return new(S(o["id"]), S(o["ten"]), S(o["mau"]), S(o["tao"]), S(o["sua"]), S(o["nguoi"]),
-            int.TryParse(S(o["dong"]), out var n) ? n : 0, S(o["xoa"]) == "1", cols);
+            int.TryParse(S(o["dong"]), out var n) ? n : 0, S(o["xoa"]) == "1", cols) { DoneAt = S(o["xong"]), DoneBy = S(o["xongBoi"]) };
     }
 
     private static JsonObject ToRow(PageInfo p) => new()
     {
         ["id"] = p.Id, ["ten"] = p.Name, ["mau"] = p.Template, ["tao"] = p.CreatedAt, ["sua"] = p.UpdatedAt, ["nguoi"] = p.UpdatedBy,
         ["dong"] = p.Rows, ["xoa"] = p.Deleted ? "1" : "", ["cot"] = ColsJson(p.Columns),
+        ["xong"] = p.DoneAt, ["xongBoi"] = p.DoneBy,
     };
+
+    /// <summary>1.250: đánh dấu / bỏ đánh dấu "Đã nhập xong" cho các trang (ghi người + giờ; dùng chung mọi máy).</summary>
+    public void SetDone(IEnumerable<string> ids, bool done)
+    {
+        Require(Perm.Edit);
+        var set = ids.ToHashSet();
+        if (set.Count == 0) return;
+        var names = new List<string>();
+        SaveList(l => l.Select(p =>
+        {
+            if (!set.Contains(p.Id)) return p;
+            names.Add(p.Name);
+            return done ? p with { DoneAt = Now, DoneBy = _session.Username } : p with { DoneAt = "", DoneBy = "" };
+        }).ToList());
+        _audit.Log(_session.Username, done ? "Nhập liệu: đánh dấu đã nhập xong" : "Nhập liệu: bỏ đánh dấu đã nhập", string.Join(", ", names));
+    }
 
     public List<PageInfo> Pages(bool deleted = false)
     {
@@ -311,8 +334,9 @@ public sealed class EntryService
         }
         _src().Write(Db, new Dictionary<string, JsonArray?> { [DataSheet(p.Id)] = arr });
         var updated = p with { Columns = columns.Select(Clone).ToList(), Rows = n, UpdatedAt = Now, UpdatedBy = _session.Username };
-        SaveList(l => l.Select(x => x.Id == p.Id ? updated with { Name = x.Name } : x).ToList());
-        return updated;
+        PageInfo? stored = null;
+        SaveList(l => l.Select(x => x.Id == p.Id ? (stored = updated with { Name = x.Name, DoneAt = x.DoneAt, DoneBy = x.DoneBy }) : x).ToList());   // 1.250: giữ «đã nhập» theo bản trong danh sách
+        return stored ?? updated;
     }
 
     // ------------------------------------------------------------------ mẫu
