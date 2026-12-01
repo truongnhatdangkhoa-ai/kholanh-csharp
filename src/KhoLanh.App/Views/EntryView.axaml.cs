@@ -50,6 +50,7 @@ public partial class EntryView : UserControl, IPage
         _grid.Suggest = SuggestFor;
         _grid.SuggestionPicked += OnSuggestionPicked;
         _grid.CellBackground = CellBg;
+        _grid.FillSeries = c => c == EntryRules.VtCol(PageCols);   // 1.247: kéo ô vuông góc ở cột Vị trí → tăng số cuối như Excel
         // 1.116: ô đã tự điền (Tên / Size / Trọng lượng / Ngày / Đặc tính…) khóa tạm — nhấn đúp mới sửa, chữ xám nhạt để nhận ra
         _grid.SoftLock = (r, c) => c < _model.ColCount && IsAutoCol(_model.Columns[c]) && _model.Get(r, c).Trim().Length > 0;
         _grid.CellForeground = (r, c) => c < _model.ColCount && r < _model.RowCount && IsAutoCol(_model.Columns[c]) && _model.Get(r, c).Trim().Length > 0 ? AutoFg : null;

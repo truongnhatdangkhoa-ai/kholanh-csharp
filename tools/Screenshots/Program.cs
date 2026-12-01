@@ -1906,6 +1906,37 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
     ins.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent)); P(60);
     Console.WriteLine($"[v260] chèn dòng: {n0} → {m.RowCount} dòng, ô cũ ở dòng 10 '{g10}' → dòng 10 '{m.Get(10, Col("Ghi chú"))}' · dòng 11 '{m.Get(11, Col("Ghi chú"))}'");
     if (m.RowCount != n0 + 1 || m.Get(10, Col("Ghi chú")) != "" || m.Get(11, Col("Ghi chú")) != g10) ok = false;
+    // 1.247: Ctrl + "+" chèn dòng dưới, Alt + Delete xóa dòng, kéo ô vuông góc cột Vị trí → tăng số cuối
+    void Key(Avalonia.Input.Key k, Avalonia.Input.RawInputModifiers md, Avalonia.Input.PhysicalKey pk) { main.KeyPress(k, md, pk, null); main.KeyRelease(k, md, pk, null); P(10); }
+    grid.Focus(); grid.Select(5, Col("Ghi chú")); P(3);
+    var n1 = m.RowCount; var g6 = m.Get(6, Col("Ghi chú"));
+    Key(Avalonia.Input.Key.OemPlus, Avalonia.Input.RawInputModifiers.Control | Avalonia.Input.RawInputModifiers.Shift, Avalonia.Input.PhysicalKey.Equal);
+    Console.WriteLine($"[v260] Ctrl + \"+\": {n1} → {m.RowCount} dòng, dòng 6 '{m.Get(6, Col("Ghi chú"))}', dòng 7 '{m.Get(7, Col("Ghi chú"))}'");
+    if (m.RowCount != n1 + 1 || m.Get(6, Col("Ghi chú")) != "" || m.Get(7, Col("Ghi chú")) != g6) ok = false;
+    grid.Select(6, Col("Ghi chú")); P(3);
+    Key(Avalonia.Input.Key.Delete, Avalonia.Input.RawInputModifiers.Alt, Avalonia.Input.PhysicalKey.Delete);
+    Console.WriteLine($"[v260] Alt + Delete: {m.RowCount} dòng, dòng 6 '{m.Get(6, Col("Ghi chú"))}'");
+    if (m.RowCount != n1 || m.Get(6, Col("Ghi chú")) != g6) ok = false;
+    var vt = Col("Vị trí");
+    m.Set(60, vt, "TG2.E.01.1.1"); grid.TopRow = 55; grid.Select(60, vt); P(5);
+    grid.FillDownTo(grid.VR + 3); P(5);
+    var got = string.Join(", ", Enumerable.Range(61, 3).Select(r => m.Get(r, vt)));
+    Console.WriteLine($"[v260] kéo Vị trí: {got}");
+    if (got != "TG2.E.01.1.2, TG2.E.01.1.3, TG2.E.01.1.4") ok = false;
+    m.Set(60, Col("Ghi chú"), "IMA1"); grid.Select(60, Col("Ghi chú")); P(3); grid.FillDownTo(grid.VR + 2); P(3);
+    if (m.Get(62, Col("Ghi chú")) != "IMA1") { ok = false; Console.WriteLine("[v260] cột khác phải chép, không tăng"); }
+    // kéo bằng chuột thật: ô vuông góc dưới phải → xuống 2 dòng
+    m.Set(70, vt, "E.01.1.1"); grid.TopRow = 62; grid.OffsetX = 0; grid.UpdateScrollPublic(); grid.Select(70, vt); P(5);
+    var sv = (Avalonia.Visual)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_surface", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(grid)!;
+    var hx = grid.ColX(vt) + m.Columns[vt].Width - 1; var hy = grid.TopH + (grid.VR - grid.TopRow + 1) * KhoLanh.App.Controls.SheetGrid.RowH - 1;
+    Avalonia.Point At(double x, double y) => sv.TranslatePoint(new Avalonia.Point(x, y), main)!.Value;
+    const Avalonia.Input.RawInputModifiers No = Avalonia.Input.RawInputModifiers.None;
+    main.MouseMove(At(hx, hy), No); main.MouseDown(At(hx, hy), Avalonia.Input.MouseButton.Left, No); P(3);
+    main.MouseMove(At(hx - 20, hy + KhoLanh.App.Controls.SheetGrid.RowH * 2 - 4), Avalonia.Input.RawInputModifiers.LeftMouseButton); P(3);
+    main.MouseUp(At(hx - 20, hy + KhoLanh.App.Controls.SheetGrid.RowH * 2 - 4), Avalonia.Input.MouseButton.Left, No); P(10);
+    var got2 = string.Join(", ", Enumerable.Range(71, 3).Select(r => m.Get(r, vt)));
+    Console.WriteLine($"[v260] kéo chuột thật: {got2}");
+    if (!got2.Contains("E.01.1.2, ") || !got2.Contains("E.01.1.3")) ok = false;   // «E.01.1.1» được chuẩn hóa theo kho dòng trên (TG2.…)
     Snap(main, "v260-xoa-dong-giu-vi-tri");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v260) — ĐẠT: " : "Xong (v260) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
@@ -2738,7 +2769,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v256")
     string Sel() => KhoLanh.App.Controls.TextSelect.SelectedText();
     foreach (var zoomKeys in new[] { 0, 3 })
     {
-        for (var z = 0; z < zoomKeys; z++) { main.KeyPress(Avalonia.Input.Key.OemPlus, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.Equal, "+"); main.KeyRelease(Avalonia.Input.Key.OemPlus, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.Equal, "+"); P(5); }
+        for (var z = 0; z < zoomKeys; z++) { main.MouseWheel(new Avalonia.Point(400, 300), new Avalonia.Vector(0, 1), Avalonia.Input.RawInputModifiers.Alt); P(5); }   // 1.247: phóng to = Alt + con lăn
         P(15);
         var mc = (main.PageHost.Content as DongBoView)!.MayChu;
         TextBlock Find() => ((main.PageHost.Content as DongBoView)!.MayChu).GetVisualDescendants().OfType<TextBlock>().First(t => KhoLanh.App.Controls.TextSelect.Selectable(t) && T(t).Length >= 20 && !T(t).Contains('\n'));

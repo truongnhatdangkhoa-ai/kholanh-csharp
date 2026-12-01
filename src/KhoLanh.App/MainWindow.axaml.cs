@@ -65,9 +65,13 @@ public partial class MainWindow : Window
             if (e.Key == Avalonia.Input.Key.H && e.KeyModifiers == Avalonia.Input.KeyModifiers.Alt) { e.Handled = true; OpenSearch(); return; }   // 1.161: Alt + H = Tìm nhanh
             if (!e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control) || e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift)) return;
             if (e.Key == Avalonia.Input.Key.K) { e.Handled = true; OpenSearch(); return; }
-            if (e.Key is Avalonia.Input.Key.OemPlus or Avalonia.Input.Key.Add) { Zoom(0.1); e.Handled = true; }
-            else if (e.Key is Avalonia.Input.Key.OemMinus or Avalonia.Input.Key.Subtract) { Zoom(-0.1); e.Handled = true; }
-            else if (e.Key is Avalonia.Input.Key.D0 or Avalonia.Input.Key.NumPad0) { Zoom(0); e.Handled = true; }
+            // 1.247: Ctrl + "+" / Ctrl + "-" nhường cho bảng (chèn dòng); phóng to / thu nhỏ app = Alt + con lăn chuột, Ctrl + 0 = về 100 %
+            if (e.Key is Avalonia.Input.Key.D0 or Avalonia.Input.Key.NumPad0) { Zoom(0); e.Handled = true; }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(PointerWheelChangedEvent, (_, e) =>
+        {
+            if (e.KeyModifiers != Avalonia.Input.KeyModifiers.Alt || e.Delta.Y == 0) return;
+            Zoom(e.Delta.Y > 0 ? 0.1 : -0.1); e.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // 1.81: ESC = quay lại màn hình trước (tối đa 3 lần), hết thì về Tổng quan. Đăng ký dạng Bubble: ô bảng đang sửa,
         // danh sách lọc, hộp thoại… xử lý ESC trước (e.Handled) thì không chuyển trang. Đang gõ trong ô chữ: ESC đầu chỉ rời ô.
