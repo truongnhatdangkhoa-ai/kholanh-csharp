@@ -494,7 +494,7 @@ public sealed class SoDoService
             ws.SheetView.FreezeRows(3);
             ws.PageSetup.PaperSize = XLPaperSize.A4Paper; ws.PageSetup.PageOrientation = XLPageOrientation.Portrait; ws.PageSetup.FitToPages(1, 0);
             ws.PageSetup.Margins.Left = 0.4; ws.PageSetup.Margins.Right = 0.4; ws.PageSetup.Margins.Top = 0.5; ws.PageSetup.Margins.Bottom = 0.6;
-            ws.PageSetup.Footer.Center.AddText("Trang ").SetFontName("Times New Roman"); ws.PageSetup.Footer.Center.AddText(XLHFPredefinedText.PageNumber); ws.PageSetup.Footer.Center.AddText(" / "); ws.PageSetup.Footer.Center.AddText(XLHFPredefinedText.NumberOfPages);
+            // 1.239: bỏ chân trang «Trang n / m» (người dùng: "bỏ hiển thị in kiểu trang 2/2")
             ws.PageSetup.SetRowsToRepeatAtTop(3, 3);
         }
         if (wb.Worksheets.Count == 0) wb.AddWorksheet("Trong");
