@@ -74,6 +74,10 @@ public sealed class GuiData
     // ------------------------------------------------------------------ đọc file → dòng tồn
     public static int FindCol(IReadOnlyList<string> row, string keyword) { for (var c = 0; c < row.Count; c++) if (Nz(row[c]).Contains(keyword, StringComparison.Ordinal)) return c; return -1; }
 
+    /// <summary>1.229: file mới của kho (Long An Logistics) ghi «Số lượng» thay «Số kiện» — nhận cả hai.</summary>
+    private static bool IsQty(string cell) { var n = Nz(cell); return n.Contains("so kien", StringComparison.Ordinal) || n.Contains("so luong", StringComparison.Ordinal); }
+    private static int FindQty(IReadOnlyList<string> row) { for (var c = 0; c < row.Count; c++) if (IsQty(row[c])) return c; return -1; }
+
     public sealed record Headers(int MainRow, int SubRow, string Mode, int FirstSoKien);
     public static Headers? LocateHeaders(IReadOnlyList<string[]> json)
     {
@@ -82,7 +86,7 @@ public sealed class GuiData
         if (mainRow != -1)
         {
             int subRow = -1;
-            for (var r = mainRow; r <= mainRow + 2 && r < json.Count; r++) if (FindCol(json[r], "so kien") != -1) { subRow = r; break; }
+            for (var r = mainRow; r <= mainRow + 2 && r < json.Count; r++) if (FindQty(json[r]) != -1) { subRow = r; break; }
             if (subRow != -1) return new Headers(mainRow, subRow, "text", -1);
         }
         for (var r = 0; r < Math.Min(json.Count, 30); r++)
@@ -133,7 +137,7 @@ public sealed class GuiData
             cDt = FindCol(row1, "dac tinh"); cNgay = FindCol(row1, "ngay nhap kho"); cPhieu = FindCol(row1, "phieu nhap"); if (cPhieu == -1) cPhieu = FindCol(row1, "voucher");
         }
         if (new[] { cMa, cTen, cLo, cSize, cQc }.Any(c => c < 0)) return null;
-        var soKien = new List<int>(); for (var c = 0; c < subRow.Length; c++) if (Nz(subRow[c]).Contains("so kien", StringComparison.Ordinal)) soKien.Add(c);
+        var soKien = new List<int>(); for (var c = 0; c < subRow.Length; c++) if (IsQty(subRow[c])) soKien.Add(c);
         if (soKien.Count == 0) return null;
         var o = new Extracted();
         var cSoKien = soKien[^1];
