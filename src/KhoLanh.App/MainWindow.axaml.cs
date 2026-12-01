@@ -900,6 +900,24 @@ public partial class MainWindow : Window
     /// <summary>Công cụ chụp: trang đang nạp sẵn đã đọc xong → thôi ghi lần đọc cho nó.</summary>
     internal void EndPreload() { lock (_deps) _preloading = null; }
 
+    /// <summary>1.234: mục «Kiểm tra cập nhật phần mềm…» ở menu tài khoản — MỌI vai trò dùng được (không cần quyền Cài đặt máy). Báo rõ lý do khi không cập nhật được.</summary>
+    private async void OnCheckUpdateMenu(object? sender, RoutedEventArgs e)
+    {
+        if (!OperatingSystem.IsWindows() || AppUpdater.ExePath is null) { await Ui.Message(this, "Chỉ cập nhật được khi chạy KhoLanh.exe trên Windows."); return; }
+        if (AppUpdater.StagedVersion is not null) { OnUpdateClick(sender, e); return; }   // đã tải sẵn → hỏi + áp dụng như nút «Cập nhật»
+        if (!App.Services.Updates.HasToken)
+        {
+            await Ui.Message(this, "Máy này chưa có mã truy cập GitHub nên chưa hỏi được bản mới.\n\nCách xử lý: nhờ tài khoản Quản trị đăng nhập 1 lần trên máy này (máy tự nhận mã), rồi bấm lại.");
+            return;
+        }
+        Version? v = null;
+        if (!await Ui.RunAsync(this, async () => v = await AppUpdater.CheckAndStageAsync(quiet: false))) return;   // lỗi mạng / thư mục không ghi được… hiện hộp báo tiếng Việt
+        if (v is null) { await Ui.Message(this, $"Đang dùng bản mới nhất ({UpdateService.Current})."); return; }
+        if (await Ui.Confirm(this, $"Đã tải xong bản {v}. Cập nhật ngay (phần mềm tự mở lại, dữ liệu giữ nguyên)?\n\nNhớ lưu việc đang làm dở trước.", "Cập nhật phần mềm", "Cập nhật ngay"))
+            if (await Ui.Run(this, () => { if (!AppUpdater.ApplyAndRestart()) throw new KhoLanh.Core.Services.BusinessException("Không áp dụng được bản mới — thử lại sau khi mở lại phần mềm."); }))
+                AppUpdater.ExitForUpdate();
+    }
+
     private async void OnChangePassword(object? sender, RoutedEventArgs e)
     {
         var oldPw = await Ui.Prompt(this, "Mật khẩu hiện tại:", "Đổi mật khẩu", password: true);
