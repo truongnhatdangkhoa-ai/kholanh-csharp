@@ -304,7 +304,7 @@ public sealed partial class KiemKeView : UserControl, IPage
         var btns = new ToolRow { };
         btns.Children.Add(Btn("Chọn tất cả", () => { foreach (var p in Svc.Pages) _pick.Add(p.Id); RenderPageList(); }));
         btns.Children.Add(Btn("Bỏ chọn", () => { _pick.Clear(); RenderPageList(); }));
-        if (_edit) btns.Children.Add(Btn("✔ Áp dụng", async () => await Act(() => Svc.SetChosen(_pick, _latest.IsChecked == true), "Đã cập nhật số liệu kiểm kê"), primary: true));
+        if (_edit) btns.Children.Add(Btn("✔ Áp dụng", async () => { var ids = _pick.ToList(); var latest = _latest.IsChecked == true; await Act(() => Svc.SetChosen(ids, latest), "Đã cập nhật số liệu kiểm kê"); }, primary: true));
         head.Children.Add(btns); head.Children.Add(_latest); head.Children.Add(_pageInfo);
         var left = new DockPanel(); DockPanel.SetDock(head, Dock.Top); left.Children.Add(head);
         left.Children.Add(Framed(new ScrollViewer { Content = _pageList, Padding = new Thickness(6) }));
@@ -585,7 +585,7 @@ public sealed partial class KiemKeView : UserControl, IPage
     }
     private List<KtRow> KtFromGrid() => _km.Snapshot().Select(r => new KtRow(At(r, 0), At(r, 1), At(r, 2), At(r, 3), At(r, 4))).Where(r => (r.Ma + r.Tl + r.Sl + r.Net).Trim().Length > 0).ToList();
     private static string At(string[] r, int i) => i < r.Length ? r[i] ?? "" : "";
-    private async Task KtSave() { if (await Act(() => Svc.SaveKeToan(KtFromGrid(), "Dán / gõ tay"), "Đã lưu số kế toán")) { _ktDirty = false; RenderKt(); } }
+    private async Task KtSave() { var kt = KtFromGrid(); if (await Act(() => Svc.SaveKeToan(kt, "Dán / gõ tay"), "Đã lưu số kế toán")) { _ktDirty = false; RenderKt(); } }
     private async Task KtFile()
     {
         var path = await Ui.OpenFile(this, "Chọn file Excel kế toán", "xlsx", "Excel");
@@ -628,7 +628,7 @@ public sealed partial class KiemKeView : UserControl, IPage
         var mbar = new ToolRow { Margin = new Thickness(0, 0, 0, 6) };
         if (_edit)
         {
-            mbar.Children.Add(Btn("💾 Lưu bảng", async () => await Act(() => Svc.SaveGuiMap(GuiMapFromGrid()), "Đã lưu bảng chuyển đổi mã"), primary: true));
+            mbar.Children.Add(Btn("💾 Lưu bảng", async () => { var gm = GuiMapFromGrid(); await Act(() => Svc.SaveGuiMap(gm), "Đã lưu bảng chuyển đổi mã"); }, primary: true));
             mbar.Children.Add(Btn("＋ Thêm dòng không đổi được", () =>
             {
                 var cur = GuiMapFromGrid().ToList(); var have = cur.Select(x => KhoGui.NormMa(x.Gui)).ToHashSet();
@@ -765,7 +765,7 @@ public sealed partial class KiemKeView : UserControl, IPage
     {
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
         bar.Children.Add(_people); bar.Children.Add(_onlyStock);
-        bar.Children.Add(Btn("Chia lệnh", async () => { if (_edit) await Act(() => Svc.SetPeople(PeopleList())); RenderOrders(); }, primary: true, tip: "Mỗi dãy 1 lệnh, chia đều cho người đếm theo số vị trí có hàng"));
+        bar.Children.Add(Btn("Chia lệnh", async () => { if (_edit) { var ppl = PeopleList(); await Act(() => Svc.SetPeople(ppl)); } RenderOrders(); }, primary: true, tip: "Mỗi dãy 1 lệnh, chia đều cho người đếm theo số vị trí có hàng"));
         bar.Children.Add(_withBook);
         if (_export)
         {
