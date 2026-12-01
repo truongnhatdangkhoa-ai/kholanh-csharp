@@ -2247,7 +2247,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v184")
     {
         ("m4", "v184-ra-dong", new int[0]), ("m4", "v184-ra-dong-da-luu", new[] { 1 }),
         ("m12", "v184-chung-tu", new int[0]), ("m12", "v184-chung-tu-bang", new[] { -1, 1 }),
-        ("m9", "v184-kiem-ke", new[] { 1 }), ("m9", "v184-kiem-ke-ke-toan", new[] { 3 }),
+        ("m9", "v184-kiem-ke", new[] { 0 }), ("m9", "v184-kiem-ke-ke-toan", new[] { 2 }),
         ("m1", "v184-an-an", new int[0]), ("m1", "v184-an-an-bao-cao", new[] { 1 }), ("m1", "v184-an-an-tong-hop", new[] { 5 }),
         ("m2", "v184-gui", new int[0]), ("m2", "v184-gui-phieu", new[] { 2 }), ("m2", "v184-gui-dac-tinh", new[] { 4 }),
         ("m7", "v184-vi-tri", new int[0]), ("m3sk", "v184-nxt", new int[0]), ("m3sk", "v184-nxt-so-cai", new[] { 6 }),
@@ -2564,7 +2564,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v230")
     s.KiemKe.Load(); s.KiemKe.SetChosen(new[] { kp.Id }, false); s.KiemKe.Load();
     main.Navigate("m9"); P(60);
     var kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
-    kv._tabs.SelectedIndex = 1; P(20);
+    kv._tabs.SelectedIndex = 0; P(20);
     var key = KhoLanh.Core.SoDo.SoDoCore.KeyMa(it0.Ma);
     var ri = kv._aRows.FindIndex(r => KhoLanh.Core.SoDo.SoDoCore.KeyMa(r.Ma) == key);
     if (ri < 0) Bad("không thấy mã ở Đối chiếu An An");
@@ -3358,6 +3358,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dm") { DmScene(); s.Lan
     sv.Offset = new Vector(0, 520); Wait(300); Snap(main, "50-c3d-bao-cao");
 
     main.Navigate("m15"); Wait(300); Snap(main, "51-scan-trong");
+    // 1.228: Scan phải mở được (1.224–1.227 lỗi NullReference ở BuildNhan vì _tabs chưa dựng) — có đủ 3 tab con
+    if (!main.PageHost.GetVisualDescendants().OfType<TabControl>().Any(t => t.Items.Count == 3 && t.IsEffectivelyVisible)) { Console.WriteLine("[SCAN] LỖI: Scan không mở được / thiếu tab"); Environment.Exit(1); }
     var photo = Path.Combine(Path.GetTempPath(), "kl-scan-demo.png");
     {
         int W = 1200, H = 1600; using var bmp = new SkiaSharp.SKBitmap(W, H);
@@ -3493,29 +3495,28 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
     if (key == "m9")
     {
         var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
-        for (var w9 = 0; w9 < 10; w9++) { Thread.Sleep(30); Pump(); } Snap(main, "45-kiem-ke-nhanh");
-        tc.SelectedIndex = 1; Pump();
+                tc.SelectedIndex = 0; Pump();
         var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
         g.Select(0, 1); Pump(); Snap(main, "26-doi-chieu-kiem-ke");
-        tc.SelectedIndex = 2; Pump(); Snap(main, "26b-kiem-ke-so-lieu");
-        tc.SelectedIndex = 3; Pump(); Snap(main, "26c-kiem-ke-ke-toan");
+        tc.SelectedIndex = 1; Pump(); Snap(main, "26b-kiem-ke-so-lieu");
+        tc.SelectedIndex = 2; Pump(); Snap(main, "26c-kiem-ke-ke-toan");
         {
             var guiRows = new System.Text.Json.Nodes.JsonArray(new[] { ("VRHLBTN0040IME10046", "L1", "BTP40", 120.0, 12.0), ("VRHLBTN0050IME10023", "TGS-9", "TGS 50", 48.0, 4.0), ("ABC", "", "", 7.0, 1.0) }
                 .Select(x => (System.Text.Json.Nodes.JsonNode)KhoLanh.Core.TonKhoGui.GuiStore.RowToDb(new KhoLanh.Core.TonKhoGui.GuiRow { MaHang = x.Item1, TenHang = "TÔM TCT " + x.Item3, SoLo = x.Item2, Size = x.Item3, TrongLuong = x.Item4, SoKien = x.Item5 })).ToArray());
             s.Lan.Write("ton-kho-gui", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["DuLieuChinh"] = guiRows });
             s.KiemKe.SetGuiOn(true);
         }
-        tc.SelectedIndex = 4; for (var i = 0; i < 8; i++) { Thread.Sleep(30); Pump(); } Snap(main, "26h-kiem-ke-ton-kho-gui");
+        tc.SelectedIndex = 3; for (var i = 0; i < 8; i++) { Thread.Sleep(30); Pump(); } Snap(main, "26h-kiem-ke-ton-kho-gui");
         Console.WriteLine($"[KK-GUI] {s.KiemKe.GuiInfo} · auto {s.KiemKe.Gui.NAuto} · bad {s.KiemKe.Gui.Bad.Count} · kg {s.KiemKe.Gui.KgAll}");
         var xp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kk-bao-cao.xlsx"); s.KiemKe.ExportReport(xp);
         using (var xb = new ClosedXML.Excel.XLWorkbook(xp)) Console.WriteLine("[KK-GUI] sheet Excel: " + string.Join(", ", xb.Worksheets.Select(w => w.Name)));
-        tc.SelectedIndex = 5; Pump(); Snap(main, "26d-kiem-ke-vi-tri");
-        tc.SelectedIndex = 6; Pump(); Snap(main, "26e-kiem-ke-lenh-dem");
-        tc.SelectedIndex = 7; Pump(); Snap(main, "26f-kiem-ke-chua-chot");
+        tc.SelectedIndex = 4; Pump(); Snap(main, "26d-kiem-ke-vi-tri");
+        tc.SelectedIndex = 5; Pump(); Snap(main, "26e-kiem-ke-lenh-dem");
+        tc.SelectedIndex = 6; Pump(); Snap(main, "26f-kiem-ke-chua-chot");
         s.KiemKe.DoChot("Kiểm kê cuối tháng 11 — còn lệch đã báo kế toán");
         main.Navigate("m3"); main.Navigate("m9"); for (var i = 0; i < 30; i++) { Thread.Sleep(50); Pump(); }
         tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
-        tc.SelectedIndex = 7; Pump();
+        tc.SelectedIndex = 6; Pump();
         var hg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
         hg.Select(0, 0); Pump(); Snap(main, "26g-kiem-ke-da-chot");
         s.KiemKe.MoChot("demo");
