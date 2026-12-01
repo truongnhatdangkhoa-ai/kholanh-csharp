@@ -669,7 +669,7 @@ public sealed class ChungTuService
         var sb = new StringBuilder();
         sb.Append("<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><title>").Append(H(k.DocName)).Append("</title><style>")
           .Append("""
-            @page{size:A4 portrait;margin:12mm 12mm 12mm 12mm}
+            @page{size:A4 portrait;margin:0}
             body{margin:0;background:#e9edf2;font-family:'Times New Roman',Times,serif;color:#000}
             .bar{position:sticky;top:0;background:#0b2a45;color:#fff;padding:8px 14px;font:13px Arial,sans-serif;display:flex;gap:10px;align-items:center;z-index:2}
             .bar button{font:13px Arial,sans-serif;padding:5px 14px;border-radius:5px;border:0;background:#1f8fd1;color:#fff;cursor:pointer}
@@ -691,7 +691,7 @@ public sealed class ChungTuService
             .dn-sign{display:flex;justify-content:space-between;margin-top:24px;font-size:11px;text-align:center;page-break-inside:avoid}
             .dn-sign-col{flex:1;display:flex;flex-direction:column;align-items:center;padding:0 4px}
             .dn-sign-role{font-weight:700;margin-bottom:65px}.dn-sign-name{font-size:10.5px;min-height:13px}
-            @media print{body{background:#fff}.bar{display:none}.dn-page{margin:0;padding:0;box-shadow:none;width:auto}.dn-page+.dn-page{page-break-before:always}}
+            @media print{body{background:#fff}.bar{display:none}.dn-page{margin:0;padding:12mm;box-shadow:none;width:auto;-webkit-box-decoration-break:clone;box-decoration-break:clone}.dn-page+.dn-page{page-break-before:always}}
             """)
           .Append("</style></head><body><div class=\"bar\"><b>").Append(H(k.DocName)).Append("</b><span>")
           .Append(groups.Count).Append(" phiếu × ").Append(copies).Append(" bản</span><button onclick=\"window.print()\">In / Lưu PDF</button>")
