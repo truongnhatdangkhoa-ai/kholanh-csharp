@@ -746,21 +746,7 @@ public partial class EntryView : UserControl, IPage
         var sel = _grid.Selection;
         var used = _model.UsedRows();
         var text = $"{used:#,0} dòng";
-        if (!sel.Single)
-        {
-            double sum = 0; int nums = 0, filled = 0;
-            var r2 = Math.Min(sel.R2, _model.RowCount - 1);
-            for (var r = sel.R1; r <= r2; r++)
-                for (var c = sel.C1; c <= sel.C2; c++)
-                {
-                    var v = _model.Get(r, c);
-                    if (v.Length == 0) continue;
-                    filled++;
-                    if (EntryService.TryNumber(v, out var d)) { sum += d; nums++; }
-                }
-            text += $"   ·   Chọn {sel.Rows:#,0} × {sel.Cols} ô   ·   Đếm: {filled:#,0}";
-            if (nums > 0) text += $"   ·   Tổng: {sum.ToString("#,0.###", Ui.Vi)}   ·   TB: {(sum / nums).ToString("#,0.###", Ui.Vi)}";
-        }
+        if (!sel.Single) text += $"   ·   Chọn {_grid.VSel.Rows:#,0} × {sel.Cols} ô";   // 1.245: số dòng theo dòng ĐANG HIỆN (có sắp xếp / lọc thì dòng chọn không liền nhau trong dữ liệu); tổng của vùng bôi đen xem ở ô đen nổi của bảng
         else text += $"   ·   Ô {GridModel.ColumnName(sel.C1)}{sel.R1 + 1}";
         if (KkSelTip() is { } kt) text += "   ·   " + kt;
         StatusText.Text = text;
