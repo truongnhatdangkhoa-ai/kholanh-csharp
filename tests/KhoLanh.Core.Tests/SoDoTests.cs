@@ -237,7 +237,7 @@ public class SoDoTests : IDisposable
         Assert.All(Enumerable.Range(4, 5), r => Assert.Equal("", ws.Cell(r, 6).GetString()));
         var first = k.Visible().First().L;
         var (tx, _) = Sd.PosTotal(k.Visible().Select(x => x.L).Where(l => l.Code == first.Code).ToList());
-        Assert.Matches(@"^Tổng: [\d.,]+$", tx);
+        Assert.Matches(@"^[\d.,]+( \+ [\d.,]+ gói)?$", tx);
         Assert.Equal(tx, ws.Cell(4, 5).GetString());
         // vị trí nhiều dòng: ô tổng gộp qua các dòng của vị trí đó
         var runs = k.Visible().Select(x => x.L).GroupBy(l => l.Code).Where(g => g.Count() > 1).ToList();
