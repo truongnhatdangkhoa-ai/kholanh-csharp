@@ -43,6 +43,7 @@ App quản lý kho lạnh **viết lại bằng C#** (.NET 8, Avalonia, SQLite) 
 | 1.39 | Tự tạo List / phiếu theo Lịch xuất (`PNX_AutoLog` dùng chung app cũ) | `LichXuat/LichXuatAuto.cs`, `PhieuKho/PhieuKhoAuto.cs` |
 | 1.40 | Danh mục mã hàng (quyền `m3dm`) | `DanhMuc/` |
 | 1.41 | Kiểm kê nhanh (tab đầu Đối chiếu kiểm kê) | `KiemKe/KkNhanh.cs`, `Views/KiemKeView.Nhanh.cs` |
+| 1.238 | Phiếu In vị trí › cột Tr.lượng ghi đủ «1.8 kg x 6» (người dùng: "net thực tế là 1.8KG X 6, vì sao chỉ còn 1.8kg"): `SoDoService.LabelParts` bỏ phần «x 6» của `GoiY` → nay thêm « x n» khi n > 1 (n = 1 vẫn «8 kg») | `SoDoService.cs` |
 | 1.237 | Phiếu In vị trí › «Tổng VT» chỉ ghi số (người dùng: "chỉ để số bỏ chữ tổng"): `SoDoService.PosTotal` trả "70" (gói chưa có quy cách → "70 + 5 gói") | `SoDoService.cs`, test `Phieu_in_builds_moves_merges_and_undoes` |
 | 1.236 | Sơ đồ kho › nút «▾ Thu gọn» (người dùng: "làm nút thu gọn để thấy bảng giá trị"): ẩn khối Kho / Khu + cảnh báo khóa + thẻ số (`hdr` ở `SoDoView`), giữ dòng thông tin + công cụ; nhớ theo tài khoản settings `ui_sodo_gon:<tk>` | `SoDoView.cs` |
 | 1.235 | Phiếu In vị trí › cột «Tổng vị trí» đổi tên «Tổng VT» và CHỈ ghi tổng số kiện «Tổng: 50» — bỏ kg (người dùng: "đổi tên thành Tổng VT chỉ lấy tổng số kiện, không lấy net"): `SoDoService.PosTotal` trả "Tổng: n" (gói chưa có quy cách → "Tổng: n + m gói"; tô vàng luật 60 kiện giữ nguyên), cột rộng 13 | `SoDoService.cs`, test `Phieu_in_builds_moves_merges_and_undoes` |

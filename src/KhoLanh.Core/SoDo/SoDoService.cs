@@ -158,7 +158,7 @@ public sealed class SoDoService
     public (string Tag, string Kg) LabelParts(string ma, string ten)
     {
         var p = SizeParts(ma, ten); if (p.Tag.Length == 0) return ("", "");
-        return (p.Tag, GoiY(ten) is { Kg: > 0 } g ? Nf(g.Kg, 3) + " kg" : "");
+        return (p.Tag, GoiY(ten) is { Kg: > 0 } g ? Nf(g.Kg, 3) + " kg" + (g.Gk > 1 ? " x " + g.Gk : "") : "");   // 1.238: giữ cả "x 6" (gói / kiện) — "1.8 kg x 6"
     }
     /// <summary>Nhóm dùng chung pallet = cùng loại hàng + cùng size; không xác định → "" (mỗi mã 1 nhóm).</summary>
     public string GrpOf(string ma, string ten) { var p = SizeParts(ma, ten); return p.Size.Length > 0 ? (p.Pre.Length > 0 ? p.Pre : "?") + "|" + p.Size : ""; }
