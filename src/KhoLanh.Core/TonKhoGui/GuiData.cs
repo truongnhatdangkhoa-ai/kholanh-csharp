@@ -94,6 +94,26 @@ public sealed class GuiData
         return null;
     }
 
+    /// <summary>1.229: nói rõ vì sao file không khớp mẫu (thiếu cột nào / không thấy dòng tiêu đề) để người dùng tự đối chiếu.</summary>
+    public static string WhyNot(IReadOnlyList<object?[]> raw)
+    {
+        var json = raw.Select(r => r.Select(c => c is double d ? JsText.JsStr(d) : Convert.ToString(c, CultureInfo.InvariantCulture) ?? "").ToArray()).ToList();
+        if (json.Count == 0) return "Sheet không có dữ liệu.";
+        var pos = LocateHeaders(json);
+        if (pos is null)
+        {
+            var main = -1; for (var r = 0; r < Math.Min(json.Count, 30); r++) if (FindCol(json[r], "ma hang") != -1) { main = r; break; }
+            return main < 0 ? "Không thấy dòng tiêu đề có cột «Mã hàng» trong 30 dòng đầu."
+                            : $"Thấy cột «Mã hàng» ở dòng {main + 1} nhưng không thấy cột «Số kiện» ở dòng đó hoặc 2 dòng dưới.";
+        }
+        var row1 = json[pos.MainRow]; var miss = new List<string>();
+        if (pos.Mode == "text")
+            foreach (var (k, t) in new[] { ("ma hang", "Mã hàng"), ("ten hang", "Tên hàng"), ("so lo", "Số lô"), ("size", "Size"), ("quy cach", "Quy cách") })
+                if (FindCol(row1, k) < 0) miss.Add(t);
+        var head = string.Join(" | ", row1.Select(x => JsText.JsTrim(x)).Where(x => x.Length > 0).Take(14));
+        return (miss.Count > 0 ? "Thiếu cột: " + string.Join(", ", miss) + ". " : "Không thấy cột «Số kiện» ở dòng phụ. ") + $"Dòng tiêu đề đọc được (dòng {pos.MainRow + 1}): {head}";
+    }
+
     public sealed class Extracted { public List<GuiRow> Rows = new(); public string ReadInfo = ""; }
 
     /// <summary>extractInventoryData: null = file không khớp mẫu tồn kho gửi. raw[r][c] = giá trị gốc của ô (số / chữ / ngày) để lấy đúng số kiện + ngày.</summary>
