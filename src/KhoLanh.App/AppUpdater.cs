@@ -73,6 +73,8 @@ public static class AppUpdater
     // ---------------- tải ngầm ----------------
 
     private static bool _busy;
+    /// <summary>Đang hỏi / tải bản mới (ở nền hoặc do người dùng bấm).</summary>
+    public static bool Busy => _busy;
     public static event Action<Version>? Ready;      // có bản mới đã tải xong, sẵn sàng áp dụng
     public static event Action<string>? Progress;    // trạng thái để hiện cho người dùng
 

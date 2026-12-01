@@ -21,6 +21,7 @@
           </Button>
           <Button x:Name="AutoButton" Classes="topnav" IsVisible="False" Foreground="{DynamicResource Warn}" Click="OnAutoClick"/>
           <Button x:Name="TroLyButton" Classes="topnav" IsVisible="False" Foreground="{DynamicResource Bad}" Click="OnTroLyClick"/>
+          <Button x:Name="CheckUpdateButton" Classes="topnav" Click="OnCheckUpdateMenu"/>
           <Button x:Name="UpdateButton" Classes="primary" IsVisible="False" Click="OnUpdateClick"/>
           <Button x:Name="UserButton" Classes="topnav">
             <Button.Flyout>
