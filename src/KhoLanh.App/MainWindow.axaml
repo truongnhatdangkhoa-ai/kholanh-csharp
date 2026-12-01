@@ -27,6 +27,7 @@
               <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem x:Name="UserInfo" IsEnabled="False"/>
                 <MenuItem x:Name="VersionItem" IsEnabled="False"/>
+                <MenuItem Header="Kiểm tra cập nhật phần mềm…" Click="OnCheckUpdateMenu"/>
                 <Separator/>
                 <MenuItem Header="Đổi mật khẩu" Click="OnChangePassword"/>
                 <MenuItem Header="Khởi động cùng Windows…" Click="OnBootSettings"/>
