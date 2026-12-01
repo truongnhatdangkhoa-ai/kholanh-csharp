@@ -1859,6 +1859,48 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v210")
     Snap(main, "v210-mau-cot-he-thong");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v210) — ĐẠT: " : "Xong (v210) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.243: SHOTS_ONLY=v260 — Nhập liệu: xóa 1 dòng giữa bảng → lưới ở lại đúng vị trí (không nhảy xuống cuối). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
+{
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true;
+    s.Entry.Create("Xóa dòng giữ vị trí", KhoLanh.Core.Entry.EntryService.BuiltIn.First(t => t.Id == "kiem-ke"));
+    main.Show("m6", new KhoLanh.App.Views.EntryView()); P(40);
+    var ev = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.EntryView>().First();
+    var combo = ev.GetVisualDescendants().OfType<ComboBox>().First(c => c.Name == "PageCombo");
+    combo.SelectedItem = combo.ItemsSource!.Cast<object>().First(i => i.ToString()!.Contains("Xóa dòng giữ")); P(30);
+    var grid = ev.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+    var m = grid.Model;
+    int Col(string h) => Enumerable.Range(0, m.ColCount).First(c => m.Columns[c].Header == h);
+    m.SetCells(Enumerable.Range(0, 80).Select(r => (r, Col("Ghi chú"), "dòng " + r))); P(10);
+    grid.TopRow = 30; grid.Select(40, Col("Ghi chú")); P(10);
+    var top0 = grid.TopRow;
+    typeof(KhoLanh.App.Controls.SheetGrid).GetMethod("DeleteSelectedRows", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(grid, null);
+    P(20);
+    var save = (Task)typeof(KhoLanh.App.Views.EntryView).GetMethod("SaveAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(ev, new object[] { true })!;
+    while (!save.IsCompleted) { Thread.Sleep(20); Pump(); }   // DispatcherTimer không chạy ở công cụ chụp → gọi thẳng lượt tự lưu
+    P(100);
+    Console.WriteLine($"[v260] trước: TopRow {top0}, dòng 40 · sau: TopRow {grid.TopRow}, dòng chọn {grid.Selection.R1}, nội dung '{m.Get(grid.Selection.R1, Col("Ghi chú"))}'");
+    if (grid.Selection.R1 != 40 || Math.Abs(grid.TopRow - top0) > 1 || m.Get(40, Col("Ghi chú")) != "dòng 41") ok = false;
+    // kiểu 2: chọn NGUYÊN dòng (bấm số dòng) rồi xóa; kiểu 3: bảng đang sắp xếp
+    void Del() { typeof(KhoLanh.App.Controls.SheetGrid).GetMethod("DeleteSelectedRows", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(grid, null); P(10); }
+    grid.TopRow = 20; grid.Select(30, 0); grid.Select(30, m.ColCount - 1, extend: true); P(5);
+    var t1 = grid.TopRow; Del();
+    Console.WriteLine($"[v260] nguyên dòng: TopRow {t1} → {grid.TopRow}, dòng chọn {grid.Selection.R1}");
+    if (grid.Selection.R1 != 30 || Math.Abs(grid.TopRow - t1) > 1) ok = false;
+    grid.SetSort(Col("Ghi chú"), false); P(10);
+    grid.TopRow = 20; grid.Select(30, Col("Ghi chú")); P(5);
+    var t2 = grid.TopRow; var r2 = grid.VR; Del();
+    Console.WriteLine($"[v260] đang sắp xếp: TopRow {t2} → {grid.TopRow}, dòng nhìn thấy {r2} → {grid.VR}");
+    if (grid.VR != r2 || Math.Abs(grid.TopRow - t2) > 1) ok = false;
+    grid.SetSort(-1, null); P(5);
+    grid.TopRow = 100000; grid.UpdateScrollPublic(); P(5);   // cuộn hết cỡ xuống đáy (kể cả dòng trống dự phòng)
+    var t3 = grid.TopRow; grid.Select(grid.TopRow + 3, Col("Ghi chú")); P(5); var r3 = grid.VR; Del();
+    Console.WriteLine($"[v260] cuộn đáy: TopRow {t3} → {grid.TopRow}, dòng nhìn thấy {r3} → {grid.VR}");
+    if (grid.VR != r3 || grid.TopRow < t3 - 1) ok = false;
+    Snap(main, "v260-xoa-dong-giu-vi-tri");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v260) — ĐẠT: " : "Xong (v260) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.116: SHOTS_ONLY=v209 — Nhập liệu kiểm kê: gõ lô "22.05 L16" → "22.05.<năm> L16"; ô tự điền (Ngày nhập) khóa tạm: gõ không sửa, nhấn đúp mới sửa. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v209")
 {
