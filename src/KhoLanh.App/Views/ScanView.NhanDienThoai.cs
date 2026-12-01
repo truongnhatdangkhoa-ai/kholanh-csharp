@@ -44,11 +44,16 @@ public sealed partial class ScanView
         DockPanel.SetDock(help, Dock.Top); help.Margin = new Thickness(0, 0, 0, 6); dock.Children.Add(help);
         DockPanel.SetDock(_nStatus, Dock.Bottom); _nStatus.Margin = new Thickness(0, 6, 0, 0); dock.Children.Add(_nStatus);
         dock.Children.Add(_ng);
+        return dock;
+    }
+
+    /// <summary>Gắn sự kiện tab — gọi SAU khi <c>_tabs</c> đã dựng (BuildNhan chạy lúc dựng danh sách tab, khi đó _tabs còn null → lỗi 1.227 "không mở được Scan").</summary>
+    private void WireNhan()
+    {
         _nTimer.Tick += (_, _) => { if (_tabs.SelectedIndex == 2 && IsEffectivelyVisible) _ = RefreshNhan(false); };
         AttachedToVisualTree += (_, _) => { _nTimer.Start(); };
         DetachedFromVisualTree += (_, _) => _nTimer.Stop();
         _tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _tabs) && _tabs.SelectedIndex == 2) _ = RefreshNhan(true); };
-        return dock;
     }
 
     private async Task RefreshNhan(bool say)

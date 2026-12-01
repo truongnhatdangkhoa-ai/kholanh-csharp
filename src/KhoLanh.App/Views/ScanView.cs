@@ -106,6 +106,7 @@ public sealed partial class ScanView : UserControl, IPage
             Delete = async it => { var ok = await Ui.Run(this, () => Store.Delete(it.Id)); return ok; },
         })),
             ("Nhận từ điện thoại", BuildNhan()));
+        WireNhan();
         Content = _tabs;
 
         DragDrop.SetAllowDrop(this, true);

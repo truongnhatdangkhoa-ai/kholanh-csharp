@@ -138,7 +138,6 @@ public sealed partial class KiemKeView : UserControl, IPage
         {
             Items =
             {
-                new TabItem { Header = "⚡ Kiểm kê nhanh", Content = BuildNhanh() },
                 new TabItem { Header = "Đối chiếu An An", Content = BuildAn() },
                 new TabItem { Header = "Số liệu kiểm kê", Content = BuildPages() },
                 new TabItem { Header = "Đối chiếu kế toán", Content = BuildKt() },
@@ -264,15 +263,33 @@ public sealed partial class KiemKeView : UserControl, IPage
     {
         switch (_tabs.SelectedIndex)
         {
-            case 0: RenderNhanh(); break;
-            case 1: RenderAn(); break;
-            case 2: RenderPages(); break;
-            case 3: RenderKt(); break;
-            case 4: RenderGui(); break;
-            case 5: RenderVt(); break;
-            case 6: RenderOrders(); break;
-            case 7: RenderChot(); break;
+            case 0: RenderAn(); break;
+            case 1: RenderPages(); break;
+            case 2: RenderKt(); break;
+            case 3: RenderGui(); break;
+            case 4: RenderVt(); break;
+            case 5: RenderOrders(); break;
+            case 6: RenderChot(); break;
         }
+    }
+
+    /// <summary>1.228: nguồn tồn = file người dùng nạp (mẫu file Tồn kho An An) — chuyển từ chế độ Kiểm kê nhanh đã bỏ.</summary>
+    private async Task PickStockFile()
+    {
+        var top = TopLevel.GetTopLevel(this); if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = "Chọn file tồn kho (mẫu Tồn kho An An)", AllowMultiple = false,
+            FileTypeFilter = new[] { new Avalonia.Platform.Storage.FilePickerFileType("Excel / CSV") { Patterns = new[] { "*.xlsx", "*.xlsm", "*.xls", "*.csv" } } },
+        });
+        var path = files.Select(f => Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(f)).FirstOrDefault(p => p is not null);
+        if (path is null) return;
+        var name = System.IO.Path.GetFileName(path);
+        (List<string> Headers, List<string[]> Rows) pr;
+        try { pr = await Task.Run(() => { var bk = Core.TonKho.SheetText.Read(path); var r = Core.TonKho.AnAnData.Prepare(bk.SheetNames.Count > 0 ? bk.Sheets[bk.SheetNames[0]] : new List<string[]>()); return (r.Headers, r.Rows); }); }
+        catch (Exception e) { await Ui.Message(this, "Không đọc được " + name + ": " + Ui.Describe(e)); return; }
+        var dd = Core.TonKho.DataDate.Guess(name);
+        await Act(() => Svc.LoadStockFile(pr.Headers, pr.Rows, name, dd), "Đã nạp tồn kho từ " + name);
     }
 
     // =====================================================================================
@@ -360,6 +377,7 @@ public sealed partial class KiemKeView : UserControl, IPage
         var srcRow = new ToolRow { Margin = new Thickness(0, 4, 0, 0) };
         srcRow.Children.Add(Label("Đối chiếu với", true)); srcRow.Children.Add(_src);
         _src.SelectionChanged += async (_, _) => { if (_loading) return; var want = _src.SelectedIndex == 1 ? "snap" : "live"; if (want != Svc.StockSrc && !await Act(() => Svc.SetStockSrc(want))) { _loading = true; _src.SelectedIndex = Svc.StockSrc == "snap" ? 1 : 0; _loading = false; } };
+        if (_edit) srcRow.Children.Add(Btn("📂 Nạp file tồn…", async () => await PickStockFile(), tip: "Nạp file tồn của bạn (đọc theo mẫu file Tồn kho An An) làm nguồn đối chiếu — không ghi đè module Tồn kho An An"));
         if (_edit) srcRow.Children.Add(Btn("📸 Chụp tồn kho", async () => { if (await Ui.Confirm(this, $"Chụp Tồn kho An An hiện tại ({Svc.StockFile}, ngày {Svc.StockDate}) làm bản cố định để đối chiếu? Nạp file tồn mới sau đó sẽ không làm đổi kết quả đối chiếu.", "Chụp tồn kho", "Chụp")) await Act(() => Svc.SnapStock(), "Đã chụp tồn kho"); },
             tip: "Giữ cố định số tồn lúc kiểm kê — nạp file tồn mới sau đó không làm đổi đối chiếu"));
         _chot.LostFocus += async (_, _) => { var v = (_chot.Text ?? "").Trim(); if (_loading || v == Svc.ChotDate || !_edit) return; if (!await Act(() => Svc.SetChotDate(v), "Đã đặt ngày chốt tồn")) { _loading = true; _chot.Text = Svc.ChotDate; _loading = false; } };
@@ -401,12 +419,12 @@ public sealed partial class KiemKeView : UserControl, IPage
     private void RenderTodo()
     {
         _todo.Children.Clear(); var s = Svc.Summary;
-        if (Svc.Lines.Count == 0) { _todo.Children.Add(Label("📝 Chưa có số liệu kiểm kê — chọn trang ở tab “Số liệu kiểm kê”.", fg: Warn)); _todo.Children.Add(Btn("Mở Số liệu kiểm kê", () => _tabs.SelectedIndex = 2)); }
+        if (Svc.Lines.Count == 0) { _todo.Children.Add(Label("📝 Chưa có số liệu kiểm kê — chọn trang ở tab “Số liệu kiểm kê”.", fg: Warn)); _todo.Children.Add(Btn("Mở Số liệu kiểm kê", () => _tabs.SelectedIndex = 1)); }
         if (Svc.Stock.Count == 0) _todo.Children.Add(Label("📦 Chưa có Tồn kho An An — nạp file ở module Tồn kho An An.", fg: Warn));
         if (s.Auto > 0 && _edit && !Svc.Locked)
             _todo.Children.Add(Btn($"🪄 Sửa {s.Auto} mã kiểm kê gõ sai theo mã An An", async () => await FixAll(), tip: "Cặp mã chỉ khác 1–2 ký tự và cùng số kg — đổi mã ở trang Nhập liệu nguồn"));
         if (Svc.Adj.NReview > 0) _todo.Children.Add(Label($"⚠ {Svc.Adj.NReview} phát sinh nhập / xuất cần rà (ngày trống / trước ngày đếm / xuất quá số có) — chọn mã để xem.", fg: Warn));
-        if (Svc.Recounts.Count > 0 && !Svc.LatestOnly) _todo.Children.Add(Btn($"⚠ {Svc.Recounts.Count} nhóm đếm ở 2 ngày — xem", () => _tabs.SelectedIndex = 2));
+        if (Svc.Recounts.Count > 0 && !Svc.LatestOnly) _todo.Children.Add(Btn($"⚠ {Svc.Recounts.Count} nhóm đếm ở 2 ngày — xem", () => _tabs.SelectedIndex = 1));
     }
     private List<Row> AnFiltered()
     {
