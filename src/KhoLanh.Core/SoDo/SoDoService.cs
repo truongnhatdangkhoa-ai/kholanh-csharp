@@ -420,10 +420,10 @@ public sealed class SoDoService
     /// <summary>1.231: cột Số lượng ở phiếu in bỏ chữ «kiện» ("50 kiện" → "50"); đơn vị gói vẫn giữ để khỏi nhầm.</summary>
     public static string SlKhongDonVi(string sl) => System.Text.RegularExpressions.Regex.Replace(sl ?? "", @"\s+kiện\s*$", "");
 
-    /// <summary>1.232: tổng 1 vị trí cho phiếu in — «số lượng · kg» (gói đổi ra kiện theo Quy cách, thiếu quy cách thì ghi riêng «+ n gói»); over = có nhóm cùng mặt hàng + size vượt <see cref="SoDoCore.KienMax"/> kiện.</summary>
+    /// <summary>1.232: tổng 1 vị trí cho phiếu in — 1.235: chỉ «Tổng: n» kiện, không ghi kg; (gói đổi ra kiện theo Quy cách, thiếu quy cách thì ghi riêng «+ n gói»); over = có nhóm cùng mặt hàng + size vượt <see cref="SoDoCore.KienMax"/> kiện.</summary>
     public (string Text, bool Over) PosTotal(IReadOnlyList<KkLine> run)
     {
-        double kien = 0, goiRieng = 0, kg = 0; var byGrp = new Dictionary<string, double>(); var any = false;
+        double kien = 0, goiRieng = 0; var byGrp = new Dictionary<string, double>(); var any = false;
         foreach (var x in run)
         {
             if (!x.Known || x.Ma == "trống" || SlParse(x.Sl) is not { } q) continue;
@@ -433,11 +433,10 @@ public sealed class SoDoService
             var k1 = isGoi ? (gk > 0 ? q.N / gk : 0) : q.N;
             if (isGoi && gk == 0) goiRieng += q.N; else kien += k1;
             if (k1 > 0) { var key = x.G.Length > 0 ? x.G : x.Lb + "|" + x.Ma; byGrp[key] = byGrp.GetValueOrDefault(key) + k1; }
-            if (SlParse(x.Tl) is { } w) kg += w.N * q.N;
         }
         if (!any) return ("", false);
         var qty = Nf(Math.Round(kien, 1)) + (goiRieng > 0 ? " + " + Nf(goiRieng) + " gói" : "");
-        return (qty + " · " + Nf(Math.Round(kg, 1), 1) + " kg", byGrp.Values.Any(v => v > SoDoCore.KienMax));
+        return ("Tổng: " + qty, byGrp.Values.Any(v => v > SoDoCore.KienMax));   // 1.235: chỉ tổng số kiện (không kg)
     }
 
     /// <summary>Excel phiếu in vị trí: mỗi dãy 1 sheet, Times New Roman 15, viền sẵn, A4 đứng vừa 1 trang ngang.</summary>
@@ -460,7 +459,7 @@ public sealed class SoDoService
             var sub = "Ngày: " + ngay + " · " + (k.Mode == "rong" ? "Vị trí trống — ghi tay" : k.Mode == "trong" ? "Phiếu trống" : "Theo sổ sách" + (DataDate.Length > 0 ? " (dữ liệu ngày " + DataDate + ")" : ""));
             ws.Cell(1, 1).Value = title; ws.Range(1, 1, 1, nc).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Row(1).Height = 24;
             ws.Cell(2, 1).Value = sub; ws.Range(2, 1, 2, nc).Merge(); ws.Row(2).Height = 21;
-            var head = hasTot ? new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Tổng vị trí", "Kiểm kê", "Ghi chú" } : new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" };   // 1.231: Tr.lượng cho gọn + cột Kiểm kê (ghi tay)
+            var head = hasTot ? new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Tổng VT", "Kiểm kê", "Ghi chú" } : new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" };   // 1.231: Tr.lượng cho gọn + cột Kiểm kê (ghi tay)
             for (var c = 0; c < nc; c++) { var h = ws.Cell(3, c + 1); h.Value = head[c]; h.Style.Font.Bold = true; h.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8E8E8"); h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
             ws.Row(3).Height = 24;
             var r = 4;
@@ -489,7 +488,7 @@ public sealed class SoDoService
             else
             {
                 ws.Columns(1, 4).AdjustToContents(3, last); foreach (var col in ws.Columns(1, 4)) col.Width = Math.Max(col.Width * 1.1, 10);
-                if (hasTot) ws.Column(cTot).Width = 19;
+                if (hasTot) ws.Column(cTot).Width = 13;
                 ws.Column(cKk).Width = 16; ws.Column(cGh).Width = 24;   // 2 cột ghi tay (Kiểm kê, Ghi chú) để trống rộng
             }
             ws.SheetView.FreezeRows(3);
