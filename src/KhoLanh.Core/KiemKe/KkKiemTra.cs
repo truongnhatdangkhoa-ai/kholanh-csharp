@@ -70,6 +70,9 @@ public static class KkKiemTra
     /// Kiểm tra <paramref name="rows"/> dòng. <paramref name="viTriCo"/>: mã vị trí chuẩn (TG1.A.01.1.1) có trong Sơ đồ kho không — null = bỏ qua (chưa nạp / chưa cấu hình);
     /// <paramref name="maCo"/>: mã hàng có trong Tồn kho An An / Danh mục không — null = bỏ qua.
     /// </summary>
+    /// <summary>1.246: người dùng bỏ cảnh báo «dòng trùng» (cùng Vị trí + Mã hàng) — mặc định tắt; vị trí lạ / mã lạ / số lỗi vẫn báo.</summary>
+    public static bool BaoTrung { get; set; }
+
     public static KetQua Check(int rows, Func<int, int, string> get, Cot cot, Func<string, bool>? viTriCo = null, Func<string, bool>? maCo = null)
     {
         var o = new KetQua();
@@ -86,7 +89,7 @@ public static class KkKiemTra
                 l.Add(r);
             }
         var dup = new Dictionary<int, List<int>>();
-        foreach (var l in groups.Values) if (l.Count > 1) foreach (var r in l) dup[r] = l;
+        if (BaoTrung) foreach (var l in groups.Values) if (l.Count > 1) foreach (var r in l) dup[r] = l;
 
         for (var r = 0; r < rows; r++)
         {

@@ -429,7 +429,7 @@ public partial class EntryView : UserControl, IPage
     /// <summary>Nạp cột trang + cột ẩn màu ô (cuối, rộng 0); cột công thức chỉ đọc (tự tính).</summary>
     private void LoadModel(IEnumerable<GridColumn> cols, IEnumerable<string[]> rows)
     {
-        var list = cols.Select(c => { var x = c.Clone(); x.ReadOnly = c.Formula.Length > 0; return x; }).ToList();
+        var list = cols.Select(c => { var x = c.Clone(); x.ReadOnly = c.Formula.Length > 0; if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
         list.Add(new GridColumn(EntryService.ColorKey, "", 0) { ReadOnly = true });
         _model.Load(list, rows);
     }
