@@ -197,6 +197,10 @@ public sealed partial class LichXuatService
                     kg += w > 0 ? q * w : net;
                     if (mi >= 0 && q != 0 && r[mi].Trim().Length > 0) ma.Add(r[mi].Trim().ToUpperInvariant());
                 }
+                // 1.241: cộng theo CÁC MODULE của An An (đúng số ở An An › Báo Cáo › Tổng Tồn, mỗi dòng 1 lần) — cộng thẳng mọi dòng của file
+                // từng ra gần gấp đôi khi file có dòng tổng / dòng lặp. Không tính được theo module thì dùng cách cộng mọi dòng như cũ.
+                var mods = d.TongTonRows().Where(r => !r.Manual && r.Weight is not null).ToList();
+                if (mods.Count > 0) kg = mods.Sum(r => r.Weight ?? 0);
                 a = new(kg, ma.Count, d.DataDate, true);
             }
         }

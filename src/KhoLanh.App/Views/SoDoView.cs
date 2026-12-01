@@ -95,6 +95,7 @@ public sealed partial class SoDoView : UserControl, IPage
         new("d", "Dãy", 44) { ReadOnly = true }, new("vt", "Vị trí", 118), new("ma", "Mã hàng", 215),
         new("tl", "Trọng lượng", 95),   // 1.213: cột riêng (1.133 từng ẩn vì nhãn rút gọn đã kèm quy cách; nay nhãn chỉ còn "NL 90")
         new("sl", "Số lượng", 95), new("ghi", "Ghi chú", 280), new("mv", "Đề xuất chuyển", 130) { ReadOnly = true },
+        new("lo", "Lô (tham khảo)", 230) { ReadOnly = true },   // 1.241: chỉ để xem / đối chiếu số gói, KHÔNG xuất Excel
     };
 
     public SoDoView()
@@ -734,13 +735,15 @@ public sealed partial class SoDoView : UserControl, IPage
             return qq.Length == 0 || (x.Key + " " + x.Ten + " " + Svc.Label(x.Key, x.Ten)).ToLowerInvariant().Contains(qq);
         }).ToList();
         _qRows = rows.Select(x => (x.Key, x.Ten)).ToList();
+        // 1.241: lô của từng mã (tối đa 3 lô khác nhau) để đối chiếu — lô của một số mã có ghi sẵn số gói
+        var loOf = Svc.B.Pos.SelectMany(p => p.It).Where(i => i.Lo.Length > 0).GroupBy(i => i.Ma).ToDictionary(g => g.Key, g => { var d = g.Select(i => i.Lo).Distinct().ToList(); return string.Join("  |  ", d.Take(3)) + (d.Count > 3 ? $"  (+{d.Count - 3} lô)" : ""); });
         var data = rows.Select(x =>
         {
             var q = Svc.QcOf(x.Key);
             return new[]
             {
                 x.Key, Svc.Label(x.Key, x.Ten), x.Ten, GoiY(x.Ten)?.Text ?? "", q is { Saved: true } ? q.Dv : "", q is { Saved: true, Gk: > 0 } ? q.Gk.ToString(CultureInfo.InvariantCulture) : "",
-                x.N.ToString(CultureInfo.InvariantCulture), HasQc(q) ? "Đã lưu " + Ts(q!.Ts) : "Chưa có",
+                x.N.ToString(CultureInfo.InvariantCulture), HasQc(q) ? "Đã lưu " + Ts(q!.Ts) : "Chưa có", loOf.GetValueOrDefault(x.Key, ""),
             };
         }).ToList();
         _loading = true;
@@ -749,6 +752,7 @@ public sealed partial class SoDoView : UserControl, IPage
             new GridColumn("ma", "Mã hàng", 190) { ReadOnly = true }, new GridColumn("rg", "Mã rút gọn", 170) { ReadOnly = true }, new GridColumn("ten", "Tên hàng", 300) { ReadOnly = true },
             new GridColumn("gy", "Gợi ý theo tên", 105) { ReadOnly = true }, new GridColumn("dv", "Đơn vị ✎", 75) { ReadOnly = !_edit }, new GridColumn("gk", "Gói/kiện ✎", 80, "number") { ReadOnly = !_edit },
             new GridColumn("n", "Số dòng tồn", 85, "number") { ReadOnly = true }, new GridColumn("st", "Trạng thái", 140) { ReadOnly = true },
+            new GridColumn("lo", "Lô (tham khảo)", 330) { ReadOnly = true },
         }, data);
         _qm.ReadOnly = !_edit;
         _loading = false;
@@ -964,7 +968,7 @@ public sealed partial class SoDoView : UserControl, IPage
     private void KkRender(int keepRow = -1)
     {
         _kRows = _k is null ? new() : _k.Visible().Select(x => (x.Pi, x.L)).ToList();
-        var rows = _kRows.Select(x => new[] { Two(_k!.Pages[x.Pi].N), x.L.Code, x.L.Ma == "trống" ? "" : x.L.Ma, x.L.Tl, x.L.Sl, x.L.Ghi, x.L.Mv }).ToList();
+        var rows = _kRows.Select(x => new[] { Two(_k!.Pages[x.Pi].N), x.L.Code, x.L.Ma == "trống" ? "" : x.L.Ma, x.L.Tl, x.L.Sl, x.L.Ghi, x.L.Mv, x.L.Lo }).ToList();
         _loading = true;
         _km.Load(KkCols, rows);
         _loading = false;
