@@ -154,7 +154,17 @@ public sealed partial class SoDoView : UserControl, IPage
         _status.IsVisible = false;
         _status.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) _status.IsVisible = !string.IsNullOrEmpty(_status.Text); };
         var infoRow = new DockPanel(); DockPanel.SetDock(tools, Dock.Right); infoRow.Children.Add(tools); infoRow.Children.Add(infoLeft);
-        top.Children.Add(infoRow); top.Children.Add(row1); top.Children.Add(_lockBar); top.Children.Add(_kpi);
+        // 1.236: nút Thu gọn — ẩn Kho / Khu, cảnh báo khóa, thẻ số để bảng / sơ đồ bên dưới có thêm chỗ (nhớ theo tài khoản)
+        var hdr = new StackPanel { Spacing = 5 };
+        hdr.Children.Add(row1); hdr.Children.Add(_lockBar); hdr.Children.Add(_kpi);
+        var colKey = "ui_sodo_gon:" + (App.Services.Session.Username ?? "").ToLowerInvariant();
+        bool gon; try { gon = App.Services.Settings.Get(colKey, "0") == "1"; } catch { gon = false; }
+        var bGon = new Button { FontSize = 12.5, Padding = new Thickness(10, 4) };
+        void ApplyGon() { hdr.IsVisible = !gon; bGon.Content = gon ? "▸ Mở rộng đầu trang" : "▾ Thu gọn"; ToolTip.SetTip(bGon, gon ? "Hiện lại Kho / Khu và các thẻ số" : "Ẩn Kho / Khu và các thẻ số để thấy bảng giá trị rộng hơn"); }
+        bGon.Click += (_, _) => { gon = !gon; ApplyGon(); try { App.Services.Settings.Set(colKey, gon ? "1" : "0"); } catch { } };
+        ApplyGon();
+        tools.Children.Insert(0, bGon);
+        top.Children.Add(infoRow); top.Children.Add(hdr);
         var root = new DockPanel();
         DockPanel.SetDock(top, Dock.Top);
         root.Children.Add(top); root.Children.Add(_tabs);
