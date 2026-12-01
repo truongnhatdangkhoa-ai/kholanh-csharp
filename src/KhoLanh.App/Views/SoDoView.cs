@@ -105,10 +105,11 @@ public sealed partial class SoDoView : UserControl, IPage
         _qg = new SheetGrid(_qm) { SpareRows = 0, CellBackground = QcBg };
         _qm.Changed += () => { if (!_loading) QcInfo(); };
         _kg = new SheetGrid(_km) { SpareRows = 0, CellBackground = KkBg };
+        _kg.DoubleTapped += (_, _) => { if (_kg.Col == 6 && KkCur() is { Mv.Length: > 0 }) KkMoveOne(); };   // 1.232: bấm đúp ô «Đề xuất chuyển» = chuyển nhanh dòng đó
         _km.Changed += () => { if (!_loading) KkFromGrid(); };
         _bMerge = Btn("Gộp size", KkMerge, tip: "Trong cùng vị trí: các dòng cùng nhãn size + cùng trọng lượng + cùng đơn vị → cộng thành 1 dòng");
-        _bMove = Btn("Chuyển dòng đang chọn", KkMoveOne, tip: "Chuyển nhóm hàng của dòng đang chọn sang ô trống đề xuất (chỉ trên phiếu)");
-        _bMoveAll = Btn("Chuyển tất cả đề xuất", KkMoveAll);
+        _bMove = ToolRow.Pin(Btn("Chuyển dòng chọn", KkMoveOne, tip: "Chuyển nhóm hàng của dòng đang chọn sang ô trống đề xuất (chỉ trên phiếu). Cách nhanh: bấm đúp vào ô «Đề xuất chuyển» của dòng."));
+        _bMoveAll = ToolRow.Pin(Btn("⚡ Chuyển nhanh theo đề xuất", KkMoveAll, tip: "Chuyển TẤT CẢ nhóm hàng có đề xuất (dòng vàng) sang ô trống đề xuất trên phiếu — hoàn lại được bằng nút Hoàn tác"));   // 1.232: ghim, không bị đẩy vào ⋯ Thêm
         _bUndo = Btn("↶ Hoàn tác", KkUndo);
         _map.Picked += p => Pick(p, fromMap: true);
         _map.CellText = p => KkCellText(p) ?? CellText(p);
@@ -834,7 +835,7 @@ public sealed partial class SoDoView : UserControl, IPage
         foreach (var c in new[] { _kKhu, _kDay, _kMode })
             c.SelectionChanged += async (_, _) => { if (!_loading) await KkSelChanged(); };
         var b2 = bar;   // 1.50: chung 1 thanh (tự xuống dòng khi hẹp) thay vì 2 dòng + dòng ghi chú
-        b2.Children.Add(_bMerge); b2.Children.Add(_bMove); b2.Children.Add(_bMoveAll); b2.Children.Add(_bUndo);
+        b2.Children.Add(_bMoveAll); b2.Children.Add(_bMove); b2.Children.Add(_bMerge); b2.Children.Add(_bUndo);
         _kSoOnly.AddRange(new Control[] { _bMerge, _bMove, _bMoveAll });
         b2.Children.Add(Btn("+ Thêm dòng", KkAddRow, tip: "Thêm 1 dòng cùng vị trí ngay dưới dòng đang chọn"));
         b2.Children.Add(Btn("− Xóa dòng", KkDelRows, danger: true));
@@ -962,7 +963,7 @@ public sealed partial class SoDoView : UserControl, IPage
         if (_k is null) { _kInfo.Text = "Chọn khu / dãy để tạo phiếu."; _bMerge.IsEnabled = _bMove.IsEnabled = _bMoveAll.IsEnabled = _bUndo.IsEnabled = false; return; }
         var merge = SoDoService.MergeCount(_k); var mv = _k.MoveCount;
         _bMerge.Content = merge > 0 ? $"Gộp size ({merge})" : "Gộp size"; _bMerge.IsEnabled = merge > 0;
-        _bMoveAll.Content = mv > 0 ? $"Chuyển tất cả đề xuất ({mv})" : "Chuyển tất cả đề xuất"; _bMoveAll.IsEnabled = mv > 0; _bMove.IsEnabled = mv > 0;
+        _bMoveAll.Content = mv > 0 ? $"⚡ Chuyển nhanh theo đề xuất ({mv})" : "⚡ Chuyển nhanh theo đề xuất"; _bMoveAll.IsEnabled = mv > 0; _bMove.IsEnabled = mv > 0;
         _bUndo.IsEnabled = _k.History > 0;
         var lines = _kRows.Count(x => x.L.Ma.Length > 0 && x.L.Ma != "trống");
         _kInfo.Text = $"{KhoLabel(_k.Kho)} · Khu {_k.Khu} · {(_k.D == 0 ? _k.Pages.Count + " dãy" : "Dãy " + Two(_k.D))} · {(_k.Mode == "rong" ? "vị trí trống để ghi tay" : _k.Mode == "trong" ? "phiếu trắng mọi vị trí" : "theo sổ sách")} · {_kRows.Count} dòng{(_k.Blank ? "" : $", {lines} dòng có hàng")}"
