@@ -78,15 +78,18 @@ public sealed class CuoiKyView : UserControl, IPage
         var listTop = new StackPanel { Spacing = 6 }; listTop.Children.Add(_kpi); listTop.Children.Add(filterRow);
         var listPane = new DockPanel(); DockPanel.SetDock(listTop, Dock.Top); listPane.Children.Add(listTop); listPane.Children.Add(Framed(_g, new Thickness(0, 6, 0, 0)));
         var right = new ScrollViewer { Content = _detail, Padding = new Thickness(10, 0, 6, 0) };
-        var split = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,3*,6,2*") };
-        split.Children.Add(left); Grid.SetColumn(listPane, 1); split.Children.Add(listPane);
-        var gs = new GridSplitter { Background = Brushes.Transparent }; Grid.SetColumn(gs, 2); split.Children.Add(gs);
-        Grid.SetColumn(right, 3); split.Children.Add(right);
+        // 1.286: khung nạp file nguồn nằm ở tab «Dữ liệu nguồn» (cùng nơi xem / sửa số liệu nguồn); tab Đối chiếu chỉ còn danh sách + chi tiết
+        var split = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,6,2*") };
+        split.Children.Add(listPane);
+        var gs = new GridSplitter { Background = Brushes.Transparent }; Grid.SetColumn(gs, 1); split.Children.Add(gs);
+        Grid.SetColumn(right, 2); split.Children.Add(right);
+        var srcTab = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        srcTab.Children.Add(left); var srcEdit = BuildSrcData(); Grid.SetColumn(srcEdit, 1); srcTab.Children.Add(srcEdit);
 
         _tabs.ItemsSource = new[]
         {
             new TabItem { Header = "Đối chiếu", Content = split },
-            new TabItem { Header = "Dữ liệu nguồn", Content = BuildSrcData() },
+            new TabItem { Header = "Dữ liệu nguồn", Content = srcTab },
             new TabItem { Header = "Lịch sử xử lý", Content = new ScrollViewer { Content = _hist } },
             new TabItem { Header = "Kiểm tra dữ liệu", Content = new ScrollViewer { Content = _checks } },
         };
