@@ -3550,6 +3550,18 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dm") { DmScene(); s.Lan
     var scan = main.PageHost.GetVisualDescendants().OfType<ScanView>().First();
     var t = scan.AddFiles(new List<string> { photo, photo }); for (var i = 0; i < 300 && !t.IsCompleted; i++) { Thread.Sleep(30); Pump(); }
     Wait(2500); Snap(main, "51-scan-ket-qua");
+    {   // 1.260: con lăn trên khung xem = thu phóng
+        var bfz = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var zs = (Slider)typeof(ScanView).GetField("_zoom", bfz)!.GetValue(scan)!;
+        var zsv = (ScrollViewer)typeof(ScanView).GetField("_imgScroll", bfz)!.GetValue(scan)!;
+        var z0 = zs.Value; var zc = zsv.TranslatePoint(new Point(zsv.Bounds.Width / 2, zsv.Bounds.Height / 2), main)!.Value;
+        main.MouseMove(zc); main.MouseWheel(zc, new Vector(0, 2)); Wait(400);
+        var z1 = zs.Value; main.MouseWheel(zc, new Vector(0, -4)); Wait(400); var z2 = zs.Value;
+        var okz = z1 > z0 && z2 < z1;
+        Console.WriteLine($"[SCAN-ZOOM] {z0:0.00} → lăn lên {z1:0.00} → lăn xuống {z2:0.00} {(okz ? "ĐẠT" : "HỎNG")}");
+        zs.Value = 1; Wait(300);
+        if (!okz) { s.Lan.Dispose(); Environment.Exit(1); }
+    }
     var cropBtn = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == "Chỉnh khung cắt");
     cropBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Wait(800); Snap(main, "51-scan-khung-cat");
     var modeBtn = main.PageHost.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == "Màu");
