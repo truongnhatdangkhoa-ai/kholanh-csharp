@@ -606,11 +606,13 @@ public sealed class SoDoService
     private static readonly Regex ReLo = new(@"(?:^|·|\s)lô\s+(\S+)", RegexOptions.IgnoreCase);
 
     /// <summary>Tạo trang Nhập liệu (mẫu Kiểm kê) cho 1 dãy: số lượng điền sẵn theo sổ sách để nhập số thực.</summary>
-    public EntryService.PageInfo ToNhapLieu(string kho, string khu, int n)
+    /// <summary>1.270: nếu có phiếu in đang mở (đã «Chuyển nhanh theo đề xuất» / Gộp size…) thì lấy vị trí + dòng THEO PHIẾU, không lấy lại vị trí mặc định của sổ.</summary>
+    public EntryService.PageInfo ToNhapLieu(string kho, string khu, int n, KkSheet? sheet = null)
     {
         RequireView();
         var rows = KkRows(B.Pos, kho, khu, n);
         if (rows.Count == 0) throw new BusinessException("Dãy này không có vị trí.");
+        if (sheet is { Mode: "so" } && sheet.Kho == kho && sheet.Khu == khu) rows = RowsFromSheet(sheet, rows, kho, khu, n);
         var tpl = EntryService.BuiltIn.First(t => t.Id == "kiem-ke");
         var name = NlName(kho, khu, n) + " " + DateTime.Today.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
         var page = _entry.Create(name, tpl);
@@ -637,6 +639,22 @@ public sealed class SoDoService
         page = _entry.Save(page, page.Columns, data);
         Log("tạo trang Nhập liệu kiểm kê", name);
         return page;
+    }
+
+    /// <summary>Dòng Nhập liệu theo phiếu in (vị trí đã chuyển / dòng đã gộp), trọng lượng + tên lấy từ sổ gốc theo (mã, lô).</summary>
+    private List<KkRow> RowsFromSheet(KkSheet k, List<KkRow> bas, string kho, string khu, int n)
+    {
+        var tl = new Dictionary<string, double>();
+        foreach (var r in bas) if (r.Known) tl.TryAdd(KeyMa(r.Ma) + "|" + r.Lo, r.Tl);
+        var o = new List<KkRow>();
+        foreach (var l in k.Pages.SelectMany(pg => pg.Rows))
+        {
+            var pr = Parse(l.Code); if (pr is null || pr.Kho != kho || pr.Khu != khu || pr.D != n) continue;
+            if (!l.Known || l.M0.Length == 0) { o.Add(new KkRow { Code = l.Code, Known = false, First = l.First, T = pr.T, K = pr.K }); continue; }
+            var q = SlParse(l.Sl);
+            o.Add(new KkRow { Code = l.Code, Ma = l.M0, Ten = l.T0, Lo = l.Lo, Known = true, First = l.First, T = pr.T, K = pr.K, Sl0 = q?.N ?? 0, Tl = tl.GetValueOrDefault(KeyMa(l.M0) + "|" + l.Lo) });
+        }
+        return o.Count > 0 ? o : bas;
     }
 
     public sealed record ReviewResult(string PageName, int PageRows, List<KkRow> Rows, Review R);

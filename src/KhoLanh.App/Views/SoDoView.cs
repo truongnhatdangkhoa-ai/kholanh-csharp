@@ -1130,7 +1130,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
     {
         if (await KkPickDay("Chuyển sang Nhập liệu") is not { } d) return;
         var name = "";
-        if (!await Act(() => name = Svc.ToNhapLieu(_kho, d.Khu, d.D).Name)) return;
+        if (!await Act(() => name = Svc.ToNhapLieu(_kho, d.Khu, d.D, _k).Name)) return;
         await Ui.Message(this, $"Đã tạo trang Nhập liệu “{name}” (mẫu Kiểm kê), số lượng điền sẵn theo sổ sách.\n\nMở module Nhập liệu, sửa cột “Số thùng” theo số đếm thực tế (thêm dòng cho hàng ngoài sổ), rồi quay lại bấm “Rà soát chênh lệch”.", "Đã chuyển sang Nhập liệu");
     }
 
