@@ -332,6 +332,24 @@ public class SoDoTests : IDisposable
     }
 
     [Fact]
+    public void Chuyen_sang_Nhap_lieu_lay_vi_tri_da_chuyen_tren_phieu_270()
+    {
+        Seed(Base()); Small();
+        var k = Sd.BuildKk("TG1", "A", 1, "so");
+        var c = k.Pages[0].Rows.Single(r => r.Code == "TG1.A.01.1.1" && r.M0 == KeyMa(C));
+        Assert.Equal("TG1.A.01.1.3", c.Mv);
+        Assert.True(SoDoService.Move(k, c));
+        var page = Sd.ToNhapLieu("TG1", "A", 1, k);
+        var rows = _s.Entry.Load(page);
+        var cols = page.Columns.Select(x => x.Header).ToList(); int cVt = cols.IndexOf("Vị trí"), cMa = cols.IndexOf("Mã hàng");
+        Assert.Contains(rows, r => r[cVt] == "TG1.A.01.1.3" && r[cMa] == C || r[cVt] == "TG1.A.01.1.3" && KeyMa(r[cMa]) == KeyMa(C));
+        Assert.DoesNotContain(rows, r => r[cVt] == "TG1.A.01.1.1" && KeyMa(r[cMa]) == KeyMa(C));
+        // không truyền phiếu → vị trí mặc định như cũ
+        var rows0 = _s.Entry.Load(Sd.ToNhapLieu("TG1", "A", 1));
+        Assert.Contains(rows0, r => r[cVt] == "TG1.A.01.1.1" && KeyMa(r[cMa]) == KeyMa(C));
+    }
+
+    [Fact]
     public void Nhap_lieu_round_trip_and_review()
     {
         Seed(Base()); Small();
