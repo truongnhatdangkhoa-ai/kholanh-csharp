@@ -2248,6 +2248,36 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v259")
     Environment.Exit(ok ? 0 : 1);
 }
 // 1.94: SHOTS_ONLY=v194 — bấm chuột thật ở Nhập liệu: tiêu đề cột = bôi đen cả cột (không sắp xếp), số dòng = bôi đen cả dòng, Ctrl+C chép cả dòng; bảng Nhập liệu không ô tích. Thoát mã 1 nếu hỏng.
+// 1.271: SHOTS_ONLY=loc271 — nút ở tiêu đề cột = sắp xếp (A→Z → Z→A → bỏ), nút lọc ▾ nằm ở dòng tìm kiếm. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loc271")
+{
+    void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var T = typeof(KhoLanh.App.Controls.SheetGrid);
+    var ok = true;
+    main.Navigate("m6"); P(40);
+    var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible && x.Model.ColCount >= 3 && x.Filterable && x.Sortable);
+    double numW = (double)T.GetProperty("NumW", bf)!.GetValue(g)!;
+    var surf = g.GetVisualDescendants().OfType<Control>().First(x => x.GetType().Name == "GridSurface");
+    Avalonia.Point At(double x, double y) => surf.TranslatePoint(new Avalonia.Point(x, y), main)!.Value;
+    void Click(Avalonia.Point p) { main.MouseMove(p, Avalonia.Input.RawInputModifiers.None); main.MouseDown(p, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None); main.MouseUp(p, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None); P(5); }
+    int SortCol() => (int)T.GetProperty("SortCol", bf)!.GetValue(g)!;
+    var showRow = (bool)T.GetProperty("ShowFilterRow", bf)!.GetValue(g)!;
+    double x1 = numW + g.Model.Columns[0].Width + g.Model.Columns[1].Width - 9;
+    Console.WriteLine($"[loc271] dòng tìm kiếm: {showRow}");
+    if (!showRow) ok = false;
+    Snap(main, "20i-nut-sap-xep-o-tieu-de");
+    Click(At(x1, 12)); var a1 = (SortCol(), g.SortDesc);
+    Click(At(x1, 12)); var a2 = (SortCol(), g.SortDesc);
+    Click(At(x1, 12)); var a3 = SortCol();
+    Console.WriteLine($"[loc271] bấm nút tiêu đề cột 2 ba lần: A→Z {a1} · Z→A {a2} · bỏ {a3}");
+    if (a1 != (1, false) || a2 != (1, true) || a3 != -1) ok = false;
+    Click(At(x1, 12)); P(3); Snap(main, "20j-sap-xep-a-z");
+    g.ClearSort();
+    Click(At(x1, 28 + 13)); P(10);   // nút lọc ▾ ở dòng tìm kiếm → mở danh sách lọc
+    Snap(main, "20k-nut-loc-o-dong-tim-kiem");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (loc271) — ĐẠT: " : "Xong (loc271) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v194")
 {
     void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
