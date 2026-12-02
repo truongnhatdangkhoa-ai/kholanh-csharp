@@ -115,21 +115,18 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         // 1.259: «Gộp size ▾» 3 kiểu (người dùng): Thành phẩm tạm · Tất cả phân loại · các loại HLSO (không phải Thành phẩm chính / tạm)
         _bMerge = new Button { Content = "Gộp size ▾", Padding = new Thickness(10, 4), FontSize = 12.5 };
         ToolTip.SetTip(_bMerge, "Trong cùng vị trí: các dòng cùng nhãn size + cùng trọng lượng + cùng đơn vị → cộng thành 1 dòng. Chọn gộp theo phân loại (Tồn kho An An).");
-        var mf = new MenuFlyout();
-        _bMerge.Flyout = mf;
-        mf.Opening += (_, _) =>
+        // 1.262: menu dựng sẵn ĐỦ mục rồi mới mở (trước: Flyout gắn sẵn, mục thêm lúc Opening — trên máy người dùng bấm không hiện gì);
+        // không mở được (nút đang nằm trong «⋯ Thêm», popup lỗi) → hộp chọn thay thế.
+        _bMerge.Click += async (_, _) =>
         {
-            mf.Items.Clear();
-            foreach (var (kind, text) in MergeKinds)
+            try
             {
-                var n = _k is null ? 0 : SoDoService.MergeCount(_k, Svc.MergeKind(kind));
-                var mi = new MenuItem { Header = $"{text} ({n} dòng gộp được)", IsEnabled = n > 0 };
-                var kk = kind; mi.Click += (_, _) => KkMerge(kk);
-                mf.Items.Add(mi);
+                var mf = _mergeFly = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+                foreach (var it in MergeMenuItems()) mf.Items.Add(it);
+                if (_bMerge.IsEffectivelyVisible) { mf.ShowAt(_bMerge); await Task.Delay(250); if (mf.IsOpen) return; mf.Hide(); }
+                await MergeDialog();
             }
-            if (!Svc.TamKnown) mf.Items.Add(new MenuItem { Header = "Chưa có dữ liệu Tồn kho An An — chưa biết phân loại", IsEnabled = false });
-            if (_k is null) mf.Items.Add(new MenuItem { Header = "Chưa có phiếu — chọn khu / dãy (tầng) để tạo phiếu trước", IsEnabled = false });
-            else if (SoDoService.MergeCount(_k) == 0) mf.Items.Add(new MenuItem { Header = "Phiếu này không có dòng nào gộp được (mỗi vị trí chưa có 2 dòng cùng size + trọng lượng + đơn vị)", IsEnabled = false });
+            catch (Exception ex) { await Ui.Message(this, "Không mở được menu Gộp size: " + ex.Message, "Gộp size"); }
         };
         _bMove = ToolRow.Pin(Btn("Chuyển dòng chọn", KkMoveOne, tip: "Chuyển nhóm hàng của dòng đang chọn sang ô trống đề xuất (chỉ trên phiếu). Cách nhanh: bấm đúp vào ô «Đề xuất chuyển» của dòng."));
         _bMoveAll = ToolRow.Pin(Btn("⚡ Chuyển nhanh theo đề xuất", KkMoveAll, tip: "Chuyển TẤT CẢ nhóm hàng có đề xuất (dòng vàng) sang ô trống đề xuất trên phiếu — hoàn lại được bằng nút Hoàn tác"));   // 1.232: ghim, không bị đẩy vào ⋯ Thêm
@@ -1053,6 +1050,34 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
     }
     private SoDoService.KkLine? KkCur() => _kg.Row >= 0 && _kg.Row < _kRows.Count ? _kRows[_kg.Row].L : null;
     private static readonly (string Kind, string Text)[] MergeKinds = { ("tam", "Gộp Thành phẩm tạm"), ("all", "Gộp tất cả phân loại"), ("hlso", "Gộp các loại HLSO (nhập khẩu, gia công, bán thành phẩm… — không gồm Thành phẩm chính / tạm)") };
+    private List<MenuItem> MergeMenuItems()
+    {
+        var o = new List<MenuItem>();
+        foreach (var (kind, text) in MergeKinds)
+        {
+            var n = _k is null ? 0 : SoDoService.MergeCount(_k, Svc.MergeKind(kind));
+            var mi = new MenuItem { Header = $"{text} ({n} dòng gộp được)", IsEnabled = n > 0 };
+            var kk = kind; mi.Click += (_, _) => KkMerge(kk);
+            o.Add(mi);
+        }
+        foreach (var note in MergeNotes()) o.Add(new MenuItem { Header = note, IsEnabled = false });
+        return o;
+    }
+    private List<string> MergeNotes()
+    {
+        var o = new List<string>();
+        if (!Svc.TamKnown) o.Add("Chưa có dữ liệu Tồn kho An An — chưa biết phân loại");
+        if (_k is null) o.Add("Chưa có phiếu — chọn khu / dãy (tầng) để tạo phiếu trước");
+        else if (SoDoService.MergeCount(_k) == 0) o.Add("Phiếu này không có dòng nào gộp được (mỗi vị trí chưa có 2 dòng cùng size + trọng lượng + đơn vị)");
+        return o;
+    }
+    private async Task MergeDialog()
+    {
+        var kinds = MergeKinds.Select(x => (x.Kind, Text: $"{x.Text} ({(_k is null ? 0 : SoDoService.MergeCount(_k, Svc.MergeKind(x.Kind)))} dòng gộp được)")).ToList();
+        var r = await Ui.Choose(this, "Chọn kiểu gộp size cho phiếu đang mở." + (MergeNotes() is { Count: > 0 } n ? "\n" + string.Join("\n", n) : ""), "Gộp size", kinds.Select(k => k.Text).ToList());
+        if (r is { } x) KkMerge(kinds[x.Index].Kind);
+    }
+    private MenuFlyout? _mergeFly;   // menu Gộp size mở gần nhất (công cụ chụp kiểm đã mở)
     private void KkMerge(string kind)
     {
         if (_k is null) return;
