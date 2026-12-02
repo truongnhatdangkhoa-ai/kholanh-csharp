@@ -2287,8 +2287,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "an274")
     var btn = (System.Collections.IDictionary)T.GetField("_buttons", bf)!.GetValue(main)!;
     var hid = T.GetField("_hid", bf)!;
     var canHide = (bool)T.GetProperty("CanHideModules", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
-    Console.WriteLine($"[an274] tài khoản hiện tại = {s.Session.Role}, được ẩn module = {canHide}, nút menu = {btn.Count}");
-    if (canHide == Roles.IsAdmin(s.Session.Role)) ok = false;   // Quản trị không được ẩn
+    Console.WriteLine($"[an274] tài khoản hiện tại = {s.Session.Username} ({s.Session.Role}), được ẩn module = {canHide}, nút menu = {btn.Count}");
+    if (canHide == string.Equals(s.Session.Username, "admin", StringComparison.OrdinalIgnoreCase)) ok = false;   // chỉ tài khoản admin không được ẩn
     var h = (HashSet<string>)hid.GetValue(main)!; h.Add("m6"); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);   // thử cơ chế ẩn (bỏ qua vai trò)
     Console.WriteLine($"[an274] ẩn Nhập liệu → còn nút m6 = {btn.Contains("m6")}, nút Tổng quan = {btn.Contains("lx")}");
     if (btn.Contains("m6") || !btn.Contains("lx")) ok = false;

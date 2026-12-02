@@ -47,7 +47,8 @@ public partial class MainWindow : Window
     // 1.274: tài khoản (trừ Quản trị) tự ẩn / mở module đã được phân quyền khỏi MENU của mình (chỉ ẩn hiển thị, không đổi quyền; mở lại bất cứ lúc nào)
     private HashSet<string> _hid = new();
     private static string HideKey => "ui_an_menu:" + App.Services.Session.Username;
-    private static bool CanHideModules => !Roles.IsAdmin(App.Services.Session.Role);
+    /// <summary>1.276: mọi tài khoản tự ẩn / hiện module được, TRỪ tài khoản tên «admin» (kể cả tài khoản vai Quản trị khác như KHOA).</summary>
+    private static bool CanHideModules => !string.Equals(App.Services.Session.Username, "admin", StringComparison.OrdinalIgnoreCase);
     private void LoadHidden()
     {
         _hid = new();
