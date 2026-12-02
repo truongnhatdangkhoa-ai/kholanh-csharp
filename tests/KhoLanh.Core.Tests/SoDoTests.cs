@@ -176,6 +176,25 @@ public class SoDoTests : IDisposable
     }
 
     [Fact]
+    public void Ma_rut_gon_bo_qua_thanh_pham_chinh_va_tam_257()
+    {
+        // Tồn kho An An: A = Thành Phẩm Chính, C = hàng Tạm (Tôm Giám Sát) → chỉ A giữ mã 21 ký tự khi bật «Mã rút gọn»
+        var hd = new[] { "Mã hàng", "Tên hàng", "Tình trạng", "Khách hàng", "Tồn cuối", "Trọng lượng" };
+        var rows = new[] { new[] { A, TenA, "Thành phẩm", "ABC", "60", "10.8" }, new[] { C, TenC, "Tạm", "", "20", "10.8" } };
+        var data = new JsonArray(rows.Select(r => (JsonNode)new JsonObject(r.Select((v, i) => new KeyValuePair<string, JsonNode?>("c" + i, v)))).ToArray());
+        var meta = new JsonObject { ["headers"] = new JsonArray(hd.Select(h => (JsonNode)h).ToArray()) };
+        _s.Lan.Write("ton-kho-an-an", new Dictionary<string, JsonArray?> { ["LoadData"] = data, ["LoadDataMeta"] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
+        Seed(Base()); Small();
+        Assert.True(Sd.KeepFullMa(A));
+        Assert.False(Sd.KeepFullMa(C));
+        Assert.Equal(A, Sd.ShowMa(A, TenA, true));   // giữ nguyên mã truyền vào
+        Assert.NotEqual(C, Sd.ShowMa(C, TenC, true));
+        var all = new[] { 1, 2 }.SelectMany(d => Sd.BuildKk("TG1", "A", d, "so", rut: true).Pages.SelectMany(p => p.Rows)).Where(r => r.Known).ToList();
+        Assert.Contains(all, r => r.M0 == KeyMa(A) && r.Ma == KeyMa(A));
+        Assert.Contains(all, r => r.M0 == KeyMa(C) && r.Ma != KeyMa(C));
+    }
+
+    [Fact]
     public void Phieu_in_builds_moves_merges_and_undoes()
     {
         Seed(Base().Append((A, TenA, "L9", "TG1.A.02.1.1", 7.0, 10.8)).ToArray()); Small();

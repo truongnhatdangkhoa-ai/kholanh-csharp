@@ -134,11 +134,14 @@ public sealed class SoDoService
 
     // 1.242: chỉ mã thuộc «Thành Phẩm Tạm» (phân loại Tồn kho An An) mới cần khai gói / kiện; mã khác mặc định kiện — không tính là thiếu quy cách.
     public HashSet<string> TamSet { get; private set; } = new();
+    /// <summary>1.257: mã thuộc phân loại Thành Phẩm Chính / Thành Phẩm Tạm (Tồn kho An An) — KHÔNG dùng mã rút gọn, luôn hiện mã 21 ký tự.</summary>
+    public HashSet<string> FullMaSet { get; private set; } = new();
+    public bool KeepFullMa(string ma) => FullMaSet.Contains(KeyMa(ma));
     public bool TamKnown { get; private set; }
     private static readonly Qc ImplicitKien = new() { Dv = "kiện", Gk = 0, Saved = true, Ts = "" };
     private void LoadTam()
     {
-        TamSet = new(); TamKnown = false;
+        TamSet = new(); FullMaSet = new(); TamKnown = false;
         try
         {
             var meta = Read("ton-kho-an-an", "LoadDataMeta"); var mj = meta.Count > 0 && meta[0] is JsonObject mo ? JsonOf(S(mo["data"])) as JsonObject : null;
@@ -146,10 +149,14 @@ public sealed class SoDoService
             var rows = Read("ton-kho-an-an", "LoadData").OfType<JsonObject>().Select(o => Enumerable.Range(0, headers.Count).Select(i => o["c" + i]?.ToString() ?? "").ToArray()).ToList();
             if (rows.Count == 0) return;
             var grp = KiemKe.PhanLoaiM1.Classify(headers, rows, KiemKe.PhanLoaiM1.ManualOf(mj), KiemKe.PhanLoaiM1.CustomOf(Read("ton-kho-an-an", "DieuKienTuThem"))).Primary;
-            foreach (var st in KiemKe.KiemKeCore.MakeStock(headers, rows, grp)) if (st.Nhom == "tptam") TamSet.Add(KeyMa(st.Ma));
+            foreach (var st in KiemKe.KiemKeCore.MakeStock(headers, rows, grp))
+            {
+                if (st.Nhom == "tptam") TamSet.Add(KeyMa(st.Ma));
+                if (st.Nhom is "tptam" or "tpc") FullMaSet.Add(KeyMa(st.Ma));
+            }
             TamKnown = true;
         }
-        catch { TamSet = new(); TamKnown = false; }
+        catch { TamSet = new(); FullMaSet = new(); TamKnown = false; }
     }
     /// <summary>Mã này có cần khai quy cách gói / kiện không (chưa biết phân loại An An → cần như cũ).</summary>
     public bool NeedQc(string ma) => !TamKnown || TamSet.Contains(KeyMa(ma));
@@ -342,9 +349,9 @@ public sealed class SoDoService
     }
     public List<int> DayList(string kho, string khu) { var e = (Config.GetValueOrDefault(kho) ?? new()).FirstOrDefault(x => x.Khu == khu); return e is null ? new() : Enumerable.Range(1, e.D).ToList(); }
     private static string Nf(double v, int d = 2) => v.ToString(d == 3 ? "#,0.###" : "#,0.##", CultureInfo.InvariantCulture);
-    private string KkMa(string ma, string ten, bool rut) => rut && LabelParts(ma, ten).Tag is { Length: > 0 } t ? t : ma;
+    private string KkMa(string ma, string ten, bool rut) => rut && !KeepFullMa(ma) && LabelParts(ma, ten).Tag is { Length: > 0 } t ? t : ma;
     private string KkKg(string ma, string ten, double tl) => LabelParts(ma, ten).Kg is { Length: > 0 } k ? k : tl != 0 ? Nf(tl, 3) + " kg" : "";
-    public string ShowMa(string ma, string ten, bool rut) => rut && Label(ma, ten) is { Length: > 0 } l ? l : ma;
+    public string ShowMa(string ma, string ten, bool rut) => rut && !KeepFullMa(ma) && Label(ma, ten) is { Length: > 0 } l ? l : ma;
 
     /// <summary>Dựng phiếu: theo sổ sách (mỗi mã 1 dòng, ô trống 1 dòng "trống", kèm đề xuất chuyển hàng lẫn size) hoặc phiếu trống (mỗi ô 1 dòng).</summary>
     public KkSheet BuildKk(string kho, string khu, int d, string mode, bool rut = true)
