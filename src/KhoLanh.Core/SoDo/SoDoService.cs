@@ -162,8 +162,8 @@ public sealed class SoDoService
     public bool NeedQc(string ma) => !TamKnown || TamSet.Contains(KeyMa(ma));
     public bool IsImplicitKien(string ma) => TamKnown && !TamSet.Contains(KeyMa(ma)) && !QcMap.ContainsKey(KeyMa(ma));
     public Qc? QcOf(string ma) { var k = KeyMa(ma); return QcMap.TryGetValue(k, out var q) ? q : TamKnown && !TamSet.Contains(k) ? ImplicitKien : null; }
-    /// <summary>1.264: tên có «(x kg x n)» mà x ≥ 5 kg (10 kg, 9 kg…) là kiện lớn — gợi ý quy cách hàng loạt KHÔNG đặt thành gói.</summary>
-    public const double GoiKgMax = 5;
+    /// <summary>1.264: tên có «(x kg x n)» mà x ≥ 6 kg (10 kg, 9 kg…) là kiện lớn — gợi ý quy cách hàng loạt KHÔNG đặt thành gói.</summary>
+    public const double GoiKgMax = 6;
     public string DvOf(string ma) => QcOf(ma)?.Dv ?? "kiện";
 
     /// <summary>(tiền tố, size, nhãn) theo quy tắc size-label.js: mã phải đủ 21 ký tự, size từ ký tự 14–17 (hoặc NN/NNN trong tên).</summary>
@@ -502,6 +502,16 @@ public sealed class SoDoService
         return (qty, byGrp.Values.Any(v => v > SoDoCore.KienMax));   // 1.235: chỉ số kiện, không chữ «Tổng», không kg (1.237) (không kg)
     }
 
+    /// <summary>1.265: khóa nhóm cho «Tổng VT» — khác size / mặt hàng / khách hàng (= khác mã 21 ký tự) thì KHÔNG cộng chung; cùng mã khác lô vẫn cộng.</summary>
+    private static string TotKey(KkLine x) => x.M0.Length > 0 ? KeyMa(x.M0) : x.Ma;
+    /// <summary>Giữ thứ tự vị trí, trong mỗi vị trí gom các dòng cùng <see cref="TotKey"/> đứng liền nhau (ổn định).</summary>
+    public static List<KkLine> GroupForTotal(List<KkLine> lines)
+    {
+        var posOrder = new Dictionary<string, int>(); var grpOrder = new Dictionary<(string, string), int>();
+        foreach (var x in lines) { posOrder.TryAdd(x.Code, posOrder.Count); grpOrder.TryAdd((x.Code, TotKey(x)), grpOrder.Count); }
+        return lines.Select((x, i) => (x, i)).OrderBy(t => posOrder[t.x.Code]).ThenBy(t => grpOrder[(t.x.Code, TotKey(t.x))]).ThenBy(t => t.i).Select(t => t.x).ToList();
+    }
+
     /// <summary>Excel phiếu in vị trí: mỗi dãy 1 sheet, Times New Roman 15, viền sẵn, A4 đứng vừa 1 trang ngang.</summary>
     public void ExportKk(string path, KkSheet k)
     {
@@ -514,6 +524,7 @@ public sealed class SoDoService
         foreach (var pg in k.Pages)
         {
             var lines = pg.Rows.Where(k.Shown).ToList();
+            if (hasTot) lines = GroupForTotal(lines);   // 1.265: cùng vị trí, các dòng cùng mã đứng liền nhau để Tổng VT tính riêng từng mã
             if (lines.Count == 0 && k.Pages.Count > 1) continue;
             var name = pg.Tang ? "Tang " + pg.N : "Day " + Two(pg.N); var nm = name; var i = 2; while (!used.Add(nm.ToLowerInvariant())) nm = name + " " + i++;
             var ws = wb.AddWorksheet(nm);
@@ -534,7 +545,7 @@ public sealed class SoDoService
             if (hasTot)   // mẫu B: gộp ô «Tổng vị trí» theo từng vị trí (các dòng liền nhau cùng vị trí)
                 for (var s0 = 0; s0 < lines.Count;)
                 {
-                    var e0 = s0; while (e0 + 1 < lines.Count && lines[e0 + 1].Code == lines[s0].Code) e0++;
+                    var e0 = s0; while (e0 + 1 < lines.Count && lines[e0 + 1].Code == lines[s0].Code && TotKey(lines[e0 + 1]) == TotKey(lines[s0])) e0++;
                     var (txt, over) = PosTotal(lines.GetRange(s0, e0 - s0 + 1));
                     var cell = ws.Cell(4 + s0, cTot); SetNumOrText(cell, txt); cell.Style.Font.Bold = true;
                     if (over) cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2D6");

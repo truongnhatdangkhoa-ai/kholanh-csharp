@@ -798,7 +798,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         var n = 0;
         foreach (var r in range)
         {
-            if (goiY) { if (GoiY(_qRows[r].Ten) is not { } g) continue; if (g.Kg >= SoDoService.GoiKgMax) { cells.Add((r, QDv, "kiện")); cells.Add((r, QGk, "")); n++; continue; } cells.Add((r, QDv, "gói")); cells.Add((r, QGk, g.Gk.ToString(CultureInfo.InvariantCulture))); }   // 1.264: ≥ 5 kg / đơn vị (10 kg, 9 kg…) là kiện, không phải gói
+            if (goiY) { if (GoiY(_qRows[r].Ten) is not { } g) continue; if (g.Kg >= SoDoService.GoiKgMax) { cells.Add((r, QDv, "kiện")); cells.Add((r, QGk, "")); n++; continue; } cells.Add((r, QDv, "gói")); cells.Add((r, QGk, g.Gk.ToString(CultureInfo.InvariantCulture))); }   // 1.264: ≥ 6 kg / đơn vị (10 kg, 9 kg…) là kiện (5 kg x 2 vẫn là gói), không phải gói
             else { cells.Add((r, QDv, "kiện")); cells.Add((r, QGk, "")); }
             n++;
         }

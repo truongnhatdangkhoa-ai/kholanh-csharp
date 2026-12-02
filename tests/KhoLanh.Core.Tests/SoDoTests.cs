@@ -195,6 +195,15 @@ public class SoDoTests : IDisposable
     }
 
     [Fact]
+    public void Tong_VT_khong_gop_khac_ma_265()
+    {
+        const string X = "VRPDITNXXXR003140KAA1", Y = "VCPDIBPGTWR003140HAA1";
+        KhoLanh.Core.SoDo.SoDoService.KkLine L(string pos, string m0) => new() { Code = pos, M0 = m0, Ma = m0, Known = true };
+        var g = KhoLanh.Core.SoDo.SoDoService.GroupForTotal(new() { L("P1", X), L("P1", Y), L("P2", X), L("P1", X) });
+        Assert.Equal(new[] { "P1:" + X, "P1:" + X, "P1:" + Y, "P2:" + X }, g.Select(x => x.Code + ":" + x.M0).ToArray());
+    }
+
+    [Fact]
     public void Gop_size_theo_3_kieu_phan_loai_259()
     {
         // A = Thành phẩm chính, B = Thành phẩm tạm (có khách hàng, không khớp nhóm nào), C = HLSO
@@ -306,12 +315,12 @@ public class SoDoTests : IDisposable
         Assert.DoesNotContain(Enumerable.Range(4, 10).Select(r => ws.Cell(r, 4).GetString()), v => v.Contains("kiện"));
         Assert.All(Enumerable.Range(4, 5), r => Assert.Equal("", ws.Cell(r, 6).GetString()));
         var first = k.Visible().First().L;
-        var (tx, _) = Sd.PosTotal(k.Visible().Select(x => x.L).Where(l => l.Code == first.Code).ToList());
+        var (tx, _) = Sd.PosTotal(k.Visible().Select(x => x.L).Where(l => l.Code == first.Code && l.M0 == first.M0).ToList());   // 1.265: Tổng VT tính riêng từng mã
         Assert.Matches(@"^[\d.,]+( \+ [\d.,]+ gói)?$", tx);
         Assert.Equal(tx, ws.Cell(4, 5).GetString());
         // vị trí nhiều dòng: ô tổng gộp qua các dòng của vị trí đó
-        var runs = k.Visible().Select(x => x.L).GroupBy(l => l.Code).Where(g => g.Count() > 1).ToList();
-        foreach (var g in runs) { var row = 4 + k.Visible().Select(x => x.L).ToList().IndexOf(g.First()); Assert.True(ws.Cell(row, 5).IsMerged()); }
+        var runs = k.Visible().Select(x => x.L).GroupBy(l => (l.Code, l.M0)).Where(g => g.Count() > 1).ToList();
+        foreach (var g in runs) { var row = 4 + SoDoService.GroupForTotal(k.Visible().Select(x => x.L).ToList()).IndexOf(g.First()); Assert.True(ws.Cell(row, 5).IsMerged()); }
         // phiếu trắng không có cột tổng
         var blank = Path.Combine(_dir, "trang.xlsx"); var kt = Sd.BuildKk("TG1", "A", 1, "trong"); Sd.ExportKk(blank, kt);
         using (var wb2 = new XLWorkbook(blank)) Assert.Equal("Kiểm kê", wb2.Worksheet(1).Cell(3, 5).GetString());
