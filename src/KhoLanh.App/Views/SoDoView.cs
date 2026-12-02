@@ -128,6 +128,8 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
                 mf.Items.Add(mi);
             }
             if (!Svc.TamKnown) mf.Items.Add(new MenuItem { Header = "Chưa có dữ liệu Tồn kho An An — chưa biết phân loại", IsEnabled = false });
+            if (_k is null) mf.Items.Add(new MenuItem { Header = "Chưa có phiếu — chọn khu / dãy (tầng) để tạo phiếu trước", IsEnabled = false });
+            else if (SoDoService.MergeCount(_k) == 0) mf.Items.Add(new MenuItem { Header = "Phiếu này không có dòng nào gộp được (mỗi vị trí chưa có 2 dòng cùng size + trọng lượng + đơn vị)", IsEnabled = false });
         };
         _bMove = ToolRow.Pin(Btn("Chuyển dòng chọn", KkMoveOne, tip: "Chuyển nhóm hàng của dòng đang chọn sang ô trống đề xuất (chỉ trên phiếu). Cách nhanh: bấm đúp vào ô «Đề xuất chuyển» của dòng."));
         _bMoveAll = ToolRow.Pin(Btn("⚡ Chuyển nhanh theo đề xuất", KkMoveAll, tip: "Chuyển TẤT CẢ nhóm hàng có đề xuất (dòng vàng) sang ô trống đề xuất trên phiếu — hoàn lại được bằng nút Hoàn tác"));   // 1.232: ghim, không bị đẩy vào ⋯ Thêm
@@ -1005,9 +1007,9 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
     }
     private void KkInfo()
     {
-        if (_k is null) { _kInfo.Text = "Chọn khu / dãy để tạo phiếu."; _bMerge.IsEnabled = _bMove.IsEnabled = _bMoveAll.IsEnabled = _bUndo.IsEnabled = false; return; }
+        if (_k is null) { _kInfo.Text = "Chọn khu / dãy để tạo phiếu."; _bMove.IsEnabled = _bMoveAll.IsEnabled = _bUndo.IsEnabled = false; _bMerge.IsEnabled = true; return; }
         var merge = SoDoService.MergeCount(_k); var mv = _k.MoveCount;
-        _bMerge.Content = merge > 0 ? $"Gộp size ({merge}) ▾" : "Gộp size ▾"; _bMerge.IsEnabled = merge > 0;
+        _bMerge.Content = merge > 0 ? $"Gộp size ({merge}) ▾" : "Gộp size ▾"; _bMerge.IsEnabled = true;   // 1.261: luôn mở được menu (người dùng: "gộp size không mở menu sổ") — từng mục ghi số dòng gộp được, mục 0 dòng mờ
         _bMoveAll.Content = mv > 0 ? $"⚡ Chuyển nhanh theo đề xuất ({mv})" : "⚡ Chuyển nhanh theo đề xuất"; _bMoveAll.IsEnabled = mv > 0; _bMove.IsEnabled = mv > 0;
         _bUndo.IsEnabled = _k.History > 0;
         var lines = _kRows.Count(x => x.L.Ma.Length > 0 && x.L.Ma != "trống");
