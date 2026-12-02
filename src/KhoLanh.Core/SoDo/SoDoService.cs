@@ -161,6 +161,25 @@ public sealed class SoDoService
     /// <summary>Mã này có cần khai quy cách gói / kiện không (chưa biết phân loại An An → cần như cũ).</summary>
     public bool NeedQc(string ma) => !TamKnown || TamSet.Contains(KeyMa(ma));
     public bool IsImplicitKien(string ma) => TamKnown && !TamSet.Contains(KeyMa(ma)) && !QcMap.ContainsKey(KeyMa(ma));
+    private DateTime _qcAt = DateTime.MinValue;
+    /// <summary>1.267: số kiện của (mã, SL) theo Quy cách — đọc bảng Quy cách riêng (không cần quyền / không nạp cả sơ đồ), nhớ 20 giây.</summary>
+    public double KienOfMa(string ma, double sl)
+    {
+        if ((DateTime.UtcNow - _qcAt).TotalSeconds > 20)
+        {
+            try
+            {
+                var m = new Dictionary<string, Qc>();
+                foreach (var r in Read(Db, SheetQc).OfType<JsonObject>())
+                { var id = S(r["id"]).Trim().ToUpperInvariant(); if (id.Length > 0) m[id] = new Qc { Dv = S(r["dv"]) == "gói" ? "gói" : "kiện", Gk = (int)Num(r["gk"]), Saved = true }; }
+                _qcKien = m;
+            }
+            catch { }
+            _qcAt = DateTime.UtcNow;
+        }
+        return SoDoCore.KienOf(sl, _qcKien.GetValueOrDefault(KeyMa(ma)));
+    }
+    private Dictionary<string, Qc> _qcKien = new();
     public Qc? QcOf(string ma) { var k = KeyMa(ma); return QcMap.TryGetValue(k, out var q) ? q : TamKnown && !TamSet.Contains(k) ? ImplicitKien : null; }
     /// <summary>1.264: tên có «(x kg x n)» mà x ≥ 6 kg (10 kg, 9 kg…) là kiện lớn — gợi ý quy cách hàng loạt KHÔNG đặt thành gói.</summary>
     public const double GoiKgMax = 6;
@@ -502,8 +521,12 @@ public sealed class SoDoService
         return (qty, byGrp.Values.Any(v => v > SoDoCore.KienMax));   // 1.235: chỉ số kiện, không chữ «Tổng», không kg (1.237) (không kg)
     }
 
-    /// <summary>1.265: khóa nhóm cho «Tổng VT» — khác size / mặt hàng / khách hàng (= khác mã 21 ký tự) thì KHÔNG cộng chung; cùng mã khác lô vẫn cộng.</summary>
-    private static string TotKey(KkLine x) => x.M0.Length > 0 ? KeyMa(x.M0) : x.Ma;
+    /// <summary>1.265 / 1.266: khóa nhóm cho «Tổng VT» theo Mã hóa sản phẩm (10 đoạn của mã 21 ký tự): khác Tên sản phẩm (đoạn 1, ký tự 1–4) / Khách hàng (đoạn 6, ký tự 9–10) / Size (đoạn 8, ký tự 14–17) thì KHÔNG cộng chung; các đoạn khác (mạ băng, trọng lượng, quy cách thùng…) khác nhau vẫn cộng. Mã không đủ 21 ký tự → theo cả mã.</summary>
+    public static string TotKey(KkLine x)
+    {
+        var m = x.M0.Length > 0 ? KeyMa(x.M0) : x.Ma;
+        return m.Length == 21 ? m[..4] + "|" + m[8..10] + "|" + m[13..17] : m;
+    }
     /// <summary>Giữ thứ tự vị trí, trong mỗi vị trí gom các dòng cùng <see cref="TotKey"/> đứng liền nhau (ổn định).</summary>
     public static List<KkLine> GroupForTotal(List<KkLine> lines)
     {
