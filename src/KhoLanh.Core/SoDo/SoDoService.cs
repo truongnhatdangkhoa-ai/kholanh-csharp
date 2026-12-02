@@ -556,7 +556,7 @@ public sealed class SoDoService
             var sub = "Ngày: " + ngay + (k.Mode == "rong" ? " · Vị trí trống — ghi tay" : k.Mode == "trong" ? " · Phiếu trống" : "");   // 1.269: bỏ «Theo sổ sách (dữ liệu ngày …)»
             ws.Cell(1, 1).Value = title; ws.Range(1, 1, 1, nc).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Row(1).Height = 24;
             ws.Cell(2, 1).Value = sub; ws.Range(2, 1, 2, nc).Merge(); ws.Row(2).Height = 21;
-            var head = hasTot ? new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Tổng VT", "Kiểm kê", "Ghi chú" } : new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" };   // 1.231: Tr.lượng cho gọn + cột Kiểm kê (ghi tay)
+            var head = hasTot ? new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "", "Kiểm kê", "Ghi chú" } : new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" };   // 1.231: Tr.lượng cho gọn + cột Kiểm kê (ghi tay)
             for (var c = 0; c < nc; c++) { var h = ws.Cell(3, c + 1); h.Value = head[c]; h.Style.Font.Bold = true; h.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8E8E8"); h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
             ws.Row(3).Height = 24;
             var r = 4;
@@ -569,10 +569,13 @@ public sealed class SoDoService
                 for (var s0 = 0; s0 < lines.Count;)
                 {
                     var e0 = s0; while (e0 + 1 < lines.Count && lines[e0 + 1].Code == lines[s0].Code && TotKey(lines[e0 + 1]) == TotKey(lines[s0])) e0++;
-                    var (txt, over) = PosTotal(lines.GetRange(s0, e0 - s0 + 1));
-                    var cell = ws.Cell(4 + s0, cTot); SetNumOrText(cell, txt); cell.Style.Font.Bold = true;
-                    if (over) cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2D6");
-                    if (e0 > s0) { var m = ws.Range(4 + s0, cTot, 4 + e0, cTot); m.Merge(); }
+                    if (e0 > s0)   // 1.278: chỉ vị trí có nhóm gộp (≥ 2 dòng cùng mã) mới ghi tổng; dòng đơn để trống
+                    {
+                        var (txt, over) = PosTotal(lines.GetRange(s0, e0 - s0 + 1));
+                        var cell = ws.Cell(4 + s0, cTot); SetNumOrText(cell, txt); cell.Style.Font.Bold = true;
+                        if (over) cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2D6");
+                        var m = ws.Range(4 + s0, cTot, 4 + e0, cTot); m.Merge();
+                    }
                     s0 = e0 + 1;
                 }
             var last = Math.Max(3, r - 1);
@@ -585,7 +588,7 @@ public sealed class SoDoService
             else
             {
                 ws.Columns(1, 4).AdjustToContents(3, last); foreach (var col in ws.Columns(1, 4)) col.Width = Math.Max(col.Width * 1.1, 10);
-                if (hasTot) ws.Column(cTot).Width = 13;
+                if (hasTot) ws.Column(cTot).Width = 7;   // 1.278: cột hẹp, không tiêu đề
                 ws.Column(cKk).Width = 16; ws.Column(cGh).Width = 24;   // 2 cột ghi tay (Kiểm kê, Ghi chú) để trống rộng
             }
             ws.SheetView.FreezeRows(3);
