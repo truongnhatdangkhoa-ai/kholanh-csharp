@@ -195,6 +195,28 @@ public class SoDoTests : IDisposable
     }
 
     [Fact]
+    public void Phieu_in_theo_tang_moi_tang_mot_trang_gom_moi_day_258()
+    {
+        Seed(Base().Append((A, TenA, "L9", "TG1.A.02.2.3", 7.0, 10.8)).ToArray()); Small();
+        Assert.Equal(new[] { 1, 2 }, Sd.TangList("TG1", "A"));
+        var k = Sd.BuildKk("TG1", "A", 0, "so", tang: true);
+        Assert.True(k.Tang);
+        Assert.Equal(new[] { 1, 2 }, k.Pages.Select(p => p.N));
+        Assert.All(k.Pages, p => Assert.All(p.Rows, r => Assert.Equal(p.N, SoDoCore.Parse(r.Code)!.T)));
+        var t1 = k.Pages[0].Rows.Where(r => r.Known).Select(r => r.Code).Distinct().ToList();
+        Assert.Contains("TG1.A.01.1.1", t1); Assert.Contains("TG1.A.02.1.1", t1);   // tầng 1 gồm cả dãy 01 và 02
+        Assert.Contains(k.Pages[1].Rows, r => r.Code == "TG1.A.02.2.3" && r.Known);
+        var one = Sd.BuildKk("TG1", "A", 0, "trong", tang: true, tangNo: 2);
+        Assert.Single(one.Pages);
+        Assert.Equal(2 * 3, one.Pages[0].Rows.Count);   // phiếu trắng: 2 dãy × 3 khoang ở tầng 2
+        var f = Path.Combine(_dir, "tang.xlsx"); Sd.ExportKk(f, k);
+        using var wb = new ClosedXML.Excel.XLWorkbook(f);
+        Assert.Equal(new[] { "Tang 1", "Tang 2" }, wb.Worksheets.Select(w => w.Name));
+        Assert.Contains("Tầng 1", wb.Worksheet(1).Cell(1, 1).GetString());
+        Assert.Equal("Tầng 2", SoDoService.PageName(k.Pages[1]));
+    }
+
+    [Fact]
     public void Phieu_in_builds_moves_merges_and_undoes()
     {
         Seed(Base().Append((A, TenA, "L9", "TG1.A.02.1.1", 7.0, 10.8)).ToArray()); Small();

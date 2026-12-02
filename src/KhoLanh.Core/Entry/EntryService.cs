@@ -240,11 +240,22 @@ public sealed class EntryService
     private static string Now => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
     private static string DataSheet(string id) => "T-" + id;
 
+    private static readonly object IdLock = new(); private static long _lastId;
+    /// <summary>1.258: mã trang = giờ (giây) + 3 số ngẫu nhiên, TĂNG DẦN trong 1 máy — trước chỉ ngẫu nhiên nên tạo nhiều trang trong cùng 1 giây (gộp / tách trang) có thể trùng mã → ghi đè trang khác.</summary>
+    private static string NewPageId()
+    {
+        lock (IdLock)
+        {
+            var v = long.Parse(DateTime.Now.ToString("yyMMddHHmmss", CultureInfo.InvariantCulture) + Random.Shared.Next(100, 999), CultureInfo.InvariantCulture);
+            if (v <= _lastId) v = _lastId + 1;
+            _lastId = v; return v.ToString(CultureInfo.InvariantCulture);
+        }
+    }
     public PageInfo Create(string name, Template tpl)
     {
         Require(Perm.Edit);
         name = string.IsNullOrWhiteSpace(name) ? tpl.Name + " " + DateTime.Now.ToString("dd/MM/yyyy") : name.Trim();
-        var id = DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(100, 999);
+        var id = NewPageId();
         var p = new PageInfo(id, name, tpl.Id, Now, Now, _session.Username, 0, false, tpl.Columns.Select(Clone).ToList());
         SaveList(l => { l.Add(p); return l; });
         _src().Write(Db, new Dictionary<string, JsonArray?> { [DataSheet(id)] = new JsonArray() });
