@@ -695,11 +695,11 @@ public sealed class ChungTuService
             """)
           .Append("</style></head><body><div class=\"bar\"><b>").Append(H(k.DocName)).Append("</b><span>")
           .Append(groups.Count).Append(" phiếu × ").Append(copies).Append(" bản</span><button onclick=\"window.print()\">In / Lưu PDF</button>")
-          .Append("<span style=\"opacity:.75\">Chọn máy in “Microsoft Print to PDF” hoặc “Lưu dưới dạng PDF” để ra file PDF.</span></div>");
+          .Append("<span id=\"fit\" style=\"display:none;background:#f6c343;color:#222;padding:2px 8px;border-radius:4px\"></span><span style=\"opacity:.75\">Chọn máy in “Microsoft Print to PDF” hoặc “Lưu dưới dạng PDF” để ra file PDF.</span></div>");
         foreach (var g in groups)
             for (var c = 0; c < copies; c++)
             {
-                sb.Append("<div class=\"dn-page\"><div class=\"dn-head\"><img class=\"dn-logo\" src=\"").Append(logo).Append("\" alt=\"\"><div class=\"dn-title\"><div class=\"dn-title-en\">DISPATCHING NOTE</div><div class=\"dn-title-vn\">(Phiếu xuất)</div></div><div class=\"dn-code\">")
+                sb.Append("<div class=\"dn-page\" data-so=\"").Append(H(g.SoPhieu)).Append("\"><div class=\"dn-in\"><div class=\"dn-head\"><img class=\"dn-logo\" src=\"").Append(logo).Append("\" alt=\"\"><div class=\"dn-title\"><div class=\"dn-title-en\">DISPATCHING NOTE</div><div class=\"dn-title-vn\">(Phiếu xuất)</div></div><div class=\"dn-code\">")
                   .Append(H(string.IsNullOrWhiteSpace(meta.MaBieuMau) ? "BM02/QT23" : meta.MaBieuMau)).Append("</div></div>")
                   .Append("<div class=\"dn-so\">Số : ").Append(H(g.SoPhieu)).Append("</div>")
                   .Append("<div class=\"dn-row\"><div class=\"dn-col\">").Append(H(g.DateLine)).Append("</div><div class=\"dn-col\">Loại Chứng Từ : ").Append(H(meta.LoaiChungTu)).Append("</div></div>")
@@ -716,8 +716,29 @@ public sealed class ChungTuService
                   .Append("<div class=\"dn-sign\">");
                 for (var i = 0; i < k.Roles.Length; i++)
                     sb.Append("<div class=\"dn-sign-col\"><div class=\"dn-sign-role\">").Append(H(k.Roles[i])).Append("</div><div class=\"dn-sign-name\">").Append(H(names[i])).Append("</div></div>");
-                sb.Append("</div></div>");
+                sb.Append("</div></div></div>");
             }
+        sb.Append("""
+            <script>
+            (function(){
+              var AVAIL=(297-24-16)*96/25.4;
+              function fit(){
+                var shrunk=[],long=[];
+                document.querySelectorAll('.dn-page').forEach(function(p){
+                  var n=p.querySelector('.dn-in'); n.style.zoom='';
+                  var h=n.offsetHeight;
+                  if(h>AVAIL){var f=AVAIL/h; if(f>=0.7){n.style.zoom=f.toFixed(3); shrunk.push(p.getAttribute('data-so'));} else long.push(p.getAttribute('data-so'));}
+                });
+                var u=function(a){return a.filter(function(x,i){return a.indexOf(x)===i}).join(', ')};
+                var t='';
+                if(shrunk.length) t+='Phiếu số '+u(shrunk)+': dài hơn 1 trang nên đã tự thu nhỏ cho vừa 1 trang A4. ';
+                if(long.length) t+='Phiếu số '+u(long)+': quá dài, sẽ in thành 2 trang.';
+                var e=document.getElementById('fit'); if(e){e.textContent=t; e.style.display=t?'inline':'none';}
+              }
+              window.addEventListener('load',fit); window.addEventListener('beforeprint',fit);
+            })();
+            </script>
+            """);
         sb.Append("</body></html>");
         return sb.ToString();
     }
