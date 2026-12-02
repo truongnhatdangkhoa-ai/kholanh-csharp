@@ -675,17 +675,8 @@ public partial class EntryView : UserControl, IPage
             string.Join(" · ", new[] { x.Tag, x.Ten, x.Size, x.Dt, x.Ton > 0 ? "tồn " + x.Ton.ToString("#,0.###", Ui.Vi) : "", x.Nguon }.Where(t => t.Length > 0)), x)).ToList();
     }
 
-    /// <summary>Chọn gợi ý → điền thêm Tên hàng / Size / Đặc tính của dòng đó nếu đang trống.</summary>
-    private void OnSuggestionPicked(int row, int col, SheetGrid.GridSuggestion it)
-    {
-        if (it.Tag is not MaGoiY.Sug x || _model.ReadOnly) return;
-        var cells = new List<(int, int, string)>();
-        void Fill(string v, params string[] names) { var c = ColBy(names); if (c >= 0 && v.Length > 0 && _model.Get(row, c).Trim().Length == 0) cells.Add((row, c, v)); }
-        Fill(x.Ten, "ten hang", "ten", "ten san pham", "dien giai");
-        Fill(x.Size, "size", "co", "kich co");
-        Fill(x.Dt, "dac tinh");
-        if (cells.Count > 0) _model.SetCells(cells);
-    }
+    /// <summary>1.268: chọn gợi ý chỉ lấy MÃ HÀNG (ô đã được lưới điền) — không điền thêm Tên / Size / Đặc tính từ gợi ý (người dùng: "chỉ lấy mã hàng, không lấy các gợi ý khác"; đặc tính gộp nhiều lô trong tồn dễ sai). Size / Trọng lượng / Đặc tính theo Lô vẫn do quy tắc tự điền của cột (`EntryRules.Derive`).</summary>
+    private void OnSuggestionPicked(int row, int col, SheetGrid.GridSuggestion it) { }
 
     /// <summary>Nền ô: màu người dùng tô → cột công thức (xám rất nhạt) → mã gõ tay không có trong tồn lẫn danh mục (vàng nhạt).</summary>
     private IBrush? CellBg(int r, int c)
