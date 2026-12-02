@@ -315,7 +315,7 @@ public class SoDoTests : IDisposable
         // phiếu trắng không có cột tổng
         var blank = Path.Combine(_dir, "trang.xlsx"); var kt = Sd.BuildKk("TG1", "A", 1, "trong"); Sd.ExportKk(blank, kt);
         using (var wb2 = new XLWorkbook(blank)) Assert.Equal("Kiểm kê", wb2.Worksheet(1).Cell(3, 5).GetString());
-        Assert.Equal("50", SoDoService.SlKhongDonVi("50 kiện")); Assert.Equal("3 gói", SoDoService.SlKhongDonVi("3 gói"));
+        Assert.Equal("50", SoDoService.SlKhongDonVi("50 kiện")); Assert.Equal("3", SoDoService.SlKhongDonVi("3 gói"));
     }
 
     [Fact]
