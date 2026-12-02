@@ -721,7 +721,6 @@ public sealed class ChungTuService
         sb.Append("""
             <script>
             (function(){
-<<<<<<< HEAD
               var KEEP=3;   // phiếu sang trang 2: luôn kèm ít nhất 3 dòng số liệu + dòng Tổng kiện cùng khối chữ ký (không để chữ ký đứng một mình)
               function fit(){
                 var P=(297-24-6)*96/25.4, info=[];
@@ -740,21 +739,6 @@ public sealed class ChungTuService
                 });
                 var u=info.filter(function(x,i){return info.indexOf(x)===i}).join(', ');
                 var e=document.getElementById('fit'); if(e){e.textContent=u?('Phiếu in nhiều trang: '+u+' — chữ ký luôn nằm cùng các dòng số liệu cuối.'):''; e.style.display=u?'inline':'none';}
-=======
-              var AVAIL=(297-24-16)*96/25.4;
-              function fit(){
-                var shrunk=[],long=[];
-                document.querySelectorAll('.dn-page').forEach(function(p){
-                  var n=p.querySelector('.dn-in'); n.style.zoom='';
-                  var h=n.offsetHeight;
-                  if(h>AVAIL){var f=AVAIL/h; if(f>=0.7){n.style.zoom=f.toFixed(3); shrunk.push(p.getAttribute('data-so'));} else long.push(p.getAttribute('data-so'));}
-                });
-                var u=function(a){return a.filter(function(x,i){return a.indexOf(x)===i}).join(', ')};
-                var t='';
-                if(shrunk.length) t+='Phiếu số '+u(shrunk)+': dài hơn 1 trang nên đã tự thu nhỏ cho vừa 1 trang A4. ';
-                if(long.length) t+='Phiếu số '+u(long)+': quá dài, sẽ in thành 2 trang.';
-                var e=document.getElementById('fit'); if(e){e.textContent=t; e.style.display=t?'inline':'none';}
->>>>>>> origin/main
               }
               window.addEventListener('load',fit); window.addEventListener('beforeprint',fit);
             })();
