@@ -502,8 +502,12 @@ public sealed class SoDoService
         return (qty, byGrp.Values.Any(v => v > SoDoCore.KienMax));   // 1.235: chỉ số kiện, không chữ «Tổng», không kg (1.237) (không kg)
     }
 
-    /// <summary>1.265: khóa nhóm cho «Tổng VT» — khác size / mặt hàng / khách hàng (= khác mã 21 ký tự) thì KHÔNG cộng chung; cùng mã khác lô vẫn cộng.</summary>
-    private static string TotKey(KkLine x) => x.M0.Length > 0 ? KeyMa(x.M0) : x.Ma;
+    /// <summary>1.265 / 1.266: khóa nhóm cho «Tổng VT» theo Mã hóa sản phẩm (10 đoạn của mã 21 ký tự): khác Tên sản phẩm (đoạn 1, ký tự 1–4) / Khách hàng (đoạn 6, ký tự 9–10) / Size (đoạn 8, ký tự 14–17) thì KHÔNG cộng chung; các đoạn khác (mạ băng, trọng lượng, quy cách thùng…) khác nhau vẫn cộng. Mã không đủ 21 ký tự → theo cả mã.</summary>
+    public static string TotKey(KkLine x)
+    {
+        var m = x.M0.Length > 0 ? KeyMa(x.M0) : x.Ma;
+        return m.Length == 21 ? m[..4] + "|" + m[8..10] + "|" + m[13..17] : m;
+    }
     /// <summary>Giữ thứ tự vị trí, trong mỗi vị trí gom các dòng cùng <see cref="TotKey"/> đứng liền nhau (ổn định).</summary>
     public static List<KkLine> GroupForTotal(List<KkLine> lines)
     {

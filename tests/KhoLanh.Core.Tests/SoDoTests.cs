@@ -200,6 +200,10 @@ public class SoDoTests : IDisposable
         const string X = "VRPDITNXXXR003140KAA1", Y = "VCPDIBPGTWR003140HAA1";
         KhoLanh.Core.SoDo.SoDoService.KkLine L(string pos, string m0) => new() { Code = pos, M0 = m0, Ma = m0, Known = true };
         var g = KhoLanh.Core.SoDo.SoDoService.GroupForTotal(new() { L("P1", X), L("P1", Y), L("P2", X), L("P1", X) });
+        // cùng Tên sản phẩm + Khách hàng + Size, chỉ khác Mạ băng / Quy cách thùng → vẫn cùng nhóm
+        Assert.Equal(SoDoService.TotKey(L("P1", X)), SoDoService.TotKey(L("P1", "VRPDITNXXXR003140KAB2")));
+        Assert.NotEqual(SoDoService.TotKey(L("P1", X)), SoDoService.TotKey(L("P1", "VRPDITNXXYR003140KAA1")));   // khác Khách hàng
+        Assert.NotEqual(SoDoService.TotKey(L("P1", X)), SoDoService.TotKey(L("P1", "VRPDITNXXXR003240KAA1")));   // khác Size
         Assert.Equal(new[] { "P1:" + X, "P1:" + X, "P1:" + Y, "P2:" + X }, g.Select(x => x.Code + ":" + x.M0).ToArray());
     }
 
