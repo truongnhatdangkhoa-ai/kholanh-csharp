@@ -162,6 +162,8 @@ public sealed class SoDoService
     public bool NeedQc(string ma) => !TamKnown || TamSet.Contains(KeyMa(ma));
     public bool IsImplicitKien(string ma) => TamKnown && !TamSet.Contains(KeyMa(ma)) && !QcMap.ContainsKey(KeyMa(ma));
     public Qc? QcOf(string ma) { var k = KeyMa(ma); return QcMap.TryGetValue(k, out var q) ? q : TamKnown && !TamSet.Contains(k) ? ImplicitKien : null; }
+    /// <summary>1.264: tên có «(x kg x n)» mà x ≥ 5 kg (10 kg, 9 kg…) là kiện lớn — gợi ý quy cách hàng loạt KHÔNG đặt thành gói.</summary>
+    public const double GoiKgMax = 5;
     public string DvOf(string ma) => QcOf(ma)?.Dv ?? "kiện";
 
     /// <summary>(tiền tố, size, nhãn) theo quy tắc size-label.js: mã phải đủ 21 ký tự, size từ ký tự 14–17 (hoặc NN/NNN trong tên).</summary>
