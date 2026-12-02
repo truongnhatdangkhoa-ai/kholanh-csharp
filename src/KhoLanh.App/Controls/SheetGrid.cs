@@ -46,6 +46,21 @@ public sealed class SheetGrid : UserControl
     internal bool InExtra(int r, int c) { foreach (var x in Extra) if (x.Contains(r, c)) return true; return false; }
     internal bool InAnySel(int r, int c) => VSel.Contains(r, c) || InExtra(r, c);
     internal void AddCurrentToExtra() { var v = VSel; if (!Extra.Contains(v)) Extra.Add(v); }
+    /// <summary>1.273: Ctrl + bấm vào vùng đã chọn (ô / số dòng / tiêu đề cột) khi đang chọn nhiều vùng → bỏ riêng vùng đó; true = đã bỏ.</summary>
+    internal bool TryDeselect(int r, int c)
+    {
+        if (Extra.Count == 0) return false;
+        bool Hit(CellRange x) => r >= 0 && c >= 0 ? x.Contains(r, c) : r >= 0 ? r >= x.R1 && r <= x.R2 : c >= 0 && c >= x.C1 && c <= x.C2;
+        for (var i = Extra.Count - 1; i >= 0; i--)
+            if (Hit(Extra[i])) { Extra.RemoveAt(i); Redraw(); SelectionChanged?.Invoke(); return true; }
+        if (Hit(VSel))
+        {   // vùng đang chọn bị bỏ → vùng chọn trước đó thành vùng đang chọn
+            var x = Extra[^1]; Extra.RemoveAt(Extra.Count - 1);
+            VA = x.R1; AnchorCol = x.C1; VR = x.R2; Col = x.C2;
+            Redraw(); SelectionChanged?.Invoke(); return true;
+        }
+        return false;
+    }
     /// <summary>Có chọn nhiều vùng rời nhau không.</summary>
     public bool MultiSelect => Extra.Count > 0;
     /// <summary>Số dòng trống thêm ở cuối để gõ / dán tiếp.</summary>
@@ -1684,7 +1699,13 @@ public sealed class SheetGrid : UserControl
             var ctrlAdd = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta));
             if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             {   // 1.272: Ctrl + bấm = giữ vùng đang chọn, thêm vùng mới (ô / dòng / cột) như Excel; bấm thường = bỏ các vùng cũ
-                if (ctrlAdd && e.GetPosition(this).Y >= SheetGrid.HeadH && !(_g.ShowFilterRow && e.GetPosition(this).Y < _g.TopH)) _g.AddCurrentToExtra();
+                var pp = e.GetPosition(this); var inFilterRow = _g.ShowFilterRow && pp.Y >= SheetGrid.HeadH && pp.Y < _g.TopH;
+                var (hr, hc) = _g.HitCell(pp);
+                if (ctrlAdd && !inFilterRow && !(hr < 0 && hc < 0))
+                {
+                    if (_g.TryDeselect(hr, hc)) { e.Handled = true; return; }   // 1.273: Ctrl + bấm lại vào vùng đã chọn = bỏ riêng vùng đó
+                    _g.AddCurrentToExtra();
+                }
                 else if (!ctrlAdd) _g.Extra.Clear();
             }
             _g.KeepExtra = ctrlAdd;

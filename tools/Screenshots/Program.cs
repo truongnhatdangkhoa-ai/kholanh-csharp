@@ -2278,6 +2278,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chon272")
     T.GetMethod("ClearSelection", bf)!.Invoke(g, null); P(3);
     Console.WriteLine($"[chon272] Delete → ô dòng 1,3,5 = “{g.Model.Get(0, 0)}”,“{g.Model.Get(2, 0)}”,“{g.Model.Get(4, 0)}” · dòng 2,4 = “{g.Model.Get(1, 0)}”,“{g.Model.Get(3, 0)}”");
     if (g.Model.Get(0, 0) != "" || g.Model.Get(2, 0) != "" || g.Model.Get(4, 0) != "" || g.Model.Get(1, 0) != "v1" || g.Model.Get(3, 0) != "v3") ok = false;
+    Click(At(10, topH + rowH * 2.5), ctl);             // 1.273: Ctrl + bấm lại dòng 3 = bỏ riêng dòng 3
+    Console.WriteLine($"[chon272] Ctrl + bấm lại dòng 3 → {string.Join(",", g.SelectedRows)} · nhiều vùng = {g.MultiSelect}");
+    if (string.Join(",", g.SelectedRows) != "0,4" || !g.MultiSelect) ok = false;
+    Click(At(10, topH + rowH * 4.5), ctl);             // bỏ tiếp dòng 5 (vùng đang chọn) → còn dòng 1, hết nhiều vùng
+    Console.WriteLine($"[chon272] Ctrl + bấm lại dòng 5 → {string.Join(",", g.SelectedRows)} · nhiều vùng = {g.MultiSelect}");
+    if (string.Join(",", g.SelectedRows) != "0" || g.MultiSelect) ok = false;
+    Click(At(10, topH + rowH * 1.5), ctl); Click(At(10, topH + rowH * 3.5), ctl);   // thêm lại dòng 2, 4
     Click(At(10, topH + rowH * 6.5), none);            // bấm thường = bỏ nhiều vùng
     Console.WriteLine($"[chon272] bấm thường → nhiều vùng = {g.MultiSelect}, chọn {string.Join(",", g.SelectedRows)}");
     if (g.MultiSelect || string.Join(",", g.SelectedRows) != "6") ok = false;
