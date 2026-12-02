@@ -471,7 +471,7 @@ public sealed class SoDoService
         return n;
     }
 
-    /// <summary>1.231: cột Số lượng ở phiếu in bỏ chữ «kiện» ("50 kiện" → "50"); đơn vị gói vẫn giữ để khỏi nhầm.</summary>
+    /// <summary>1.231: cột Số lượng ở phiếu in bỏ chữ «kiện» ("50 kiện" → "50"); 1.263: bỏ cả chữ «gói» ("5 gói" → "5") — người dùng: "không để chữ gói trên cột số lượng".</summary>
     /// <summary>1.240: ô chỉ gồm số ("1,380", "50") ghi dạng SỐ (định dạng #,##0.##) để bôi đen tính tổng nhanh / SUM được; còn chữ ("5 gói", "70 + 5 gói") giữ chữ.</summary>
     private static void SetNumOrText(ClosedXML.Excel.IXLCell c, string t)
     {
@@ -479,7 +479,7 @@ public sealed class SoDoService
         { c.SetValue(d); c.Style.NumberFormat.Format = "#,##0.##"; }
         else c.SetValue(t ?? "");
     }
-    public static string SlKhongDonVi(string sl) => System.Text.RegularExpressions.Regex.Replace(sl ?? "", @"\s+kiện\s*$", "");
+    public static string SlKhongDonVi(string sl) => System.Text.RegularExpressions.Regex.Replace(sl ?? "", @"\s+(kiện|gói)\s*$", "");
 
     /// <summary>1.232: tổng 1 vị trí cho phiếu in — 1.235: chỉ «Tổng: n» kiện, không ghi kg; (gói đổi ra kiện theo Quy cách, thiếu quy cách thì ghi riêng «+ n gói»); over = có nhóm cùng mặt hàng + size vượt <see cref="SoDoCore.KienMax"/> kiện.</summary>
     public (string Text, bool Over) PosTotal(IReadOnlyList<KkLine> run)
