@@ -553,7 +553,7 @@ public sealed class SoDoService
             var ws = wb.AddWorksheet(nm);
             ws.Style.Font.FontName = "Times New Roman"; ws.Style.Font.FontSize = 15;
             var title = $"PHIẾU IN VỊ TRÍ — {KhoLabel(k.Kho)} · Khu {k.Khu} · {PageName(pg)}";
-            var sub = "Ngày: " + ngay + " · " + (k.Mode == "rong" ? "Vị trí trống — ghi tay" : k.Mode == "trong" ? "Phiếu trống" : "Theo sổ sách" + (DataDate.Length > 0 ? " (dữ liệu ngày " + DataDate + ")" : ""));
+            var sub = "Ngày: " + ngay + (k.Mode == "rong" ? " · Vị trí trống — ghi tay" : k.Mode == "trong" ? " · Phiếu trống" : "");   // 1.269: bỏ «Theo sổ sách (dữ liệu ngày …)»
             ws.Cell(1, 1).Value = title; ws.Range(1, 1, 1, nc).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Row(1).Height = 24;
             ws.Cell(2, 1).Value = sub; ws.Range(2, 1, 2, nc).Merge(); ws.Row(2).Height = 21;
             var head = hasTot ? new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Tổng VT", "Kiểm kê", "Ghi chú" } : new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" };   // 1.231: Tr.lượng cho gọn + cột Kiểm kê (ghi tay)
