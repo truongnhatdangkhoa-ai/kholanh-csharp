@@ -112,7 +112,23 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         _kg = new SheetGrid(_km) { SpareRows = 0, CellBackground = KkBg, Display = (_, c, t) => c == 4 ? SoDoService.SlKhongDonVi(t) : t };   // 1.239: Số lượng không ghi «kiện» (có thể là gói)
         _kg.DoubleTapped += (_, _) => { if (_kg.Col == 6 && KkCur() is { Mv.Length: > 0 }) KkMoveOne(); };   // 1.232: bấm đúp ô «Đề xuất chuyển» = chuyển nhanh dòng đó
         _km.Changed += () => { if (!_loading) KkFromGrid(); };
-        _bMerge = Btn("Gộp size", KkMerge, tip: "Trong cùng vị trí: các dòng cùng nhãn size + cùng trọng lượng + cùng đơn vị → cộng thành 1 dòng");
+        // 1.259: «Gộp size ▾» 3 kiểu (người dùng): Thành phẩm tạm · Tất cả phân loại · các loại HLSO (không phải Thành phẩm chính / tạm)
+        _bMerge = new Button { Content = "Gộp size ▾", Padding = new Thickness(10, 4), FontSize = 12.5 };
+        ToolTip.SetTip(_bMerge, "Trong cùng vị trí: các dòng cùng nhãn size + cùng trọng lượng + cùng đơn vị → cộng thành 1 dòng. Chọn gộp theo phân loại (Tồn kho An An).");
+        var mf = new MenuFlyout();
+        _bMerge.Flyout = mf;
+        mf.Opening += (_, _) =>
+        {
+            mf.Items.Clear();
+            foreach (var (kind, text) in MergeKinds)
+            {
+                var n = _k is null ? 0 : SoDoService.MergeCount(_k, Svc.MergeKind(kind));
+                var mi = new MenuItem { Header = $"{text} ({n} dòng gộp được)", IsEnabled = n > 0 };
+                var kk = kind; mi.Click += (_, _) => KkMerge(kk);
+                mf.Items.Add(mi);
+            }
+            if (!Svc.TamKnown) mf.Items.Add(new MenuItem { Header = "Chưa có dữ liệu Tồn kho An An — chưa biết phân loại", IsEnabled = false });
+        };
         _bMove = ToolRow.Pin(Btn("Chuyển dòng chọn", KkMoveOne, tip: "Chuyển nhóm hàng của dòng đang chọn sang ô trống đề xuất (chỉ trên phiếu). Cách nhanh: bấm đúp vào ô «Đề xuất chuyển» của dòng."));
         _bMoveAll = ToolRow.Pin(Btn("⚡ Chuyển nhanh theo đề xuất", KkMoveAll, tip: "Chuyển TẤT CẢ nhóm hàng có đề xuất (dòng vàng) sang ô trống đề xuất trên phiếu — hoàn lại được bằng nút Hoàn tác"));   // 1.232: ghim, không bị đẩy vào ⋯ Thêm
         _bUndo = Btn("↶ Hoàn tác", KkUndo);
@@ -991,7 +1007,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
     {
         if (_k is null) { _kInfo.Text = "Chọn khu / dãy để tạo phiếu."; _bMerge.IsEnabled = _bMove.IsEnabled = _bMoveAll.IsEnabled = _bUndo.IsEnabled = false; return; }
         var merge = SoDoService.MergeCount(_k); var mv = _k.MoveCount;
-        _bMerge.Content = merge > 0 ? $"Gộp size ({merge})" : "Gộp size"; _bMerge.IsEnabled = merge > 0;
+        _bMerge.Content = merge > 0 ? $"Gộp size ({merge}) ▾" : "Gộp size ▾"; _bMerge.IsEnabled = merge > 0;
         _bMoveAll.Content = mv > 0 ? $"⚡ Chuyển nhanh theo đề xuất ({mv})" : "⚡ Chuyển nhanh theo đề xuất"; _bMoveAll.IsEnabled = mv > 0; _bMove.IsEnabled = mv > 0;
         _bUndo.IsEnabled = _k.History > 0;
         var lines = _kRows.Count(x => x.L.Ma.Length > 0 && x.L.Ma != "trống");
@@ -1034,7 +1050,15 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         else { _kg.Refresh(); KkInfo(); }
     }
     private SoDoService.KkLine? KkCur() => _kg.Row >= 0 && _kg.Row < _kRows.Count ? _kRows[_kg.Row].L : null;
-    private void KkMerge() { if (_k is null) return; _k.Snap(); if (SoDoService.Merge(_k) == 0) _k.DropSnap(); KkRender(_kg.Row); }
+    private static readonly (string Kind, string Text)[] MergeKinds = { ("tam", "Gộp Thành phẩm tạm"), ("all", "Gộp tất cả phân loại"), ("hlso", "Gộp các loại HLSO (nhập khẩu, gia công, bán thành phẩm… — không gồm Thành phẩm chính / tạm)") };
+    private void KkMerge(string kind)
+    {
+        if (_k is null) return;
+        _k.Snap(); var n = SoDoService.Merge(_k, Svc.MergeKind(kind));
+        if (n == 0) _k.DropSnap();
+        _status.Text = n > 0 ? $"Đã gộp {n} dòng ({MergeKinds.First(x => x.Kind == kind).Text.Split(" (")[0].ToLowerInvariant()})." : "Không có dòng nào gộp được.";
+        KkRender(_kg.Row);
+    }
     private void KkMoveOne()
     {
         if (_k is null) return;
