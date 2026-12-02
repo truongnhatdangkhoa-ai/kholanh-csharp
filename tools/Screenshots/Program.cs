@@ -3449,14 +3449,15 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo258")
     // 1.259: Gộp size ▾ = 3 kiểu
     var bm = F<Button>(sd, "_bMerge");
     var bmEnabled = bm.IsEffectivelyEnabled;
-    typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(bm, null); W(600);   // 1.262: bấm thật → menu dựng sẵn phải mở
-    var mfl = typeof(SoDoView).GetField("_mergeFly", bfk)!.GetValue(sd) as MenuFlyout;
-    var opened = mfl?.IsOpen == true;
-    var kinds = mfl?.Items.OfType<MenuItem>().Select(x => x.Header?.ToString() ?? "").ToList() ?? new();
-    var pMerge = kinds.Count(x => x.StartsWith("Gộp ")) == 3 && bmEnabled && opened;
-    Console.WriteLine($"[SODO258] nút Gộp size bật={bmEnabled} · bấm mở menu={opened}");
-    Console.WriteLine($"[SODO258] Gộp size ▾: {string.Join(" | ", kinds)} {(pMerge ? "ĐẠT" : "HỎNG")}");
-    ok &= pMerge; mfl?.Hide();
+    var wins0 = main.OwnedWindows.Count;
+    typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(bm, null); W(800);   // 1.262: bấm thật → hộp chọn phải hiện
+    var dlg = main.OwnedWindows.Count > wins0 ? main.OwnedWindows.LastOrDefault() : null;
+    var kinds = dlg?.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault()?.Items.Cast<object>().Select(x => x?.ToString() ?? "").Where(t => t.StartsWith("Gộp ")).ToList() ?? new();
+    var pMerge = bmEnabled && dlg is not null && kinds.Count >= 3;
+    Console.WriteLine($"[SODO258] Gộp size: hộp chọn hiện={dlg is not null} · {string.Join(" | ", kinds)} {(pMerge ? "ĐẠT" : "HỎNG")}");
+    if (dlg is not null) Snap(dlg, "25m-gop-size-hop-chon");
+    dlg?.Close(); W(300);
+    ok &= pMerge;
     s.Lan.Dispose(); Console.WriteLine("Xong (sodo258): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 static double HeadHFit(int rows) => KhoLanh.App.Controls.SheetGrid.FitHeight(rows) + 80;
