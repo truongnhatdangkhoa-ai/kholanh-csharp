@@ -44,7 +44,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
     private readonly ComboBox _khoCb = new() { MinWidth = 170 }, _khuCb = new() { MinWidth = 130 };
     private List<string> _khoKeys = new(), _khuKeys = new();
     private readonly CheckBox _rut = new() { Content = "Mã rút gọn", IsChecked = true, FontSize = 12.5 };
-    private readonly Border _lockBar = new() { Background = AppTheme.Brush("#FFF4CC"), BorderBrush = AppTheme.Brush("#E8C766"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), Margin = new Thickness(0, 6, 0, 0) };
+    private readonly Border _lockBar = new() { Background = AppTheme.Brush("#FFF4CC"), BorderBrush = AppTheme.Brush("#E8C766"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2), VerticalAlignment = VerticalAlignment.Center };   // 1.258: gọn 1 dòng, nằm chung hàng nút chung
     private readonly WrapPanel _kpi = new() { ItemSpacing = 6, LineSpacing = 4, Margin = new Thickness(0, 2, 0, 0) };   // 1.258: chỉ hiện ở chế độ «Kết quả kiểm kê» (chú giải đếm khớp / thiếu / thừa)
     private readonly TabControl _tabs;
 
@@ -156,18 +156,20 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         tools.Children.Add(Btn("⟳ Tải lại", async () => await LoadAsync()));
         if (_edit) tools.Children.Add(Btn("🔒 Khóa kiểm kê…", async () => await LockDialog()));
         if (_edit) tools.Children.Add(Btn("⚙ Cấu hình kho…", async () => await ConfigDialog()));
+        tools.Children.Add(_lockBar);   // 1.258: dòng «Đang khóa kiểm kê» lên chung hàng nút (người dùng)
         _rut.VerticalAlignment = VerticalAlignment.Center;
         var top = new StackPanel { Spacing = 4 };
         var infoLeft = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         infoLeft.Children.Add(_info); infoLeft.Children.Add(_status);
-        _info.Classes.Add("muted"); _info.FontSize = 12; _info.Tag = "keep";   // HintTrim không ẩn dòng thông tin file
+        _info.Classes.Add("muted"); _info.FontSize = 12; _info.Tag = "keep"; _info.TextWrapping = TextWrapping.NoWrap; _info.TextTrimming = TextTrimming.CharacterEllipsis;   // 1 dòng, thiếu chỗ thì cắt «…» (rê chuột xem đủ)   // HintTrim không ẩn dòng thông tin file
         _status.IsVisible = false;
         _status.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) _status.IsVisible = !string.IsNullOrEmpty(_status.Text); };
         var infoRow = new DockPanel(); DockPanel.SetDock(tools, Dock.Left); infoRow.Children.Add(tools); infoRow.Children.Add(infoLeft);
         _kpi.IsVisible = false;
-        top.Children.Add(infoRow); top.Children.Add(_lockBar); top.Children.Add(_kpi);
-        var root = new DockPanel();
-        DockPanel.SetDock(top, Dock.Top);
+        top.Children.Add(infoRow); top.Children.Add(_kpi);
+        // 1.258: Grid (không DockPanel) để cửa sổ chính KHÔNG kéo dải tab lên hàng tên trang rồi dồn hàng nút chung sang góc phải (bị cắt nút)
+        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        Grid.SetRow(_tabs, 1);
         root.Children.Add(top); root.Children.Add(_tabs);
         Content = root;
         AttachedToVisualTree += async (_, _) => { if (!Ui.SkipReload(this)) await LoadAsync(); };   // 1.136: quay lại trang dữ liệu chưa đổi → không đọc lại
@@ -253,7 +255,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
                 : $"Tồn theo vị trí: {(Svc.FileName.Length > 0 ? Svc.FileName : "—")} · Ngày dữ liệu: {(Svc.DataDate.Length > 0 ? Svc.DataDate : "—")} · {live:#,0} dòng"
                   + (Svc.B.Notes.Count > 0 ? " · " + Svc.B.Notes.Count + " ghi chú cấu hình" : "")
                   + (Svc.B.Unparsed.Count > 0 ? $" · {Svc.B.Unparsed.Count} dòng vị trí sai định dạng" : "");
-            if (Svc.B.Notes.Count > 0) ToolTip.SetTip(_info, string.Join("\n", Svc.B.Notes));
+            ToolTip.SetTip(_info, _info.Text + (Svc.B.Notes.Count > 0 ? "\n\n" + string.Join("\n", Svc.B.Notes) : ""));
             RenderKho(); RenderKhu(); RenderLockBar(); RenderKpi();
         }
         finally { _loading = false; }
@@ -316,12 +318,14 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         var locks = Svc.Locks.Where(l => l.Kho == _kho).ToList();
         _lockBar.IsVisible = Svc.Locks.Count > 0;
         if (Svc.Locks.Count == 0) return;
-        var p = new WrapPanel { ItemSpacing = 8, LineSpacing = 4 };
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var diff = Svc.LockDiff.Count;
-        p.Children.Add(Label("🔒 Đang khóa kiểm kê: " + string.Join("; ", Svc.Locks.Select(SoDoService.LockName))
-            + $" — sơ đồ giữ số liệu lúc khóa. {(diff > 0 ? diff + " thay đổi tồn từ lúc khóa." : "Chưa có thay đổi tồn.")}", fg: AppTheme.Brush("#7A5200")));
-        p.Children.Add(Btn("Xem thay đổi", async () => await DiffDialog()));
-        if (_edit) p.Children.Add(Btn("Mở khóa…", async () => await LockDialog()));
+        var lb = Label("🔒 Khóa kiểm kê: " + string.Join("; ", Svc.Locks.Select(SoDoService.LockName)) + (diff > 0 ? $" · {diff} thay đổi" : ""), fg: AppTheme.Brush("#7A5200"));
+        lb.TextWrapping = TextWrapping.NoWrap; lb.FontWeight = FontWeight.SemiBold;
+        ToolTip.SetTip(lb, "Sơ đồ giữ số liệu lúc khóa. " + (diff > 0 ? diff + " thay đổi tồn từ lúc khóa." : "Chưa có thay đổi tồn."));
+        p.Children.Add(lb);
+        var bx = Btn("Xem thay đổi", async () => await DiffDialog()); bx.Padding = new Thickness(8, 1); p.Children.Add(bx);
+        if (_edit) { var bm = Btn("Mở khóa…", async () => await LockDialog()); bm.Padding = new Thickness(8, 1); p.Children.Add(bm); }
         _lockBar.Child = p;
         _ = locks;
     }
