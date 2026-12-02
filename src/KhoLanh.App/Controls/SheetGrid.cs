@@ -295,6 +295,12 @@ public sealed class SheetGrid : UserControl
         return changed;
     }
 
+    /// <summary>1.271: bấm nút ở tiêu đề: chưa xếp / cột khác → A→Z; đang A→Z → Z→A; đang Z→A → bỏ sắp xếp.</summary>
+    internal void CycleSort(int c)
+    {
+        if (SortCol != c) SetSort(c, false); else if (!_sortDesc) SetSort(c, true); else SetSort(c, null);
+    }
+
     /// <summary>1.94: sắp xếp theo cột (false = A→Z, true = Z→A, null = bỏ sắp xếp) — từ nút ▾ của cột / chuột phải.</summary>
     public void SetSort(int c, bool? desc)
     {
@@ -473,7 +479,7 @@ public sealed class SheetGrid : UserControl
         {
             Placement = PlacementMode.AnchorAndGravity, PlacementAnchor = Avalonia.Controls.Primitives.PopupPositioning.PopupAnchor.TopLeft,
             PlacementGravity = Avalonia.Controls.Primitives.PopupPositioning.PopupGravity.BottomRight,
-            HorizontalOffset = Math.Max(0, ColX(c)), VerticalOffset = HeadH,
+            HorizontalOffset = Math.Max(0, ColX(c)), VerticalOffset = ShowFilterRow ? TopH : HeadH,   // 1.271: nút lọc nằm ở dòng tìm kiếm → mở ngay dưới dòng đó
         };
         fl.Content = FilterMenu.Build(col.Header, tree, cur?.Allowed, (allowed, set) => { fl.Hide(); if (set) SetFilter(c, null, allowed, true); },
             () => { fl.Hide(); SetFilter(c, "", null, true); }, () => fl.Hide(),
@@ -1452,15 +1458,38 @@ public sealed class SheetGrid : UserControl
                 foreach (var (c, cx, cw) in cols)
                 {
                     var f = _g.Filterable ? _g.FilterOf(c) : null;
-                    var drop = _g.Filterable && cw >= 46;
+                    var filterInHead = !_g.ShowFilterRow;   // 1.271: bảng thấp không có dòng tìm kiếm → nút lọc ▾ ở lại tiêu đề; còn lại tiêu đề = nút sắp xếp
+                    var drop = _g.Filterable && cw >= 46 && (filterInHead || _g.Sortable);
                     if (c >= sel.C1 && c <= sel.C2) dc.FillRectangle(HeadSelBg, new Rect(cx, 0, cw, hh));
                     var avail = cw - (drop ? DropW : 0);
                     var sorted = c == _g.SortCol;
-                    var head = sorted ? m.Columns[c].Header + (_g.SortDesc ? " ▼" : " ▲") : m.Columns[c].Header;
+                    var head = m.Columns[c].Header;
                     var ft = new FormattedText(head, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, HeadFace, 13, f is not null || sorted ? Accent : HeadText);
                     using (dc.PushClip(new Rect(cx + 2, 0, Math.Max(0, avail - 4), hh)))
                         dc.DrawText(ft, new Point(cx + Math.Max(4, (avail - ft.Width) / 2), (hh - ft.Height) / 2));
-                    if (drop)
+                    if (drop && !filterInHead)
+                    {   // 1.271: nút sắp xếp A→Z: ▲ xanh = A→Z, ▼ xanh = Z→A, chưa xếp = 2 mũi tên mờ; bấm lần lượt A→Z → Z→A → bỏ
+                        var gx = cx + cw - DropW + 4; var gy = hh / 2;
+                        if (sorted)
+                        {
+                            dc.FillRectangle(FilterOnBg, new Rect(cx + cw - DropW, 4, DropW - 2, hh - 8));
+                            var tri = new StreamGeometry();
+                            using (var g = tri.Open())
+                            {
+                                if (_g.SortDesc) { g.BeginFigure(new Point(gx, gy - 2.5), true); g.LineTo(new Point(gx + 9, gy - 2.5)); g.LineTo(new Point(gx + 4.5, gy + 3.5)); }
+                                else { g.BeginFigure(new Point(gx, gy + 2.5), true); g.LineTo(new Point(gx + 9, gy + 2.5)); g.LineTo(new Point(gx + 4.5, gy - 3.5)); }
+                                g.EndFigure(true);
+                            }
+                            dc.DrawGeometry(Accent, null, tri);
+                        }
+                        else
+                        {
+                            var up = new StreamGeometry(); using (var g = up.Open()) { g.BeginFigure(new Point(gx + 1, gy - 1), true); g.LineTo(new Point(gx + 8, gy - 1)); g.LineTo(new Point(gx + 4.5, gy - 5)); g.EndFigure(true); }
+                            var dn = new StreamGeometry(); using (var g = dn.Open()) { g.BeginFigure(new Point(gx + 1, gy + 1), true); g.LineTo(new Point(gx + 8, gy + 1)); g.LineTo(new Point(gx + 4.5, gy + 5)); g.EndFigure(true); }
+                            using (dc.PushOpacity(0.55)) { dc.DrawGeometry(Muted, null, up); dc.DrawGeometry(Muted, null, dn); }
+                        }
+                    }
+                    else if (drop)
                     {
                         var gx = cx + cw - DropW + 3; var gy = hh / 2;
                         if (f?.Allowed is not null)
@@ -1490,6 +1519,25 @@ public sealed class SheetGrid : UserControl
                         if (cw < 24) continue;   // cột ẩn (rộng 0, giữ mã dòng) / quá hẹp: không có ô tìm
                         var q = _g.FilterOf(c)?.Text ?? "";
                         var cell = new Rect(cx, hh, cw, SheetGrid.FilterH);
+                        var fbtn = _g.Filterable && cw >= 46;   // 1.271: nút lọc ▾ nằm ở mép phải ô tìm kiếm
+                        if (fbtn)
+                        {
+                            var fa = _g.FilterOf(c)?.Allowed is not null;
+                            var bx = cx + cw - DropW + 3; var by = hh + SheetGrid.FilterH / 2;
+                            if (fa)
+                            {
+                                dc.FillRectangle(FilterOnBg, new Rect(cx + cw - DropW, hh + 3, DropW - 2, SheetGrid.FilterH - 6));
+                                var fun = new StreamGeometry();
+                                using (var g = fun.Open()) { g.BeginFigure(new Point(bx, by - 5), true); g.LineTo(new Point(bx + 11, by - 5)); g.LineTo(new Point(bx + 7, by)); g.LineTo(new Point(bx + 7, by + 5)); g.LineTo(new Point(bx + 4, by + 4)); g.LineTo(new Point(bx + 4, by)); g.EndFigure(true); }
+                                dc.DrawGeometry(Accent, null, fun);
+                            }
+                            else
+                            {
+                                var tri = new StreamGeometry();
+                                using (var g = tri.Open()) { g.BeginFigure(new Point(bx + 1.5, by - 2), true); g.LineTo(new Point(bx + 9.5, by - 2)); g.LineTo(new Point(bx + 5.5, by + 3)); g.EndFigure(true); }
+                                dc.DrawGeometry(Muted, null, tri);
+                            }
+                        }
                         if (q.Trim().Length > 0) dc.FillRectangle(FilterOnBg, cell);
                         var ix = cx + 7; var iy = hh + SheetGrid.FilterH / 2;
                         var lens = new Pen(q.Length > 0 ? Accent : Muted, 1.3);
@@ -1498,7 +1546,7 @@ public sealed class SheetGrid : UserControl
                         var ft = q.Length > 0
                             ? new FormattedText(q, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Semi, 12.5, Accent)
                             : new FormattedText("Tìm…", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Face, 12, Muted) ;
-                        using (dc.PushClip(cell.Deflate(new Thickness(2, 0))))
+                        using (dc.PushClip(new Rect(cx + 2, hh, Math.Max(0, cw - 4 - (fbtn ? DropW : 0)), SheetGrid.FilterH)))
                         {
                             if (q.Length == 0) using (dc.PushOpacity(0.7)) dc.DrawText(ft, new Point(ix + 14, iy - ft.Height / 2));
                             else dc.DrawText(ft, new Point(ix + 14, iy - ft.Height / 2));
@@ -1604,7 +1652,9 @@ public sealed class SheetGrid : UserControl
             var (r, c) = _g.HitCell(p);
             if (_g.ShowFilterRow && p.Y >= SheetGrid.HeadH && p.Y < _g.TopH)
             {   // dòng tìm kiếm: ô góc = bỏ mọi bộ lọc; ô cột = gõ chữ tìm
-                if (c < 0) _g.ClearFilters(); else _g.ShowFilterEditor(c);
+                if (c < 0) _g.ClearFilters();
+                else if (_g.Filterable && _g.Model.Columns[c].Width >= 46 && p.X >= _g.ColX(c) + _g.Model.Columns[c].Width - DropW) _g.OpenFilterMenu(c);   // 1.271: nút lọc ▾ ở dòng tìm kiếm
+                else _g.ShowFilterEditor(c);
                 e.Handled = true; return;
             }
             if (_g.HasCheck && c < 0 && p.X >= _g.NumW)
@@ -1617,7 +1667,10 @@ public sealed class SheetGrid : UserControl
             if (r < 0) // tiêu đề cột
             {
                 if (_g.Filterable && c >= 0 && _g.Model.Columns[c].Width >= 46 && p.X >= _g.ColX(c) + _g.Model.Columns[c].Width - DropW)
-                { _g.OpenFilterMenu(c); e.Handled = true; return; }
+                {   // 1.271: có dòng tìm kiếm → nút ở tiêu đề = sắp xếp (A→Z → Z→A → bỏ); bảng thấp (không có dòng tìm kiếm) → vẫn mở danh sách lọc
+                    if (_g.ShowFilterRow) { if (_g.Sortable) _g.CycleSort(c); } else _g.OpenFilterMenu(c);
+                    e.Handled = true; return;
+                }
                 _drag = Drag.Cols;
                 _headDown = shift ? -1 : c; _headMoved = false;
                 if (!shift) { _g.AnchorCol = c; }
