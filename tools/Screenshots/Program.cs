@@ -2249,6 +2249,34 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v259")
 }
 // 1.94: SHOTS_ONLY=v194 — bấm chuột thật ở Nhập liệu: tiêu đề cột = bôi đen cả cột (không sắp xếp), số dòng = bôi đen cả dòng, Ctrl+C chép cả dòng; bảng Nhập liệu không ô tích. Thoát mã 1 nếu hỏng.
 // 1.271: SHOTS_ONLY=loc271 — nút ở tiêu đề cột = sắp xếp (A→Z → Z→A → bỏ), nút lọc ▾ nằm ở dòng tìm kiếm. Thoát mã 1 nếu hỏng.
+// 1.275: SHOTS_ONLY=keo275 — Nhập liệu › Mẫu: giữ chuột ở số dòng rồi kéo = đổi chỗ cột của mẫu (chuột thật). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "keo275")
+{
+    void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var T = typeof(KhoLanh.App.Controls.SheetGrid); var ok = true;
+    main.Navigate("m6"); P(40);
+    var tabs = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(t => t.Items.OfType<TabItem>().Any(i => i.Header as string == "Mẫu"));
+    tabs.SelectedItem = tabs.Items.OfType<TabItem>().First(i => i.Header as string == "Mẫu"); P(30);
+    var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible && x.AllowRowMove);
+    double topH = (double)T.GetProperty("TopH", bf)!.GetValue(g)!, rowH = (double)T.GetProperty("RowH", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+    var surf = g.GetVisualDescendants().OfType<Control>().First(x => x.GetType().Name == "GridSurface");
+    Avalonia.Point At(double x, double y) => surf.TranslatePoint(new Avalonia.Point(x, y), main)!.Value;
+    var none = Avalonia.Input.RawInputModifiers.None; var lb = Avalonia.Input.RawInputModifiers.LeftMouseButton;
+    string Order() => string.Join(" | ", Enumerable.Range(0, 6).Select(r => g.Model.Get(r, 0)));
+    var before = Order();
+    var from = At(10, topH + rowH * 0.5); var mid = At(10, topH + rowH * 2.0); var to = At(10, topH + rowH * 3.5);
+    main.MouseMove(from, none); main.MouseDown(from, Avalonia.Input.MouseButton.Left, none); P(3);
+    main.MouseMove(mid, lb); P(3); main.MouseMove(to, lb); P(5);
+    Snap(main, "20m-keo-doi-cho-cot-mau");
+    main.MouseUp(to, Avalonia.Input.MouseButton.Left, none); P(8);
+    var after = Order();
+    Console.WriteLine($"[keo275] trước: {before}\n[keo275] sau  : {after}");
+    if (before == after || g.Model.Get(3, 0) != before.Split(" | ")[0]) ok = false;   // cột đầu phải xuống vị trí 4
+    g.Model.Undo(); P(3);
+    if (Order() != before) ok = false;
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (keo275) — ĐẠT: " : "Xong (keo275) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.272: SHOTS_ONLY=chon272 — chọn nhiều dòng rời nhau bằng Ctrl + bấm số dòng (như Excel): SelectedRows, chép, xóa nội dung, xóa dòng. Thoát mã 1 nếu hỏng.
 // 1.274: SHOTS_ONLY=an274 — tài khoản (trừ Quản trị) tự ẩn / mở module khỏi menu. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "an274")

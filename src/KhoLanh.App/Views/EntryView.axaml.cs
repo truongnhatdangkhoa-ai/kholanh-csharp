@@ -942,7 +942,7 @@ internal static class ColumnTable
 
     public static SheetGrid Grid(GridModel m)
     {
-        var g = new SheetGrid(m) { SpareRows = 10, ShowTotals = false, Filterable = false, CanEnlarge = false, RowChecks = false };
+        var g = new SheetGrid(m) { SpareRows = 10, ShowTotals = false, Filterable = false, CanEnlarge = false, RowChecks = false, AllowRowMove = true };   // 1.275: kéo số dòng = đổi chỗ cột
         g.Suggest = (col, text) =>
         {
             var q = KhoLanh.Core.Grid.GridFilter.Fold(text ?? "").Trim();

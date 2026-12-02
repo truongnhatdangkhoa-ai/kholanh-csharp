@@ -91,4 +91,22 @@ public class GridModelTests
         Assert.Equal("", g.Get(0, 0));
         Assert.Equal("BA", GridModel.ColumnName(52));
     }
+
+    [Fact]
+    public void Move_row_reorders_and_undoes_275()
+    {
+        var g = Make(2, 5);   // cột 0 = 00,10,20,30,40
+        string Order() => string.Join(",", Enumerable.Range(0, g.RowCount).Select(r => g.Get(r, 0)));
+        var before = Order();
+        Assert.True(g.MoveRow(1, 3));            // kéo dòng 2 xuống dưới dòng 4
+        Assert.Equal("00,20,30,10,40", Order());
+        Assert.Equal("11", g.Get(3, 1));         // cả dòng đi theo
+        Assert.True(g.MoveRow(4, 0));            // kéo dòng cuối lên đầu
+        Assert.Equal("40,00,20,30,10", Order());
+        Assert.False(g.MoveRow(2, 2));
+        Assert.True(g.Undo()); Assert.True(g.Undo());
+        Assert.Equal(before, Order());
+        Assert.True(g.Redo());
+        Assert.Equal("00,20,30,10,40", Order());
+    }
 }

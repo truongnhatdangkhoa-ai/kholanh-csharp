@@ -568,6 +568,17 @@ public sealed class SheetGrid : UserControl
     public string? LargeTitle { get; set; }
     /// <summary>Có nút ⤢ ở góc trên trái để mở bảng ra cửa sổ lớn (mặc định bật; lưới trong chính cửa sổ lớn thì tắt).</summary>
     public bool CanEnlarge { get; set; } = true;
+    /// <summary>1.275: giữ chuột ở SỐ DÒNG rồi kéo lên / xuống = đổi chỗ dòng (dùng ở bảng sửa cột của mẫu). Chỉ chạy khi chưa sắp xếp / lọc.</summary>
+    public bool AllowRowMove { get; set; }
+    internal bool CanMoveRows => AllowRowMove && !Model.ReadOnly && !IsFiltered && (_map is null || _map.Select((m, i) => m == i).All(x => x));
+    /// <summary>Đưa dòng đang hiện <paramref name="vFrom"/> tới vị trí <paramref name="vTo"/> rồi chọn lại dòng đó.</summary>
+    public bool MoveRowTo(int vFrom, int vTo)
+    {
+        if (!CanMoveRows || vFrom < 0 || vTo < 0 || vFrom >= Model.RowCount || vTo >= Model.RowCount) return false;
+        var ok = Model.MoveRow(vFrom, vTo);
+        SelectV(vTo, Col);
+        return ok;
+    }
     /// <summary>Cửa sổ lớn mở gần nhất (công cụ chụp màn hình dùng).</summary>
     internal static Window? LastLarge;
 
@@ -1418,7 +1429,8 @@ public sealed class SheetGrid : UserControl
         private static readonly Typeface Face = new(FontFamily.Default, FontStyle.Normal, FontWeight.Medium);   // 1.167: chữ dữ liệu trong ô đậm thêm 1 chút (Inter Medium); tiêu đề cột / dòng đậm giữ nguyên
         private static readonly Typeface Bold = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
         private static readonly Typeface HeadFace = new(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);   // tiêu đề cột đậm, sẫm — dễ đọc (1.49)
-        private enum Drag { None, Cells, Rows, Cols, Resize, Fill }
+        private enum Drag { None, Cells, Rows, Cols, Resize, Fill, RowMove }
+        private int _moveFrom = -1, _moveTo = -1; private double _moveY0;
         private int _fillTo = -1;
         /// <summary>1.247: chuột ở ô vuông góc dưới phải vùng chọn (kéo để điền xuống).</summary>
         private bool OnFillHandle(Point p)
@@ -1637,6 +1649,11 @@ public sealed class SheetGrid : UserControl
                     if (_g.HasCheck && mr < m.RowCount && !_g.IsRowLocked(mr)) DrawCheck(dc, new Point(_g.NumW + 5, y + (rh - 15) / 2), _g.IsChecked(mr));
                     dc.DrawLine(HeadLine, new Point(0, y + rh - 0.5), new Point(rhw, y + rh - 0.5));
                 }
+            if (_drag == Drag.RowMove && _moveTo >= 0)
+            {   // 1.275: vạch xanh chỗ dòng sẽ rơi vào (kéo xuống → dưới dòng đích, kéo lên → trên dòng đích)
+                var ly = top + (_moveTo - _g.TopRow + (_moveTo > _moveFrom ? 1 : 0)) * rh;
+                dc.DrawLine(new Pen(SelPen.Brush, 3), new Point(0, ly), new Point(b.Width, ly));
+            }
             if (_g.ShowFilterRow)
             {   // ô góc của dòng tìm kiếm: phễu (xanh khi đang lọc — bấm để bỏ mọi bộ lọc)
                 var gx = rhw / 2 - 5.5; var gy = hh + SheetGrid.FilterH / 2;
@@ -1760,6 +1777,7 @@ public sealed class SheetGrid : UserControl
             if (c < 0) // số dòng
             {
                 _drag = Drag.Rows;
+                if (_g.CanMoveRows && !shift && r >= 0 && r < _g.Model.RowCount) { _moveFrom = r; _moveTo = r; _moveY0 = p.Y; }   // 1.275: kéo số dòng = đổi chỗ dòng
                 if (!shift) _g.VA = r;
                 _g.AnchorCol = 0; _g.VR = r; _g.Col = _g.Model.ColCount - 1;
                 _g.Redraw(); e.Pointer.Capture(this); return;
@@ -1780,6 +1798,7 @@ public sealed class SheetGrid : UserControl
                 Cursor = OnFillHandle(p) ? new Cursor(StandardCursorType.Cross)
                     : ResizeHit(p) >= 0 ? new Cursor(StandardCursorType.SizeWestEast)
                     : onBig ? new Cursor(StandardCursorType.Hand)
+                    : _g.CanMoveRows && p.X < _g.NumW && p.Y >= _g.TopH ? new Cursor(StandardCursorType.SizeAll)
                     : _g.ShowFilterRow && p.Y >= SheetGrid.HeadH && p.Y < _g.TopH ? new Cursor(StandardCursorType.Ibeam) : Cursor.Default;
                 var tip = onBig ? "Mở bảng ra cửa sổ lớn (F11)" : null;
                 if (tip is null && _g.CellTip is { } ct && p.Y >= _g.TopH && p.X >= _g.RowHeadW)
@@ -1800,6 +1819,12 @@ public sealed class SheetGrid : UserControl
             if (p.Y > Bounds.Height - 4) _g.TopRow = Math.Min(_g.TopRow + 1, Math.Max(0, _g.TotalRows - _g.VisibleRows));
             if (p.Y < _g.TopH && _drag != Drag.Cols) _g.TopRow = Math.Max(0, _g.TopRow - 1);
             var (r, c) = _g.HitCell(new Point(Math.Max(p.X, _g.RowHeadW + 1), Math.Max(p.Y, _g.TopH + 1)));
+            if (_drag == Drag.Rows && _moveFrom >= 0 && Math.Abs(p.Y - _moveY0) > 5) { _drag = Drag.RowMove; _g.VA = _moveFrom; _g.VR = _moveFrom; Cursor = new Cursor(StandardCursorType.SizeAll); }
+            if (_drag == Drag.RowMove)
+            {
+                _moveTo = Math.Clamp(r < 0 ? 0 : r, 0, Math.Max(0, _g.Model.RowCount - 1));
+                _g.UpdateScrollPublic(); _g.Redraw(); return;
+            }
             switch (_drag)
             {
                 case Drag.Cells: _g.VR = Math.Max(0, r); _g.Col = Math.Max(0, c); break;
@@ -1820,6 +1845,14 @@ public sealed class SheetGrid : UserControl
                 var p = e.GetPosition(this); var (hr, _) = _g.HitCell(p);
                 if (p.Y >= _g.TopH && hr >= 0 && hr < _g.VCount && hr == _g.VR) rc(_g.ToModel(hr));
             }
+            if (_drag == Drag.RowMove)
+            {   // 1.275: thả → đổi chỗ dòng
+                var (from, to) = (_moveFrom, _moveTo);
+                _drag = Drag.None; _moveFrom = _moveTo = -1; e.Pointer.Capture(null); Cursor = Cursor.Default;
+                _g.MoveRowTo(from, to); _g.SelectionChanged?.Invoke(); _g.Redraw();
+                return;
+            }
+            _moveFrom = _moveTo = -1;
             if (_drag is Drag.Cells or Drag.Rows or Drag.Cols) _g.SelectionChanged?.Invoke();
             if (_drag is Drag.Fill) { var to = _fillTo; _drag = Drag.None; _fillTo = -1; e.Pointer.Capture(null); _g.FillDownTo(to); return; }
             _drag = Drag.None;

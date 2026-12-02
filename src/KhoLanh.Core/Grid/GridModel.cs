@@ -170,6 +170,33 @@ public sealed class GridModel
         Push(e);
     }
 
+    /// <summary>1.275: đổi chỗ một dòng (kéo thả) — dòng ở <paramref name="from"/> chuyển tới vị trí <paramref name="to"/>, các dòng giữa dịch 1 nấc.
+    /// Ghi chung 1 lần hoàn tác (ghi lại từng ô đổi chỗ). Trả false khi không đổi gì.</summary>
+    public bool MoveRow(int from, int to)
+    {
+        if (ReadOnly || from == to || from < 0 || to < 0 || from >= _rows.Count || to >= _rows.Count) return false;
+        var lo = Math.Min(from, to); var hi = Math.Max(from, to);
+        var order = Enumerable.Range(lo, hi - lo + 1).ToList();
+        order.Remove(from); order.Insert(to - lo, from);
+        var old = _rows.Select(r => r.ToArray()).ToList();
+        var e = new Edit { RowsBefore = _rows.Count, RowsAfter = _rows.Count, ColsBefore = Columns.Count, ColsAfter = Columns.Count };
+        for (var i = lo; i <= hi; i++)
+        {
+            var src = order[i - lo];
+            if (src == i) continue;
+            for (var c = 0; c < Columns.Count; c++)
+            {
+                var b = c < old[i].Length ? old[i][c] ?? "" : ""; var a = c < old[src].Length ? old[src][c] ?? "" : "";
+                if (a == b) continue;
+                e.Cells.Add((i, c, b, a));
+                _rows[i][c] = a;
+            }
+        }
+        if (e.Cells.Count == 0) return false;
+        Push(e);
+        return true;
+    }
+
     public void DeleteRows(int from, int to)
     {
         if (ReadOnly) return;
