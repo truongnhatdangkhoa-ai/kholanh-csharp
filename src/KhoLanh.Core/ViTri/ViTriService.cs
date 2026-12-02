@@ -403,6 +403,8 @@ public sealed partial class ViTriService
     public static string Iso(DateTime local) => local.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
     public static double Ms(DateTime utc) => Math.Round((utc - DateTime.UnixEpoch).TotalMilliseconds);
     public static bool IsToday(Slip s, DateTime? now = null) => Local(s.CreatedAt) is { } d && d.Date == (now ?? DateTime.Now).Date;
+    /// <summary>1.283: phiếu của NGÀY ĐÃ QUA (ngày phiếu &lt; hôm nay) — chỉ loại này mới vào Lưu trữ theo ngày / khóa khi nạp lại tồn; phiếu hôm nay HOẶC ngày mai trở đi vẫn là phiếu đang mở.</summary>
+    public static bool IsPast(Slip s, DateTime? now = null) => Local(s.CreatedAt) is { } d && d.Date < (now ?? DateTime.Now).Date;
     public static string DayKey(Slip s) => Local(s.CreatedAt) is { } d ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
     public static string Dmy(string ymd) => Regex.Match(ymd ?? "", @"^(\d{4})-(\d{2})-(\d{2})") is { Success: true } m ? $"{m.Groups[3]}/{m.Groups[2]}/{m.Groups[1]}" : ymd ?? "";
     /// <summary>Đợt nạp của phiếu (loadAt). Phiếu cũ chưa có: tạo trước lần nạp hiện tại = đợt cũ (khóa).</summary>
@@ -584,7 +586,7 @@ public sealed partial class ViTriService
         _keepSkipped = 0; int keepN = 0, keepMiss = 0;
         foreach (var s in Slips)
         {
-            if (!s.Deducted || !IsToday(s)) continue;
+            if (!s.Deducted || IsPast(s)) continue;   // 1.283: phiếu ngày mai trở đi cũng trừ lại như phiếu hôm nay
             Relink(s.Lines, RowKeys(Rows));
             keepMiss += Apply(s, -1, khop); s.LoadAt = now; keepN++;
         }
@@ -1075,7 +1077,7 @@ public sealed partial class ViTriService
         var map = new Dictionary<string, ArcGroup>(); var miss = new Dictionary<string, int>();
         foreach (var s in Slips)
         {
-            if (!s.Deducted || IsToday(s)) continue;
+            if (!s.Deducted || !IsPast(s)) continue;   // 1.283: chỉ phiếu ngày đã qua vào Lưu trữ (phiếu ngày mai ở lại danh sách)
             var d = DayKey(s); if (d.Length == 0) continue;
             if (s.Loai.Length == 0 || !Loai.Any(l => l.Key == s.Loai)) { miss[d] = miss.GetValueOrDefault(d) + 1; continue; }
             var k = d + "|" + s.Loai; if (!map.TryGetValue(k, out var g)) map[k] = g = new ArcGroup(d, s.Loai, new());

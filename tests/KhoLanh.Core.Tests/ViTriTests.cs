@@ -294,6 +294,22 @@ public class ViTriTests : IDisposable
         Assert.True(Vt.Active(Vt.Slips.Single(s => s.Id == s1.Id)));
     }
 
+    [Fact]
+    public void Phieu_ngay_mai_o_lai_danh_sach_khong_vao_luu_tru_va_van_tru_lai_khi_nap_file_283()
+    {
+        Vt.Load(); Vt.Import(Vt.ReadFile(F1()));
+        var i0 = Idx(A, "A.02.01", "L1");
+        var t = DateTime.Today.AddDays(1);
+        var s1 = Vt.CreateSlip(new() { new(i0, 3) }, false, "xuatxa", t, "");
+        Assert.False(ViTriService.IsPast(Vt.Slips.Single(x => x.Id == s1.Id)));
+        Assert.Empty(Vt.Archive().Groups);                                   // phiếu ngày mai KHÔNG vào Lưu trữ theo ngày
+        Assert.Contains(Vt.OpenSlips(), x => x.Id == s1.Id);                 // vẫn ở danh sách Phiếu xuất
+        Thread.Sleep(5);
+        Vt.Import(Vt.ReadFile(F1()));
+        Assert.Equal(47, Vt.Rows[i0].Sl);                                    // nạp lại tồn: phiếu ngày mai vẫn được trừ lại như phiếu hôm nay
+        Assert.True(Vt.Active(Vt.Slips.Single(x => x.Id == s1.Id)));
+    }
+
     /// <summary>1.90 (Trợ lý báo ArgumentOutOfRange ở ViTriView.RenderDraft): sửa phiếu có dòng không còn trong file → dòng tạm (ghost)
     /// ở cuối Rows; lưu xong PruneGhosts dọn dòng tạm → chỉ số trong phiếu đang soạn vượt Rows. DropStale phải bỏ các chỉ số đó.</summary>
     [Fact]
