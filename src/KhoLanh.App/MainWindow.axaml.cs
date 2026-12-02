@@ -44,6 +44,53 @@ public partial class MainWindow : Window
         : i.Key is "ketnoi" ? Roles.IsAdmin(App.Services.Session.Role) || App.Services.Session.Can("backup") || App.Services.Session.Can("phone")
         : App.Services.Session.Can(i.Key);
 
+    // 1.274: tài khoản (trừ Quản trị) tự ẩn / mở module đã được phân quyền khỏi MENU của mình (chỉ ẩn hiển thị, không đổi quyền; mở lại bất cứ lúc nào)
+    private HashSet<string> _hid = new();
+    private static string HideKey => "ui_an_menu:" + App.Services.Session.Username;
+    private static bool CanHideModules => !Roles.IsAdmin(App.Services.Session.Role);
+    private void LoadHidden()
+    {
+        _hid = new();
+        if (!CanHideModules) return;
+        try { foreach (var k in App.Services.Settings.Get(HideKey, "").Split(',', StringSplitOptions.RemoveEmptyEntries)) if (k != "lx") _hid.Add(k.Trim()); } catch { }
+    }
+    /// <summary>Có quyền và không bị chính tài khoản này ẩn khỏi menu.</summary>
+    private bool Shown(NavItem i) => Allowed(i) && !_hid.Contains(i.Key);
+
+    private async void OnHideModules(object? sender, RoutedEventArgs e)
+    {
+        if (!CanHideModules) return;
+        var boxes = new List<(NavItem it, CheckBox cb)>();
+        var body = new StackPanel { Spacing = 4 };
+        body.Children.Add(new TextBlock { Text = "Bỏ tích module bạn không dùng để ẩn khỏi menu. Chỉ ẩn trên menu của tài khoản này, không đổi quyền — tích lại là hiện lại.", Classes = { "muted" }, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        foreach (var (group, items) in _menu)
+        {
+            var list = items.Where(i => Allowed(i) && i.Key != "lx").ToList();
+            if (list.Count == 0) continue;
+            body.Children.Add(new TextBlock { Text = GroupLabel(group), FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 8, 0, 0) });
+            foreach (var it in list)
+            {
+                var cb = new CheckBox { Content = it.Label, IsChecked = !_hid.Contains(it.Key) };
+                boxes.Add((it, cb)); body.Children.Add(cb);
+            }
+        }
+        if (boxes.Count == 0) { await Ui.Message(this, "Tài khoản này chưa có module nào để ẩn / hiện.", "Ẩn / hiện module"); return; }
+        var all = new Button { Content = "Hiện tất cả" }; all.Click += (_, _) => { foreach (var (_, cb) in boxes) cb.IsChecked = true; };
+        var ok = new Button { Content = "Lưu", Classes = { "primary" }, IsDefault = true }; var cancel = new Button { Content = "Đóng", IsCancel = true };
+        var root = new DockPanel { LastChildFill = true };
+        var bar = Ui.Buttons(cancel, ok); DockPanel.SetDock(bar, Dock.Bottom); root.Children.Add(bar);
+        var top = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Margin = new Avalonia.Thickness(0, 0, 0, 6) }; top.Children.Add(all); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
+        root.Children.Add(new ScrollViewer { MaxHeight = 460, Content = body });
+        var w = Ui.Dialog("Ẩn / hiện module", root, 420); var saved = false;
+        ok.Click += (_, _) => { saved = true; w.Close(); }; cancel.Click += (_, _) => w.Close();
+        await Ui.Show(this, w);
+        if (!saved) return;
+        _hid = new(boxes.Where(x => x.cb.IsChecked != true).Select(x => x.it.Key));
+        try { App.Services.Settings.Set(HideKey, string.Join(",", _hid.OrderBy(x => x))); } catch { }
+        BuildNav();
+        if (_hid.Contains(_current)) Navigate("lx");   // đang ở module vừa ẩn → về Tổng quan
+    }
+
     private readonly List<(string group, NavItem[] items)> _menu;
     private readonly Dictionary<string, Button> _buttons = new();
     private string _current = "";
@@ -159,6 +206,7 @@ public partial class MainWindow : Window
         };
         // Menu ngang 2 tầng (1.54): tầng 2 = nhóm (nhóm 1 mục bấm mở luôn, nhóm nhiều mục thả xuống chỉ có tên module) + số việc cần xử lý.
         // Module mới: thêm NavItem vào nhóm (hoặc nhóm mới) + biểu tượng trong NavIcons, thêm mục quyền trong Perm.Items.
+        LoadHidden(); HideModulesItem.IsVisible = CanHideModules;
         BuildNav();
         HelpButton.Content = Controls.Icon.Make("info", 17);
         SearchButton.Content = Controls.Icon.Make("search", 16);   // 1.161: Tìm nhanh (Alt + H / Ctrl + K)
@@ -415,7 +463,7 @@ public partial class MainWindow : Window
         NavPanel.Children.Clear(); _buttons.Clear(); _navGroups.Clear(); _badges.Clear(); _menuItems.Clear();
         foreach (var (group, items) in _menu)
         {
-            var visible = items.Where(Allowed).ToList();
+            var visible = items.Where(Shown).ToList();
             if (visible.Count == 0) continue;
             var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 5 };
             var cnt = CountBadge(out var cntText);
@@ -818,7 +866,7 @@ public partial class MainWindow : Window
     {
         var items = _menu.SelectMany(m => m.items).ToDictionary(i => i.Key, StringComparer.Ordinal);
         var keys = Use().Where(x => x.Value > 0).OrderByDescending(x => x.Value).Select(x => x.Key).Concat(PreloadDefaults);
-        return keys.Distinct().Where(k => !PreloadSkip.Contains(k) && items.TryGetValue(k, out var it) && Allowed(it)).Take(PreloadMax).ToList();
+        return keys.Distinct().Where(k => !PreloadSkip.Contains(k) && items.TryGetValue(k, out var it) && Shown(it)).Take(PreloadMax).ToList();
     }
 
     private void StartPreload()
