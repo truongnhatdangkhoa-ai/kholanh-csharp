@@ -2250,6 +2250,24 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v259")
 // 1.94: SHOTS_ONLY=v194 — bấm chuột thật ở Nhập liệu: tiêu đề cột = bôi đen cả cột (không sắp xếp), số dòng = bôi đen cả dòng, Ctrl+C chép cả dòng; bảng Nhập liệu không ô tích. Thoát mã 1 nếu hỏng.
 // 1.271: SHOTS_ONLY=loc271 — nút ở tiêu đề cột = sắp xếp (A→Z → Z→A → bỏ), nút lọc ▾ nằm ở dòng tìm kiếm. Thoát mã 1 nếu hỏng.
 // 1.272: SHOTS_ONLY=chon272 — chọn nhiều dòng rời nhau bằng Ctrl + bấm số dòng (như Excel): SelectedRows, chép, xóa nội dung, xóa dòng. Thoát mã 1 nếu hỏng.
+// 1.274: SHOTS_ONLY=an274 — tài khoản (trừ Quản trị) tự ẩn / mở module khỏi menu. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "an274")
+{
+    void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var T = typeof(KhoLanh.App.MainWindow); var ok = true;
+    var btn = (System.Collections.IDictionary)T.GetField("_buttons", bf)!.GetValue(main)!;
+    var hid = T.GetField("_hid", bf)!;
+    var canHide = (bool)T.GetProperty("CanHideModules", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+    Console.WriteLine($"[an274] tài khoản hiện tại = {s.Session.Role}, được ẩn module = {canHide}, nút menu = {btn.Count}");
+    if (canHide == Roles.IsAdmin(s.Session.Role)) ok = false;   // Quản trị không được ẩn
+    var h = (HashSet<string>)hid.GetValue(main)!; h.Add("m6"); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);   // thử cơ chế ẩn (bỏ qua vai trò)
+    Console.WriteLine($"[an274] ẩn Nhập liệu → còn nút m6 = {btn.Contains("m6")}, nút Tổng quan = {btn.Contains("lx")}");
+    if (btn.Contains("m6") || !btn.Contains("lx")) ok = false;
+    h.Clear(); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);
+    if (!btn.Contains("m6")) ok = false;
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (an274) — ĐẠT: " : "Xong (an274) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chon272")
 {
     void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }

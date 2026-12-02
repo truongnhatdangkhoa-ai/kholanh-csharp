@@ -33,6 +33,7 @@
                 <MenuItem Header="Đổi mật khẩu" Click="OnChangePassword"/>
                 <MenuItem Header="Khởi động cùng Windows…" Click="OnBootSettings"/>
                 <MenuItem Header="Giao diện &amp; cỡ chữ…" Click="OnThemeSettings"/>
+                <MenuItem x:Name="HideModulesItem" Header="Ẩn / hiện module…" Click="OnHideModules"/>
                 <Separator/>
                 <MenuItem Header="Đăng xuất" Click="OnLogout"/>
               </MenuFlyout>
