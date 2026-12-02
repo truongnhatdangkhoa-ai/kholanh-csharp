@@ -125,6 +125,7 @@ public class AppServices
         Gui = new KhoLanh.Core.TonKhoGui.GuiService(() => Lan, Session, Audit, Settings, new NapUndoStore(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".", "nap")));
         AnAn = new AnAnService(() => Lan, Session, Audit, Settings, new NapUndoStore(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".", "nap")));
         SoDo = new SoDoService(() => Lan, Session, Audit, Entry);
+        ViTri.KienConv = (ma, sl) => SoDo.KienOfMa(ma, sl);   // 1.267: Số kiện ở phiếu xuất vị trí theo Quy cách Sơ đồ kho
         KiemKe = new KiemKeService(() => Lan, Session, Audit, Entry, new SoDoService(() => Lan, Session, Audit, Entry));
         KhangSinh = new KhangSinhService(() => Lan, Session, Audit);
         Pxht = new PxhtService(() => Lan, Session);

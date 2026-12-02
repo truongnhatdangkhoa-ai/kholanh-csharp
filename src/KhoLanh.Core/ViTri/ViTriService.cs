@@ -69,6 +69,8 @@ public sealed partial class ViTriService
         public string Hd { get; set; } = "";
         public double Tl { get; set; }
         public double X { get; set; }
+        /// <summary>1.267: số KIỆN = SL xuất đổi theo Quy cách của Sơ đồ kho (mã gói ÷ gói/kiện; mã kiện giữ nguyên). null = bản cũ chưa lưu.</summary>
+        public double? Kien { get; set; }
         public int Gop { get; set; } = 1;
         [JsonIgnore] public string Qc = "";
         [JsonIgnore] public List<int>? Idxs;
@@ -129,6 +131,11 @@ public sealed partial class ViTriService
     private Dictionary<string, string> _dtGroup = new();
     private AnhXa _ax = AnhXa.Defaults();
 
+    /// <summary>1.267: (mã, SL) → số kiện theo Quy cách Sơ đồ kho; AppServices gắn. Chưa gắn → SL nguyên.</summary>
+    public Func<string, double, double>? KienConv;
+    private double KienOf(string ma, double x) => KienConv?.Invoke(ma, x) ?? x;
+    /// <summary>Số kiện của dòng phiếu (bản đã lưu không có thì quy đổi lại theo mã đầu).</summary>
+    public double KienShown(ViewItem v) => v.Kien ?? KienOf(v.Ma, v.X);
     public ViTriService(Func<ISheetSource> source, Session session, AuditService audit) { _src = source; _session = session; _audit = audit; }
 
     public bool CanView => _session.Can(PermKey, Perm.View);
@@ -711,7 +718,7 @@ public sealed partial class ViTriService
         return order.Select(k =>
         {
             var g = groups[k]; var f = g[0].R; var sx = g.Sum(x => x.X); var sk = g.Sum(x => x.X * x.R.Tl);
-            return new ViewItem { Ma = f.Ma, Ma21 = g.Count > 1 ? string.Join("\n", g.Select(x => x.R.Ma).Distinct()) : "", Vt = f.Vt, Dt = f.Dt, Hd = f.Hd, Tl = sx != 0 ? sk / sx : 0, X = Round(sx), Gop = g.Count, Qc = QcOf(f.Ten), Idxs = g.Select(x => x.I).ToList() };
+            return new ViewItem { Ma = f.Ma, Ma21 = g.Count > 1 ? string.Join("\n", g.Select(x => x.R.Ma).Distinct()) : "", Vt = f.Vt, Dt = f.Dt, Hd = f.Hd, Tl = sx != 0 ? sk / sx : 0, X = Round(sx), Kien = Round(g.Sum(x => KienOf(x.R.Ma, x.X))), Gop = g.Count, Qc = QcOf(f.Ten), Idxs = g.Select(x => x.I).ToList() };
         }).ToList();
     }
     private List<ViewItem> GopItems(List<(Row R, double X, int I)> items)
@@ -730,7 +737,7 @@ public sealed partial class ViTriService
             var (label, vt, list) = groups[k]; var sx = list.Sum(x => x.X); var sk = list.Sum(x => x.X * x.R.Tl);
             string Uniq(Func<Row, string> f) => string.Join(" / ", list.Select(x => f(x.R)).Where(v => v.Length > 0).Distinct());
             var qcs = list.Select(x => QcOf(x.R.Ten)).Distinct().ToList();
-            return new ViewItem { Ma = label, Ma21 = string.Join("\n", list.Select(x => x.R.Ma).Distinct()), Vt = vt, Dt = Uniq(r => r.Dt), Hd = Uniq(r => r.Hd), Tl = sx != 0 ? sk / sx : 0, X = Round(sx), Gop = list.Count, Qc = qcs.Count == 1 ? qcs[0] : "", Idxs = list.Select(x => x.I).ToList() };
+            return new ViewItem { Ma = label, Ma21 = string.Join("\n", list.Select(x => x.R.Ma).Distinct()), Vt = vt, Dt = Uniq(r => r.Dt), Hd = Uniq(r => r.Hd), Tl = sx != 0 ? sk / sx : 0, X = Round(sx), Kien = Round(list.Sum(x => KienOf(x.R.Ma, x.X))), Gop = list.Count, Qc = qcs.Count == 1 ? qcs[0] : "", Idxs = list.Select(x => x.I).ToList() };
         }).ToList();
     }
 
@@ -778,7 +785,7 @@ public sealed partial class ViTriService
         if (lines.Count == 0) throw new BusinessException("Chưa có dòng nào có SL xuất hợp lệ.");
         return lines;
     }
-    private static SlipView ViewOf(List<ViewItem> v, bool gop) => new() { Gop = gop, Items = v.Select(x => new ViewItem { Ma = x.Ma, Ma21 = x.Ma21, Vt = x.Vt, Dt = x.Dt, Hd = x.Hd, Tl = x.Tl, X = x.X, Gop = x.Gop }).ToList() };
+    private static SlipView ViewOf(List<ViewItem> v, bool gop) => new() { Gop = gop, Items = v.Select(x => new ViewItem { Ma = x.Ma, Ma21 = x.Ma21, Vt = x.Vt, Dt = x.Dt, Hd = x.Hd, Tl = x.Tl, X = x.X, Kien = x.Kien, Gop = x.Gop }).ToList() };
     private static string CreatedOn(DateTime ngay, DateTime? keepTime = null)
     {
         var t = keepTime ?? DateTime.Now; return Iso(new DateTime(ngay.Year, ngay.Month, ngay.Day, t.Hour, t.Minute, t.Second, DateTimeKind.Local));
@@ -1127,22 +1134,22 @@ public sealed partial class ViTriService
         var ws = wb.AddWorksheet("Phieu_Xuat");
         ws.Style.Font.FontName = "Times New Roman"; ws.Style.Font.FontSize = 16;
         ws.Cell(1, 1).Value = $"{CleanTitle(title)} : {day:dd/MM/yyyy}";
-        ws.Range(1, 1, 1, 6).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Cell(1, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-        var heads = new[] { "Mã hàng", "Vị trí", "SL xuất", "Trọng lượng", "Đặc tính", "Hợp đồng" };
-        for (var c = 0; c < 6; c++) { var h = ws.Cell(2, c + 1); h.Value = heads[c]; h.Style.Font.Bold = true; h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
+        ws.Range(1, 1, 1, 7).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Cell(1, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+        var heads = new[] { "Mã hàng", "Vị trí", "SL xuất", "Số kiện", "Trọng lượng", "Đặc tính", "Hợp đồng" };   // 1.267: thêm Số kiện (theo Quy cách Sơ đồ kho)
+        for (var c = 0; c < 7; c++) { var h = ws.Cell(2, c + 1); h.Value = heads[c]; h.Style.Font.Bold = true; h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
         var r = 3;
         foreach (var it in items)
         {
-            ws.Cell(r, 1).Value = it.Ma; ws.Cell(r, 2).Value = it.Vt; ws.Cell(r, 3).Value = it.X; ws.Cell(r, 4).Value = it.Tl; ws.Cell(r, 5).Value = it.Dt; ws.Cell(r, 6).Value = it.Hd; r++;
+            ws.Cell(r, 1).Value = it.Ma; ws.Cell(r, 2).Value = it.Vt; ws.Cell(r, 3).Value = it.X; ws.Cell(r, 4).Value = KienShown(it); ws.Cell(r, 5).Value = it.Tl; ws.Cell(r, 6).Value = it.Dt; ws.Cell(r, 7).Value = it.Hd; r++;
         }
-        ws.Cell(r, 1).Value = $"Tổng ({items.Count} dòng)"; ws.Cell(r, 3).Value = items.Sum(i => i.X);
-        ws.Range(r, 1, r, 6).Style.Font.Bold = true; ws.Range(r, 1, r, 6).Style.Border.TopBorder = XLBorderStyleValues.Medium;
-        ws.Range(3, 3, r, 4).Style.NumberFormat.Format = "#,##0.00"; ws.Range(3, 3, r, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-        var tbl = ws.Range(2, 1, r, 6);
+        ws.Cell(r, 1).Value = $"Tổng ({items.Count} dòng)"; ws.Cell(r, 3).Value = items.Sum(i => i.X); ws.Cell(r, 4).Value = items.Sum(KienShown);
+        ws.Range(r, 1, r, 7).Style.Font.Bold = true; ws.Range(r, 1, r, 7).Style.Border.TopBorder = XLBorderStyleValues.Medium;
+        ws.Range(3, 3, r, 5).Style.NumberFormat.Format = "#,##0.00"; ws.Range(3, 4, r, 4).Style.NumberFormat.Format = "#,##0.##"; ws.Range(3, 3, r, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+        var tbl = ws.Range(2, 1, r, 7);
         tbl.Style.Border.OutsideBorder = XLBorderStyleValues.Thin; tbl.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
         tbl.Style.Border.OutsideBorderColor = XLColor.Black; tbl.Style.Border.InsideBorderColor = XLColor.Black;
         for (var i = 1; i <= r; i++) ws.Row(i).Height = 28;
-        ws.Columns(1, 6).AdjustToContents(2, r); foreach (var col in ws.Columns(1, 6)) col.Width = Math.Max(col.Width * 1.15, 10);
+        ws.Columns(1, 7).AdjustToContents(2, r); foreach (var col in ws.Columns(1, 7)) col.Width = Math.Max(col.Width * 1.15, 10);
         ws.SheetView.FreezeRows(2);
         ws.PageSetup.PageOrientation = XLPageOrientation.Portrait; ws.PageSetup.FitToPages(1, 0);
         wb.SaveInPlace(path);

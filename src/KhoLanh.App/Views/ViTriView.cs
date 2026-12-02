@@ -880,10 +880,10 @@ public sealed partial class ViTriView : UserControl, IPage
     }
     private static GridColumn[] ItemCols() => new[]
     {
-        new GridColumn("vt", "Vị trí", 90), new GridColumn("ma", "Mã hàng", 200), new GridColumn("x", "SL xuất", 70, "number"), new GridColumn("dt", "Đặc tính", 130),
+        new GridColumn("vt", "Vị trí", 90), new GridColumn("ma", "Mã hàng", 200), new GridColumn("x", "SL xuất", 70, "number"), new GridColumn("kien", "Số kiện", 70, "number") { ReadOnly = true }, new GridColumn("dt", "Đặc tính", 130),
         new GridColumn("hd", "Hợp đồng", 120), new GridColumn("ma21", "Mã gốc (khi gộp)", 260),
     };
-    private static string[] ItemRow(ViewItem v) => new[] { v.Vt, v.Ma, Raw(v.X), v.Dt, v.Hd, v.Ma21.Replace("\n", ", ") };
+    private string[] ItemRow(ViewItem v) => new[] { v.Vt, v.Ma, Raw(v.X), Raw(Svc.KienShown(v)), v.Dt, v.Hd, v.Ma21.Replace("\n", ", ") };
 
     private async Task EditSlip()
     {

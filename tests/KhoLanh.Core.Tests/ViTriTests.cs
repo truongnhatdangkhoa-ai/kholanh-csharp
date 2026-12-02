@@ -353,11 +353,24 @@ public class ViTriTests : IDisposable
         using var wb = new XLWorkbook(path);
         var ws = wb.Worksheet(1);
         Assert.Equal("phiếu xả : 20/11/2026", ws.Cell(1, 1).GetString());
-        Assert.Equal("Mã hàng", ws.Cell(2, 1).GetString()); Assert.Equal("Trọng lượng", ws.Cell(2, 4).GetString()); Assert.Equal("Hợp đồng", ws.Cell(2, 6).GetString());
-        Assert.True(ws.Cell(3, 4).GetDouble() > 0);   // 1.214: cột Trọng lượng riêng
+        Assert.Equal("Mã hàng", ws.Cell(2, 1).GetString()); Assert.Equal("Số kiện", ws.Cell(2, 4).GetString()); Assert.Equal("Trọng lượng", ws.Cell(2, 5).GetString()); Assert.Equal("Hợp đồng", ws.Cell(2, 7).GetString());
+        Assert.True(ws.Cell(3, 5).GetDouble() > 0);   // 1.214: cột Trọng lượng riêng
         Assert.Equal("A.02.01", ws.Cell(3, 2).GetString());
         Assert.Equal(7, ws.Cell(5, 3).GetDouble());
+        Assert.Equal(7, ws.Cell(5, 4).GetDouble());   // 1.267: chưa gắn quy cách → số kiện = SL
         Assert.Equal("Times New Roman", ws.Cell(3, 1).Style.Font.FontName);
+    }
+
+    [Fact]
+    public void Phieu_xuat_co_cot_So_kien_theo_quy_cach_267()
+    {
+        Vt.Load(); Vt.Import(Vt.ReadFile(F1()));
+        Vt.KienConv = (_, x) => x / 6;   // quy cách giả: 6 gói / kiện
+        var items = Vt.BuildView(Vt.Items(new[] { new Pick(0, 2), new Pick(3, 5) }), false);
+        Assert.All(items, i => Assert.Equal(Math.Round(i.X / 6, 2), Vt.KienShown(i), 2));
+        var path = Path.Combine(_dir, "kien.xlsx"); Vt.ExportExcel(path, items, "phiếu", new DateTime(2026, 11, 20));
+        using var wb = new XLWorkbook(path); var ws = wb.Worksheet(1);
+        Assert.Equal(items[0].X / 6, ws.Cell(3, 4).GetDouble(), 2);
     }
 
     [Fact]

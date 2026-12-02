@@ -161,6 +161,25 @@ public sealed class SoDoService
     /// <summary>Mã này có cần khai quy cách gói / kiện không (chưa biết phân loại An An → cần như cũ).</summary>
     public bool NeedQc(string ma) => !TamKnown || TamSet.Contains(KeyMa(ma));
     public bool IsImplicitKien(string ma) => TamKnown && !TamSet.Contains(KeyMa(ma)) && !QcMap.ContainsKey(KeyMa(ma));
+    private DateTime _qcAt = DateTime.MinValue;
+    /// <summary>1.267: số kiện của (mã, SL) theo Quy cách — đọc bảng Quy cách riêng (không cần quyền / không nạp cả sơ đồ), nhớ 20 giây.</summary>
+    public double KienOfMa(string ma, double sl)
+    {
+        if ((DateTime.UtcNow - _qcAt).TotalSeconds > 20)
+        {
+            try
+            {
+                var m = new Dictionary<string, Qc>();
+                foreach (var r in Read(Db, SheetQc).OfType<JsonObject>())
+                { var id = S(r["id"]).Trim().ToUpperInvariant(); if (id.Length > 0) m[id] = new Qc { Dv = S(r["dv"]) == "gói" ? "gói" : "kiện", Gk = (int)Num(r["gk"]), Saved = true }; }
+                _qcKien = m;
+            }
+            catch { }
+            _qcAt = DateTime.UtcNow;
+        }
+        return SoDoCore.KienOf(sl, _qcKien.GetValueOrDefault(KeyMa(ma)));
+    }
+    private Dictionary<string, Qc> _qcKien = new();
     public Qc? QcOf(string ma) { var k = KeyMa(ma); return QcMap.TryGetValue(k, out var q) ? q : TamKnown && !TamSet.Contains(k) ? ImplicitKien : null; }
     /// <summary>1.264: tên có «(x kg x n)» mà x ≥ 6 kg (10 kg, 9 kg…) là kiện lớn — gợi ý quy cách hàng loạt KHÔNG đặt thành gói.</summary>
     public const double GoiKgMax = 6;
