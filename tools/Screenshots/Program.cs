@@ -3409,6 +3409,45 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "kkchon")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (kkchon): " + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.258: Sơ đồ kho bố cục mới — hàng chung cố định (Kho / Khu menu, không thẻ số) + Phiếu In theo tầng: SHOTS_ONLY=sodo258 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo258")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var bfk = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    T F<T>(object o, string n) => (T)o.GetType().GetField(n, bfk)!.GetValue(o)!;
+    main.Navigate("m8"); W(900);
+    var sd = (SoDoView)main.PageHost.Content!;
+    var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    var kho = F<ComboBox>(sd, "_khoCb"); var khu = F<ComboBox>(sd, "_khuCb"); var kpi = F<WrapPanel>(sd, "_kpi");
+    var ok = kho.ItemCount > 0 && khu.ItemCount > 1 && !kpi.IsVisible;
+    Console.WriteLine($"[SODO258] Kho menu {kho.ItemCount} mục ({kho.SelectedItem}) · Khu menu {khu.ItemCount} mục · thẻ số ẩn={!kpi.IsVisible}");
+    var xs = new List<string>();
+    for (var t = 0; t < 5; t++)
+    {
+        tc.SelectedIndex = t; W(500);
+        var pk = kho.TranslatePoint(new Point(0, 0), main); var pu = khu.TranslatePoint(new Point(0, 0), main);
+        xs.Add($"{pk?.X:0},{pk?.Y:0}|{pu?.X:0},{pu?.Y:0}");
+        if (t is 0 or 4) Snap(main, t == 0 ? "25-so-do-kho" : "25f-phieu-in-vi-tri");
+    }
+    var fixedPos = xs.Distinct().Count() == 1;
+    Console.WriteLine($"[SODO258] vị trí Kho / Khu qua 5 tab: {string.Join("  ", xs)} {(fixedPos ? "ĐẠT (đứng yên)" : "HỎNG (nhảy)")}");
+    ok &= fixedPos;
+    tc.SelectedIndex = 4; W(500);
+    var theo = F<ComboBox>(sd, "_kTheo"); var tang = F<ComboBox>(sd, "_kTang"); var day = F<ComboBox>(sd, "_kDay");
+    theo.SelectedIndex = 1; W(500);
+    var k = typeof(SoDoView).GetField("_k", bfk)!.GetValue(sd) as KhoLanh.Core.SoDo.SoDoService.KkSheet;
+    var pAll = k is { Tang: true, T: 0 } && k.Pages.All(p => p.Tang) && tang.IsVisible && !day.IsVisible;
+    Console.WriteLine($"[SODO258] In theo tầng: {k?.Pages.Count} trang ({string.Join(", ", k?.Pages.Select(KhoLanh.Core.SoDo.SoDoService.PageName) ?? Array.Empty<string>())}) · ô Tầng hiện={tang.IsVisible} · ô Dãy ẩn={!day.IsVisible} {(pAll ? "ĐẠT" : "HỎNG")}");
+    ok &= pAll;
+    if (tang.ItemCount > 1) { tang.SelectedIndex = tang.ItemCount - 1; W(500); }
+    k = typeof(SoDoView).GetField("_k", bfk)!.GetValue(sd) as KhoLanh.Core.SoDo.SoDoService.KkSheet;
+    var tn = tang.ItemCount - 1;
+    var p1 = k is { Tang: true } && k.T == tn && k.Pages.Count == 1 && k.Pages[0].N == tn;
+    Console.WriteLine($"[SODO258] chọn {tang.SelectedItem}: phiếu T={k?.T} · {k?.Pages.Count} trang {(p1 ? "ĐẠT" : "HỎNG")}");
+    ok &= p1;
+    Snap(main, "25l-phieu-in-theo-tang");
+    s.Lan.Dispose(); Console.WriteLine("Xong (sodo258): " + outDir); if (!ok) Environment.Exit(1); return;
+}
 static double HeadHFit(int rows) => KhoLanh.App.Controls.SheetGrid.FitHeight(rows) + 80;
 // Phiếu xuất kho (1.61, danh sách / nhập liệu tách tab): SHOTS_ONLY=px
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "px")

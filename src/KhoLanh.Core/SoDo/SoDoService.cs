@@ -328,17 +328,18 @@ public sealed class SoDoService
         public bool First, Known;
         public KkLine Clone() => (KkLine)MemberwiseClone();
     }
-    public sealed class KkPage { public int N; public List<KkLine> Rows = new(); }
+    public sealed class KkPage { public int N; public bool Tang; public List<KkLine> Rows = new(); }   // 1.258: Tang = trang theo tầng (N = số tầng), không thì N = số dãy
     public sealed class KkSheet
     {
         public string Kho = "", Khu = "", Mode = "so"; public int D;   // D = 0: tất cả dãy
+        public bool Tang; public int T;   // 1.258: in theo tầng — mỗi tầng 1 trang gồm mọi dãy; T = 0: tất cả tầng
         public List<KkPage> Pages = new(); public bool Dirty, Out;
         private readonly Stack<(List<KkPage> p, bool d)> _hist = new();
         public int History => _hist.Count;
         public void Snap() { Out = false; _hist.Push((Copy(Pages), Dirty)); }
         public bool Undo() { if (_hist.Count == 0) return false; var (p, d) = _hist.Pop(); Pages = p; Dirty = d; return true; }
         public void DropSnap() { if (_hist.Count > 0) _hist.Pop(); }
-        private static List<KkPage> Copy(List<KkPage> pg) => pg.Select(p => new KkPage { N = p.N, Rows = p.Rows.Select(r => r.Clone()).ToList() }).ToList();
+        private static List<KkPage> Copy(List<KkPage> pg) => pg.Select(p => new KkPage { N = p.N, Tang = p.Tang, Rows = p.Rows.Select(r => r.Clone()).ToList() }).ToList();
         public IEnumerable<(int Pi, int Ri, KkLine L)> All() { for (var i = 0; i < Pages.Count; i++) for (var j = 0; j < Pages[i].Rows.Count; j++) yield return (i, j, Pages[i].Rows[j]); }
         public int MoveCount => Pages.Sum(p => p.Rows.Count(r => r.Mv.Length > 0));
         /// <summary>Phiếu "Vị trí có hàng" (so) không hiện / in dòng vị trí trống — các dòng đó vẫn giữ trong phiếu làm đích cho "Chuyển" (chuyển vào thì hiện).</summary>
@@ -347,6 +348,10 @@ public sealed class SoDoService
         /// <summary>Phiếu để ghi tay: "trong" = mọi vị trí, "rong" = chỉ vị trí trống (không có hàng) theo sơ đồ.</summary>
         public bool Blank => Mode is "trong" or "rong";
     }
+    /// <summary>1.258: các tầng có trong khu (1 … số tầng lớn nhất của các dãy).</summary>
+    public List<int> TangList(string kho, string khu) { var e = (Config.GetValueOrDefault(kho) ?? new()).FirstOrDefault(x => x.Khu == khu); if (e is null) return new(); var mx = Enumerable.Range(1, e.D).Select(d => TangOf(e, d)).DefaultIfEmpty(0).Max(); return Enumerable.Range(1, mx).ToList(); }
+    /// <summary>Tên trang phiếu: «Dãy 01» / «Tầng 7».</summary>
+    public static string PageName(KkPage p) => p.Tang ? "Tầng " + p.N : "Dãy " + Two(p.N);
     public List<int> DayList(string kho, string khu) { var e = (Config.GetValueOrDefault(kho) ?? new()).FirstOrDefault(x => x.Khu == khu); return e is null ? new() : Enumerable.Range(1, e.D).ToList(); }
     private static string Nf(double v, int d = 2) => v.ToString(d == 3 ? "#,0.###" : "#,0.##", CultureInfo.InvariantCulture);
     private string KkMa(string ma, string ten, bool rut) => rut && !KeepFullMa(ma) && LabelParts(ma, ten).Tag is { Length: > 0 } t ? t : ma;
@@ -354,8 +359,18 @@ public sealed class SoDoService
     public string ShowMa(string ma, string ten, bool rut) => rut && !KeepFullMa(ma) && Label(ma, ten) is { Length: > 0 } l ? l : ma;
 
     /// <summary>Dựng phiếu: theo sổ sách (mỗi mã 1 dòng, ô trống 1 dòng "trống", kèm đề xuất chuyển hàng lẫn size) hoặc phiếu trống (mỗi ô 1 dòng).</summary>
-    public KkSheet BuildKk(string kho, string khu, int d, string mode, bool rut = true)
+    public KkSheet BuildKk(string kho, string khu, int d, string mode, bool rut = true, bool tang = false, int tangNo = 0)
     {
+        if (tang)
+        {
+            // 1.258: theo tầng — dựng mọi dãy như thường rồi gom dòng theo tầng của mã vị trí (giữ thứ tự dãy → tầng → khoang)
+            var all = BuildKk(kho, khu, 0, mode, rut);
+            var k2 = new KkSheet { Kho = kho, Khu = khu, D = 0, Mode = mode, Tang = true, T = tangNo };
+            var tangs = tangNo > 0 ? new List<int> { tangNo } : TangList(kho, khu);
+            foreach (var tg in tangs)
+                k2.Pages.Add(new KkPage { N = tg, Tang = true, Rows = all.Pages.SelectMany(p => p.Rows).Where(r => SoDoCore.Parse(r.Code)?.T == tg).ToList() });
+            return k2;
+        }
         var k = new KkSheet { Kho = kho, Khu = khu, D = d, Mode = mode };
         var days = d == 0 ? DayList(kho, khu) : new List<int> { d };
         var taken = new HashSet<string>(); var sugs = new Dictionary<string, Dictionary<string, string>>();
@@ -489,10 +504,10 @@ public sealed class SoDoService
         {
             var lines = pg.Rows.Where(k.Shown).ToList();
             if (lines.Count == 0 && k.Pages.Count > 1) continue;
-            var name = "Day " + Two(pg.N); var nm = name; var i = 2; while (!used.Add(nm.ToLowerInvariant())) nm = name + " " + i++;
+            var name = pg.Tang ? "Tang " + pg.N : "Day " + Two(pg.N); var nm = name; var i = 2; while (!used.Add(nm.ToLowerInvariant())) nm = name + " " + i++;
             var ws = wb.AddWorksheet(nm);
             ws.Style.Font.FontName = "Times New Roman"; ws.Style.Font.FontSize = 15;
-            var title = $"PHIẾU IN VỊ TRÍ — {KhoLabel(k.Kho)} · Khu {k.Khu} · Dãy {Two(pg.N)}";
+            var title = $"PHIẾU IN VỊ TRÍ — {KhoLabel(k.Kho)} · Khu {k.Khu} · {PageName(pg)}";
             var sub = "Ngày: " + ngay + " · " + (k.Mode == "rong" ? "Vị trí trống — ghi tay" : k.Mode == "trong" ? "Phiếu trống" : "Theo sổ sách" + (DataDate.Length > 0 ? " (dữ liệu ngày " + DataDate + ")" : ""));
             ws.Cell(1, 1).Value = title; ws.Range(1, 1, 1, nc).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Row(1).Height = 24;
             ws.Cell(2, 1).Value = sub; ws.Range(2, 1, 2, nc).Merge(); ws.Row(2).Height = 21;
