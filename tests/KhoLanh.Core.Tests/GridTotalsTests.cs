@@ -99,3 +99,58 @@ public class GridFill247Tests
         Assert.Equal("y", KhoLanh.Core.Grid.GridFill.Next(new[] { "x", "y" }, 1, false));
     }
 }
+
+public class GridFill285Tests
+{
+    private static string N(string[] src, int k, bool series = false, bool back = false) => KhoLanh.Core.Grid.GridFill.Next(src, k, series, back);
+
+    [Fact]
+    public void Ngay_tang_theo_ngay_va_theo_thang()
+    {
+        Assert.Equal("03/12/2026", N(new[] { "02/12/2026" }, 0));
+        Assert.Equal("05/12/2026", N(new[] { "02/12/2026" }, 2));
+        Assert.Equal("01/12/2026", N(new[] { "02/12/2026" }, 0, back: true));
+        Assert.Equal("04/12/2026", N(new[] { "02/12/2026", "03/12/2026" }, 0));
+        Assert.Equal("10/12/2026", N(new[] { "02/12/2026", "06/12/2026" }, 0));      // bước 4 ngày
+        Assert.Equal("15/03/2027", N(new[] { "15/01/2027", "15/02/2027" }, 0));      // bước 1 tháng
+        Assert.Equal("22.05.2026", N(new[] { "21.05.2026" }, 0));                    // giữ kiểu dd.MM.yyyy
+    }
+
+    [Fact]
+    public void So_cach_deu_keo_tiep_so_don_thi_chep()
+    {
+        Assert.Equal("6", N(new[] { "2", "4" }, 0)); Assert.Equal("8", N(new[] { "2", "4" }, 1));
+        Assert.Equal("10", N(new[] { "1", "4", "7" }, 0));
+        Assert.Equal("1.5", N(new[] { "0.5", "1.0" }, 0));
+        Assert.Equal("5", N(new[] { "5" }, 3));              // 1 số = chép như Excel
+        Assert.Equal("b", N(new[] { "a", "b" }, 1));         // không phải chuỗi → chép lặp
+    }
+
+    [Fact]
+    public void Chu_va_so_co_dau_cach_tang_dan_ma_hang_khong_tang()
+    {
+        Assert.Equal("Tuần 2", N(new[] { "Tuần 1" }, 0));
+        Assert.Equal("Lô 05", N(new[] { "Lô 03" }, 1));
+        Assert.Equal("Tuần 2", N(new[] { "Tuần 3" }, 0, back: true));
+        Assert.Equal("IMA1", N(new[] { "IMA1" }, 1));        // mã hàng: không tăng (1.247)
+    }
+}
+
+public class CellColors285Tests
+{
+    [Fact]
+    public void Bang_mau_nhu_Excel_va_mau_tu_chon()
+    {
+        Assert.Equal(10, KhoLanh.Core.Entry.CellColors.ThemeColors.Length);
+        Assert.Equal(10, KhoLanh.Core.Entry.CellColors.StandardColors.Length);
+        Assert.Equal(new[] { "#DAE3F3", "#B4C7E7", "#8FAADC", "#2F5597", "#203864" }, KhoLanh.Core.Entry.CellColors.Shades("#4472C4"));   // đúng bảng Excel (Xanh dương)
+        Assert.Equal(new[] { "#F2F2F2", "#D9D9D9", "#BFBFBF", "#A6A6A6", "#808080" }, KhoLanh.Core.Entry.CellColors.Shades("#FFFFFF"));
+        Assert.Equal("#FF8800", KhoLanh.Core.Entry.CellColors.NormHex("ff8800"));
+        Assert.Equal("#FFAA00", KhoLanh.Core.Entry.CellColors.NormHex("#fa0"));
+        Assert.Null(KhoLanh.Core.Entry.CellColors.NormHex("xyz"));
+        var bg = KhoLanh.Core.Entry.CellColors.Set("", new[] { "c1", "c2" }, "#FF8800");
+        Assert.Equal("c1:#FF8800,c2:#FF8800", bg);
+        Assert.Contains(("c1", "#FF8800"), KhoLanh.Core.Entry.CellColors.Parse(bg));
+        Assert.Contains(("c1", "#FFEB9C"), KhoLanh.Core.Entry.CellColors.Parse("c1:y"));   // mã chữ cũ vẫn đọc được
+    }
+}

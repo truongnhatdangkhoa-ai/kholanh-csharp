@@ -1930,11 +1930,11 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
     if (m.RowCount != n1 || m.Get(6, Col("Ghi chú")) != g6) ok = false;
     var vt = Col("Vị trí");
     m.Set(60, vt, "TG2.E.01.1.1"); grid.TopRow = 55; grid.Select(60, vt); P(5);
-    grid.FillDownTo(grid.VR + 3); P(5);
+    grid.FillTo(1, grid.VR + 3); P(5);
     var got = string.Join(", ", Enumerable.Range(61, 3).Select(r => m.Get(r, vt)));
     Console.WriteLine($"[v260] kéo Vị trí: {got}");
     if (got != "TG2.E.01.1.2, TG2.E.01.1.3, TG2.E.01.1.4") ok = false;
-    m.Set(60, Col("Ghi chú"), "IMA1"); grid.Select(60, Col("Ghi chú")); P(3); grid.FillDownTo(grid.VR + 2); P(3);
+    m.Set(60, Col("Ghi chú"), "IMA1"); grid.Select(60, Col("Ghi chú")); P(3); grid.FillTo(1, grid.VR + 2); P(3);
     if (m.Get(62, Col("Ghi chú")) != "IMA1") { ok = false; Console.WriteLine("[v260] cột khác phải chép, không tăng"); }
     // kéo bằng chuột thật: ô vuông góc dưới phải → xuống 2 dòng
     m.Set(70, vt, "E.01.1.1"); grid.TopRow = 62; grid.OffsetX = 0; grid.UpdateScrollPublic(); grid.Select(70, vt); P(5);
@@ -2295,6 +2295,123 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "an274")
     h.Clear(); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);
     if (!btn.Contains("m6")) ok = false;
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (an274) — ĐẠT: " : "Xong (an274) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
+// 1.285: SHOTS_ONLY=phim285 — phím tắt / điền / tìm thay / bảng màu kiểu Excel trong Nhập liệu (phím + chuột thật). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "phim285")
+{
+    void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var T = typeof(KhoLanh.App.Controls.SheetGrid);
+    var ok = true;
+    void Chk(string what, bool good) { Console.WriteLine($"[phim285] {(good ? "ĐẠT" : "HỎNG")} — {what}"); if (!good) ok = false; }
+    main.Navigate("m6"); P(40);
+    var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible && x.Model.ColCount >= 3 && x.Filterable && !x.Model.ReadOnly);
+    double topH = (double)T.GetProperty("TopH", bf)!.GetValue(g)!, rowH = (double)T.GetProperty("RowH", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+    var surf = g.GetVisualDescendants().OfType<Control>().First(x => x.GetType().Name == "GridSurface");
+    Avalonia.Point At(double x, double y) => surf.TranslatePoint(new Avalonia.Point(x, y), main)!.Value;
+    var none = Avalonia.Input.RawInputModifiers.None; var ctl = Avalonia.Input.RawInputModifiers.Control; var sh = Avalonia.Input.RawInputModifiers.Shift;
+    void Click(Avalonia.Point pt, Avalonia.Input.RawInputModifiers m) { main.MouseMove(pt, m); main.MouseDown(pt, Avalonia.Input.MouseButton.Left, m); main.MouseUp(pt, Avalonia.Input.MouseButton.Left, m); P(5); }
+    void Key(Avalonia.Input.Key k, Avalonia.Input.RawInputModifiers m, Avalonia.Input.PhysicalKey pk = Avalonia.Input.PhysicalKey.None) { main.KeyPress(k, m, pk, null); main.KeyRelease(k, m, pk, null); P(5); }
+    var wc = Enumerable.Range(0, g.Model.ColCount).First(c => !g.Model.Columns[c].ReadOnly && g.Model.Columns[c].Width > 20);
+    Avalonia.Point Cell(int r, int c) => At(g.ColX(c) + 12, topH + rowH * (r + 0.5));
+    for (var r = 0; r < 10; r++) g.Model.SetCells(new[] { (r, wc, "v" + r) }); P(5);
+
+    // 2. Ctrl + Space / Shift + Space
+    Click(Cell(2, wc), none);
+    Key(Avalonia.Input.Key.Space, ctl, Avalonia.Input.PhysicalKey.Space);
+    Chk($"Ctrl+Space chọn cả cột (dòng {g.VSel.R1}–{g.VSel.R2}, cột {g.VSel.C1}–{g.VSel.C2})", g.VSel.R1 == 0 && g.VSel.R2 >= 9 && g.VSel.C1 == wc && g.VSel.C2 == wc);
+    Click(Cell(2, wc), none);
+    Key(Avalonia.Input.Key.Space, sh, Avalonia.Input.PhysicalKey.Space);
+    Chk($"Shift+Space chọn cả dòng (cột {g.VSel.C1}–{g.VSel.C2}, dòng {g.VSel.R1})", g.VSel.C1 == 0 && g.VSel.C2 == g.Model.ColCount - 1 && g.VSel.R1 == 2 && g.VSel.R2 == 2);
+
+    // 6. Ctrl + ; = ngày hôm nay
+    Click(Cell(3, wc), none);
+    Key(Avalonia.Input.Key.OemSemicolon, ctl, Avalonia.Input.PhysicalKey.Semicolon);
+    Chk($"Ctrl+; điền ngày hôm nay → “{g.Model.Get(3, wc)}”", g.Model.Get(3, wc) == DateTime.Today.ToString("dd/MM/yyyy"));
+    Key(Avalonia.Input.Key.OemSemicolon, ctl | sh, Avalonia.Input.PhysicalKey.Semicolon);
+    Chk($"Ctrl+Shift+; điền giờ → “{g.Model.Get(3, wc)}”", System.Text.RegularExpressions.Regex.IsMatch(g.Model.Get(3, wc), @"^\d\d:\d\d$"));
+    g.Model.Set(3, wc, "v3");
+
+    // 3. Ctrl + Enter: điền cùng giá trị vào mọi ô đang chọn
+    Click(Cell(5, wc), none); Click(Cell(7, wc), sh);
+    g.BeginEdit("zz"); P(3);
+    Key(Avalonia.Input.Key.Enter, ctl, Avalonia.Input.PhysicalKey.Enter);
+    Chk($"Ctrl+Enter điền 3 ô: “{g.Model.Get(5, wc)}”, “{g.Model.Get(6, wc)}”, “{g.Model.Get(7, wc)}”; ô ngoài vùng giữ “{g.Model.Get(8, wc)}”", g.Model.Get(5, wc) == "zz" && g.Model.Get(6, wc) == "zz" && g.Model.Get(7, wc) == "zz" && g.Model.Get(8, wc) == "v8");
+
+    // 8. Ctrl + - xóa dòng
+    Click(At(10, topH + rowH * 8.5), none);
+    var next = g.Model.Get(9, wc);
+    Key(Avalonia.Input.Key.OemMinus, ctl, Avalonia.Input.PhysicalKey.Minus);
+    Chk($"Ctrl+- xóa dòng 9: dòng 9 nay = “{g.Model.Get(8, wc)}” (trước là dòng 10 “{next}”)", g.Model.Get(8, wc) == next);
+
+    // 18 + 20. kéo ô vuông góc LÊN bằng chuột thật; chuỗi "Tuần n" giảm dần
+    g.Model.SetCells(new[] { (6, wc, "Tuần 5") }); P(3);
+    Click(Cell(6, wc), none);
+    var x2 = g.ColX(wc) + g.Model.Columns[wc].Width; var y2 = topH + rowH * 7;
+    var hp = At(x2, y2);
+    main.MouseMove(hp, none); main.MouseDown(hp, Avalonia.Input.MouseButton.Left, none);
+    main.MouseMove(At(x2 - 20, topH + rowH * 4.5), Avalonia.Input.RawInputModifiers.LeftMouseButton); P(3);
+    Snap(main, "20m-keo-o-vuong-len");
+    main.MouseUp(At(x2 - 20, topH + rowH * 4.5), Avalonia.Input.MouseButton.Left, none); P(5);
+    Chk($"kéo ô vuông góc lên 2 dòng: “{g.Model.Get(4, wc)}”, “{g.Model.Get(5, wc)}”, “{g.Model.Get(6, wc)}”", g.Model.Get(5, wc) == "Tuần 4" && g.Model.Get(4, wc) == "Tuần 3" && g.Model.Get(6, wc) == "Tuần 5");
+    g.Model.Undo(); P(3);
+    Chk("Ctrl+Z hoàn lại cả lần kéo", g.Model.Get(5, wc) == "zz");
+    // kéo sang phải (cột kế): chọn ô wc rồi FillTo(3, wc + 1) với chuỗi ngày
+    var wc2 = Enumerable.Range(wc + 1, g.Model.ColCount - wc - 1).FirstOrDefault(c => !g.Model.Columns[c].ReadOnly && g.Model.Columns[c].Width > 20, -1);
+    if (wc2 > 0)
+    {
+        g.Model.SetCells(new[] { (1, wc, "02/12/2026"), (1, wc2, "") }); Click(Cell(1, wc), none);
+        g.FillTo(3, wc2); P(3);
+        Chk($"điền sang phải: “{g.Model.Get(1, wc2)}” (1 ô ngày kéo ngang tăng 1 ngày như Excel)", g.Model.Get(1, wc2) == "03/12/2026");
+    }
+
+    // 16 + 17. nhiều vùng: Ctrl + R, dán
+    g.Model.SetCells(new[] { (1, wc, "A"), (3, wc, "x"), (5, wc, "y") }); P(3);
+    Click(Cell(1, wc), none); Click(Cell(3, wc), ctl); Click(Cell(5, wc), ctl);
+    T.GetMethod("PasteMulti", bf)!.Invoke(g, new object[] { "Q" }); P(3);
+    Chk($"dán 1 giá trị vào 3 vùng rời: “{g.Model.Get(1, wc)}”, “{g.Model.Get(3, wc)}”, “{g.Model.Get(5, wc)}”", g.Model.Get(1, wc) == "Q" && g.Model.Get(3, wc) == "Q" && g.Model.Get(5, wc) == "Q" && g.Model.Get(2, wc) == "v2");
+
+    // 10. Ctrl + H: thay tất cả
+    g.Model.SetCells(new[] { (0, wc, "abc"), (1, wc, "xabcx"), (2, wc, "ABC") }); P(3);
+    Click(Cell(0, wc), none);
+    Key(Avalonia.Input.Key.H, ctl, Avalonia.Input.PhysicalKey.H); P(10);
+    var fw = typeof(KhoLanh.App.Controls.SheetGrid).GetField("_findWin", bf)!.GetValue(g) as Window;
+    Chk("Ctrl+H mở hộp Tìm và thay thế", fw is not null);
+    if (fw is not null)
+    {
+        var tbs = fw.GetVisualDescendants().OfType<TextBox>().ToList();
+        tbs[0].Text = "abc"; tbs[1].Text = "ĐÃ"; P(3);
+        Snap(fw, "20n-tim-thay-the");
+        var all = fw.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string) == "Thay tất cả");
+        all.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(5);
+        Chk($"Thay tất cả (không phân biệt hoa thường): “{g.Model.Get(0, wc)}”, “{g.Model.Get(1, wc)}”, “{g.Model.Get(2, wc)}”", g.Model.Get(0, wc) == "ĐÃ" && g.Model.Get(1, wc) == "xĐÃx" && g.Model.Get(2, wc) == "ĐÃ");
+        g.Model.Undo(); P(3);
+        Chk("Ctrl+Z hoàn lại cả lượt thay", g.Model.Get(1, wc) == "xabcx");
+        fw.Close(); P(3);
+    }
+    Key(Avalonia.Input.Key.F, ctl, Avalonia.Input.PhysicalKey.F); P(10);
+    var fw2 = typeof(KhoLanh.App.Controls.SheetGrid).GetField("_findWin", bf)!.GetValue(g) as Window;
+    if (fw2 is not null)
+    {
+        var tb = fw2.GetVisualDescendants().OfType<TextBox>().First(); tb.Text = "xabcx"; P(3);
+        fw2.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string) == "Tìm tiếp").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(5);
+        Chk($"Ctrl+F › Tìm tiếp nhảy tới dòng {g.VR + 1}", g.VR == 1 && g.Col == wc);
+        fw2.Close(); P(3);
+    }
+
+    // Bảng màu như Excel
+    var ev = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.EntryView>().FirstOrDefault();
+    if (ev is not null)
+    {
+        var cb = ev.GetVisualDescendants().OfType<Button>().First(b => b.Name == "ColorButton");
+        var pal = (Control)((Flyout)cb.Flyout!).Content!;
+        var hostW = new Window { Width = 300, Height = 420, Content = new Border { Padding = new Thickness(10), Background = Avalonia.Media.Brushes.White, Child = pal } };
+        hostW.Show(); P(8); Snap(hostW, "20o-bang-mau-nhu-excel");
+        var swatches = pal.GetVisualDescendants().OfType<Button>().Count();
+        Chk($"bảng màu có {swatches} nút (7 nhanh + 10 chủ đề + 50 sắc độ + 10 chuẩn + Màu khác + Bỏ màu = 79)", swatches >= 79);
+        hostW.Content = null; hostW.Close();
+    }
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (phim285) — ĐẠT: " : "Xong (phim285) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chon272")
 {
