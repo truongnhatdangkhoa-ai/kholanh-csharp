@@ -674,10 +674,10 @@ public sealed class ChungTuService
             .bar{position:sticky;top:0;background:#0b2a45;color:#fff;padding:8px 14px;font:13px Arial,sans-serif;display:flex;gap:10px;align-items:center;z-index:2}
             .bar button{font:13px Arial,sans-serif;padding:5px 14px;border-radius:5px;border:0;background:#1f8fd1;color:#fff;cursor:pointer}
             .dn-page{width:186mm;margin:10mm auto;background:#fff;padding:10mm 12mm;box-shadow:0 1px 6px rgba(0,0,0,.25);box-sizing:content-box}
-            .dn-head{display:flex;align-items:flex-start;gap:10px;border:1px solid #000;padding:6px 10px;margin-bottom:6px}
-            .dn-logo{width:46px;height:46px;object-fit:contain;flex-shrink:0}
-            .dn-title{flex:1;text-align:center}.dn-title-en{font-weight:700;font-size:19px;letter-spacing:.3px}.dn-title-vn{font-size:14px}
-            .dn-code{font-size:12px;border:1px solid #000;padding:8px 10px;min-width:70px;text-align:center}
+            .dn-head{display:flex;align-items:stretch;border:1.5px solid #000;margin-bottom:6px;min-height:78px}
+            .dn-logo{width:74px;height:74px;object-fit:contain;flex-shrink:0;align-self:center;margin:2px 8px}
+            .dn-title{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center}.dn-title-en{font-weight:700;font-size:23px;line-height:1.25}.dn-title-vn{font-weight:700;font-size:21px;line-height:1.25}
+            .dn-code{font-size:15px;border-left:1.5px solid #000;width:150px;display:flex;align-items:center;justify-content:center;text-align:center;flex-shrink:0}
             .dn-so{font-weight:700;font-size:13.5px;text-align:center;margin-bottom:6px}
             .dn-row{display:flex;gap:24px;font-size:12.5px;margin-bottom:2px}.dn-col{flex:1 1 240px}
             table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:10px}
@@ -700,7 +700,7 @@ public sealed class ChungTuService
             for (var c = 0; c < copies; c++)
             {
                 sb.Append("<div class=\"dn-page\"><div class=\"dn-head\"><img class=\"dn-logo\" src=\"").Append(logo).Append("\" alt=\"\"><div class=\"dn-title\"><div class=\"dn-title-en\">DISPATCHING NOTE</div><div class=\"dn-title-vn\">(Phiếu xuất)</div></div><div class=\"dn-code\">")
-                  .Append(H(meta.MaBieuMau)).Append("</div></div>")
+                  .Append(H(string.IsNullOrWhiteSpace(meta.MaBieuMau) ? "BM02/QT23" : meta.MaBieuMau)).Append("</div></div>")
                   .Append("<div class=\"dn-so\">Số : ").Append(H(g.SoPhieu)).Append("</div>")
                   .Append("<div class=\"dn-row\"><div class=\"dn-col\">").Append(H(g.DateLine)).Append("</div><div class=\"dn-col\">Loại Chứng Từ : ").Append(H(meta.LoaiChungTu)).Append("</div></div>")
                   .Append("<div class=\"dn-row\"><div class=\"dn-col\">Bộ phận : ").Append(H(meta.BoPhan)).Append("</div><div class=\"dn-col\">Ghi chú : ").Append(H(meta.GhiChu)).Append("</div></div>")
@@ -797,7 +797,7 @@ public sealed class ChungTuService
         title.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center).Alignment.SetVertical(XLAlignmentVerticalValues.Center).Alignment.SetWrapText();
         title.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         var code = ws.Range("E1:F1").Merge();
-        code.Value = meta.MaBieuMau;
+        code.Value = string.IsNullOrWhiteSpace(meta.MaBieuMau) ? "BM02/QT23" : meta.MaBieuMau;
         code.Style.Font.SetFontSize(12).Font.SetFontName(Font);
         code.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center).Alignment.SetVertical(XLAlignmentVerticalValues.Center).Alignment.SetWrapText();
         code.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
