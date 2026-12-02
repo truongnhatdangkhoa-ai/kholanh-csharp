@@ -315,13 +315,15 @@ public class SoDoTests : IDisposable
         Assert.DoesNotContain(Enumerable.Range(4, 10).Select(r => ws.Cell(r, 2).GetString()), v => v == "trống");
         Assert.Equal(4 + k.Visible().Count(), ws.LastRowUsed()!.RowNumber() + 1);
         // 1.231 + 1.232 (mẫu B): tiêu đề gọn, cột «Tổng vị trí» gộp ô theo vị trí, 2 cột ghi tay trống, Số lượng không còn chữ «kiện»
-        Assert.Equal(new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Tổng VT", "Kiểm kê", "Ghi chú" }, Enumerable.Range(1, 7).Select(c => ws.Cell(3, c).GetString()).ToArray());
+        Assert.Equal(new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "", "Kiểm kê", "Ghi chú" }, Enumerable.Range(1, 7).Select(c => ws.Cell(3, c).GetString()).ToArray());
         Assert.DoesNotContain(Enumerable.Range(4, 10).Select(r => ws.Cell(r, 4).GetString()), v => v.Contains("kiện"));
         Assert.All(Enumerable.Range(4, 5), r => Assert.Equal("", ws.Cell(r, 6).GetString()));
         var first = k.Visible().First().L;
-        var (tx, _) = Sd.PosTotal(k.Visible().Select(x => x.L).Where(l => l.Code == first.Code && l.M0 == first.M0).ToList());   // 1.265: Tổng VT tính riêng từng mã
+        var firstRun = k.Visible().Select(x => x.L).Where(l => l.Code == first.Code && l.M0 == first.M0).ToList();
+        var (tx, _) = Sd.PosTotal(firstRun);   // 1.265: Tổng VT tính riêng từng mã
         Assert.Matches(@"^[\d.,]+( \+ [\d.,]+ gói)?$", tx);
-        Assert.Equal(tx, ws.Cell(4, 5).GetString());
+        Assert.Equal(firstRun.Count > 1 ? tx : "", ws.Cell(4, 5).GetString());   // 1.278: vị trí chỉ 1 dòng thì không ghi tổng
+        Assert.All(Enumerable.Range(4, ws.LastRowUsed()!.RowNumber() - 3).Where(r => !ws.Cell(r, 5).IsMerged() && ws.Cell(r, 5).GetString() != ""), r => Assert.Fail("ô tổng ở dòng đơn phải trống"));
         // vị trí nhiều dòng: ô tổng gộp qua các dòng của vị trí đó
         var runs = k.Visible().Select(x => x.L).GroupBy(l => (l.Code, l.M0)).Where(g => g.Count() > 1).ToList();
         foreach (var g in runs) { var row = 4 + SoDoService.GroupForTotal(k.Visible().Select(x => x.L).ToList()).IndexOf(g.First()); Assert.True(ws.Cell(row, 5).IsMerged()); }
