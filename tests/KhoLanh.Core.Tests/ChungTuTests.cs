@@ -225,6 +225,9 @@ public class ChungTuTests : IDisposable
             Assert.Single(ws.Pictures);
         }
         var html = Ct.PrintHtml("kiem", eff, 2);
+        if (Environment.GetEnvironmentVariable("KL_DUMP_IN") is { Length: > 0 } dd) File.WriteAllText(Path.Combine(dd, "chungtu.html"), html);
+        Assert.Contains("class=\"dn-in\"", html);
+        Assert.Contains("data-so=", html);
         Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(html, "class=\"dn-page\"").Count);
         Assert.Contains("DISPATCHING NOTE", html);
         Assert.Contains("BM02/QT23", html);
