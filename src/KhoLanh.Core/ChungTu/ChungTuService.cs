@@ -687,7 +687,7 @@ public sealed class ChungTuService
             .c-stt{width:26px;text-align:center}.c-size{width:50px;text-align:center;vertical-align:middle}
             .num{text-align:right;width:68px;vertical-align:middle}.c-sl{font-weight:700}
             .item-code,.item-name{display:block}
-            tfoot td{font-weight:700;text-align:center}tfoot td.num{text-align:right}
+            tfoot{display:table-row-group}tfoot td{font-weight:700;text-align:center}tfoot td.num{text-align:right}
             .dn-sign{display:flex;justify-content:space-between;margin-top:24px;font-size:11px;text-align:center;page-break-inside:avoid}
             .dn-sign-col{flex:1;display:flex;flex-direction:column;align-items:center;padding:0 4px}
             .dn-sign-role{font-weight:700;margin-bottom:65px}.dn-sign-name{font-size:10.5px;min-height:13px}
@@ -721,19 +721,24 @@ public sealed class ChungTuService
         sb.Append("""
             <script>
             (function(){
-              var AVAIL=(297-24-16)*96/25.4;
+              var KEEP=3;   // phiếu sang trang 2: luôn kèm ít nhất 3 dòng số liệu + dòng Tổng kiện cùng khối chữ ký (không để chữ ký đứng một mình)
               function fit(){
-                var shrunk=[],long=[];
-                document.querySelectorAll('.dn-page').forEach(function(p){
-                  var n=p.querySelector('.dn-in'); n.style.zoom='';
-                  var h=n.offsetHeight;
-                  if(h>AVAIL){var f=AVAIL/h; if(f>=0.7){n.style.zoom=f.toFixed(3); shrunk.push(p.getAttribute('data-so'));} else long.push(p.getAttribute('data-so'));}
+                var P=(297-24-6)*96/25.4, info=[];
+                document.querySelectorAll('.dn-page').forEach(function(pg){
+                  var inn=pg.querySelector('.dn-in'), tb=pg.querySelector('table'), sg=pg.querySelector('.dn-sign');
+                  var rows=[].slice.call(pg.querySelectorAll('tbody tr')); rows.forEach(function(r){r.style.breakBefore='';});
+                  var hd=tb.querySelector('thead'), ft=tb.querySelector('tfoot');
+                  var top=inn.getBoundingClientRect().top, hh=hd.offsetHeight, y=hd.getBoundingClientRect().bottom-top, pages=1;
+                  var cs=getComputedStyle(sg), hs=sg.offsetHeight+parseFloat(cs.marginTop||0), hf=ft.offsetHeight;
+                  rows.forEach(function(r){var h=r.offsetHeight; if(y+h>P){pages++; y=hh+h;} else y+=h;});
+                  if(y+hf+hs>P){   // tổng + chữ ký không vừa trang cuối → đẩy KEEP dòng cuối sang trang sau cùng chúng
+                    if(rows.length>KEEP){rows[rows.length-KEEP].style.breakBefore='page';}
+                    pages++;
+                  }
+                  if(pages>1) info.push(pg.getAttribute('data-so')+' ('+pages+' trang)');
                 });
-                var u=function(a){return a.filter(function(x,i){return a.indexOf(x)===i}).join(', ')};
-                var t='';
-                if(shrunk.length) t+='Phiếu số '+u(shrunk)+': dài hơn 1 trang nên đã tự thu nhỏ cho vừa 1 trang A4. ';
-                if(long.length) t+='Phiếu số '+u(long)+': quá dài, sẽ in thành 2 trang.';
-                var e=document.getElementById('fit'); if(e){e.textContent=t; e.style.display=t?'inline':'none';}
+                var u=info.filter(function(x,i){return info.indexOf(x)===i}).join(', ');
+                var e=document.getElementById('fit'); if(e){e.textContent=u?('Phiếu in nhiều trang: '+u+' — chữ ký luôn nằm cùng các dòng số liệu cuối.'):''; e.style.display=u?'inline':'none';}
               }
               window.addEventListener('load',fit); window.addEventListener('beforeprint',fit);
             })();
