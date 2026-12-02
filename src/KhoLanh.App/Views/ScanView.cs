@@ -63,6 +63,8 @@ public sealed partial class ScanView : UserControl, IPage
         _fmt.SelectedIndex = Store.GetSetting("format") == "fit" ? 1 : 0;
         _fmt.SelectionChanged += (_, _) => Store.SetSetting("format", _fmt.SelectedIndex == 1 ? "fit" : "a4");
         _zoom.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty) ApplyZoom(); };
+        // 1.260: con lăn trên khung xem = thu / phóng tài liệu (giữ điểm dưới chuột đứng yên); Shift + con lăn = cuộn ngang; Alt + con lăn vẫn là phóng to cả app
+        _imgScroll.AddHandler(PointerWheelChangedEvent, OnImgWheel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
         var bar = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
         bar.Children.Add(Btn("＋ Thêm ảnh / PDF", AddFilesDialog, "Chọn ảnh chụp (JPG, PNG…) hoặc file PDF — có thể chọn nhiều file, hoặc kéo thả vào trang", true));
@@ -86,7 +88,7 @@ public sealed partial class ScanView : UserControl, IPage
         var stage = new Grid { Background = AppTheme.Brush("#E5E9F0") };
         stage.Children.Add(_imgScroll); stage.Children.Add(_crop); stage.Children.Add(_empty);
         var zoomBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 4, 0, 0) };
-        zoomBar.Children.Add(new TextBlock { Text = "Thu phóng", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        zoomBar.Children.Add(new TextBlock { Text = "Thu phóng (con lăn chuột)", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         zoomBar.Children.Add(_zoom);
         zoomBar.Children.Add(Btn("Vừa khung", () => _zoom.Value = 1));
         var center = new DockPanel(); DockPanel.SetDock(zoomBar, Dock.Bottom); center.Children.Add(zoomBar);
@@ -299,6 +301,21 @@ public sealed partial class ScanView : UserControl, IPage
         }
         catch (Exception e) { _status.Text = "Không vẽ được trang: " + e.Message; }
         finally { if (ver == _ver) _busy.Text = ""; }
+    }
+
+    private void OnImgWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (e.Handled || _curBmp is null || e.Delta.Y == 0 || (e.KeyModifiers & (KeyModifiers.Alt | KeyModifiers.Shift)) != 0) return;
+        var old = _zoom.Value;
+        var nz = Math.Clamp(old * Math.Pow(1.15, e.Delta.Y), _zoom.Minimum, _zoom.Maximum);
+        e.Handled = true;
+        if (Math.Abs(nz - old) < 1e-4) return;
+        var pv = e.GetPosition(_imgScroll); var off = _imgScroll.Offset;
+        var ow = Math.Max(1, _img.Width); var oh = Math.Max(1, _img.Height);
+        double rx = (off.X + pv.X) / ow, ry = (off.Y + pv.Y) / oh;   // điểm dưới chuột theo tỉ lệ ảnh
+        _zoom.Value = nz;   // → ApplyZoom
+        _imgScroll.UpdateLayout();
+        _imgScroll.Offset = new Vector(Math.Max(0, rx * _img.Width - pv.X), Math.Max(0, ry * _img.Height - pv.Y));
     }
 
     private void ApplyZoom()

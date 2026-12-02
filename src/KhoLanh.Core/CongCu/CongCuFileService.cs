@@ -129,7 +129,7 @@ public sealed class CongCuFileService
     public async Task<(string Sync, string Note)> SendAsync(string path, string tool, string ngan = NganName, CancellationToken ct = default)
     {
         _ses.RequireLogin();
-        try { return await Task.Run(() => DoSync(new CcFile { Tool = tool, Path = path }, ngan), ct); }
+        try { return await Task.Run(() => DoSync(new CcFile { Tool = tool, Path = path, IsDir = Directory.Exists(path) }, ngan), ct); }
         catch (BusinessException b) { return ("err", b.Message); }
         catch (Exception ex) { return ("err", "Không lưu được vào Lưu trữ cá nhân: " + ex.Message); }
     }

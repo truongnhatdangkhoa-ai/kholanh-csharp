@@ -169,6 +169,13 @@ public class GopTrang248Tests : IDisposable
         Assert.Equal("local", sync);
         Assert.Contains("Nhập liệu", note);
         Assert.Contains(_s.LuuTru.Store.Ngans(), n => n.Name == "Nhập liệu");
+
+        // 1.260: nhiều trang = 1 THƯ MỤC → mỗi file 1 mục (trước báo "File đã bị xóa / di chuyển")
+        var dir = Path.Combine(_dir, "nhieu-trang"); Directory.CreateDirectory(dir);
+        e.ExportPages(Path.Combine(dir, "a.xlsx"), new[] { a }); e.ExportPages(Path.Combine(dir, "b.xlsx"), new[] { b });
+        var (sync2, note2) = _s.CongCuFiles.SendAsync(dir, "Nhập liệu", "Nhập liệu").GetAwaiter().GetResult();
+        Assert.Equal("local", sync2);
+        Assert.Contains("2 file", note2);
     }
 }
 
