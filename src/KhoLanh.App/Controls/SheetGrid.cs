@@ -764,6 +764,13 @@ public sealed class SheetGrid : UserControl
             case Key.Enter: Move((VR + (shift ? -1 : 1), Col), false); break;
             case Key.F2: BeginEdit(null); break;
             case Key.F11 when CanEnlarge: _ = OpenLarge(); break;
+            case Key.Space when ctrl && !shift: { var v = VSel; Extra.Clear(); SelectRangeV(new CellRange(0, v.C1, Math.Max(0, VCount - 1), v.C2)); } break;                       // 1.285: Ctrl + Space = chọn cả cột
+            case Key.Space when shift && !ctrl: { var v = VSel; Extra.Clear(); SelectRangeV(new CellRange(v.R1, 0, v.R2, Math.Max(0, Model.ColCount - 1))); } break;      // 1.285: Shift + Space = chọn cả dòng
+            case Key.OemSemicolon when ctrl: PutNow(shift); break;                                                                                                       // 1.285: Ctrl + ; = ngày hôm nay, Ctrl + Shift + ; = giờ hiện tại
+            case Key.OemMinus or Key.Subtract when ctrl: if (!Model.ReadOnly) DeleteSelectedRows(); break;                                                               // 1.285: Ctrl + "-" = xóa dòng (đối ứng Ctrl + "+")
+            case Key.F when ctrl: OpenFind(false); break;                                                                                                                // 1.285: Ctrl + F tìm
+            case Key.H when ctrl: OpenFind(true); break;                                                                                                                 // 1.285: Ctrl + H tìm và thay thế
+            case Key.V when ctrl && shift: await PasteAsync(); break;                                                                                                    // 1.285: Ctrl + Shift + V = dán chỉ giá trị
             case Key.Space when SpaceTicks && !ctrl: ToggleRows(SelModelRows().Where(m => m < Model.RowCount).ToList()); break;
             case Key.Delete when e.KeyModifiers.HasFlag(KeyModifiers.Alt): if (!Model.ReadOnly) DeleteSelectedRows(); break;   // 1.247: Alt + Delete = xóa dòng đang chọn
             case Key.OemPlus or Key.Add when ctrl: InsertAt(true); break;                                                   // 1.247: Ctrl + "+" = chèn dòng phía dưới
@@ -846,9 +853,9 @@ public sealed class SheetGrid : UserControl
     }
 
     /// <summary>1.284: nhiều vùng rời nhau → vùng ĐỨNG TRƯỚC (trên cùng) là nguồn; mọi ô của các vùng còn lại nhận giá trị nguồn (nguồn nhiều ô thì lặp theo chu kỳ). 1 lần hoàn tác.</summary>
-    private bool FillFromFirstRange()
+    private bool FillFromFirstRange(bool byCol = false)
     {
-        var rs = AllSel().OrderBy(x => x.R1).ThenBy(x => x.C1).ToList();
+        var rs = (byCol ? AllSel().OrderBy(x => x.C1).ThenBy(x => x.R1) : AllSel().OrderBy(x => x.R1).ThenBy(x => x.C1)).ToList();
         if (rs.Count < 2) return false;
         var src = rs[0];
         var cells = new List<(int r, int c, string v)>();
@@ -872,6 +879,7 @@ public sealed class SheetGrid : UserControl
     private void FillRightSelection()
     {
         if (Model.ReadOnly) return;
+        if (Extra.Count > 0 && FillFromFirstRange(true)) return;   // 1.285: nhiều vùng rời nhau → vùng ngoài cùng bên TRÁI là nguồn
         var s = VSel;
         int from = s.Cols > 1 ? s.C1 : s.C1 - 1, start = s.Cols > 1 ? s.C1 + 1 : s.C1;
         if (from < 0) return;
@@ -882,29 +890,61 @@ public sealed class SheetGrid : UserControl
     /// <summary>1.247: cột kéo ô vuông góc xuống thì TĂNG số cuối (vd Vị trí E.01.1.1 → E.01.1.2); cột khác chép lặp như Excel. null = mọi cột chép.</summary>
     public Func<int, bool>? FillSeries { get; set; }
 
-    /// <summary>1.247: điền từ vùng chọn (nguồn) xuống tới dòng nhìn thấy <paramref name="vTo"/> — như kéo ô vuông góc trong Excel.</summary>
-    internal void FillDownTo(int vTo)
+    /// <summary>1.247 / 1.285: kéo ô vuông góc vùng chọn như Excel — <paramref name="dir"/> 1 xuống / 2 lên (tới dòng nhìn thấy <paramref name="to"/>), 3 sang phải / 4 sang trái (tới cột <paramref name="to"/>).
+    /// Chuỗi số / ngày / "Tuần 1" tự tăng (xem <see cref="KhoLanh.Core.Grid.GridFill"/>); kéo lên / sang trái thì giảm. 1 lần hoàn tác.</summary>
+    internal void FillTo(int dir, int to)
     {
-        if (Model.ReadOnly) return;
+        if (Model.ReadOnly || dir == 0) return;
         var s = VSel;
-        if (vTo <= s.R2) return;
         var cells = new List<(int, int, string)>();
-        for (var c = s.C1; c <= s.C2; c++)
+        CellRange nr;
+        if (dir is 1 or 2)
         {
-            if (!Writable(c)) continue;
-            var src = Enumerable.Range(s.R1, s.Rows).Select(v => Model.Get(ToModel(v), c)).ToList();
-            var ser = FillSeries?.Invoke(c) == true;
-            for (var v = s.R2 + 1; v <= vTo; v++)
+            if (dir == 1 ? to <= s.R2 : to >= s.R1) return;
+            for (var c = s.C1; c <= s.C2; c++)
             {
-                var m = ToModel(v);
-                if (SoftLock?.Invoke(m, c) == true) continue;
-                cells.Add((m, c, KhoLanh.Core.Grid.GridFill.Next(src, v - s.R2 - 1, ser)));
+                if (!Writable(c)) continue;
+                var src = Enumerable.Range(s.R1, s.Rows).Select(v => Model.Get(ToModel(v), c)).ToList();
+                if (dir == 2) src.Reverse();
+                var ser = FillSeries?.Invoke(c) == true;
+                if (dir == 1) for (var v = s.R2 + 1; v <= to; v++) Put(v, c, src, v - s.R2 - 1, ser, false);
+                else for (var v = s.R1 - 1; v >= to; v--) Put(v, c, src, s.R1 - 1 - v, ser, true);
             }
+            nr = dir == 1 ? new CellRange(s.R1, s.C1, to, s.C2) : new CellRange(to, s.C1, s.R2, s.C2);
+        }
+        else
+        {
+            if (dir == 3 ? to <= s.C2 : to >= s.C1) return;
+            to = Math.Clamp(to, 0, Math.Max(0, Model.ColCount - 1));
+            for (var v = s.R1; v <= s.R2; v++)
+            {
+                var src = Enumerable.Range(s.C1, s.Cols).Select(c => Model.Get(ToModel(v), c)).ToList();
+                if (dir == 4) src.Reverse();
+                if (dir == 3) for (var c = s.C2 + 1; c <= to; c++) Put(v, c, src, c - s.C2 - 1, false, false);
+                else for (var c = s.C1 - 1; c >= to; c--) Put(v, c, src, s.C1 - 1 - c, false, true);
+            }
+            nr = dir == 3 ? new CellRange(s.R1, s.C1, s.R2, to) : new CellRange(s.R1, to, s.R2, s.C2);
+        }
+        void Put(int v, int c, List<string> src, int k, bool ser, bool back)
+        {
+            if (!Writable(c) || v < 0 || v >= VCount) return;
+            var m = ToModel(v);
+            if (SoftLock?.Invoke(m, c) == true) return;
+            cells.Add((m, c, KhoLanh.Core.Grid.GridFill.Next(src, k, ser, back)));
         }
         if (cells.Count > 0) Model.SetCells(cells);
         ReportHardLock();
-        VR = vTo; Col = s.C2; VA = s.R1; AnchorCol = s.C1;
-        ScrollIntoView(vTo, Col); Redraw(); SelectionChanged?.Invoke();
+        Extra.Clear();
+        SelectRangeV(nr);
+        ScrollIntoView(dir == 2 ? nr.R1 : nr.R2, dir == 4 ? nr.C1 : nr.C2);
+    }
+
+    /// <summary>1.285: Ctrl + ; điền ngày hôm nay (dd/MM/yyyy), Ctrl + Shift + ; điền giờ hiện tại (HH:mm) vào ô đang chọn.</summary>
+    private void PutNow(bool time)
+    {
+        if (Model.ReadOnly || !Writable(Col) || Row >= Model.RowCount || Locked(Col)) return;
+        Model.Set(Row, Col, time ? DateTime.Now.ToString("HH:mm") : DateTime.Today.ToString("dd/MM/yyyy"));
+        ReportHardLock();
     }
 
     /// <summary>1.245: chèn dòng trống. Đang sắp xếp / lọc thì dòng trống mới bị xếp lên đầu hoặc bị lọc mất (nhìn như "không chèn được") → bỏ sắp xếp + lọc trước, rồi chèn đúng chỗ.</summary>
@@ -976,11 +1016,14 @@ public sealed class SheetGrid : UserControl
 
     // ------------------------------------------------------------------ sửa ô
 
+    private List<CellRange> _editSel = new();
+
     public void BeginEdit(string? initial, bool force = false)
     {
         if (Model.ReadOnly || Col >= Model.ColCount || Model.Columns[Col].ReadOnly) return;
         if (!force && Locked(Col)) { SoftLockHit?.Invoke(); return; }
         if (Model.IsLocked(Row, Col)) { SoftLockHit?.Invoke(); return; }   // 1.117: ô khóa cứng — nhấn đúp cũng không sửa
+        _editSel = AllSel().ToList();   // 1.285: nhớ vùng đang chọn (Ctrl + Enter điền cả vùng)
         VA = VR; AnchorCol = Col;
         HideFilterEditor(false);
         _editing = true; _typedEdit = initial is not null;
@@ -1012,6 +1055,21 @@ public sealed class SheetGrid : UserControl
         if (dr != 0 || dc != 0) SelectV(VR + dr, Col + dc); else Redraw();
     }
 
+    private void FillAllSelected(string v)
+    {
+        _editing = false; CloseSuggest(); _editor.IsVisible = false;
+        var cells = new List<(int, int, string)>();
+        foreach (var r in _editSel.Count > 0 ? _editSel : AllSel().ToList())
+            for (var vr = r.R1; vr <= r.R2; vr++)
+            {
+                var m = ToModel(vr); if (m < 0 || m >= Model.RowCount) continue;
+                for (var c = r.C1; c <= r.C2; c++) if (Writable(c) && SoftLock?.Invoke(m, c) != true) cells.Add((m, c, v));
+            }
+        if (cells.Count > 0) Model.SetCells(cells);
+        ReportHardLock();
+        _surface.Focus(); Redraw();
+    }
+
     private void Cancel()
     {
         _editing = false; CloseSuggest(); _editor.IsVisible = false; _surface.Focus(); Redraw();
@@ -1032,6 +1090,8 @@ public sealed class SheetGrid : UserControl
         }
         switch (e.Key)
         {
+            case Key.Enter when e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta):
+                FillAllSelected(_editor.Text ?? ""); break;   // 1.285: Ctrl + Enter = điền giá trị đang gõ vào MỌI ô đang chọn
             case Key.Enter when e.KeyModifiers.HasFlag(KeyModifiers.Alt):
                 var i = _editor.CaretIndex; _editor.Text = (_editor.Text ?? "").Insert(i, "\n"); _editor.CaretIndex = i + 1; break;
             case Key.Enter: Commit(shift ? -1 : 1, 0); break;
@@ -1143,6 +1203,28 @@ public sealed class SheetGrid : UserControl
         try { await PasteCore(); } finally { ReportHardLock(); }
     }
 
+    /// <summary>1.285: dán khi đang chọn nhiều vùng rời nhau — 1 giá trị → điền vào MỌI ô của mọi vùng; nhiều ô → dán vào góc trên trái của từng vùng.</summary>
+    private void PasteMulti(string text)
+    {
+        var data = GridModel.ParseTsv(text);
+        if (data.Count == 0) return;
+        var single = data.Count == 1 && data[0].Count == 1;
+        var cells = new List<(int, int, string)>();
+        void Add(int v, int c, string val)
+        {
+            if (v < 0 || v >= VCount || !Writable(c)) return;
+            var m = ToModel(v);
+            if (m < 0 || m >= Model.RowCount || SoftLock?.Invoke(m, c) == true) return;
+            cells.Add((m, c, val));
+        }
+        foreach (var r in AllSel())
+        {
+            if (single) { for (var v = r.R1; v <= r.R2; v++) for (var c = r.C1; c <= r.C2; c++) Add(v, c, data[0][0]); }
+            else for (var i = 0; i < data.Count; i++) for (var j = 0; j < data[i].Count; j++) Add(r.R1 + i, r.C1 + j, data[i][j]);
+        }
+        if (cells.Count > 0) Model.SetCells(cells);
+    }
+
     /// <summary>1.117: lần sửa vừa rồi chạm ô / dòng khóa cứng (<see cref="GridModel.CellLocked"/>) → báo qua <see cref="SoftLockHit"/>.</summary>
     private void ReportHardLock() { if (Model.LockedHit) { Model.LockedHit = false; SoftLockHit?.Invoke(); } }
 
@@ -1151,6 +1233,7 @@ public sealed class SheetGrid : UserControl
         if (TopLevel.GetTopLevel(this)?.Clipboard is not { } cb) return;
         var text = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(cb);
         if (string.IsNullOrEmpty(text)) return;
+        if (Extra.Count > 0) { PasteMulti(text); return; }
         if (_map is null) { SelectRange(Model.Paste(Selection, text)); return; }
         // đang lọc: dán lần lượt vào các dòng đang hiện (không đè dòng bị ẩn)
         var data = GridModel.ParseTsv(text);
@@ -1196,6 +1279,8 @@ public sealed class SheetGrid : UserControl
                 Item("Cắt", async () => { await CopyAsync(); ClearSelection(); }, "Ctrl+X"),
                 Item("Chép", async () => await CopyAsync(), "Ctrl+C"),
                 Item("Dán", async () => await PasteAsync(), "Ctrl+V"),
+                Item("Tìm…", () => OpenFind(false), "Ctrl+F"),
+                Item("Tìm và thay thế…", () => OpenFind(true), "Ctrl+H"),
                 new Separator(),
                 Item("Chèn dòng phía trên", () => InsertAt(false)),
                 Item("Chèn dòng phía dưới", () => InsertAt(true), "Ctrl+Add"),
@@ -1253,6 +1338,108 @@ public sealed class SheetGrid : UserControl
             try { MenuOpening?.Invoke(); } catch { /* mục riêng của View lỗi thì vẫn mở menu chung */ }
         };
         _surface.ContextMenu = menu;
+    }
+
+    // ------------------------------------------------------------------ Tìm / Thay thế (1.285 — Ctrl + F / Ctrl + H)
+
+    private Window? _findWin;
+
+    /// <summary>Hộp Tìm / Thay thế như Excel (không chặn cửa sổ chính): Tìm tiếp, Thay, Thay tất cả; tùy chọn phân biệt hoa thường, khớp cả ô, chỉ trong vùng chọn.</summary>
+    public void OpenFind(bool replace)
+    {
+        if (Model.ReadOnly && replace) replace = false;
+        if (_findWin is { } old) { old.Close(); _findWin = null; }
+        var multi = VSel.Rows * VSel.Cols > 1 || Extra.Count > 0;
+        var scope = multi ? AllSel().ToList() : new List<CellRange>();
+        var tFind = new TextBox { Watermark = "Tìm gì…", Width = 250 };
+        var tRep = new TextBox { Watermark = "Thay bằng…", Width = 250, IsVisible = replace };
+        if (!multi && Col >= 0 && Col < Model.ColCount && Row < Model.RowCount && Model.Get(Row, Col) is { Length: > 0 and <= 60 } cur && !cur.Contains('\n')) tFind.Text = cur;
+        var cCase = new CheckBox { Content = "Phân biệt hoa thường" };
+        var cWhole = new CheckBox { Content = "Khớp cả nội dung ô" };
+        var cSel = new CheckBox { Content = "Chỉ trong vùng đang chọn", IsChecked = multi, IsVisible = multi };
+        var msg = new TextBlock { Foreground = AppTheme.Brush("#5D6B78"), TextWrapping = TextWrapping.Wrap, MaxWidth = 330 };
+        var bNext = new Button { Content = "Tìm tiếp", IsDefault = true, Classes = { "primary" } };
+        var bRep = new Button { Content = "Thay", IsVisible = replace };
+        var bAll = new Button { Content = "Thay tất cả", IsVisible = replace };
+        var bEnd = new Button { Content = "Đóng", IsCancel = true };
+        var row1 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Tìm", Width = 70, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }, tFind } };
+        var row2 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, IsVisible = replace, Children = { new TextBlock { Text = "Thay bằng", Width = 70, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }, tRep } };
+        var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0), Children = { bNext, bRep, bAll, bEnd } };
+        var body = new StackPanel { Spacing = 8, Children = { row1, row2, cCase, cWhole, cSel, btns, msg } };
+        var w = new Window
+        {
+            Title = replace ? "Tìm và thay thế" : "Tìm", Width = 380, SizeToContent = SizeToContent.Height, CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, Background = AppTheme.Card,
+            Content = new Border { Padding = new Thickness(18, 14), Child = body },
+        };
+        _findWin = w;
+
+        StringComparison Cmp() => cCase.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        bool Hit(string cell, string q) => cWhole.IsChecked == true ? string.Equals(cell.Trim(), q, Cmp()) : cell.Contains(q, Cmp());
+        bool InScope(int v, int c) => cSel.IsChecked != true || scope.Any(r => v >= r.R1 && v <= r.R2 && c >= r.C1 && c <= r.C2);
+        string Rep(string cell, string q, string to)
+        {
+            if (cWhole.IsChecked == true) return to;
+            var sb = new System.Text.StringBuilder(); var i = 0;
+            while (i < cell.Length)
+            {
+                var j = cell.IndexOf(q, i, Cmp());
+                if (j < 0) { sb.Append(cell, i, cell.Length - i); break; }
+                sb.Append(cell, i, j - i).Append(to); i = j + q.Length;
+            }
+            return sb.ToString();
+        }
+        // Tìm ô khớp kế tiếp sau (VR, Col) theo thứ tự dòng rồi cột, quay vòng
+        (int v, int c)? FindNext(string q, bool includeCurrent)
+        {
+            var rows = VCount; var cols = Model.ColCount;
+            if (rows == 0 || cols == 0) return null;
+            var start = VR * cols + Col + (includeCurrent ? 0 : 1);
+            for (var n = 0; n < rows * cols; n++)
+            {
+                var idx = (start + n) % (rows * cols); var v = idx / cols; var c = idx % cols;
+                if (!InScope(v, c) || Model.Columns[c].Width <= 0) continue;
+                var m = ToModel(v); if (m < 0 || m >= Model.RowCount) continue;
+                if (Hit(Model.Get(m, c), q)) return (v, c);
+            }
+            return null;
+        }
+        void Next(bool includeCurrent = false)
+        {
+            var q = tFind.Text ?? ""; if (q.Length == 0) { msg.Text = "Gõ nội dung cần tìm."; return; }
+            if (FindNext(q, includeCurrent) is { } f) { KeepExtra = false; Extra.Clear(); SelectV(f.v, f.c); ScrollIntoView(f.v, f.c); msg.Text = $"Dòng {f.v + 1}, cột “{Model.Columns[f.c].Header}”."; Redraw(); }
+            else msg.Text = "Không tìm thấy.";
+        }
+        bNext.Click += (_, _) => Next();
+        bRep.Click += (_, _) =>
+        {
+            var q = tFind.Text ?? ""; if (q.Length == 0) return;
+            var m = Row;
+            if (m >= 0 && m < Model.RowCount && Col < Model.ColCount && InScope(VR, Col) && Hit(Model.Get(m, Col), q) && Writable(Col) && SoftLock?.Invoke(m, Col) != true)
+            { Model.Set(m, Col, Rep(Model.Get(m, Col), q, tRep.Text ?? "")); ReportHardLock(); Next(); }
+            else Next(true);
+        };
+        bAll.Click += (_, _) =>
+        {
+            var q = tFind.Text ?? ""; if (q.Length == 0) { msg.Text = "Gõ nội dung cần tìm."; return; }
+            var cells = new List<(int, int, string)>();
+            for (var v = 0; v < VCount; v++)
+            {
+                var m = ToModel(v); if (m < 0 || m >= Model.RowCount) continue;
+                for (var c = 0; c < Model.ColCount; c++)
+                {
+                    if (!InScope(v, c) || !Writable(c) || SoftLock?.Invoke(m, c) == true) continue;
+                    var t = Model.Get(m, c);
+                    if (Hit(t, q)) cells.Add((m, c, Rep(t, q, tRep.Text ?? "")));
+                }
+            }
+            if (cells.Count > 0) { Model.SetCells(cells); ReportHardLock(); }
+            msg.Text = cells.Count > 0 ? $"Đã thay {cells.Count:N0} ô (Ctrl + Z để hoàn tác)." : "Không có ô nào để thay.";
+        };
+        bEnd.Click += (_, _) => w.Close();
+        w.Closed += (_, _) => { if (ReferenceEquals(_findWin, w)) _findWin = null; _surface.Focus(); };
+        w.Opened += (_, _) => { tFind.Focus(); tFind.SelectAll(); };
+        if (TopLevel.GetTopLevel(this) is Window owner) w.Show(owner); else w.Show();
     }
 
     // ------------------------------------------------------------------ dòng tổng (1.54)
@@ -1455,7 +1642,16 @@ public sealed class SheetGrid : UserControl
         private static readonly Typeface HeadFace = new(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);   // tiêu đề cột đậm, sẫm — dễ đọc (1.49)
         private enum Drag { None, Cells, Rows, Cols, Resize, Fill, RowMove }
         private int _moveFrom = -1, _moveTo = -1; private double _moveY0;
-        private int _fillTo = -1;
+        private int _fillR = -1, _fillC = -1;
+        /// <summary>1.285: hướng kéo ô vuông góc: 1 xuống · 2 lên · 3 phải · 4 trái (theo hướng kéo xa nhất), 0 = chưa ra khỏi vùng chọn.</summary>
+        private (int dir, int to) FillTarget()
+        {
+            var s = _g.VSel;
+            int dn = _fillR - s.R2, up = s.R1 - _fillR, rt = _fillC - s.C2, lf = s.C1 - _fillC;
+            var best = Math.Max(Math.Max(dn, up), Math.Max(rt, lf));
+            if (best <= 0) return (0, -1);
+            return dn == best ? (1, _fillR) : up == best ? (2, _fillR) : rt == best ? (3, _fillC) : (4, _fillC);
+        }
         /// <summary>1.247: chuột ở ô vuông góc dưới phải vùng chọn (kéo để điền xuống).</summary>
         private bool OnFillHandle(Point p)
         {
@@ -1543,10 +1739,14 @@ public sealed class SheetGrid : UserControl
                     }
                     dc.DrawRectangle(null, SelPen, new Rect(x1, y1, x2 - x1, y2 - y1).Deflate(1));
                     if (_g.Extra.Count == 0) dc.FillRectangle(SelPen.Brush!, new Rect(x2 - 4, y2 - 4, 6, 6));
-                    if (_drag == Drag.Fill && _fillTo > sel.R2)
-                    {   // 1.247: khung nét đứt vùng sẽ điền
-                        var yf = top + (_fillTo - _g.TopRow + 1) * rh;
-                        dc.DrawRectangle(null, new Pen(SelPen.Brush, 1.5, new DashStyle(new double[] { 3, 2 }, 0)), new Rect(x1, y2, x2 - x1, Math.Max(0, yf - y2)).Deflate(1));
+                    if (_drag == Drag.Fill && FillTarget() is (var fdir, var fto) && fdir != 0)
+                    {   // 1.247 / 1.285: khung nét đứt vùng sẽ điền (xuống / lên / phải / trái)
+                        Rect fr;
+                        if (fdir == 1) fr = new Rect(x1, y2, x2 - x1, Math.Max(0, top + (fto - _g.TopRow + 1) * rh - y2));
+                        else if (fdir == 2) fr = new Rect(x1, top + (fto - _g.TopRow) * rh, x2 - x1, Math.Max(0, y1 - (top + (fto - _g.TopRow) * rh)));
+                        else if (fdir == 3) fr = new Rect(x2, y1, Math.Max(0, _g.ColX(Math.Min(fto, m.ColCount - 1)) + m.Columns[Math.Min(fto, m.ColCount - 1)].Width - x2), y2 - y1);
+                        else fr = new Rect(_g.ColX(Math.Max(0, fto)), y1, Math.Max(0, x1 - _g.ColX(Math.Max(0, fto))), y2 - y1);
+                        dc.DrawRectangle(null, new Pen(SelPen.Brush, 1.5, new DashStyle(new double[] { 3, 2 }, 0)), fr.Deflate(1));
                     }
                 }
             }
@@ -1768,7 +1968,7 @@ public sealed class SheetGrid : UserControl
             if (!props.IsLeftButtonPressed) return;
             var rc = ResizeHit(p);
             if (rc >= 0 && e.ClickCount == 2) { _drag = Drag.None; e.Pointer.Capture(null); _g.AutoFitColumn(rc); e.Handled = true; return; }   // 1.94: bấm đúp viền cột = vừa dữ liệu
-            if (OnFillHandle(p)) { _drag = Drag.Fill; _fillTo = _g.VSel.R2; e.Pointer.Capture(this); e.Handled = true; return; }
+            if (OnFillHandle(p)) { _drag = Drag.Fill; _fillR = _g.VSel.R2; _fillC = _g.VSel.C2; e.Pointer.Capture(this); e.Handled = true; return; }
             if (rc >= 0) { _drag = Drag.Resize; _resizeCol = rc; _resizeStartX = p.X; _resizeStartW = _g.Model.Columns[rc].Width; e.Pointer.Capture(this); return; }
             var (r, c) = _g.HitCell(p);
             if (_g.ShowFilterRow && p.Y >= SheetGrid.HeadH && p.Y < _g.TopH)
@@ -1854,7 +2054,7 @@ public sealed class SheetGrid : UserControl
                 case Drag.Cells: _g.VR = Math.Max(0, r); _g.Col = Math.Max(0, c); break;
                 case Drag.Cols: if (c != _headDown) _headMoved = true; _g.Col = Math.Max(0, c); break;
                 case Drag.Rows: _g.VR = Math.Max(0, r); break;
-                case Drag.Fill: _fillTo = Math.Max(_g.VSel.R2, r); break;
+                case Drag.Fill: _fillR = Math.Max(0, r); _fillC = Math.Max(0, c); break;
             }
             _g.UpdateScrollPublic();
             _g.Redraw();
@@ -1878,7 +2078,7 @@ public sealed class SheetGrid : UserControl
             }
             _moveFrom = _moveTo = -1;
             if (_drag is Drag.Cells or Drag.Rows or Drag.Cols) _g.SelectionChanged?.Invoke();
-            if (_drag is Drag.Fill) { var to = _fillTo; _drag = Drag.None; _fillTo = -1; e.Pointer.Capture(null); _g.FillDownTo(to); return; }
+            if (_drag is Drag.Fill) { var (fd, ft) = FillTarget(); _drag = Drag.None; _fillR = _fillC = -1; e.Pointer.Capture(null); _g.FillTo(fd, ft); return; }
             _drag = Drag.None;
             e.Pointer.Capture(null);
         }

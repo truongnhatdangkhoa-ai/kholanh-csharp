@@ -61,7 +61,8 @@ public partial class EntryView : UserControl, IPage
         InitKkCheck();
         _grid.AddMenuItems(ColorMenu());
         BuildExtraMenu();
-        ColorButton.Flyout = new Flyout { Content = ColorPalette(), Placement = PlacementMode.BottomEdgeAlignedLeft };
+        ColorButton.Flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        ((Flyout)ColorButton.Flyout).Content = ColorPalette();
         BuildMauTab();
         AttachedToVisualTree += (_, _) => LoadSuggestions();
         GridHost.Children.Add(_grid);
@@ -762,20 +763,129 @@ public partial class EntryView : UserControl, IPage
         _grid.Focus();
     }
 
+    /// <summary>1.285: bảng màu chi tiết như Excel — màu nhanh, 10 màu chủ đề × 5 sắc độ, màu chuẩn, màu gần đây, "Màu khác…" (hộp trộn màu), "Bỏ màu".</summary>
     private Control ColorPalette()
     {
-        var wrap = new WrapPanel { MaxWidth = 250 };
-        foreach (var (code, name, hex) in CellColors.Palette)
+        var root = new StackPanel { Width = 258, Spacing = 2 };
+        Button Swatch(string hex, string tip, Action click)
         {
-            var b = new Button { Width = 30, Height = 30, Margin = new Thickness(3), Padding = new Thickness(0), Background = AppTheme.Brush(hex), BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1) };
-            ToolTip.SetTip(b, name);
-            var c0 = code;
-            b.Click += (_, _) => { ColorButton.Flyout?.Hide(); PaintSelection(c0); };
-            wrap.Children.Add(b);
+            var b = new Button { Width = 22, Height = 22, Margin = new Thickness(1), Padding = new Thickness(0), MinHeight = 0, MinWidth = 0, Background = AppTheme.Brush(hex), BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1) };
+            ToolTip.SetTip(b, tip);
+            b.Click += (_, _) => click();
+            return b;
         }
-        var clear = new Button { Content = "Bỏ màu", Classes = { "ghost" }, Margin = new Thickness(3, 6, 3, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+        void Pick(string code) { ColorButton.Flyout?.Hide(); if (CellColors.IsCustom(code)) NoteRecentColor(code); PaintSelection(code); }
+        TextBlock Title(string t) => new() { Text = t, FontSize = 11.5, FontWeight = FontWeight.SemiBold, Foreground = AppTheme.Brush("#5D6B78"), Margin = new Thickness(2, 6, 0, 2) };
+
+        root.Children.Add(Title("Màu nhanh"));
+        var quick = new WrapPanel();
+        foreach (var (code, name, hex) in CellColors.Palette) { var c0 = code; quick.Children.Add(Swatch(hex, name, () => Pick(c0))); }
+        root.Children.Add(quick);
+
+        root.Children.Add(Title("Màu chủ đề"));
+        var theme = new UniformGrid { Columns = 10 };
+        foreach (var (name, hex) in CellColors.ThemeColors) { var h0 = hex; theme.Children.Add(Swatch(hex, name + " " + hex, () => Pick(h0))); }
+        root.Children.Add(theme);
+        var shades = new UniformGrid { Columns = 10 };
+        for (var row = 0; row < 5; row++)
+            foreach (var (name, hex) in CellColors.ThemeColors) { var h = CellColors.Shades(hex)[row]; shades.Children.Add(Swatch(h, name + " " + h, () => Pick(h))); }
+        root.Children.Add(shades);
+
+        root.Children.Add(Title("Màu chuẩn"));
+        var std = new UniformGrid { Columns = 10 };
+        foreach (var (name, hex) in CellColors.StandardColors) { var h0 = hex; std.Children.Add(Swatch(hex, name + " " + hex, () => Pick(h0))); }
+        root.Children.Add(std);
+
+        var recentTitle = Title("Màu gần đây"); var recent = new WrapPanel();
+        void FillRecent()
+        {
+            recent.Children.Clear();
+            var list = RecentColors();
+            recentTitle.IsVisible = recent.IsVisible = list.Count > 0;
+            foreach (var h in list) { var h0 = h; recent.Children.Add(Swatch(h, h, () => Pick(h0))); }
+        }
+        root.Children.Add(recentTitle); root.Children.Add(recent);
+        ColorButton.Flyout!.Opened += (_, _) => FillRecent();
+        FillRecent();
+
+        var more = new Button { Content = "Màu khác…", Classes = { "ghost" }, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+        more.Click += async (_, _) =>
+        {
+            ColorButton.Flyout?.Hide();
+            if (await MixColorDialog() is { } hex) { NoteRecentColor(hex); PaintSelection(hex); }
+        };
+        var clear = new Button { Content = "Bỏ màu", Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Stretch };
         clear.Click += (_, _) => { ColorButton.Flyout?.Hide(); PaintSelection(""); };
-        return new StackPanel { Children = { wrap, clear } };
+        root.Children.Add(more); root.Children.Add(clear);
+        return root;
+    }
+
+    private const string RecentKey = "ui_mau_gan_day";
+    private static List<string> RecentColors()
+    {
+        try { return App.Services.Settings.Get(RecentKey).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(CellColors.IsCustom).Take(10).ToList(); }
+        catch { return new(); }
+    }
+    private static void NoteRecentColor(string hex)
+    {
+        try
+        {
+            var l = RecentColors(); l.RemoveAll(x => x.Equals(hex, StringComparison.OrdinalIgnoreCase)); l.Insert(0, hex.ToUpperInvariant());
+            App.Services.Settings.Set(RecentKey, string.Join(",", l.Take(10)));
+        }
+        catch { /* chỉ là tiện ích */ }
+    }
+
+    /// <summary>Hộp "Màu khác": gõ mã #RRGGBB hoặc kéo 3 thanh Đỏ / Xanh lá / Xanh dương; trả "#RRGGBB" hoặc null.</summary>
+    private async Task<string?> MixColorDialog()
+    {
+        string? result = null;
+        var cur = CellColors.NormHex(RecentColors().FirstOrDefault()) ?? "#FFEB9C";
+        var hexBox = new TextBox { Text = cur, Width = 110 };
+        var prev = new Border { Width = 70, Height = 32, CornerRadius = new CornerRadius(4), BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1) };
+        Slider Sl(string name, out TextBlock lab)
+        {
+            var l = new TextBlock { Text = name, Width = 70, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            lab = l;
+            return new Slider { Minimum = 0, Maximum = 255, Width = 230, SmallChange = 1, LargeChange = 16 };
+        }
+        var sr = Sl("Đỏ", out _); var sg = Sl("Xanh lá", out _); var sb = Sl("Xanh dương", out _);
+        var busy = false;
+        void FromHex()
+        {
+            if (busy) return; busy = true;
+            if (CellColors.NormHex(hexBox.Text) is { } h)
+            {
+                sr.Value = Convert.ToInt32(h.Substring(1, 2), 16); sg.Value = Convert.ToInt32(h.Substring(3, 2), 16); sb.Value = Convert.ToInt32(h.Substring(5, 2), 16);
+                prev.Background = AppTheme.Brush(h);
+            }
+            busy = false;
+        }
+        void FromSliders()
+        {
+            if (busy) return; busy = true;
+            var h = $"#{(int)sr.Value:X2}{(int)sg.Value:X2}{(int)sb.Value:X2}";
+            hexBox.Text = h; prev.Background = AppTheme.Brush(h);
+            busy = false;
+        }
+        hexBox.TextChanged += (_, _) => FromHex();
+        foreach (var s in new[] { sr, sg, sb }) s.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) FromSliders(); };
+        Control Line(string t, Slider s) => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new TextBlock { Text = t, Width = 74, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }, s } };
+        var ok = new Button { Content = "Tô màu", IsDefault = true, Classes = { "primary" } };
+        var no = new Button { Content = "Đóng", IsCancel = true };
+        var body = new StackPanel { Spacing = 8, Children =
+        {
+            new TextBlock { Text = "Chọn màu nền cho các ô đang chọn", TextWrapping = TextWrapping.Wrap },
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Mã màu", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }, hexBox, prev } },
+            Line("Đỏ", sr), Line("Xanh lá", sg), Line("Xanh dương", sb),
+            Ui.Buttons(no, ok),
+        } };
+        var w = Ui.Dialog("Màu khác", body, 400);
+        ok.Click += (_, _) => { result = CellColors.NormHex(hexBox.Text); if (result is not null) w.Close(); };
+        no.Click += (_, _) => w.Close();
+        FromHex();
+        await Ui.Show(this, w);
+        return result;
     }
 
     private MenuItem ColorMenu()
@@ -789,6 +899,7 @@ public partial class EntryView : UserControl, IPage
             m.Items.Add(it);
         }
         m.Items.Add(new Separator());
+        var full = new MenuItem { Header = "Bảng màu chi tiết…" }; full.Click += (_, _) => ColorButton.Flyout?.ShowAt(ColorButton); m.Items.Add(full);
         var clr = new MenuItem { Header = "Bỏ màu" }; clr.Click += (_, _) => PaintSelection(""); m.Items.Add(clr);
         return m;
     }

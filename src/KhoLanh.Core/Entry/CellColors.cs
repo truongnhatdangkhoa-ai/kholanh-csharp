@@ -14,7 +14,74 @@ public static class CellColors
         ("o", "Cam", "#FFDDB8"), ("p", "Tím", "#E2DAF7"), ("s", "Xám", "#E1E6EC"),
     };
 
-    public static string? Hex(string code) => Palette.FirstOrDefault(p => p.Code == code).Hex;
+    /// <summary>Mã màu → mã HTML: 7 mã chữ cũ (y, g, b…) hoặc màu tự chọn dạng "#RRGGBB" (1.285, bảng màu như Excel).</summary>
+    public static string? Hex(string code)
+    {
+        if (IsCustom(code)) return code.ToUpperInvariant();
+        return Palette.FirstOrDefault(p => p.Code == code).Hex;
+    }
+
+    /// <summary>"#RRGGBB" hợp lệ.</summary>
+    public static bool IsCustom(string? code) =>
+        code is { Length: 7 } && code[0] == '#' && code.Skip(1).All(Uri.IsHexDigit);
+
+    /// <summary>Chuẩn hóa chữ người dùng gõ ("ff8800", "#F80", "#FF8800") → "#RRGGBB"; sai → null.</summary>
+    public static string? NormHex(string? s)
+    {
+        var t = (s ?? "").Trim().TrimStart('#');
+        if (t.Length == 3 && t.All(Uri.IsHexDigit)) t = string.Concat(t.Select(ch => new string(ch, 2)));
+        return t.Length == 6 && t.All(Uri.IsHexDigit) ? "#" + t.ToUpperInvariant() : null;
+    }
+
+    /// <summary>Màu chủ đề của Office (10 cột như bảng màu Excel): Trắng, Đen, Xám nhạt, Xanh đậm xám, Xanh dương, Cam, Xám, Vàng đậm, Xanh biển, Xanh lá.</summary>
+    public static readonly (string Name, string Hex)[] ThemeColors =
+    {
+        ("Trắng", "#FFFFFF"), ("Đen", "#000000"), ("Xám nhạt", "#E7E6E6"), ("Xanh đen", "#44546A"), ("Xanh dương", "#4472C4"),
+        ("Cam", "#ED7D31"), ("Xám", "#A5A5A5"), ("Vàng đậm", "#FFC000"), ("Xanh biển", "#5B9BD5"), ("Xanh lá", "#70AD47"),
+    };
+
+    /// <summary>Các sắc độ của 1 màu chủ đề, từ trên xuống như Excel: nhạt hơn 80 % / 60 % / 40 %, đậm hơn 25 % / 50 %
+    /// (Trắng đậm hơn 5 / 15 / 25 / 35 / 50 %, Đen nhạt hơn 50 / 35 / 25 / 15 / 5 % — theo bảng Excel).</summary>
+    public static string[] Shades(string hex)
+    {
+        var (r, g, b) = Rgb(hex);
+        if (hex.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase)) return new[] { 0.05, 0.15, 0.25, 0.35, 0.50 }.Select(f => Mix(r, g, b, false, f)).ToArray();
+        if (hex.Equals("#000000", StringComparison.OrdinalIgnoreCase)) return new[] { 0.50, 0.35, 0.25, 0.15, 0.05 }.Select(f => Mix(r, g, b, true, f)).ToArray();
+        return new[] { Mix(r, g, b, true, 0.80), Mix(r, g, b, true, 0.60), Mix(r, g, b, true, 0.40), Mix(r, g, b, false, 0.25), Mix(r, g, b, false, 0.50) };
+    }
+
+    /// <summary>Hàng "Màu chuẩn" của Excel: Đỏ đậm, Đỏ, Cam, Vàng, Xanh lá nhạt, Xanh lá, Xanh dương nhạt, Xanh dương, Xanh navy, Tím.</summary>
+    public static readonly (string Name, string Hex)[] StandardColors =
+    {
+        ("Đỏ đậm", "#C00000"), ("Đỏ", "#FF0000"), ("Cam", "#FFC000"), ("Vàng", "#FFFF00"), ("Xanh lá nhạt", "#92D050"),
+        ("Xanh lá", "#00B050"), ("Xanh dương nhạt", "#00B0F0"), ("Xanh dương", "#0070C0"), ("Xanh navy", "#002060"), ("Tím", "#7030A0"),
+    };
+
+    private static (int r, int g, int b) Rgb(string hex) => (Convert.ToInt32(hex.Substring(1, 2), 16), Convert.ToInt32(hex.Substring(3, 2), 16), Convert.ToInt32(hex.Substring(5, 2), 16));
+
+    /// <summary>Sắc độ theo cách Excel: đổi độ sáng (L) trong HSL — nhạt hơn f: L' = L·(1−f) + f; đậm hơn f: L' = L·(1−f).</summary>
+    private static string Mix(int r, int g, int b, bool lighter, double f)
+    {
+        double R = r / 255.0, G = g / 255.0, B = b / 255.0;
+        double max = Math.Max(R, Math.Max(G, B)), min = Math.Min(R, Math.Min(G, B)), l = (max + min) / 2, h = 0, s = 0, d = max - min;
+        if (d > 1e-9)
+        {
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            h = max == R ? ((G - B) / d + (G < B ? 6 : 0)) : max == G ? (B - R) / d + 2 : (R - G) / d + 4;
+            h /= 6;
+        }
+        l = lighter ? l * (1 - f) + f : l * (1 - f);
+        double Hue(double p, double q, double t) { if (t < 0) t += 1; if (t > 1) t -= 1; return t < 1.0 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2.0 / 3 ? p + (q - p) * (2.0 / 3 - t) * 6 : p; }
+        double r2, g2, b2;
+        if (s < 1e-9) r2 = g2 = b2 = l;
+        else
+        {
+            var q = l < 0.5 ? l * (1 + s) : l + s - l * s; var p = 2 * l - q;
+            r2 = Hue(p, q, h + 1.0 / 3); g2 = Hue(p, q, h); b2 = Hue(p, q, h - 1.0 / 3);
+        }
+        int T(double v) => (int)Math.Round(Math.Clamp(v, 0, 1) * 255);
+        return $"#{T(r2):X2}{T(g2):X2}{T(b2):X2}";
+    }
 
     /// <summary>"c1:y,c3:r" → (mã cột, mã màu).</summary>
     public static Dictionary<string, string> Codes(string? s)
