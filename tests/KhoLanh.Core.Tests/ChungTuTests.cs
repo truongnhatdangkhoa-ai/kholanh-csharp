@@ -250,4 +250,22 @@ public class ChungTuTests : IDisposable
         var pages = System.Text.RegularExpressions.Regex.Matches(System.Text.Encoding.Latin1.GetString(bytes), @"/Type\s*/Page[^s]").Count;
         Assert.Equal(4, pages);
     }
+
+    [Fact]
+    public void Uoc_so_trang_in_phieu_dai_282()
+    {
+        var g = new ChungTuService.Group();
+        for (var i = 0; i < 8; i++) g.Items.Add(new ChungTuService.Row { MaHang = "A" + i, TenHang = "Tôm" });
+        Assert.Equal(1, g.EstPages());
+        for (var i = 0; i < 40; i++) g.Items.Add(new ChungTuService.Row { MaHang = "B" + i, TenHang = "Tôm" });
+        Assert.True(g.EstPages() >= 2);
+        var h = new ChungTuService.Group();
+        for (var i = 0; i < 14; i++) h.Items.Add(new ChungTuService.Row { MaHang = "C" + i, TenHang = new string('x', 70) });
+        Assert.Equal(1, h.EstPages());   // đo Chromium: 14 dòng tên dài (3 dòng chữ) còn vừa 1 tờ, 16 dòng thì 2 tờ
+        for (var i = 0; i < 2; i++) h.Items.Add(new ChungTuService.Row { MaHang = "D" + i, TenHang = new string('x', 70) });
+        Assert.Equal(2, h.EstPages());
+        var k = new ChungTuService.Group();
+        for (var i = 0; i < 20; i++) k.Items.Add(new ChungTuService.Row { MaHang = "E" + i, TenHang = new string('x', 30) });
+        Assert.Equal(1, k.EstPages());   // 20 dòng tên ngắn (2 dòng chữ) vừa 1 tờ
+    }
 }

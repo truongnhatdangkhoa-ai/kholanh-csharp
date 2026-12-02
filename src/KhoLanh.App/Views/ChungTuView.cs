@@ -27,6 +27,7 @@ public sealed class ChungTuView : UserControl, IPage
     private static readonly IBrush Dark = AppTheme.Brush("#0B2A45");
     private static readonly IBrush Warn = AppTheme.Brush("#B23B00");
     private static readonly IBrush TachBg = AppTheme.Brush("#FFF1CC");
+    private static readonly IBrush WarnBg = AppTheme.Brush("#FFE08A");   // 1.282: phiếu ước in > 1 tờ
     private static readonly IBrush MergedBg = AppTheme.Brush("#E3F2FB");
     private static readonly IBrush GreenFg = AppTheme.Brush("#0A8A3A");
 
@@ -62,7 +63,7 @@ public sealed class ChungTuView : UserControl, IPage
     public ChungTuView()
     {
         _edit = Svc.CanEdit; _export = Svc.CanExport;
-        _gg = new SheetGrid(_gm) { SpareRows = 0, CellBackground = (r, _) => r < _groups.Count ? (_groups[r].Tach ? TachBg : _groups[r].IsMerged ? MergedBg : null) : null };
+        _gg = new SheetGrid(_gm) { SpareRows = 0, CellBackground = (r, c) => r < _groups.Count ? (c == 2 && _groups[r].EstPages() > 1 ? WarnBg : _groups[r].Tach ? TachBg : _groups[r].IsMerged ? MergedBg : null) : null };
         _gg.SelectionChanged += ShowItems;
         _gg.RowChecks = true; _gg.ChecksChanged += ShowItems;   // 1.93: ô tích chọn ngày in / gộp / xuất (ô tiêu đề = tích hết)
         _ig = new SheetGrid(_im) { SpareRows = 0 };
@@ -285,11 +286,11 @@ public sealed class ChungTuView : UserControl, IPage
         _groups = Svc.Effective(_mod);
         _gm.Load(new[]
         {
-            new GridColumn("so", "Số phiếu", 95), new GridColumn("ngay", "Ngày chứng từ", 150), new GridColumn("ma", "Mã hàng", 75, "number"),
+            new GridColumn("so", "Số phiếu", 95), new GridColumn("ngay", "Ngày chứng từ", 150), new GridColumn("tr", "Số trang in", 88), new GridColumn("ma", "Mã hàng", 75, "number"),
             new GridColumn("sl", "Tổng SL", 80, "number"), new GridColumn("net", "Tổng Net (kg)", 105, "number"), new GridColumn("loai", "Loại", 90),
         }, _groups.Select(g => new[]
         {
-            g.SoPhieu, g.IsMerged ? string.Join(" → ", g.Labels) : g.Label, g.Items.Count.ToString(), Fmt(g.SumSL), FmtNet(g.SumNet),
+            g.SoPhieu, g.IsMerged ? string.Join(" → ", g.Labels) : g.Label, g.EstPages() > 1 ? $"⚠ {g.EstPages()} trang" : "1 trang", g.Items.Count.ToString(), Fmt(g.SumSL), FmtNet(g.SumNet),
             g.Tach ? "✂ Tách riêng" : g.IsMerged ? "Đã gộp" : "",
         }));
         _gg.Refresh();

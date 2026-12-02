@@ -67,6 +67,20 @@ public sealed class ChungTuService
         public double SumSL => Items.Sum(r => r.SoLuong);
         public double SumTL => Items.Sum(r => r.TrongLuong);
         public double SumNet => Items.Sum(r => r.Net);
+        /// <summary>1.282: ước số tờ A4 khi in (khớp trang in HTML: mỗi dòng = dòng mã + các dòng tên hàng ~62 ký tự / dòng; chữ ký không đứng một mình nên sang tờ 2 là kèm ≥ 3 dòng cuối).</summary>
+        public int EstPages()
+        {
+            const double P = (297 - 24 - 6) * 96 / 25.4, Head = 172, Thead = 21, Tfoot = 21, Sign = 114;   // đo bằng Chromium: phần trên + tiêu đề bảng 171,5 px · dòng 33 px (2 dòng chữ) / 45 px (3 dòng) · Tổng 21 · chữ ký 90 + lề 24
+            double y = Head; var pages = 1;
+            foreach (var r in Items)
+            {
+                var lines = 1 + Math.Max(1, (int)Math.Ceiling((r.TenHang ?? "").Length / 62.0));
+                var h = 9 + 12 * lines;
+                if (y + h > P) { pages++; y = Thead + h; } else y += h;
+            }
+            if (y + Tfoot + Sign > P) pages++;
+            return pages;
+        }
     }
 
     public Dictionary<string, List<Row>> Rows { get; } = Kinds.ToDictionary(k => k.Key, _ => new List<Row>());
