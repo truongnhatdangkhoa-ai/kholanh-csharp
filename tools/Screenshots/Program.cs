@@ -2249,6 +2249,40 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v259")
 }
 // 1.94: SHOTS_ONLY=v194 — bấm chuột thật ở Nhập liệu: tiêu đề cột = bôi đen cả cột (không sắp xếp), số dòng = bôi đen cả dòng, Ctrl+C chép cả dòng; bảng Nhập liệu không ô tích. Thoát mã 1 nếu hỏng.
 // 1.271: SHOTS_ONLY=loc271 — nút ở tiêu đề cột = sắp xếp (A→Z → Z→A → bỏ), nút lọc ▾ nằm ở dòng tìm kiếm. Thoát mã 1 nếu hỏng.
+// 1.272: SHOTS_ONLY=chon272 — chọn nhiều dòng rời nhau bằng Ctrl + bấm số dòng (như Excel): SelectedRows, chép, xóa nội dung, xóa dòng. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chon272")
+{
+    void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var T = typeof(KhoLanh.App.Controls.SheetGrid);
+    var ok = true;
+    main.Navigate("m6"); P(40);
+    var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible && x.Model.ColCount >= 3 && x.Filterable && !x.Model.ReadOnly);
+    double topH = (double)T.GetProperty("TopH", bf)!.GetValue(g)!, rowH = (double)T.GetProperty("RowH", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+    var surf = g.GetVisualDescendants().OfType<Control>().First(x => x.GetType().Name == "GridSurface");
+    Avalonia.Point At(double x, double y) => surf.TranslatePoint(new Avalonia.Point(x, y), main)!.Value;
+    void Click(Avalonia.Point p, Avalonia.Input.RawInputModifiers m) { main.MouseMove(p, m); main.MouseDown(p, Avalonia.Input.MouseButton.Left, m); main.MouseUp(p, Avalonia.Input.MouseButton.Left, m); P(5); }
+    for (var r = 0; r < 8; r++) g.Model.SetCells(new[] { (r, 0, "v" + r), (r, 1, "" + (r + 1)) });
+    P(5);
+    var none = Avalonia.Input.RawInputModifiers.None; var ctl = Avalonia.Input.RawInputModifiers.Control;
+    Click(At(10, topH + rowH * 0.5), none);            // dòng 1
+    Click(At(10, topH + rowH * 2.5), ctl);             // + dòng 3
+    Click(At(10, topH + rowH * 4.5), ctl);             // + dòng 5
+    var rows = string.Join(",", g.SelectedRows);
+    Console.WriteLine($"[chon272] Ctrl + bấm số dòng 1, 3, 5 → SelectedRows = {rows} · nhiều vùng = {g.MultiSelect}");
+    if (rows != "0,2,4" || !g.MultiSelect) ok = false;
+    Snap(main, "20l-chon-nhieu-dong-roi-nhau");
+    var cp = (string)T.GetMethod("CopyMulti", bf)!.Invoke(g, null)!;
+    Console.WriteLine($"[chon272] chép: “{cp.Replace("\t", " | ").Replace("\r\n", " ⏎ ").Replace("\n", " ⏎ ")}”");
+    if (!cp.Contains("v0") || !cp.Contains("v2") || !cp.Contains("v4") || cp.Contains("v1") || cp.Contains("v3")) ok = false;
+    T.GetMethod("ClearSelection", bf)!.Invoke(g, null); P(3);
+    Console.WriteLine($"[chon272] Delete → ô dòng 1,3,5 = “{g.Model.Get(0, 0)}”,“{g.Model.Get(2, 0)}”,“{g.Model.Get(4, 0)}” · dòng 2,4 = “{g.Model.Get(1, 0)}”,“{g.Model.Get(3, 0)}”");
+    if (g.Model.Get(0, 0) != "" || g.Model.Get(2, 0) != "" || g.Model.Get(4, 0) != "" || g.Model.Get(1, 0) != "v1" || g.Model.Get(3, 0) != "v3") ok = false;
+    Click(At(10, topH + rowH * 6.5), none);            // bấm thường = bỏ nhiều vùng
+    Console.WriteLine($"[chon272] bấm thường → nhiều vùng = {g.MultiSelect}, chọn {string.Join(",", g.SelectedRows)}");
+    if (g.MultiSelect || string.Join(",", g.SelectedRows) != "6") ok = false;
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (chon272) — ĐẠT: " : "Xong (chon272) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loc271")
 {
     void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }

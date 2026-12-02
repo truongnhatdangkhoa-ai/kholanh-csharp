@@ -742,17 +742,22 @@ public partial class EntryView : UserControl, IPage
     private void PaintSelection(string code)
     {
         if (_page is null || _model.ReadOnly) return;
-        var sel = _grid.Selection; var cols = PageCols; var cc = ColorCol;
-        var keys = Enumerable.Range(sel.C1, sel.Cols).Where(c => c < cols.Count).Select(c => cols[c].Key).ToList();
-        if (keys.Count == 0 || cc < 0) return;
+        var cols = PageCols; var cc = ColorCol;
+        if (cc < 0) return;
         var cells = new List<(int, int, string)>();
         var limit = Math.Max(_model.RowCount, _model.UsedRows()) + 50;
-        var vs = _grid.VSel;   // theo dòng ĐANG HIỆN — bảng đang sắp xếp / lọc thì dòng chọn không liền nhau trong dữ liệu
-        foreach (var r in Enumerable.Range(Math.Max(0, vs.R1), Math.Max(0, vs.Rows)).Select(_grid.ToModel).Where(r => r >= 0 && r <= limit))
+        var cur = new Dictionary<int, string>();
+        foreach (var vs in _grid.AllSel())   // 1.272: nhiều vùng rời nhau (Ctrl + bấm) — theo dòng ĐANG HIỆN, bảng đang sắp xếp / lọc thì dòng chọn không liền nhau trong dữ liệu
         {
-            var nv = CellColors.Set(_model.Get(r, cc), keys, code);
-            if (nv != _model.Get(r, cc) && (r < _model.RowCount || nv.Length > 0)) cells.Add((r, cc, nv));
+            var keys = Enumerable.Range(vs.C1, vs.Cols).Where(c => c < cols.Count).Select(c => cols[c].Key).ToList();
+            if (keys.Count == 0) continue;
+            foreach (var r in Enumerable.Range(Math.Max(0, vs.R1), Math.Max(0, vs.Rows)).Select(_grid.ToModel).Where(r => r >= 0 && r <= limit))
+            {
+                var old = cur.TryGetValue(r, out var o) ? o : _model.Get(r, cc);
+                cur[r] = CellColors.Set(old, keys, code);
+            }
         }
+        foreach (var (r, nv) in cur) if (nv != _model.Get(r, cc) && (r < _model.RowCount || nv.Length > 0)) cells.Add((r, cc, nv));
         _model.SetCells(cells, force: true);
         _grid.Focus();
     }
