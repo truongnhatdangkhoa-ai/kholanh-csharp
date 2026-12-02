@@ -831,6 +831,7 @@ public sealed class SheetGrid : UserControl
     private void FillDownSelection()
     {
         if (Model.ReadOnly) return;
+        if (Extra.Count > 0 && FillFromFirstRange()) return;   // 1.284: chọn nhiều vùng rời nhau (Ctrl + bấm) → chép vùng trên cùng sang các vùng còn lại
         var s = VSel;
         if (s.Rows < 2 && s.Cols > 1) { FillRightSelection(); return; }
         if (s.Rows < 2)
@@ -842,6 +843,29 @@ public sealed class SheetGrid : UserControl
         }
         var src = ToModel(s.R1);
         Model.SetCells(SelModelRows().Skip(1).SelectMany(m => Enumerable.Range(s.C1, s.Cols).Where(c => Writable(c)).Select(c => (m, c, Model.Get(src, c)))));
+    }
+
+    /// <summary>1.284: nhiều vùng rời nhau → vùng ĐỨNG TRƯỚC (trên cùng) là nguồn; mọi ô của các vùng còn lại nhận giá trị nguồn (nguồn nhiều ô thì lặp theo chu kỳ). 1 lần hoàn tác.</summary>
+    private bool FillFromFirstRange()
+    {
+        var rs = AllSel().OrderBy(x => x.R1).ThenBy(x => x.C1).ToList();
+        if (rs.Count < 2) return false;
+        var src = rs[0];
+        var cells = new List<(int r, int c, string v)>();
+        foreach (var t in rs.Skip(1))
+            for (var v = t.R1; v <= t.R2; v++)
+            {
+                var m = ToModel(v); if (m < 0 || m >= Model.RowCount) continue;
+                var sm = ToModel(src.R1 + (v - t.R1) % src.Rows);
+                for (var c = t.C1; c <= t.C2; c++)
+                {
+                    if (!Writable(c)) continue;
+                    var sc = src.C1 + (c - t.C1) % src.Cols;
+                    cells.Add((m, c, Model.Get(sm, sc)));
+                }
+            }
+        if (cells.Count > 0) Model.SetCells(cells);
+        return true;
     }
 
     /// <summary>Ctrl+R như Excel: chép ô trái nhất của vùng chọn sang phải (từng dòng); chọn 1 ô → lấy ô ngay bên trái.</summary>

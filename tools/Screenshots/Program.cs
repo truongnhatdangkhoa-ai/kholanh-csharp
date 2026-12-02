@@ -2334,6 +2334,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chon272")
     Click(At(10, topH + rowH * 6.5), none);            // bấm thường = bỏ nhiều vùng
     Console.WriteLine($"[chon272] bấm thường → nhiều vùng = {g.MultiSelect}, chọn {string.Join(",", g.SelectedRows)}");
     if (g.MultiSelect || string.Join(",", g.SelectedRows) != "6") ok = false;
+    // 1.284: Ctrl + D khi chọn nhiều vùng rời nhau → chép vùng trên cùng sang các vùng còn lại
+    for (var r = 0; r < 8; r++) g.Model.SetCells(new[] { (r, 0, "w" + r), (r, 1, "k" + r) });
+    P(3);
+    Click(At(10, topH + rowH * 1.5), none); Click(At(10, topH + rowH * 4.5), ctl); Click(At(10, topH + rowH * 6.5), ctl);   // dòng 2 (nguồn), 5, 7
+    T.GetMethod("FillDownSelection", bf)!.Invoke(g, null); P(3);
+    Console.WriteLine($"[chon272] Ctrl+D nhiều vùng → dòng 5 = {g.Model.Get(4, 0)}/{g.Model.Get(4, 1)}, dòng 7 = {g.Model.Get(6, 0)}, dòng 3 giữ {g.Model.Get(2, 0)}");
+    if (g.Model.Get(4, 0) != "w1" || g.Model.Get(4, 1) != "k1" || g.Model.Get(6, 0) != "w1" || g.Model.Get(2, 0) != "w2") ok = false;
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (chon272) — ĐẠT: " : "Xong (chon272) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loc271")
