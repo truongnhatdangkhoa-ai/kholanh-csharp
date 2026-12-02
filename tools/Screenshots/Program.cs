@@ -3446,6 +3446,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo258")
     Console.WriteLine($"[SODO258] chọn {tang.SelectedItem}: phiếu T={k?.T} · {k?.Pages.Count} trang {(p1 ? "ĐẠT" : "HỎNG")}");
     ok &= p1;
     Snap(main, "25l-phieu-in-theo-tang");
+    // 1.259: Gộp size ▾ = 3 kiểu
+    var bm = F<Button>(sd, "_bMerge"); var mfl = (MenuFlyout)bm.Flyout!;
+    mfl.ShowAt(bm); W(300);
+    var kinds = mfl.Items.OfType<MenuItem>().Select(x => x.Header?.ToString() ?? "").ToList();
+    var pMerge = kinds.Count(x => x.StartsWith("Gộp ")) == 3;
+    Console.WriteLine($"[SODO258] Gộp size ▾: {string.Join(" | ", kinds)} {(pMerge ? "ĐẠT" : "HỎNG")}");
+    ok &= pMerge; mfl.Hide();
     s.Lan.Dispose(); Console.WriteLine("Xong (sodo258): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 static double HeadHFit(int rows) => KhoLanh.App.Controls.SheetGrid.FitHeight(rows) + 80;

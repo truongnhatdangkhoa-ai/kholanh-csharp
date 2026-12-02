@@ -408,8 +408,16 @@ public sealed class SoDoService
         return double.TryParse(m.Groups[1].Value.Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? (n, m.Groups[2].Value) : null;
     }
     /// <summary>Trong 1 vị trí: các dòng cùng nhãn size + cùng trọng lượng + cùng đơn vị → số dòng có thể gộp.</summary>
-    public static int MergeCount(KkSheet k) => MergeGroups(k).Sum(g => g.Count - 1);
-    private static List<List<KkLine>> MergeGroups(KkSheet k)
+    public static int MergeCount(KkSheet k, Func<KkLine, bool>? only = null) => MergeGroups(k, only).Sum(g => g.Count - 1);
+    /// <summary>1.259: 3 kiểu «Gộp size» — "tam" = chỉ Thành phẩm tạm · "all" = mọi phân loại · "hlso" = các loại KHÔNG phải Thành phẩm chính / tạm
+    /// (HLSO, nhập khẩu, gia công, bán thành phẩm…; theo phân loại Tồn kho An An). Dòng nhập tay chưa có mã gốc tính vào "hlso".</summary>
+    public Func<KkLine, bool>? MergeKind(string kind) => kind switch
+    {
+        "tam" => l => TamSet.Contains(KeyMa(l.M0)),
+        "hlso" => l => !FullMaSet.Contains(KeyMa(l.M0)),
+        _ => null,
+    };
+    private static List<List<KkLine>> MergeGroups(KkSheet k, Func<KkLine, bool>? only = null)
     {
         var o = new List<List<KkLine>>();
         foreach (var pg in k.Pages)
@@ -418,6 +426,7 @@ public sealed class SoDoService
             foreach (var r in pg.Rows)
             {
                 if (r.Ma.Length == 0 || r.Ma == "trống" || r.Code.Length == 0 || SlParse(r.Sl) is not { } q) continue;
+                if (only is not null && !only(r)) continue;
                 var key = r.Code + "|" + (r.Lb.Length > 0 ? r.Lb : r.Ma) + "|" + r.Tl + "|" + q.U;
                 if (!map.TryGetValue(key, out var l)) { map[key] = l = new(); order.Add(key); }
                 l.Add(r);
@@ -426,10 +435,10 @@ public sealed class SoDoService
         }
         return o;
     }
-    public static int Merge(KkSheet k)
+    public static int Merge(KkSheet k, Func<KkLine, bool>? only = null)
     {
         var n = 0;
-        foreach (var g in MergeGroups(k))
+        foreach (var g in MergeGroups(k, only))
         {
             var pg = k.Pages.First(p => p.Rows.Contains(g[0])); var first = g[0]; double tot = 0; var u = ""; var notes = new List<string>();
             foreach (var r in g) { var q = SlParse(r.Sl)!.Value; tot += q.N; u = q.U; if (r.Ghi.Length > 0 && !notes.Contains(r.Ghi)) notes.Add(r.Ghi); }

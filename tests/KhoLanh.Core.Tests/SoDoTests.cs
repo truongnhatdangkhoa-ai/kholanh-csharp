@@ -195,6 +195,35 @@ public class SoDoTests : IDisposable
     }
 
     [Fact]
+    public void Gop_size_theo_3_kieu_phan_loai_259()
+    {
+        // A = Thành phẩm chính, B = Thành phẩm tạm (có khách hàng, không khớp nhóm nào), C = HLSO
+        var hd = new[] { "Mã hàng", "Tên hàng", "Tình trạng", "Khách hàng", "Mạ băng", "Tồn cuối", "Trọng lượng" };
+        var rows = new[] { new[] { KeyMa(A), TenA, "Thành phẩm", "ABC", "", "60", "10.8" }, new[] { KeyMa(B), TenB, "Tạm", "XYZ", "", "20", "10" }, new[] { KeyMa(C), TenC, "Tạm", "", "", "20", "10.8" } };   // mã An An không có tiền tố TPC-
+        var data = new JsonArray(rows.Select(r => (JsonNode)new JsonObject(r.Select((v, i) => new KeyValuePair<string, JsonNode?>("c" + i, v)))).ToArray());
+        var meta = new JsonObject { ["headers"] = new JsonArray(hd.Select(h => (JsonNode)h).ToArray()) };
+        _s.Lan.Write("ton-kho-an-an", new Dictionary<string, JsonArray?> { ["LoadData"] = data, ["LoadDataMeta"] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
+        Seed(Base()); Small();
+        Assert.True(Sd.TamKnown);
+        SoDoService.KkSheet Sheet()
+        {
+            var k = new SoDoService.KkSheet { Kho = "TG1", Khu = "A", D = 1 };
+            var pg = new SoDoService.KkPage { N = 1 }; k.Pages.Add(pg);
+            foreach (var (ma, vt) in new[] { (A, "TG1.A.01.1.1"), (A, "TG1.A.01.1.1"), (B, "TG1.A.01.1.2"), (B, "TG1.A.01.1.2"), (C, "TG1.A.01.2.1"), (C, "TG1.A.01.2.1") })
+                pg.Rows.Add(new SoDoService.KkLine { Code = vt, Pos = vt, M0 = KeyMa(ma), Ma = ma, Lb = ma, Tl = "10 kg", Sl = "5 kiện", Known = true });
+            return k;
+        }
+        Assert.Equal(1, SoDoService.MergeCount(Sheet(), Sd.MergeKind("tam")));    // chỉ B
+        Assert.Equal(1, SoDoService.MergeCount(Sheet(), Sd.MergeKind("hlso")));   // chỉ C (không A, B)
+        Assert.Equal(3, SoDoService.MergeCount(Sheet(), Sd.MergeKind("all")));
+        var k1 = Sheet(); Assert.Equal(1, SoDoService.Merge(k1, Sd.MergeKind("hlso")));
+        Assert.Equal(5, k1.Pages[0].Rows.Count);
+        Assert.Single(k1.Pages[0].Rows, r => r.M0 == KeyMa(C));
+        Assert.Equal("10 kiện", k1.Pages[0].Rows.Single(r => r.M0 == KeyMa(C)).Sl);
+        Assert.Equal(2, k1.Pages[0].Rows.Count(r => r.M0 == KeyMa(A)));
+    }
+
+    [Fact]
     public void Phieu_in_theo_tang_moi_tang_mot_trang_gom_moi_day_258()
     {
         Seed(Base().Append((A, TenA, "L9", "TG1.A.02.2.3", 7.0, 10.8)).ToArray()); Small();
