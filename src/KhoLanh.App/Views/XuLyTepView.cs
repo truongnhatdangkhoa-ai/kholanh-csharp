@@ -76,7 +76,7 @@ public sealed class XuLyTepView : UserControl, IPage
     private async Task<string> SaveBytes(byte[] data, string suggested, string ext, string type)
     {
         var path = await Ui.SaveFile(this, "Lưu file", suggested, ext, type); if (path is null) return "Đã hủy.";
-        await File.WriteAllBytesAsync(path, data); CongCuFiles.Exported(this, "Xử lý PDF & Excel", Path.GetDirectoryName(path)!);
+        await File.WriteAllBytesAsync(path, data); CongCuFiles.Exported(this, "Xử lý PDF & Excel", path); // 1.301: ghi đúng FILE (trước ghi cả thư mục → tự lưu chép cả Desktop)
         return $"✔ Đã lưu {Path.GetFileName(path)} ({Size(data.Length)}).";
     }
 
@@ -276,7 +276,8 @@ public sealed class XuLyTepView : UserControl, IPage
                 s.Children.Add(Btn("Tạo PDF & lưu", () => Do("Đang tạo PDF…", async () =>
                 {
                     if (files.Count == 0) throw new InvalidOperationException("Chưa chọn ảnh.");
-                    var data = await Task.Run(() => JpegPdf.Build(files.Select(f => { var img = ScanImaging.Decode(File.ReadAllBytes(f)); return new JpegPdf.Page(ScanImaging.EncodeJpeg(img, 88), img.W, img.H, false); }).ToList(), size.SelectedIndex == 0, "Ảnh"));
+                    var a4 = size.SelectedIndex == 0; var list = files.ToList(); // 1.301: đọc control trước khi chạy nền
+                    var data = await Task.Run(() => JpegPdf.Build(list.Select(f => { var img = ScanImaging.Decode(File.ReadAllBytes(f)); return new JpegPdf.Page(ScanImaging.EncodeJpeg(img, 88), img.W, img.H, false); }).ToList(), a4, "Ảnh"));
                     return await SaveBytes(data, $"anh-{Stamp()}.pdf", "pdf", "PDF");
                 }), true));
                 break;
@@ -346,7 +347,9 @@ public sealed class XuLyTepView : UserControl, IPage
                 s.Children.Add(Btn("Gộp & lưu", () => Do("Đang gộp…", async () =>
                 {
                     if (files.Count == 0) throw new InvalidOperationException("Chưa chọn file.");
-                    var items = await Task.Run(() => files.SelectMany(f => { var sh = ExcelOps.Read(f); var pick = allSheets.IsChecked == true ? sh : sh.Take(1).ToList(); return pick.Select(x => (Name: pick.Count > 1 || allSheets.IsChecked == true ? $"{Path.GetFileName(f)} › {x.Name}" : Path.GetFileName(f), Tbl: ExcelOps.ToTable(x))); }).ToList());
+                    // 1.301: đọc ô tích TRƯỚC khi chạy nền (đọc control trong Task.Run → "Call from invalid thread", gộp không bao giờ chạy)
+                    var all = allSheets.IsChecked == true; var list = files.ToList();
+                    var items = await Task.Run(() => list.SelectMany(f => { var sh = ExcelOps.Read(f); var pick = all ? sh : sh.Take(1).ToList(); return pick.Select(x => (Name: pick.Count > 1 || all ? $"{Path.GetFileName(f)} › {x.Name}" : Path.GetFileName(f), Tbl: ExcelOps.ToTable(x))); }).ToList());
                     var path = await Ui.SaveFile(this, "Lưu file gộp", $"gop-{Stamp()}.xlsx", "xlsx", "Excel"); if (path is null) return "Đã hủy.";
                     var notes = new List<string>();
                     if (how.SelectedIndex == 0) { var (t, n) = CcBang.MergeStack(items); notes = n; ExcelOps.Write(path, new[] { ("Gộp", t) }); }

@@ -46,6 +46,7 @@ App đang được dựng lại theo từng module (từ bản 1.7.0 đã gỡ c
 | Mở app mượt hơn (1.287) | Việc nền (nạp sẵn trang, Trợ lý, email, cập nhật) giãn lịch + ưu tiên thấp; ghi «Giao diện đứng» vào nhật ký chậm để chẩn đoán |
 | Danh sách trang chia cột (1.296) | Nhập liệu › Danh sách trang: Số dòng, Cập nhật (ngày ngắn dd/MM/yy HH:mm), Người sửa mỗi thứ một cột riêng |
 | Rà soát dữ liệu lớn (1.300) | Nhập liệu: tự lưu chờ lần lưu trước xong (không mất / ghi đè), trang ≥ 20.000 dòng mở nền, kiểm tra kiểm kê và Bảng dữ liệu chạy nền, trang > 10.000 dòng tự lưu sau 10 giây, mở trang không còn bị đánh dấu sửa; gộp trang / Bảng dữ liệu ghép cột trang Excel theo tên cột; gõ khi đang sắp xếp không nhảy dòng; Đối chiếu kiểm kê không đếm đôi khi chọn cả trang gộp lẫn trang gốc; Tồn kho An An › Báo Cáo 11 s → 0,4 s, Phân Loại 7 s → 2,4 s (50.000 dòng). |
+| Sửa Xử lý PDF & Excel (1.301) | Excel › Gộp nhiều file / sheet và PDF › Ảnh → PDF chạy được (trước luôn báo lỗi «Call from invalid thread»); lưu 1 file PDF ghi đúng file vào tab Đã lưu (trước ghi cả thư mục — bật tự lưu thì chép cả thư mục lên Lưu trữ cá nhân). |
 | Bảng dữ liệu theo loại mẫu (1.299) | Nhập liệu có thêm tab «Bảng dữ liệu»: số liệu của mọi trang đã nhập gộp lại theo từng loại mẫu, có cột «Trang nguồn», xuất Excel. |
 | Gộp lại trang đã gộp (1.298) | Sửa lỗi «Index was out of range» khi gộp các trang đã tô màu cả dòng |
 | Bảng Nhập liệu hết giật (1.297) | Gõ / xóa không còn làm vùng chọn nhảy về 1 ô; thanh trạng thái giữ cỡ cố định |
