@@ -406,6 +406,112 @@ public sealed class EntryService
         _audit.Log(_session.Username, BuiltIn.Any(b => b.Id == id) ? "Nhập liệu: mẫu về mặc định" : "Nhập liệu: xóa mẫu", id);
     }
 
+    // ------------------------------------------------------------------ áp dụng mẫu cho trang đã tạo (1.295)
+
+    /// <summary>Thay đổi dự kiến của một trang khi áp dụng mẫu.</summary>
+    public record TemplateChange(PageInfo Page, List<GridColumn> NewColumns, string Summary);
+
+    private const string ApplyUndoSheet = "MauTruoc";
+
+    /// <summary>Ghép bộ cột mẫu vào bộ cột của trang theo MÃ CỘT: cột của mẫu theo thứ tự mẫu (cột mới chèn trống, cột đã có giữ kiểu / tự điền /
+    /// công thức / độ rộng của trang, chỉ nhận tên mới), cột ngoài mẫu giữ nguyên ở cuối. Dữ liệu lưu theo mã cột nên không đổi. Không đổi gì → null.</summary>
+    public static (List<GridColumn> cols, string summary)? MergeTemplateColumns(IReadOnlyList<GridColumn> page, IReadOnlyList<GridColumn> tpl)
+    {
+        var res = new List<GridColumn>();
+        var added = new List<string>(); var renamed = new List<string>();
+        foreach (var t in tpl)
+        {
+            var cur = page.FirstOrDefault(c => c.Key == t.Key);
+            if (cur is null) { res.Add(t.Clone()); added.Add(t.Header); continue; }
+            var c = cur.Clone();
+            if (!string.Equals(c.Header, t.Header, StringComparison.Ordinal)) { renamed.Add($"{c.Header} → {t.Header}"); c.Header = t.Header; }
+            res.Add(c);
+        }
+        var extra = page.Where(c => tpl.All(t => t.Key != c.Key)).ToList();
+        res.AddRange(extra.Select(c => c.Clone()));
+        var oldOrder = page.Select(c => c.Key).ToList();
+        var newOrder = res.Select(c => c.Key).ToList();
+        if (added.Count == 0 && renamed.Count == 0 && oldOrder.SequenceEqual(newOrder)) return null;
+        var moved = !oldOrder.Where(k => newOrder.Contains(k) && tpl.Any(t => t.Key == k)).SequenceEqual(newOrder.Where(k => oldOrder.Contains(k) && tpl.Any(t => t.Key == k)));
+        var parts = new List<string>();
+        if (added.Count > 0) parts.Add("thêm cột " + string.Join(", ", added));
+        if (moved) parts.Add("đổi chỗ cột");
+        if (renamed.Count > 0) parts.Add("đổi tên " + string.Join(", ", renamed));
+        if (extra.Count > 0) parts.Add($"{extra.Count} cột ngoài mẫu giữ ở cuối");
+        res = RenameRefs(page, res);
+        return (res, string.Join(" · ", parts));
+    }
+
+    /// <summary>Các trang tạo từ mẫu <paramref name="tpl"/> (chưa vào thùng rác, không phải trang gộp) mà bộ cột khác mẫu.</summary>
+    public List<TemplateChange> PlanApplyTemplate(Template tpl)
+    {
+        Require(Perm.View);
+        var list = new List<TemplateChange>();
+        foreach (var p in Pages())
+        {
+            if (p.Template != tpl.Id || IsMerged(p)) continue;
+            if (MergeTemplateColumns(p.Columns, tpl.Columns) is { } m) list.Add(new TemplateChange(p, m.cols, m.summary));
+        }
+        return list;
+    }
+
+    /// <summary>Áp dụng bộ cột mẫu cho các trang đã chọn (chỉ đổi danh sách cột; dữ liệu theo mã cột nên giữ nguyên). Lưu bản cũ để hoàn tác.</summary>
+    public int ApplyTemplate(Template tpl, IEnumerable<string> pageIds)
+    {
+        Require(Perm.Edit);
+        var ids = pageIds.ToHashSet();
+        var undo = new JsonArray(); var n = 0;
+        SaveList(l =>
+        {
+            undo = new JsonArray(); n = 0;
+            return l.Select(p =>
+            {
+                if (!ids.Contains(p.Id) || p.Template != tpl.Id || IsMerged(p) || MergeTemplateColumns(p.Columns, tpl.Columns) is not { } m) return p;
+                undo.Add(new JsonObject { ["id"] = p.Id, ["cot"] = ColsJson(p.Columns) });
+                n++;
+                return p with { Columns = m.cols, UpdatedAt = Now, UpdatedBy = _session.Username };
+            }).ToList();
+        });
+        if (n > 0)
+        {
+            var meta = new JsonObject { ["mau"] = tpl.Id, ["ten"] = tpl.Name, ["luc"] = Now, ["nguoi"] = _session.Username, ["trang"] = undo };
+            _src().Write(Db, new Dictionary<string, JsonArray?> { [ApplyUndoSheet] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
+            _audit.Log(_session.Username, "Nhập liệu: áp dụng mẫu cho trang đã tạo", $"{tpl.Name} · {n} trang");
+        }
+        return n;
+    }
+
+    /// <summary>Lần áp dụng gần nhất còn hoàn tác được: (tên mẫu, lúc, số trang) hoặc null.</summary>
+    public (string name, string at, int pages)? LastApply()
+    {
+        var o = ReadApplyUndo();
+        return o is null ? null : (S(o["ten"]), S(o["luc"]), (o["trang"] as JsonArray)?.Count ?? 0);
+    }
+
+    private JsonObject? ReadApplyUndo()
+    {
+        try
+        {
+            var d = ReadArr(ApplyUndoSheet).OfType<JsonObject>().FirstOrDefault()?["data"]?.GetValue<string>();
+            return d is { Length: > 0 } && d.StartsWith("__JSON__") ? JsonNode.Parse(d[8..]) as JsonObject : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Hoàn tác lần áp dụng gần nhất: trả bộ cột cũ cho các trang (trang đã xóa hẳn thì bỏ qua). Trả số trang.</summary>
+    public int UndoApplyTemplate()
+    {
+        Require(Perm.Edit);
+        var o = ReadApplyUndo();
+        if (o?["trang"] is not JsonArray arr || arr.Count == 0) throw new BusinessException("Không có lần áp dụng mẫu nào để hoàn tác.");
+        var old = arr.OfType<JsonObject>().ToDictionary(x => S(x["id"]), x => ParseCols(S(x["cot"])));
+        var n = 0;
+        SaveList(l => { n = 0; return l.Select(p => { if (!old.TryGetValue(p.Id, out var cols) || cols.Count == 0) return p; n++; return p with { Columns = cols, UpdatedAt = Now, UpdatedBy = _session.Username }; }).ToList(); });
+        _src().Write(Db, new Dictionary<string, JsonArray?> { [ApplyUndoSheet] = new JsonArray() });
+        _audit.Log(_session.Username, "Nhập liệu: hoàn tác áp dụng mẫu", $"{S(o["ten"])} · {n} trang");
+        return n;
+    }
+
     // ------------------------------------------------------------------ Excel
 
     /// <summary>Đọc một trang tính Excel: dòng đầu (có chữ) làm tiêu đề cột.</summary>
