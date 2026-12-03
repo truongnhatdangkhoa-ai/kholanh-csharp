@@ -216,7 +216,7 @@ public sealed class AnAnData
     private Dictionary<string, double>? _tpcTotals;
 
     /// <summary>Gọi sau mọi thay đổi dữ liệu / điều kiện / chuyển dòng / đặc tính.</summary>
-    public void Invalidate() { _filterCols = null; _base.Clear(); _sizeStats = null; _tpcTotals = null; }
+    public void Invalidate() { _filterCols = null; _base.Clear(); _sizeStats = null; _tpcTotals = null; ClearMemo(); }
 
     /// <summary>Danh sách chỉ số dòng thuộc 1 bảng (filterModuleBaseRows — đúng thứ tự app cũ: dòng chuyển tay vào nằm cuối).</summary>
     public List<int> BaseRows(string id)
@@ -261,7 +261,21 @@ public sealed class AnAnData
     }
 
     /// <summary>Đếm số dòng còn lại sau từng bước lọc của 1 bảng (tab Điều kiện lọc).</summary>
+    private readonly Dictionary<string, List<(string, int, int)>> _funnel = new();
+    private int _funnelGen;
     public List<(string Step, int Left, int Removed)> Funnel(string id)
+    {
+        int gen;
+        lock (_funnel) { if (_funnel.TryGetValue(id, out var c)) return c; gen = _funnelGen; }
+        var f = FunnelCore(id);
+        lock (_funnel) if (gen == _funnelGen) _funnel[id] = f; // dữ liệu đổi giữa chừng → không nhớ bản cũ
+        return f;
+    }
+
+    /// <summary>Bảng các bước lọc đã tính (null = chưa) — để giao diện tính nền khi chưa có.</summary>
+    public List<(string Step, int Left, int Removed)>? FunnelCached(string id) { lock (_funnel) return _funnel.GetValueOrDefault(id); }
+
+    private List<(string Step, int Left, int Removed)> FunnelCore(string id)
     {
         var res = new List<(string, int, int)>();
         var cfg = Cfgs[id];
@@ -382,7 +396,17 @@ public sealed class AnAnData
 
     public static string KgText(double? v) => v is null ? "—" : En2(v.Value);
 
-    public double? ModuleWeight(string id)
+    // G (1.300): nhớ kết quả tính trên toàn bảng tới lần Invalidate kế tiếp — tab Báo Cáo gọi các hàm này nhiều lần
+    // (Bảng tổng tồn, Đối soát, Đối chiếu) → 50.000 dòng mất ~3,5 s mỗi lần mở tab.
+    private readonly Dictionary<string, double?> _mw = new();
+    private (bool Done, double? V) _twAll;
+    private (bool Done, Recon? V) _recon;
+    private (bool Done, (List<GapRow> Rows, double Weight)? V) _gap;
+    private (double Total, bool Has)? _hlsoTot;
+    private void ClearMemo() { _mw.Clear(); _twAll = default; _recon = default; _gap = default; _hlsoTot = null; lock (_funnel) { _funnel.Clear(); _funnelGen++; } }
+
+    public double? ModuleWeight(string id) { if (!_mw.TryGetValue(id, out var v)) _mw[id] = v = ModuleWeightCore(id); return v; }
+    private double? ModuleWeightCore(string id)
     {
         var b = WeightBasis(); if (b is null) return null;
         double sum = 0;
@@ -396,7 +420,8 @@ public sealed class AnAnData
         return w == -1 || q == -1 ? null : (q, w);
     }
 
-    public double? TotalWeightAll()
+    public double? TotalWeightAll() { if (!_twAll.Done) _twAll = (true, TotalWeightAllCore()); return _twAll.V; }
+    private double? TotalWeightAllCore()
     {
         var b = WeightBasisAll(); if (b is null) return null;
         double sum = 0;
@@ -651,7 +676,8 @@ public sealed class AnAnData
         return outL;
     }
 
-    public (double Total, bool Has) HlsoGrandTotal()
+    public (double Total, bool Has) HlsoGrandTotal() => _hlsoTot ??= HlsoGrandTotalCore();
+    private (double Total, bool Has) HlsoGrandTotalCore()
     {
         double t = 0; var has = false;
         foreach (var r in HlsoRows()) { if (r.Kind == "group-title") continue; if (HlsoTotal(r) is double v && !double.IsNaN(v)) { t += v; has = true; } }
@@ -677,7 +703,8 @@ public sealed class AnAnData
         public List<(string Label, List<string> Missing)> ColumnWarnings = new();
     }
 
-    public Recon? Reconcile()
+    public Recon? Reconcile() { if (!_recon.Done) _recon = (true, ReconcileCore()); return _recon.V; }
+    private Recon? ReconcileCore()
     {
         if (!HasData) return null;
         var sets = FilterOrder.ToDictionary(id => id, id => BaseRows(id).ToHashSet());
@@ -709,7 +736,8 @@ public sealed class AnAnData
     }
 
     /// <summary>Dòng thuộc 5 cụm Size mà Đặc tính trống / chưa gộp nhóm — nguyên nhân lệch giữa Bảng Tổng Hợp HLSO và tổng 8 bảng.</summary>
-    public (List<GapRow> Rows, double Weight)? HlsoGap()
+    public (List<GapRow> Rows, double Weight)? HlsoGap() { if (!_gap.Done) _gap = (true, HlsoGapCore()); return _gap.V; }
+    private (List<GapRow> Rows, double Weight)? HlsoGapCore()
     {
         if (!HasData) return null;
         int dci = Col("Đặc tính"), ma = Col("Mã hàng"), ten = Col("Tên hàng"), sz = Col("Size");

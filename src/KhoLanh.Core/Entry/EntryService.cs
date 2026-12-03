@@ -585,11 +585,23 @@ public sealed class EntryService
     /// 1.248: gộp nhiều trang thành 1 trang MỚI (các trang cũ giữ nguyên). Cột = cột trang đầu + cột của trang sau chưa có (khớp theo mã cột, rồi theo tên cột);
     /// dòng nối theo thứ tự trang, giữ màu ô; cột công thức tính lại khi lưu.
     /// </summary>
+    /// <summary>B (1.300): trang nạp từ Excel / mẫu «Trống» có mã cột theo THỨ TỰ (c0, c1…) — 2 file khác thứ tự cột mà ghép theo mã
+    /// thì số đổ nhầm cột. Các trang này ghép theo TÊN cột trước (tên trống mới theo mã); trang theo mẫu ghép theo mã cột rồi tên.</summary>
+    internal static bool ByHeader(PageInfo p) => p.Template is "excel" or "trong" or "";
+    internal static int MatchCol(List<GridColumn> cols, GridColumn sc, bool byHeader)
+    {
+        static string H(string s) => (s ?? "").Trim().ToLowerInvariant();
+        var h = H(sc.Header);
+        if (byHeader && h.Length > 0) return cols.FindIndex(x => H(x.Header) == h);
+        var i = cols.FindIndex(x => x.Key == sc.Key);
+        if (i < 0 && h.Length > 0) i = cols.FindIndex(x => H(x.Header) == h);
+        return i;
+    }
+
     public PageInfo Merge(IReadOnlyList<PageInfo> pages, string name)
     {
         Require(Perm.Edit);
         if (pages.Count < 2) throw new BusinessException("Chọn ít nhất 2 trang để gộp.");
-        static string H(string s) => (s ?? "").Trim().ToLowerInvariant();
         var cols = pages[0].Columns.Select(Clone).ToList();
         cols.RemoveAll(c => c.Key == GopKey);   // gộp lại một trang đã gộp: dòng giữ nguồn gốc cũ nếu có
         var rows = new List<(Dictionary<int, string> cells, string bg, string src)>();   // trang sau có thể thêm cột → dựng dòng cuối cùng
@@ -601,8 +613,7 @@ public sealed class EntryService
             {
                 var sc = p.Columns[c];
                 if (sc.Key == GopKey) { map[c] = -1; continue; }
-                var i = cols.FindIndex(x => x.Key == sc.Key);
-                if (i < 0) i = cols.FindIndex(x => H(x.Header) == H(sc.Header) && H(sc.Header).Length > 0);
+                var i = MatchCol(cols, sc, ByHeader(p));
                 if (i < 0)
                 {
                     var nc = sc.Clone();
@@ -655,7 +666,6 @@ public sealed class EntryService
     public List<Aggregated> AggregateByTemplate()
     {
         Require(Perm.View);
-        static string H(string s) => (s ?? "").Trim().ToLowerInvariant();
         var pages = Pages(false).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ToList();
         var live = pages.Select(p => p.Id).ToHashSet();
         var result = new List<Aggregated>();
@@ -670,8 +680,7 @@ public sealed class EntryService
                 {
                     var sc = p.Columns[c];
                     if (sc.Key == GopKey || sc.Width == 0 && sc.Key.StartsWith('_')) { map[c] = -1; continue; }
-                    var i = cols.FindIndex(x => x.Key == sc.Key);
-                    if (i < 0) i = cols.FindIndex(x => H(x.Header) == H(sc.Header) && H(sc.Header).Length > 0);
+                    var i = MatchCol(cols, sc, ByHeader(p));
                     if (i < 0) { var nc = sc.Clone(); while (cols.Any(x => x.Key == nc.Key)) nc.Key += "_g"; cols.Add(nc); i = cols.Count - 1; }
                     map[c] = i;
                 }

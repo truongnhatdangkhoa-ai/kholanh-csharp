@@ -309,6 +309,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         var ex = Svc.Ex;
         var w = new List<string>();
         if (ex.KhongMa > 0) w.Add($"{ex.KhongMa} dòng có số nhưng không có mã (không tính)");
+        if (ex.TrungGop > 0) w.Add($"{ex.TrungGop} dòng của trang đã gộp bỏ qua vì trang gốc cũng đang được chọn (tránh đếm đôi)");
         if (ex.SoLoi > 0) w.Add($"{ex.SoLoi} dòng có số không đọc được");
         if (ex.ThieuKien > 0) w.Add($"{ex.ThieuKien} dòng thiếu số kiện");
         if (ex.ThieuKg > 0) w.Add($"{ex.ThieuKg} dòng chưa tính được kg (thiếu Kg / Net)");

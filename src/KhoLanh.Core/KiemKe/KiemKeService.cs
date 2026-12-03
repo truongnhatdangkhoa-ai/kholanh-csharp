@@ -111,7 +111,7 @@ public sealed class KiemKeService
         RequireView();
         // trang Nhập liệu dạng kiểm kê
         Pages = _entry.PagesForRead().Where(p => p.Template is not ("nhap-kho" or "xuat-kho" or "trong") && IsKiemKe(p.Columns.Select(c => c.Header)))
-            .Select(p => new Page { Id = p.Id, Name = p.Name, Template = p.Template, UpdatedAt = p.UpdatedAt, Ngay = NgayOf(p.Name, p.CreatedAt), Columns = p.Columns.Select(c => c.Header).ToList(), Rows = _entry.LoadForRead(p) })
+            .Select(p => new Page { Id = p.Id, Name = p.Name, Template = p.Template, UpdatedAt = p.UpdatedAt, Ngay = NgayOf(p.Name, p.CreatedAt), Columns = p.Columns.Select(c => c.Header).ToList(), Rows = _entry.LoadForRead(p), Gop = p.Columns.FindIndex(c => c.Key == EntryService.GopKey) })
             .OrderByDescending(p => p.Ngay, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList();
         var st = Read(Db, SheetState); var sj = st.Count > 0 && st[0] is JsonObject so ? JsonOf(S(so["data"])) as JsonObject : null;
         Chosen = (sj?["pages"] as JsonArray ?? new JsonArray()).Select(S).Where(x => x.Length > 0).ToHashSet();

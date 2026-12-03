@@ -50,14 +50,30 @@ public partial class EntryView
     }
 
     /// <summary>Tính lại toàn trang (gọi sau khi ngừng gõ / mở trang / nạp xong danh sách mã, vị trí).</summary>
-    private void RecheckKk()
+    private void RecheckKk() => _ = RecheckKkAsync(false);
+
+    /// <summary>D (1.300): trang lớn (≥ 3.000 dòng) kiểm tra ở luồng nền trên bản chép của bảng — trước đây chạy trên luồng giao diện
+    /// sau mỗi lần ngừng gõ (50.000 dòng ≈ 0,35–0,7 s đứng màn hình). Kết quả cũ (đã có lần gõ mới hơn) bỏ đi.
+    /// <paramref name="sync"/> = tính ngay (bấm Lưu cần kết quả).</summary>
+    private async Task RecheckKkAsync(bool sync)
     {
-        _kkSeq++;
+        var seq = ++_kkSeq;
         var cot = _page is not null && IsKk ? KkKiemTra.Cols(PageCols.Select(c => c.Header)) : null;
         if (cot is null) { _kk = KkKiemTra.KetQua.Rong; KkCheckButton.IsVisible = false; return; }
         Func<string, bool>? vtCo = _vtCodes is { Count: > 0 } vs ? vs.Contains : null;
-        Func<string, bool>? maCo = Sugs is null ? null : ma => Known.Contains(KhoLanh.Core.TimNhanh.Gs.MaKey(ma));
-        _kk = KkKiemTra.Check(_model.RowCount, _model.Get, cot, vtCo, maCo);
+        var known = Sugs is null ? null : new HashSet<string>(Known);   // bản chép: luồng giao diện có thể thêm mã khi đang kiểm ở nền
+        Func<string, bool>? maCo = known is null ? null : ma => known.Contains(KhoLanh.Core.TimNhanh.Gs.MaKey(ma));
+        var n = _model.RowCount;
+        KkKiemTra.KetQua kq;
+        if (sync || n < 3000) kq = KkKiemTra.Check(n, _model.Get, cot, vtCo, maCo);
+        else
+        {
+            var snap = _model.Snapshot();
+            string Get(int r, int c) => r < snap.Count && c >= 0 && c < snap[r].Length ? snap[r][c] ?? "" : "";
+            kq = await Task.Run(() => KkKiemTra.Check(n, Get, cot, vtCo, maCo));
+            if (seq != _kkSeq) return;
+        }
+        _kk = kq;
         KkCheckButton.IsVisible = true;
         if (_kk.Empty)
         {
@@ -90,7 +106,7 @@ public partial class EntryView
     private async Task<bool> KkConfirmSave()
     {
         if (!IsKk || !_dirty) return true;
-        RecheckKk();
+        await RecheckKkAsync(true);
         if (!_kk.CoDo) return true;
         var first = _kk.Items.First(x => x.Do);
         return await Ui.Confirm(this, $"Trang kiểm kê còn {_kk.SoLoi:#,0} ô số lỗi (Số lượng / SL xuất không phải số, âm, hoặc SL xuất lớn hơn Số lượng).\n\nVd dòng {first.Row + 1}: {first.Text}\n\nVẫn lưu?", "Còn số lỗi", "Vẫn lưu");
