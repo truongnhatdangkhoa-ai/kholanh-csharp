@@ -1240,10 +1240,10 @@ public sealed partial class LichXuatService
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(20), cts.Token);
+                await Task.Delay(TimeSpan.FromSeconds(75), cts.Token);   // 1.287: không dồn với các việc nền khác lúc mới mở
                 while (!cts.IsCancellationRequested)
                 {
-                    try { var r = await ScanCoreAsync(cts.Token); EmailScanned?.Invoke(r); }
+                    try { KhoLanh.Core.TroLy.Perf.Scope? pm = KhoLanh.Core.TroLy.Perf.Measure("Nền: quét email lịch xuất"); try { var r = await ScanCoreAsync(cts.Token); EmailScanned?.Invoke(r); } finally { pm.Dispose(); } }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception e) { EmailError?.Invoke(e.Message); }
                     await Task.Delay(TimeSpan.FromMinutes(Math.Max(2, MailCfg().IntervalMin)), cts.Token);
