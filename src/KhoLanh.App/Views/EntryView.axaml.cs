@@ -116,7 +116,7 @@ public partial class EntryView : UserControl, IPage
         var edit = Svc.CanEdit;
         NewButton.IsEnabled = RenameButton.IsEnabled = DeleteButton.IsEnabled = RestoreButton.IsEnabled = edit;
         Tabs.SelectionChanged += (_, e) => { if (e.Source == Tabs && Tabs.SelectedIndex == 1) Dispatcher.UIThread.Post(() => PageList.ScrollIntoView(PageList.SelectedItem ?? new object())); };
-        SaveButton.IsVisible = ImportButton.IsVisible = ColumnsButton.IsVisible = TemplateButton.IsVisible = FormatBar.IsVisible = ColorButton.IsVisible = TextColorButton.IsVisible = ColorQuick.IsVisible = TextQuick.IsVisible = edit;
+        SaveButton.IsVisible = ImportButton.IsVisible = FormatBar.IsVisible = ColorButton.IsVisible = TextColorButton.IsVisible = ColorQuick.IsVisible = TextQuick.IsVisible = edit;
         ExportButton.IsVisible = ExportPagesButton.IsVisible = Svc.CanExport;
         LuuTruButton.IsVisible = Svc.CanExport && App.Services.LuuTru.CanUse;
         MergeButton.IsEnabled = DoneButton.IsEnabled = SplitButton.IsEnabled = edit;
@@ -331,7 +331,7 @@ public partial class EntryView : UserControl, IPage
     private async void OnNew(object? sender, RoutedEventArgs e)
     {
         var tpls = Svc.Templates();
-        var r = await Ui.Choose(this, "Chọn mẫu cột cho trang mới (đổi cột được sau, ở nút Cột…).", "Trang mới",
+        var r = await Ui.Choose(this, "Chọn mẫu cột cho trang mới (đổi cột được sau, ở tab Mẫu › Cột của trang đang mở).", "Trang mới",
             tpls.Select(t => t.BuiltIn ? t.Name + (t.Edited ? " (đã sửa)" : "") : t.Name + " (mẫu tự tạo)").ToList(), 0, "Tên trang", "", "Tạo trang");
         if (r is not { } pick || pick.Index < 0) return;
         if (_dirty && !await SaveAsync(quiet: true)) return;

@@ -16,7 +16,7 @@ public partial class EntryView
     private TextBox _mauName = null!;
     private readonly GridModel _mauModel = new();
     private SheetGrid _mauGrid = null!;
-    private Button _mauSave = null!, _mauDel = null!, _mauCopy = null!, _mauUse = null!, _mauNew = null!;
+    private Button _mauSave = null!, _mauDel = null!, _mauCopy = null!, _mauUse = null!, _mauNew = null!, _mauApply = null!, _mauUndo = null!;
     private TextBlock _mauState = null!, _mauKind = null!;
     private EntryService.Template? _mau;
     private HashSet<string> _mauLocked = new();
@@ -42,6 +42,14 @@ public partial class EntryView
             var cols = ColumnTable.Read(_mauModel, _mau.Columns.Select(c => c.Key), out _);
             MauShow(new EntryService.Template("", (_mauName.Text ?? _mau.Name).Trim() + " (bản sao)", cols, false), isNew: true);
         };
+        _mauApply = new Button { Content = "Áp dụng cho trang đã tạo…" };
+        _mauUndo = new Button { Content = "Hoàn tác lần áp dụng" };
+        var pageCols = new Button { Content = "Cột của trang đang mở…" };
+        var pageTpl = new Button { Content = "Lưu trang đang mở thành mẫu…" };
+        pageCols.Click += (_, _) => OnColumns(null, null!);
+        pageTpl.Click += (_, _) => OnSaveTemplate(null, null!);
+        _mauApply.Click += async (_, _) => await MauApply();
+        _mauUndo.Click += async (_, _) => await MauUndoApply();
         _mauSave.Click += async (_, _) => await MauSave();
         _mauDel.Click += async (_, _) => await MauDelete();
         _mauUse.Click += async (_, _) => await MauUse();
@@ -49,6 +57,7 @@ public partial class EntryView
         var tools = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
         if (edit) { tools.Children.Add(_mauNew); tools.Children.Add(_mauCopy); }
         tools.Children.Add(_mauUse);
+        if (edit) { tools.Children.Add(_mauApply); tools.Children.Add(_mauUndo); tools.Children.Add(pageCols); tools.Children.Add(pageTpl); }
         tools.Children.Add(ColumnTable.HelpButton());
         if (edit) { tools.Children.Add(_mauDel); tools.Children.Add(_mauSave); }
         var top = new Border
@@ -159,7 +168,8 @@ public partial class EntryView
             var edit = Svc.CanEdit;
             _mauDel.IsVisible = edit && !isNew && (!t.BuiltIn || t.Edited);
             _mauDel.Content = t.BuiltIn ? "Về mặc định" : "Xóa mẫu";
-            _mauCopy.IsEnabled = !isNew; _mauUse.IsEnabled = !isNew;
+            _mauCopy.IsEnabled = !isNew; _mauUse.IsEnabled = !isNew; _mauApply.IsEnabled = !isNew;
+            RefreshUndoButton();
         }
         finally { _mauLoading = false; }
         MauSelect(isNew ? null : t.Id);
@@ -224,5 +234,72 @@ public partial class EntryView
         Open(p);
         Tabs.SelectedIndex = 0;
         Dispatcher.UIThread.Post(() => _grid.Focus());
+    }
+
+    private void RefreshUndoButton()
+    {
+        try { var l = Svc.LastApply(); _mauUndo.IsEnabled = l is not null; ToolTip.SetTip(_mauUndo, l is { } x ? $"Trả bộ cột cũ cho {x.pages} trang (mẫu “{x.name}”, {x.at})" : "Chưa có lần áp dụng nào"); }
+        catch { _mauUndo.IsEnabled = false; }
+    }
+
+    /// <summary>1.295: đưa bộ cột của mẫu (thêm cột, đổi chỗ, đổi tên) sang các trang đã tạo từ mẫu — xem trước, chọn trang, hoàn tác được.</summary>
+    private async Task MauApply()
+    {
+        if (_mau is null || _mau.Id.Length == 0) return;
+        if (_mauDirty)
+        {
+            if (!await Ui.Confirm(this, "Mẫu đang sửa chưa lưu. Lưu mẫu rồi xem các trang sẽ đổi?", "Áp dụng mẫu", "Lưu và tiếp tục")) return;
+            await MauSave();
+            if (_mauDirty) return;
+        }
+        if (_dirty && !await SaveAsync(quiet: true)) return;
+        var tpl = _mau;
+        List<EntryService.TemplateChange> plan = new();
+        if (!await Ui.Run(this, () => plan = Svc.PlanApplyTemplate(tpl))) return;
+        if (plan.Count == 0) { await Ui.Message(this, $"Các trang tạo từ mẫu “{tpl.Name}” đã có đúng bộ cột của mẫu — không có gì để đổi.", "Áp dụng mẫu"); return; }
+
+        var checks = plan.Select(c => new CheckBox { IsChecked = true, Content = new StackPanel { Children = {
+            new TextBlock { Text = c.Page.Name, FontWeight = FontWeight.SemiBold },
+            new TextBlock { Text = c.Summary, Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 640 } } } }).ToList();
+        var list = new StackPanel { Spacing = 6 }; foreach (var c in checks) list.Children.Add(c);
+        var ok = new Button { Content = "Áp dụng", Classes = { "primary" } }; var cancel = new Button { Content = "Đóng" };
+        var all = new Button { Content = "Chọn / bỏ tất cả" };
+        var note = new TextBlock { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 680,
+            Text = "Chỉ đổi danh sách cột (thêm cột, đổi chỗ, đổi tên). Dữ liệu đã nhập, màu ô và kiểu chữ giữ nguyên; cột người dùng tự thêm vào trang nằm cuối. Sau khi áp dụng có thể bấm «Hoàn tác lần áp dụng»." };
+        var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0), Children = { all, cancel, ok } };
+        var body = new DockPanel { Margin = new Thickness(18), Children = { } };
+        DockPanel.SetDock(note, Dock.Top); DockPanel.SetDock(btns, Dock.Bottom);
+        note.Margin = new Thickness(0, 0, 0, 10);
+        body.Children.Add(note); body.Children.Add(btns);
+        body.Children.Add(new ScrollViewer { Content = list, MaxHeight = 360 });
+        var w = new Window { Title = $"Áp dụng mẫu “{tpl.Name}” — {plan.Count} trang sẽ đổi", Width = 720, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = body, ShowInTaskbar = false };
+        var go = false;
+        all.Click += (_, _) => { var v = checks.Any(c => c.IsChecked != true); foreach (var c in checks) c.IsChecked = v; };
+        cancel.Click += (_, _) => w.Close();
+        ok.Click += (_, _) => { go = true; w.Close(); };
+        await Ui.Show(this, w);
+        if (!go) return;
+        var ids = plan.Where((_, i) => checks[i].IsChecked == true).Select(c => c.Page.Id).ToList();
+        if (ids.Count == 0) return;
+        var n = 0;
+        if (!await Ui.Run(this, () => n = Svc.ApplyTemplate(tpl, ids))) return;
+        ReloadList(_page?.Id);
+        if (_page is not null && ids.Contains(_page.Id)) { var cur = Svc.Pages().FirstOrDefault(p => p.Id == _page.Id); if (cur is not null) Open(cur); }
+        RefreshUndoButton();
+        _mauState.Text = $"Đã áp dụng mẫu cho {n} trang";
+    }
+
+    private async Task MauUndoApply()
+    {
+        var l = Svc.LastApply();
+        if (l is null) return;
+        if (!await Ui.Confirm(this, $"Trả bộ cột cũ cho {l.Value.pages} trang (lần áp dụng mẫu “{l.Value.name}” lúc {l.Value.at})?", "Hoàn tác áp dụng mẫu", "Hoàn tác")) return;
+        if (_dirty && !await SaveAsync(quiet: true)) return;
+        var n = 0;
+        if (!await Ui.Run(this, () => n = Svc.UndoApplyTemplate())) return;
+        ReloadList(_page?.Id);
+        if (_page is not null) { var cur = Svc.Pages().FirstOrDefault(p => p.Id == _page.Id); if (cur is not null) Open(cur); }
+        RefreshUndoButton();
+        _mauState.Text = $"Đã hoàn tác cho {n} trang";
     }
 }

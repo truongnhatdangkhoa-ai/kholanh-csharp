@@ -32,8 +32,6 @@
                 <Button x:Name="TextQuick" Padding="8,0" MinWidth="0"/>
                 <Button x:Name="TextColorButton" Padding="3,0" MinWidth="0" ToolTip.Tip="Chọn màu chữ các ô đang chọn (cũng có ở chuột phải)"/>
               </StackPanel>
-              <Button x:Name="ColumnsButton" Content="Cột…" Click="OnColumns"/>
-              <Button x:Name="TemplateButton" Content="Lưu thành mẫu…" Click="OnSaveTemplate"/>
               <Button x:Name="ReloadButton" Content="Tải lại" Click="OnReload"/>
             </WrapPanel>
           </Grid>
