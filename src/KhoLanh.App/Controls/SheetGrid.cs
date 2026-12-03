@@ -692,10 +692,15 @@ public sealed class SheetGrid : UserControl
     internal void Redraw() { _totals.Update(); UpdateMinHeight(); _surface.InvalidateVisual(); if (_editing) PlaceEditor(); if (_fEditor.IsVisible) PlaceFilterEditor(); }
 
     /// <summary>Gọi sau khi đổi cột / nạp dữ liệu.</summary>
+    private int _refreshLoads = -1;
     public void Refresh()
     {
-        VR = Math.Clamp(VR, 0, Math.Max(0, TotalRows - 1)); Col = Math.Clamp(Col, 0, Math.Max(0, Model.ColCount - 1));
-        VA = VR; AnchorCol = Col;
+        // 1.297: chỉ kẹp con trỏ vào giới hạn — KHÔNG thu vùng chọn về 1 ô (kiểm tra nền chạy ~0,3 s sau khi gõ / xóa gọi Refresh,
+        // trước đây vùng bôi đen vừa xóa bị nhảy mất → bảng "giật")
+        var maxR = Math.Max(0, TotalRows - 1); var maxC = Math.Max(0, Model.ColCount - 1);
+        VR = Math.Clamp(VR, 0, maxR); Col = Math.Clamp(Col, 0, maxC);
+        if (Model.Loads != _refreshLoads) { VA = VR; AnchorCol = Col; _refreshLoads = Model.Loads; }   // nạp dữ liệu mới → thu về 1 ô như cũ
+        else { VA = Math.Clamp(VA, 0, maxR); AnchorCol = Math.Clamp(AnchorCol, 0, maxC); }
         UpdateScroll(); Redraw();
     }
 

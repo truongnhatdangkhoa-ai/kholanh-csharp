@@ -45,6 +45,7 @@ App đang được dựng lại theo từng module (từ bản 1.7.0 đã gỡ c
 | Bảng tự giãn cột theo dữ liệu (1.218) | Mọi bảng: chữ dài hơn cột thì cột tự rộng ra (tối đa 420 px; chỉ giãn, không thu; cột ẩn / cột tự kéo giữ nguyên) — khi nạp dữ liệu và sau khi sửa ô |
 | Mở app mượt hơn (1.287) | Việc nền (nạp sẵn trang, Trợ lý, email, cập nhật) giãn lịch + ưu tiên thấp; ghi «Giao diện đứng» vào nhật ký chậm để chẩn đoán |
 | Danh sách trang chia cột (1.296) | Nhập liệu › Danh sách trang: Số dòng, Cập nhật (ngày ngắn dd/MM/yy HH:mm), Người sửa mỗi thứ một cột riêng |
+| Bảng Nhập liệu hết giật (1.297) | Gõ / xóa không còn làm vùng chọn nhảy về 1 ô; thanh trạng thái giữ cỡ cố định |
 | Áp dụng mẫu cho trang đã tạo (1.295) | Nhập liệu › Mẫu › «Áp dụng cho trang đã tạo…»: xem trước từng trang, thêm cột / đổi chỗ / đổi tên theo mã cột, giữ dữ liệu và cột ngoài mẫu, hoàn tác được. Nút «Cột…» và «Lưu thành mẫu…» chuyển từ trang vào tab Mẫu để khỏi bấm nhầm |
 | Lọc theo màu kiểu Excel (1.293) | Mọi bảng (dùng nhiều nhất ở Nhập liệu): nút ▾ ở dòng tìm kiếm có «Lọc theo màu nền ô» / «Lọc theo màu chữ» — bấm 1 màu để chỉ giữ các dòng có ô màu đó |
 | Lưu thứ tự sắp xếp (1.292) | Nhập liệu: sắp xếp theo cột (vd Vị trí) rồi lưu → thứ tự đang thấy được ghi vào trang, mở lại vẫn đúng; Ctrl+Z hoàn tác được |
