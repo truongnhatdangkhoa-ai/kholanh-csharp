@@ -108,11 +108,24 @@ public static class CellColors
         return Join(d);
     }
 
+    /// <summary>1.290: MÀU CHỮ lưu cùng chuỗi, khóa = "t." + mã cột (vd "t.c1:r").</summary>
+    public const string FgPrefix = "t.";
+    public static string FgKey(string colKey) => FgPrefix + colKey;
+    public static bool IsFg(string key) => key.StartsWith(FgPrefix, StringComparison.Ordinal);
+    /// <summary>Mã cột gốc của khóa nền hoặc khóa chữ.</summary>
+    public static string BaseKey(string key) => IsFg(key) ? key[FgPrefix.Length..] : key;
+
+    /// <summary>Màu chữ (mã HTML) của ô theo cột, hoặc null.</summary>
+    public static string? FgHex(string? s, string colKey) => Codes(s).TryGetValue(FgKey(colKey), out var code) ? Hex(code) : null;
+
+    /// <summary>Tô màu CHỮ (code rỗng = bỏ) các cột <paramref name="keys"/>.</summary>
+    public static string SetFg(string? current, IEnumerable<string> keys, string code) => Set(current, keys.Select(FgKey), code);
+
     /// <summary>Bỏ màu của cột không còn trong trang.</summary>
     public static string Clean(string? s, IReadOnlyList<GridColumn> cols)
     {
         var d = Codes(s);
-        foreach (var k in d.Keys.Where(k => cols.All(c => c.Key != k)).ToList()) d.Remove(k);
+        foreach (var k in d.Keys.Where(k => cols.All(c => c.Key != BaseKey(k))).ToList()) d.Remove(k);
         return Join(d);
     }
 }

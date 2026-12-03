@@ -65,14 +65,19 @@ public partial class EntryView : UserControl, IPage
         _grid.FillSeries = c => c == EntryRules.VtCol(PageCols);   // 1.247: kéo ô vuông góc ở cột Vị trí → tăng số cuối như Excel
         // 1.116: ô đã tự điền (Tên / Size / Trọng lượng / Ngày / Đặc tính…) khóa tạm — nhấn đúp mới sửa, chữ xám nhạt để nhận ra
         _grid.SoftLock = (r, c) => c < _model.ColCount && IsAutoCol(_model.Columns[c]) && _model.Get(r, c).Trim().Length > 0;
-        _grid.CellForeground = (r, c) => c < _model.ColCount && r < _model.RowCount && IsAutoCol(_model.Columns[c]) && _model.Get(r, c).Trim().Length > 0 ? AutoFg : null;
+        _grid.CellForeground = CellFg;
         _grid.SoftLockHit += () => { StatusText.Text = "Ô tự điền đang khóa — nhấn đúp để sửa."; StatusText.Foreground = AppTheme.Brush("#9A5B00"); };
         _model.Derive = DeriveCells;
         InitKkCheck();
         _grid.AddMenuItems(ColorMenu());
         BuildExtraMenu();
         ColorButton.Flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        ((Flyout)ColorButton.Flyout).Content = ColorPalette();
+        ((Flyout)ColorButton.Flyout).Content = ColorPalette(false);
+        TextColorButton.Flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        ((Flyout)TextColorButton.Flyout).Content = ColorPalette(true);
+        ColorQuick.Click += (_, _) => { if (LastColor(false) is { } c) PaintSelection(c, false); };
+        TextQuick.Click += (_, _) => { if (LastColor(true) is { } c) PaintSelection(c, true); };
+        RefreshQuick();
         BuildMauTab();
         AttachedToVisualTree += (_, _) => LoadSuggestions();
         GridHost.Children.Add(_grid);
@@ -96,7 +101,7 @@ public partial class EntryView : UserControl, IPage
         var edit = Svc.CanEdit;
         NewButton.IsEnabled = RenameButton.IsEnabled = DeleteButton.IsEnabled = RestoreButton.IsEnabled = edit;
         Tabs.SelectionChanged += (_, e) => { if (e.Source == Tabs && Tabs.SelectedIndex == 1) Dispatcher.UIThread.Post(() => PageList.ScrollIntoView(PageList.SelectedItem ?? new object())); };
-        SaveButton.IsVisible = ImportButton.IsVisible = ColumnsButton.IsVisible = TemplateButton.IsVisible = ColorButton.IsVisible = edit;
+        SaveButton.IsVisible = ImportButton.IsVisible = ColumnsButton.IsVisible = TemplateButton.IsVisible = ColorButton.IsVisible = TextColorButton.IsVisible = ColorQuick.IsVisible = TextQuick.IsVisible = edit;
         ExportButton.IsVisible = ExportPagesButton.IsVisible = Svc.CanExport;
         LuuTruButton.IsVisible = Svc.CanExport && App.Services.LuuTru.CanUse;
         MergeButton.IsEnabled = DoneButton.IsEnabled = SplitButton.IsEnabled = edit;
@@ -717,6 +722,15 @@ public partial class EntryView : UserControl, IPage
         var v = _model.Get(r, c).Trim();
         return v.Length > 0 && !Known.Contains(KhoLanh.Core.TimNhanh.Gs.MaKey(v)) ? UnknownBg : null;
     }
+    /// <summary>Chữ ô: màu chữ người dùng tô (1.290) → chữ xám của ô tự điền đang khóa.</summary>
+    private IBrush? CellFg(int r, int c)
+    {
+        if (c >= _model.ColCount || r >= _model.RowCount) return null;
+        var col = _model.Columns[c];
+        var bg = _model.Get(r, ColorCol);
+        if (bg.Length > 0 && CellColors.FgHex(bg, col.Key) is { } hex) return AppTheme.Brush(hex);
+        return IsAutoCol(col) && _model.Get(r, c).Trim().Length > 0 ? AutoFg : null;
+    }
     private static readonly IBrush FormulaBg = AppTheme.Brush("#F3F5F8");
 
     // ------------------------------------------------------------------ tự điền theo mã / ngày / công thức (1.62)
@@ -765,7 +779,7 @@ public partial class EntryView : UserControl, IPage
 
     // ------------------------------------------------------------------ tô màu ô (1.62)
 
-    private void PaintSelection(string code)
+    private void PaintSelection(string code, bool fg = false)
     {
         if (_page is null || _model.ReadOnly) return;
         var cols = PageCols; var cc = ColorCol;
@@ -780,7 +794,7 @@ public partial class EntryView : UserControl, IPage
             foreach (var r in Enumerable.Range(Math.Max(0, vs.R1), Math.Max(0, vs.Rows)).Select(_grid.ToModel).Where(r => r >= 0 && r <= limit))
             {
                 var old = cur.TryGetValue(r, out var o) ? o : _model.Get(r, cc);
-                cur[r] = CellColors.Set(old, keys, code);
+                cur[r] = fg ? CellColors.SetFg(old, keys, code) : CellColors.Set(old, keys, code);
             }
         }
         foreach (var (r, nv) in cur) if (nv != _model.Get(r, cc) && (r < _model.RowCount || nv.Length > 0)) cells.Add((r, cc, nv));
@@ -789,8 +803,9 @@ public partial class EntryView : UserControl, IPage
     }
 
     /// <summary>1.285: bảng màu chi tiết như Excel — màu nhanh, 10 màu chủ đề × 5 sắc độ, màu chuẩn, màu gần đây, "Màu khác…" (hộp trộn màu), "Bỏ màu".</summary>
-    private Control ColorPalette()
+    private Control ColorPalette(bool fg)
     {
+        var btn = fg ? TextColorButton : ColorButton;
         var root = new StackPanel { Width = 258, Spacing = 2 };
         Button Swatch(string hex, string tip, Action click)
         {
@@ -799,7 +814,7 @@ public partial class EntryView : UserControl, IPage
             b.Click += (_, _) => click();
             return b;
         }
-        void Pick(string code) { ColorButton.Flyout?.Hide(); if (CellColors.IsCustom(code)) NoteRecentColor(code); PaintSelection(code); }
+        void Pick(string code) { btn.Flyout?.Hide(); if (CellColors.IsCustom(code)) NoteRecentColor(code); NoteLast(fg, code); PaintSelection(code, fg); }
         TextBlock Title(string t) => new() { Text = t, FontSize = 11.5, FontWeight = FontWeight.SemiBold, Foreground = AppTheme.Brush("#5D6B78"), Margin = new Thickness(2, 6, 0, 2) };
 
         root.Children.Add(Title("Màu nhanh"));
@@ -830,19 +845,42 @@ public partial class EntryView : UserControl, IPage
             foreach (var h in list) { var h0 = h; recent.Children.Add(Swatch(h, h, () => Pick(h0))); }
         }
         root.Children.Add(recentTitle); root.Children.Add(recent);
-        ColorButton.Flyout!.Opened += (_, _) => FillRecent();
+        btn.Flyout!.Opened += (_, _) => FillRecent();
         FillRecent();
 
         var more = new Button { Content = "Màu khác…", Classes = { "ghost" }, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
         more.Click += async (_, _) =>
         {
-            ColorButton.Flyout?.Hide();
-            if (await MixColorDialog() is { } hex) { NoteRecentColor(hex); PaintSelection(hex); }
+            btn.Flyout?.Hide();
+            if (await MixColorDialog() is { } hex) { NoteRecentColor(hex); NoteLast(fg, hex); PaintSelection(hex, fg); }
         };
-        var clear = new Button { Content = "Bỏ màu", Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Stretch };
-        clear.Click += (_, _) => { ColorButton.Flyout?.Hide(); PaintSelection(""); };
+        var clear = new Button { Content = fg ? "Bỏ màu chữ" : "Bỏ màu", Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Stretch };
+        clear.Click += (_, _) => { btn.Flyout?.Hide(); PaintSelection("", fg); };
         root.Children.Add(more); root.Children.Add(clear);
         return root;
+    }
+
+    // 1.290: màu vừa dùng (nền / chữ) hiện thành ô nhỏ ngoài thanh công cụ — bấm 1 lần để tô lại ngay
+    private static string LastKey(bool fg) => fg ? "ui_mau_chu_cuoi" : "ui_mau_nen_cuoi";
+    private static string? LastColor(bool fg)
+    {
+        try { var v = App.Services.Settings.Get(LastKey(fg)); return CellColors.Hex(v) is null ? null : v; } catch { return null; }
+    }
+    private void NoteLast(bool fg, string code)
+    {
+        if (string.IsNullOrEmpty(code)) return;
+        try { App.Services.Settings.Set(LastKey(fg), code); } catch { }
+        RefreshQuick();
+    }
+    private void RefreshQuick()
+    {
+        void One(Button b, bool fg)
+        {
+            var c = LastColor(fg); var hex = c is null ? null : CellColors.Hex(c);
+            b.Content = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(3), Background = AppTheme.Brush(hex ?? (fg ? "#1A2433" : "#FFEB9C")), BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1) };
+            ToolTip.SetTip(b, (fg ? "Tô chữ" : "Tô nền") + " bằng màu vừa dùng" + (hex is null ? " (chưa có — chọn màu ở nút bên cạnh)" : " " + hex));
+        }
+        One(ColorQuick, false); One(TextQuick, true);
     }
 
     private const string RecentKey = "ui_mau_gan_day";
@@ -916,16 +954,28 @@ public partial class EntryView : UserControl, IPage
     private MenuItem ColorMenu()
     {
         var m = new MenuItem { Header = "Tô màu ô" };
+        var mt = new MenuItem { Header = "Tô màu chữ" };
+        foreach (var (code, name, hex) in CellColors.StandardColors.Select(x => (x.Hex, x.Name, x.Hex)))
+        {
+            var c0 = code;
+            var it2 = new MenuItem { Header = name, Icon = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(3), Background = AppTheme.Brush(hex), BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1) } };
+            it2.Click += (_, _) => { NoteLast(true, c0); PaintSelection(c0, true); };
+            mt.Items.Add(it2);
+        }
+        mt.Items.Add(new Separator());
+        var fullT = new MenuItem { Header = "Bảng màu chữ chi tiết…" }; fullT.Click += (_, _) => TextColorButton.Flyout?.ShowAt(TextColorButton); mt.Items.Add(fullT);
+        var clrT = new MenuItem { Header = "Bỏ màu chữ" }; clrT.Click += (_, _) => PaintSelection("", true); mt.Items.Add(clrT);
         foreach (var (code, name, hex) in CellColors.Palette)
         {
             var c0 = code;
             var it = new MenuItem { Header = name, Icon = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(3), Background = AppTheme.Brush(hex), BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1) } };
-            it.Click += (_, _) => PaintSelection(c0);
+            it.Click += (_, _) => { NoteLast(false, c0); PaintSelection(c0); };
             m.Items.Add(it);
         }
         m.Items.Add(new Separator());
         var full = new MenuItem { Header = "Bảng màu chi tiết…" }; full.Click += (_, _) => ColorButton.Flyout?.ShowAt(ColorButton); m.Items.Add(full);
         var clr = new MenuItem { Header = "Bỏ màu" }; clr.Click += (_, _) => PaintSelection(""); m.Items.Add(clr);
+        m.Items.Add(new Separator()); m.Items.Add(mt);
         return m;
     }
 

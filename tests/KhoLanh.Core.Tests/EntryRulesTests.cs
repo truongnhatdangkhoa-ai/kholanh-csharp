@@ -199,4 +199,22 @@ public class EntryRulesTests
         foreach (var (k, label) in EntryRules.AutoKinds) Assert.Equal(k, EntryRules.AutoKey(label));
         Assert.Equal(EntryRules.Tl, EntryRules.AutoKey("trọng lượng"));
     }
+
+    [Fact]
+    public void Mau_chu_luu_cung_mau_nen_va_doc_rieng_290()
+    {
+        var s = CellColors.Set("", new[] { "c1" }, "y");
+        s = CellColors.SetFg(s, new[] { "c1", "c2" }, "#C00000");
+        Assert.Equal("#FFEB9C", CellColors.Hex(CellColors.Codes(s)["c1"]));
+        Assert.Equal("#C00000", CellColors.FgHex(s, "c1"));
+        Assert.Equal("#C00000", CellColors.FgHex(s, "c2"));
+        Assert.Null(CellColors.FgHex(s, "c3"));
+        var cols = new List<GridColumn> { new("c1", "A", 80) };
+        var clean = CellColors.Clean(s, cols);
+        Assert.Equal("#C00000", CellColors.FgHex(clean, "c1"));
+        Assert.Null(CellColors.FgHex(clean, "c2"));
+        s = CellColors.SetFg(s, new[] { "c1" }, "");
+        Assert.Null(CellColors.FgHex(s, "c1"));
+        Assert.Contains("c1:y", s);
+    }
 }

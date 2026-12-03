@@ -18,7 +18,14 @@
               <Button x:Name="SaveButton" Content="Lưu (Ctrl+S)" Classes="primary" Click="OnSave"/>
               <Button x:Name="ImportButton" Content="Nhập Excel…" Click="OnImport"/>
               <Button x:Name="ExportButton" Content="Xuất Excel…" Click="OnExport"/>
-              <Button x:Name="ColorButton" Content="Tô màu" ToolTip.Tip="Tô màu nền các ô đang chọn (cũng có ở chuột phải)"/>
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="ColorButton" Content="Tô màu" ToolTip.Tip="Tô màu nền các ô đang chọn (cũng có ở chuột phải)"/>
+                <Button x:Name="ColorQuick" Padding="8,0" MinWidth="0"/>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="TextColorButton" Content="Màu chữ" ToolTip.Tip="Tô màu chữ các ô đang chọn (cũng có ở chuột phải)"/>
+                <Button x:Name="TextQuick" Padding="8,0" MinWidth="0"/>
+              </StackPanel>
               <Button x:Name="ColumnsButton" Content="Cột…" Click="OnColumns"/>
               <Button x:Name="TemplateButton" Content="Lưu thành mẫu…" Click="OnSaveTemplate"/>
               <Button x:Name="ReloadButton" Content="Tải lại" Click="OnReload"/>
