@@ -142,6 +142,33 @@ public class GopTrang248Tests : IDisposable
     private record PageInfoX(EntryService.PageInfo P);
 
     [Fact]
+    public void Bang_du_lieu_gop_so_lieu_theo_loai_mau_khong_dem_doi_trang_gop_299()
+    {
+        var e = _s.Entry;
+        var c1 = new List<GridColumn> { new("vt", "Vị trí", 100), new("sl", "Số lượng", 90, "number") };
+        var c2 = new List<GridColumn> { new("vt", "Vị trí", 100), new("sl", "Số lượng", 90, "number"), new("gc", "Ghi chú", 120) };
+        EntryService.PageInfo Mk(string n, string tpl, List<GridColumn> c, params string[][] r) =>
+            e.Save(e.Create(n, new EntryService.Template(tpl, tpl, c, false)), c, r.ToList());
+        var a = Mk("A", "m1", c1, new[] { "E.01", "1", "" }, new[] { "E.02", "2", "" });
+        var b = Mk("B", "m1", c2, new[] { "E.03", "3", "x", "" });
+        var z = Mk("Z", "m2", c1, new[] { "F.01", "9", "" });
+        var gop = e.Merge(new[] { a, b }, "A+B (gộp)");
+        var agg = e.AggregateByTemplate();
+        var m1 = agg.Single(x => x.TemplateId == "m1");
+        Assert.Equal(3, m1.Rows.Count);                    // trang gộp không đếm đôi vì A, B còn trong danh sách
+        Assert.Equal(2, m1.PageCount);
+        Assert.Contains(m1.Columns, c => c.Key == "gc");   // hợp cột
+        Assert.Equal("Trang nguồn", m1.Columns[^1].Header);
+        Assert.Equal(new[] { "A", "A", "B" }, m1.Rows.Select(r => r[^1]).ToArray());
+        Assert.Single(agg.Single(x => x.TemplateId == "m2").Rows);
+        // xóa trang nguồn → dòng của trang gộp hiện lại
+        e.Delete(a.Id); e.Delete(b.Id);
+        var after = e.AggregateByTemplate().Single(x => x.TemplateId == "m1");
+        Assert.Equal(3, after.Rows.Count);
+        Assert.All(after.Rows, r => Assert.Equal(gop.Name, r[^1]));
+    }
+
+    [Fact]
     public void Gop_lai_trang_kiem_ke_da_gop_khong_loi_chi_so_298()
     {
         var e = _s.Entry;

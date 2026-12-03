@@ -96,6 +96,7 @@ public partial class EntryView : UserControl, IPage
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         RefreshQuick();
         BuildMauTab();
+        BuildBangDuLieuTab();
         AttachedToVisualTree += (_, _) => LoadSuggestions();
         GridHost.Children.Add(_grid);
         _grid.SortChanged += () => { if (_page is null || _model.ReadOnly) return; _dirty = true; SaveState.Text = "Chưa lưu…"; _autosave.Stop(); _autosave.Start(); };
