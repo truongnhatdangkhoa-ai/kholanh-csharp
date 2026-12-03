@@ -124,7 +124,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
             catch (Exception ex) { await Ui.Message(this, "Không mở được Gộp size: " + ex.Message, "Gộp size"); }
         };
         _bMove = ToolRow.Pin(Btn("Chuyển dòng chọn", KkMoveOne, tip: "Chuyển nhóm hàng của dòng đang chọn sang ô trống đề xuất (chỉ trên phiếu). Cách nhanh: bấm đúp vào ô «Đề xuất chuyển» của dòng."));
-        _bMoveAll = ToolRow.Pin(Btn("⚡ Chuyển nhanh theo đề xuất", KkMoveAll, tip: "Chuyển TẤT CẢ nhóm hàng có đề xuất (dòng vàng) sang ô trống đề xuất trên phiếu — hoàn lại được bằng nút Hoàn tác"));   // 1.232: ghim, không bị đẩy vào ⋯ Thêm
+        _bMoveAll = ToolRow.Pin(Btn("⚡ Chuyển vị trí nhanh", KkMoveAll, tip: "Chuyển TẤT CẢ nhóm hàng có đề xuất (dòng vàng) sang ô trống đề xuất trên phiếu — hoàn lại được bằng nút Hoàn tác"));   // 1.232: ghim, không bị đẩy vào ⋯ Thêm
         _bUndo = Btn("↶ Hoàn tác", KkUndo);
         _map.Picked += p => Pick(p, fromMap: true);
         _map.CellText = p => KkCellText(p) ?? CellText(p);
@@ -1002,7 +1002,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         if (_k is null) { _kInfo.Text = "Chọn khu / dãy để tạo phiếu."; _bMove.IsEnabled = _bMoveAll.IsEnabled = _bUndo.IsEnabled = false; _bMerge.IsEnabled = true; return; }
         var merge = SoDoService.MergeCount(_k); var mv = _k.MoveCount;
         _bMerge.Content = merge > 0 ? $"Gộp size ({merge})…" : "Gộp size…"; _bMerge.IsEnabled = true;   // 1.261: luôn mở được menu (người dùng: "gộp size không mở menu sổ") — từng mục ghi số dòng gộp được, mục 0 dòng mờ
-        _bMoveAll.Content = mv > 0 ? $"⚡ Chuyển nhanh theo đề xuất ({mv})" : "⚡ Chuyển nhanh theo đề xuất"; _bMoveAll.IsEnabled = mv > 0; _bMove.IsEnabled = mv > 0;
+        _bMoveAll.Content = mv > 0 ? $"⚡ Chuyển vị trí nhanh ({mv})" : "⚡ Chuyển vị trí nhanh"; _bMoveAll.IsEnabled = mv > 0; _bMove.IsEnabled = mv > 0;
         _bUndo.IsEnabled = _k.History > 0;
         var lines = _kRows.Count(x => x.L.Ma.Length > 0 && x.L.Ma != "trống");
         _kInfo.Text = $"{KhoLabel(_k.Kho)} · Khu {_k.Khu} · {(_k.Tang ? (_k.T > 0 ? "Tầng " + _k.T : _k.Pages.Count + " tầng (mỗi tầng 1 trang)") : _k.D == 0 ? _k.Pages.Count + " dãy" : "Dãy " + Two(_k.D))} · {(_k.Mode == "rong" ? "vị trí trống để ghi tay" : _k.Mode == "trong" ? "phiếu trắng mọi vị trí" : "theo sổ sách")} · {_kRows.Count} dòng{(_k.Blank ? "" : $", {lines} dòng có hàng")}"
