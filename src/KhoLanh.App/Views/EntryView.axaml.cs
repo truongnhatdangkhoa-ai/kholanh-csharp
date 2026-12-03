@@ -99,13 +99,13 @@ public partial class EntryView : UserControl, IPage
         BuildBangDuLieuTab();
         AttachedToVisualTree += (_, _) => LoadSuggestions();
         GridHost.Children.Add(_grid);
-        _grid.SortChanged += () => { if (_page is null || _model.ReadOnly) return; _dirty = true; SaveState.Text = "Chưa lưu…"; _autosave.Stop(); _autosave.Start(); };
+        _grid.SortChanged += () => { if (_page is null || _model.ReadOnly) return; _dirty = true; SaveState.Text = "Chưa lưu…"; RestartAutosave(); };
         _model.Changed += () =>
         {
             if (_loading) return;
             if (_draft && !MaterializeDraft()) return;
             _dirty = true; SaveState.Text = "Chưa lưu…";
-            _autosave.Stop(); _autosave.Start();
+            RestartAutosave();
             UpdateStatus();
         };
         _grid.SelectionChanged += UpdateStatus;
@@ -303,11 +303,55 @@ public partial class EntryView : UserControl, IPage
         Open(it.Page);
     }
 
+    // D (1.300): trang lớn (≥ 20.000 dòng) đọc dữ liệu ở luồng nền (50.000 dòng ≈ 2 s) — giao diện không đứng; trong lúc đọc
+    // bảng đang mở chỉ xem được. Mở trang khác giữa chừng → bỏ kết quả cũ (_openSeq).
+    private int _openSeq;
+    private string? _openingId;
+    private Action? _afterOpen;
+    private const int OpenAsyncRows = 20000;
+
     private void Open(EntryService.PageInfo p)
     {
+        var seq = ++_openSeq;
+        _afterOpen = null;
+        if (p.Rows < OpenAsyncRows)
+        {
+            _openingId = null;
+            List<string[]> rows0;
+            try { rows0 = Svc.LoadWithColors(p); }
+            catch (BusinessException ex) { _ = Ui.Message(this, ex.Message); return; }
+            OpenLoaded(p, rows0);
+            return;
+        }
+        _openingId = p.Id;
+        _autosave.Stop();
+        _model.ReadOnly = true;
+        SaveState.Text = $"Đang mở trang {p.Name} ({p.Rows:#,0} dòng)…";
+        _ = OpenBackground(p, seq);
+    }
+
+    private async Task OpenBackground(EntryService.PageInfo p, int seq)
+    {
         List<string[]> rows;
-        try { rows = Svc.LoadWithColors(p); }
-        catch (BusinessException ex) { _ = Ui.Message(this, ex.Message); return; }
+        try { rows = await Task.Run(() => Svc.LoadWithColors(p)); }
+        catch (Exception ex)
+        {
+            if (seq != _openSeq) return;
+            _openingId = null;
+            if (_page is not null) _model.ReadOnly = !Svc.CanEdit || _page.Deleted;
+            SaveState.Text = "Mở trang lỗi";
+            await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex));
+            return;
+        }
+        if (seq != _openSeq) return;
+        _openingId = null;
+        OpenLoaded(p, rows);
+        var after = _afterOpen; _afterOpen = null;
+        after?.Invoke();
+    }
+
+    private void OpenLoaded(EntryService.PageInfo p, List<string[]> rows)
+    {
         _loading = true;
         _closed = false; _draft = false;
         _page = p;
@@ -507,7 +551,26 @@ public partial class EntryView : UserControl, IPage
 
     // ------------------------------------------------------------------ lưu
 
+    // F (1.300): trang lớn (> 10.000 dòng) tự lưu sau 10 giây ngừng gõ (lưu 1 lần ~3 s); trang thường 2 giây. Ctrl+S vẫn lưu ngay.
+    private void RestartAutosave()
+    {
+        _autosave.Stop();
+        _autosave.Interval = TimeSpan.FromSeconds(_model.RowCount > 10000 ? 10 : 2);
+        _autosave.Start();
+    }
+
+    // A (1.300): đang có 1 lượt lưu chạy dở thì CHỜ nó xong rồi lưu tiếp phần vừa sửa — trước đây trả "đã lưu" ngay
+    // khi lượt kia chưa xong → chuyển / đóng trang có thể mất phần gõ trong vài giây đó.
+    private Task<bool>? _saveTask;
     private async Task<bool> SaveAsync(bool quiet)
+    {
+        while (_saveTask is { IsCompleted: false } running) { try { await running; } catch { } }
+        var t = SaveCoreAsync(quiet);
+        _saveTask = t;
+        return await t;
+    }
+
+    private async Task<bool> SaveCoreAsync(bool quiet)
     {
         if (_page is null || _saving || !_dirty || _model.ReadOnly) { if (!quiet && _page is not null && !_dirty) SaveState.Text = $"Đã lưu {_page.UpdatedAt}"; return true; }
         _saving = true;
@@ -640,7 +703,7 @@ public partial class EntryView : UserControl, IPage
         LoadModel(result, rows.Select(r => idx.Select(i => i >= 0 && i < r.Length ? r[i] : "").ToArray()).ToList());
         var fx = EntryRules.RecomputeAll(PageCols, _model.Snapshot());
         if (fx.Count > 0) _model.SetCells(fx, force: true);
-        _dirty = true; SaveState.Text = "Chưa lưu…"; _autosave.Stop(); _autosave.Start();
+        _dirty = true; SaveState.Text = "Chưa lưu…"; RestartAutosave();
         _grid.Refresh();
     }
 
@@ -674,7 +737,17 @@ public partial class EntryView : UserControl, IPage
     private static List<MaGoiY.Sug>? _sugsKk;
     private static HashSet<string> _knownKk = new();
     private static Dictionary<string, EntryRules.Info>? _lookupKk;
-    private bool IsKk => _page is not null && (_page.Template == "kiem-ke" || KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(_page.Columns.Select(c => c.Header)));
+    // 1.300: nhớ theo trang (hàm này được gọi khi vẽ từng ô — trước đây mỗi lần dò lại tên cột)
+    private EntryService.PageInfo? _kkOf;
+    private bool _kkIs;
+    private bool IsKk
+    {
+        get
+        {
+            if (!ReferenceEquals(_kkOf, _page)) { _kkOf = _page; _kkIs = _page is not null && (_page.Template == "kiem-ke" || KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(_page.Columns.Select(c => c.Header))); }
+            return _kkIs;
+        }
+    }
     private List<MaGoiY.Sug>? Sugs => _sugsKk;
     private HashSet<string> Known => IsKk ? _knownKk : _known;
     private Dictionary<string, EntryRules.Info>? Look => IsKk ? _lookupKk : _lookup;
@@ -776,7 +849,7 @@ public partial class EntryView : UserControl, IPage
     /// <summary>1.115: kết quả kháng sinh vừa nạp → điền Đặc tính cho các dòng đã có lô mà Đặc tính còn trống.</summary>
     private void FillPendingLo()
     {
-        if (_ks is null || _model.ReadOnly || _page is null) return;
+        if (_ks is null || _model.ReadOnly || _page is null || !_dirty) return;   // E (1.300): chỉ điền khi người dùng đã sửa — mở trang không tự sửa trang (không đánh dấu chưa lưu, không thêm bước Ctrl+Z)
         var cols = PageCols; var lo = EntryRules.LoCol(cols);
         var dt = Enumerable.Range(0, cols.Count).Where(c => cols[c].Auto == EntryRules.Dt).ToList();
         if (lo < 0 || dt.Count == 0) return;
@@ -1126,10 +1199,14 @@ public partial class EntryView : UserControl, IPage
             ReloadList(pageId);
             if (_page?.Id != pageId && _items.FirstOrDefault(i => i.Page.Id == pageId) is { } it) Open(it.Page);
         }
-        if (_page?.Id != pageId) return;
-        Tabs.SelectedIndex = 0;
-        var c = Math.Max(0, ColBy("vi tri"));
-        Dispatcher.UIThread.Post(() => { _grid.Select(Math.Max(0, row), c); _grid.Focus(); });
+        void Go()
+        {
+            Tabs.SelectedIndex = 0;
+            var c = Math.Max(0, ColBy("vi tri"));
+            Dispatcher.UIThread.Post(() => { _grid.Select(Math.Max(0, row), c); _grid.Focus(); });
+        }
+        if (_page?.Id != pageId) { if (_openingId == pageId) { Tabs.SelectedIndex = 0; _afterOpen = Go; } return; }
+        Go();
     }
 
     // ------------------------------------------------------------------ hiển thị

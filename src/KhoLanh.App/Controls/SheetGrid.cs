@@ -498,10 +498,13 @@ public sealed class SheetGrid : UserControl
                 var keys = Model.Columns.Select(FKey).ToHashSet();
                 foreach (var k in _filters.Keys.Where(k => !keys.Contains(k)).ToList()) _filters.Remove(k);
             }
+            // C (1.300): nhớ số cũ TRƯỚC khi cập nhật — trước đây gán _seenRows trước rồi mới so nên nhánh dưới không bao giờ chạy
+            // (đang sắp xếp mà gõ thêm dòng cuối → cả bảng sắp xếp lại, dòng vừa gõ nhảy chỗ).
+            var prevLoads = _seenLoads; var prevRows = _seenRows;
             _seenLoads = Model.Loads; _seenRows = Model.RowCount;
-            if (_sortKey is not null && _filters.Count == 0 && _colorF.Count == 0 && Model.Loads == _seenLoads && _map is not null && Model.RowCount > _seenRows)
+            if (_sortKey is not null && _filters.Count == 0 && _colorF.Count == 0 && Model.Loads == prevLoads && _map is not null && Model.RowCount > prevRows)
             {   // đang sắp xếp, chỉ thêm dòng mới (gõ tiếp cuối bảng): giữ nguyên thứ tự đang hiện, dòng mới nằm cuối — như Excel
-                for (var r = _seenRows; r < Model.RowCount; r++) _map.Add(r);
+                for (var r = prevRows; r < Model.RowCount; r++) _map.Add(r);
                 _inv = new int[Model.RowCount]; Array.Fill(_inv, -1);
                 for (var i = 0; i < _map.Count; i++) if (_map[i] >= 0 && _map[i] < _inv.Length) _inv[_map[i]] = i;
                 _seenRows = Model.RowCount; UpdateScroll(); Redraw(); return;

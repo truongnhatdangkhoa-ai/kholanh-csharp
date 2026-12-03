@@ -978,7 +978,14 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "perf50")
     var mw = new MainWindow { Width = 1440, Height = 880, WindowState = WindowState.Normal }; mw.Show(); J();
     T("Mở module Nhập liệu", () => mw.Navigate("m6"));
     var ev = mw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.EntryView>().First();
-    T($"Mở trang {n} dòng", () => { ev.OpenAt(p1.Id, 0); for (var i = 0; i < 10; i++) { Thread.Sleep(20); J(); } });
+    {   // 1.300: trang lớn mở ở nền — đo tổng thời gian tới khi có bảng + lần đứng giao diện dài nhất
+        var fOpening = typeof(KhoLanh.App.Views.EntryView).GetField("_openingId", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var swo = System.Diagnostics.Stopwatch.StartNew(); double worstJ = 0;
+        var sj = System.Diagnostics.Stopwatch.StartNew(); ev.OpenAt(p1.Id, 0); worstJ = sj.Elapsed.TotalMilliseconds;
+        while (swo.Elapsed.TotalSeconds < 60) { Thread.Sleep(10); sj.Restart(); J(); worstJ = Math.Max(worstJ, sj.Elapsed.TotalMilliseconds); if (fOpening.GetValue(ev) is null && swo.Elapsed.TotalMilliseconds > 200) break; }
+        for (var i = 0; i < 10; i++) { Thread.Sleep(20); sj.Restart(); J(); worstJ = Math.Max(worstJ, sj.Elapsed.TotalMilliseconds); }
+        Console.WriteLine($"[P50] {swo.Elapsed.TotalMilliseconds,8:0} ms  Mở trang {n} dòng (đứng giao diện dài nhất {worstJ:0} ms)");
+    }
     var fG = typeof(KhoLanh.App.Views.EntryView).GetField("_grid", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
     var g = (KhoLanh.App.Controls.SheetGrid)fG.GetValue(ev)!; var m = g.Model;
     Console.WriteLine($"[P50] lưới: {m.RowCount} dòng, {m.ColCount} cột");
@@ -1009,7 +1016,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "perf50")
     T("Chọn cả cột Số lượng (tổng bôi đen)", () => { g.Select(0, cSl); g.Select(m.RowCount - 1, cSl, true); });
     var tabs = ev.GetVisualDescendants().OfType<TabControl>().First();
     var bdl = tabs.Items.OfType<TabItem>().First(t => (t.Header as string) == "Bảng dữ liệu");
-    T("Mở tab Bảng dữ liệu", () => { tabs.SelectedItem = bdl; for (var i = 0; i < 5; i++) J(); });
+    {
+        var bm = (KhoLanh.Core.Grid.GridModel)typeof(KhoLanh.App.Views.EntryView).GetField("_bdlModel", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(ev)!;
+        var swb = System.Diagnostics.Stopwatch.StartNew(); var sjb = System.Diagnostics.Stopwatch.StartNew(); var l0 = bm.Loads;
+        tabs.SelectedItem = bdl; double wb = sjb.Elapsed.TotalMilliseconds;
+        while (swb.Elapsed.TotalSeconds < 90 && bm.Loads == l0) { Thread.Sleep(10); sjb.Restart(); J(); wb = Math.Max(wb, sjb.Elapsed.TotalMilliseconds); }
+        Console.WriteLine($"[P50] {swb.Elapsed.TotalMilliseconds,8:0} ms  Mở tab Bảng dữ liệu: {bm.RowCount} dòng (đứng giao diện dài nhất {wb:0} ms)");
+    }
     Console.WriteLine($"[P50] RAM tiến trình: {System.Diagnostics.Process.GetCurrentProcess().WorkingSet64 / 1048576} MB, GC dừng tổng {GC.GetTotalPauseDuration().TotalMilliseconds:0} ms");
     s.Lan.Dispose(); return;
 }
@@ -1083,6 +1096,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "perf2")
     var all = new List<(double ms, string what)>();
     void Jobs2() { Dispatcher.UIThread.RunJobs(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); Dispatcher.UIThread.RunJobs(); }
     var keys2 = new[] { "lx", "m6", "m13", "m1", "m2", "m7", "m3sk", "m1vtb", "m8", "m4", "m5", "m9", "m7ck", "m3", "m3dm", "m10", "m24cc", "m12", "m11" };
+    if (Environment.GetEnvironmentVariable("PERF2_KEYS") is { Length: > 0 } pk) keys2 = pk.Split(',');   // 1.300: đo riêng vài module
     foreach (var k in keys2)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew(); double slept = 0;

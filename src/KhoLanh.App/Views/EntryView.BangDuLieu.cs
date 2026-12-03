@@ -42,10 +42,17 @@ public partial class EntryView
         Tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, Tabs) && ReferenceEquals(Tabs.SelectedItem, item)) BdlReload(); };
     }
 
-    private void BdlReload()
+    // D (1.300): gộp chạy ở luồng nền (2 trang × 50.000 dòng ≈ 7 s) — trước đây đứng màn hình khi mở tab
+    private int _bdlSeq;
+    private async void BdlReload()
     {
-        try { _bdl = Svc.AggregateByTemplate(); }
-        catch (Exception ex) { _bdl = new(); _bdlInfo.Text = ex.Message; }
+        var seq = ++_bdlSeq;
+        _bdlInfo.Text = "Đang gộp số liệu các trang…";
+        List<EntryService.Aggregated> got;
+        try { got = await Task.Run(() => Svc.AggregateByTemplate()); }
+        catch (Exception ex) { got = new(); if (seq == _bdlSeq) _bdlInfo.Text = ex.Message; }
+        if (seq != _bdlSeq) return;
+        _bdl = got;
         var cur = (_bdlTpl.SelectedItem as ComboBoxItem)?.Tag as string;
         _bdlSync = true;
         try
@@ -60,7 +67,7 @@ public partial class EntryView
         BdlShow();
     }
 
-    private string BdlName(string id) => TplNames.TryGetValue(id, out var n) ? n : id.Length == 0 ? "Excel (nạp file)" : id;
+    private string BdlName(string id) => TplNames.TryGetValue(id, out var n) ? n : id is "" or "excel" ? "Excel (nạp file)" : id;
 
     private EntryService.Aggregated? BdlCurrent() =>
         (_bdlTpl.SelectedItem as ComboBoxItem)?.Tag is string id ? _bdl.FirstOrDefault(a => a.TemplateId == id) : null;

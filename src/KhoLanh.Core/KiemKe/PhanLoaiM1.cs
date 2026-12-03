@@ -61,6 +61,7 @@ public static class PhanLoaiM1
 
     private static double LooseNum(string? v)
     {
+        if (KhoLanh.Core.TonKho.JsText.PlainNum(v) is double fast) return fast;   // 1.300: số thường đi đường nhanh
         var s = Regex.Replace((v ?? "").Trim(), @"[ \s]", ""); if (s.Length == 0) return double.NaN;
         var hasComma = s.Contains(','); var hasDot = s.Contains('.');
         if (hasComma && hasDot) s = s.LastIndexOf(',') > s.LastIndexOf('.') ? s.Replace(".", "").Replace(',', '.') : s.Replace(",", "");

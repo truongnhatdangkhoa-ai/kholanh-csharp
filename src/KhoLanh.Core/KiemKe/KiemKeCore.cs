@@ -46,6 +46,8 @@ public static class KiemKeCore
     {
         public string Id = "", Name = "", Ngay = "", Template = "", UpdatedAt = "";
         public List<string> Columns = new(); public List<string[]> Rows = new();
+        /// <summary>1.300: chỉ số cột ẩn «nguồn gộp» (mã trang gốc từng dòng) của trang đã gộp, -1 = không có.</summary>
+        public int Gop = -1;
     }
     private static readonly Dictionary<string, string[]> Alias = new()
     {
@@ -87,7 +89,7 @@ public static class KiemKeCore
     public sealed class Extracted
     {
         public List<Line> Rows = new(); public List<(string Id, string Name, string Why)> Skipped = new();
-        public int KhongMa, ThieuKien, ThieuKg, SoLoi; public List<string> Samples = new(); public List<PhatSinh.Mv> Mv = new();
+        public int KhongMa, ThieuKien, ThieuKg, SoLoi, TrungGop; public List<string> Samples = new(); public List<PhatSinh.Mv> Mv = new();
     }
     private static readonly Regex ReLoGc = new(@"(?:^|·|\s)lô\s+(\S+)", RegexOptions.IgnoreCase);
 
@@ -95,7 +97,9 @@ public static class KiemKeCore
     {
         var nearYear = PhatSinh.IsoOk(chotDate) ? int.Parse(chotDate![..4]) : DateTime.Now.Year;
         var o = new Extracted();
-        foreach (var p in pages.OrderBy(p => p.Ngay.Length > 0 ? p.Ngay : "9999", StringComparer.Ordinal).ThenBy(p => p.UpdatedAt, StringComparer.Ordinal))
+        var list = pages.ToList();
+        var ids = list.Select(p => p.Id).ToHashSet();
+        foreach (var p in list.OrderBy(p => p.Ngay.Length > 0 ? p.Ngay : "9999", StringComparer.Ordinal).ThenBy(p => p.UpdatedAt, StringComparer.Ordinal))
         {
             var C = PageCols(p.Columns);
             if (!C.ContainsKey("ma") || (!C.ContainsKey("sk") && !C.ContainsKey("net")))
@@ -106,6 +110,8 @@ public static class KiemKeCore
             for (var r = 0; r < p.Rows.Count; r++)
             {
                 var row = p.Rows[r];
+                // 1.300: chọn cả trang đã gộp lẫn trang gốc của nó → dòng này đã tính ở trang gốc, bỏ để không đếm đôi
+                if (p.Gop >= 0 && p.Gop < row.Length && ids.Contains(row[p.Gop] ?? "")) { o.TrungGop++; continue; }
                 var ma = Cell(row, "ma"); string skR = Cell(row, "sk"), netR = Cell(row, "net"), tlR = Cell(row, "tl");
                 var hasNum = skR.Length > 0 || netR.Length > 0;
                 string xdR = Cell(row, "xd"), xsR = Cell(row, "xs"), ndR = Cell(row, "nd"), nsR = Cell(row, "ns");

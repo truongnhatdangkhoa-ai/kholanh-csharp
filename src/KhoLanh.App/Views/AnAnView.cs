@@ -424,7 +424,7 @@ public sealed class AnAnView : UserControl, IPage
     private Control BuildPl()
     {
         _plg = new SheetGrid(_plm) { SpareRows = 0, CellBackground = PlBg };
-        _plMod.SelectionChanged += (_, _) => { if (!_loading) RenderPl(); };
+        _plMod.SelectionChanged += (_, _) => { if (!_loading && !_plInit) RenderPl(); };
         _plQ.TextChanged += (_, _) => { if (!_loading) RenderPlGrid(); };
         var bar = Bar();
         bar.Children.Add(_plMod); bar.Children.Add(_plQ);
@@ -474,9 +474,11 @@ public sealed class AnAnView : UserControl, IPage
         await Act(() => Svc.MoveRows(rows, mods[r.Value.Index].Id), $"Đã chuyển {rows.Count} dòng sang {mods[r.Value.Index].Label}");
     }
 
+    private bool _plInit;
     internal void RenderPl()
     {
-        if (_plMod.ItemsSource is null) { _plMod.ItemsSource = AnAnData.FilterModules.Select(m => m.Label).ToList(); _plMod.SelectedIndex = 0; }
+        // Gán ItemsSource / SelectedIndex lần đầu bắn SelectionChanged → RenderPl lồng (trước 1.300 vẽ 2–3 lần mỗi lần mở tab, ~1,5 s / lần ở 50k dòng).
+        if (_plMod.ItemsSource is null) { _plInit = true; try { _plMod.ItemsSource = AnAnData.FilterModules.Select(m => m.Label).ToList(); _plMod.SelectedIndex = 0; } finally { _plInit = false; } }
         _plThBox.IsVisible = PlId == "tpc";
         _plTh.Text = JsText.JsStr(D.TpcThreshold);
         RenderPlGrid();
@@ -527,7 +529,19 @@ public sealed class AnAnView : UserControl, IPage
         if (D.HasData)
         {
             var fm = new GridModel { ReadOnly = true };
-            fm.Load(new[] { new GridColumn("s", "Bước lọc", 420), new GridColumn("l", "Còn lại", 80, "number"), new GridColumn("r", "Bị loại", 80, "number") }, D.Funnel(id).Select(f => new[] { f.Step, N(f.Left), N(f.Removed) }));
+            var fcols = new[] { new GridColumn("s", "Bước lọc", 420), new GridColumn("l", "Còn lại", 80, "number"), new GridColumn("r", "Bị loại", 80, "number") };
+            void Fill(List<(string Step, int Left, int Removed)> fl) => fm.Load(fcols, fl.Select(f => new[] { f.Step, N(f.Left), N(f.Removed) }));
+            // 1.300: đếm từng bước lọc trên 50k dòng mất ~1,5 s → tính nền, có rồi thì dùng lại (nhớ tới khi dữ liệu / điều kiện đổi).
+            if (D.FunnelCached(id) is { } done) Fill(done);
+            else
+            {
+                fm.Load(fcols, new[] { new[] { "Đang đếm số dòng từng bước lọc…", "", "" } });
+                var d = D;
+                _ = Task.Run(() => d.Funnel(id)).ContinueWith(t =>
+                {
+                    if (t.IsCompletedSuccessfully && ReferenceEquals(d, D) && PlId == id) Fill(t.Result);
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+            }
             _plRules.Children.Add(Framed(new SheetGrid(fm) { SpareRows = 0, Height = 150 }));
         }
         var custom = D.Custom.GetValueOrDefault(id) ?? new();
