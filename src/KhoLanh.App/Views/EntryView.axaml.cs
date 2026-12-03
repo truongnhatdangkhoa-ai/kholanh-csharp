@@ -35,9 +35,14 @@ public partial class EntryView : UserControl, IPage
     public sealed class Item(EntryService.PageInfo page) : System.ComponentModel.INotifyPropertyChanged
     {
         public EntryService.PageInfo Page { get; } = page;
-        private bool _checked;
+        /// <summary>1.289: các trang đã tích — giữ THEO MÃ TRANG (không theo đối tượng dòng) nên dòng dựng lại / thay thế (tự lưu, tải lại danh sách) không làm số trang tích lệch với dấu tích đang thấy.</summary>
+        internal static readonly HashSet<string> TickIds = new();
         /// <summary>1.117: ô tích đầu dòng ở Danh sách trang (Xóa / Khôi phục nhiều trang một lần).</summary>
-        public bool Checked { get => _checked; set { if (_checked == value) return; _checked = value; PropertyChanged?.Invoke(this, new(nameof(Checked))); } }
+        public bool Checked
+        {
+            get => TickIds.Contains(Page.Id);
+            set { if (TickIds.Contains(Page.Id) == value) return; if (value) TickIds.Add(Page.Id); else TickIds.Remove(Page.Id); PropertyChanged?.Invoke(this, new(nameof(Checked))); }
+        }
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public string Name => Page.Name;
         /// <summary>1.288: tên mẫu của trang (phân loại file) — tra từ <see cref="TplNames"/>; trang nạp từ Excel không có mẫu → «Excel».</summary>

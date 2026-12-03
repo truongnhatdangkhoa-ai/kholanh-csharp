@@ -48,6 +48,9 @@ public static class EntryRules
         return -1;
     }
 
+    /// <summary>Cột Đặc tính: đặt tự điền «dt» hoặc (trang cũ) tên cột là «Đặc tính».</summary>
+    public static bool IsDtCol(GridColumn c) => c.Auto == Dt || (c.Auto.Length == 0 && c.Formula.Length == 0 && GridFilter.Fold(c.Header).Trim() == "dac tinh");
+
     /// <summary>Cột chưa đặt tự điền nhưng tên cột cho biết nội dung (trang cũ / mẫu tự làm): Tên hàng, Size, Trọng lượng / Kg / thùng.</summary>
     public static string ImplicitAuto(GridColumn c)
     {
@@ -201,7 +204,7 @@ public static class EntryRules
             var before = g.ToDictionary(x => x.c, x => x.before);
 
             // 1. dòng không còn phần nhập tay → xóa ô tự động
-            var userEmpty = Enumerable.Range(0, cols.Count).Where(c => !Derived(cols[c])).All(c => Get(c).Trim().Length == 0);
+            var userEmpty = Enumerable.Range(0, cols.Count).Where(c => !Derived(cols[c]) || (userChanged.Contains(c) && IsDtCol(cols[c]))).All(c => Get(c).Trim().Length == 0);
             if (userEmpty)
             {
                 for (var c = 0; c < cols.Count; c++) if (Derived(cols[c]) && !userChanged.Contains(c)) Set(c, "");
@@ -266,6 +269,15 @@ public static class EntryRules
                     if (nv.Length > 0) Set(c, nv);
                     else if (now.Length > 0 && (now == ov || newLo.Length == 0)) Set(c, "");
                 }
+            }
+
+            // 2c. (1.289) gõ SỐ đặc tính 1–83 vào cột Đặc tính → tự điền ký hiệu theo bảng quy định 83 trường hợp (77 → «77.N-AS-H…»)
+            foreach (var uc in userChanged)
+            {
+                if (uc >= cols.Count || !IsDtCol(cols[uc])) continue;
+                var raw = Get(uc).Trim();
+                if (raw.Length is 0 or > 3 || !int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var stt)) continue;
+                if (KhoLanh.Core.PhieuKho.CargoCore.KsRule(stt) is { } ks) { var lb = KhoLanh.Core.PhieuKho.CargoCore.KsLabel(ks); if (lb.Length > 0 && lb != raw) Set(uc, lb); }
             }
 
             // 3. ngày tạo dòng: dòng trước đó trống hoàn toàn (phần nhập tay)

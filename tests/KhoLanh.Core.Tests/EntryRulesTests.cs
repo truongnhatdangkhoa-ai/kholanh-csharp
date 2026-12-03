@@ -57,6 +57,23 @@ public class EntryRulesTests
     }
 
     [Fact]
+    public void Go_so_dac_tinh_1_den_83_tu_dien_ky_hieu_289()
+    {
+        var cols = KiemKe(); var dt = cols.FindIndex(c => c.Header == "Đặc tính");
+        var cells = new Dictionary<(int, int), string> { [(0, dt)] = "77" };
+        string Get(int r, int c) => cells.TryGetValue((r, c), out var v) ? v : "";
+        var res = EntryRules.Derive(cols, Get, new[] { (0, dt, "", "77") }, _ => null, new DateTime(2026, 12, 3), _ => null);
+        var exp = KhoLanh.Core.PhieuKho.CargoCore.KsLabel(KhoLanh.Core.PhieuKho.CargoCore.KsRule(77));
+        Assert.NotEmpty(exp); Assert.NotEqual("77", exp);
+        Assert.Contains((0, dt, exp), res);
+        // chữ thường / số ngoài 1–83 giữ nguyên
+        cells[(0, dt)] = "23.MKS";
+        Assert.DoesNotContain(EntryRules.Derive(cols, Get, new[] { (0, dt, "", "23.MKS") }, _ => null, new DateTime(2026, 12, 3), _ => null), x => x.c == dt);
+        cells[(0, dt)] = "99";
+        Assert.DoesNotContain(EntryRules.Derive(cols, Get, new[] { (0, dt, "", "99") }, _ => null, new DateTime(2026, 12, 3), _ => null), x => x.c == dt);
+    }
+
+    [Fact]
     public void Lo_tu_dien_nam_day_du()
     {
         var today = new DateTime(2026, 11, 26);
