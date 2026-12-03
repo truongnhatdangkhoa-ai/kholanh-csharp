@@ -28,6 +28,9 @@ public partial class EntryView : UserControl, IPage
     private bool _dirty, _loading, _saving;
     private readonly DispatcherTimer _autosave = new() { Interval = TimeSpan.FromSeconds(2) };
     private List<Item> _items = new();
+    /// <summary>1.288: id mẫu → tên mẫu (nạp lại mỗi lần tải danh sách trang).</summary>
+    internal static Dictionary<string, string> TplNames = new();
+    private bool _loaiSync;
 
     public sealed class Item(EntryService.PageInfo page) : System.ComponentModel.INotifyPropertyChanged
     {
@@ -37,6 +40,8 @@ public partial class EntryView : UserControl, IPage
         public bool Checked { get => _checked; set { if (_checked == value) return; _checked = value; PropertyChanged?.Invoke(this, new(nameof(Checked))); } }
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public string Name => Page.Name;
+        /// <summary>1.288: tên mẫu của trang (phân loại file) — tra từ <see cref="TplNames"/>; trang nạp từ Excel không có mẫu → «Excel».</summary>
+        public string Loai => TplNames.TryGetValue(Page.Template, out var n) ? n : Page.Template == "excel" ? "Excel (nạp file)" : Page.Template.Length > 0 ? Page.Template : "Trống";
         public bool Done => Page.Done;
         public string DoneTip => Page.Done ? $"Đã nhập xong · {Short(Page.DoneAt)}" + (Page.DoneBy.Length > 0 ? " · " + Page.DoneBy : "") : "";
         public string Line => $"{Page.Rows:#,0} dòng · {Short(Page.UpdatedAt)}" + (Page.UpdatedBy.Length > 0 ? " · " + Page.UpdatedBy : "");
@@ -77,6 +82,7 @@ public partial class EntryView : UserControl, IPage
         _grid.SelectionChanged += UpdateStatus;
         _autosave.Tick += async (_, _) => { _autosave.Stop(); await SaveAsync(quiet: true); };
         SearchBox.TextChanged += (_, _) => FillList();
+        LoaiFilter.SelectionChanged += (_, e) => { if (_loaiSync || !ReferenceEquals(e.Source, LoaiFilter)) return; FillList(); };
         KeyDown += async (_, e) =>
         {
             if (e.Key == Key.S && e.KeyModifiers.HasFlag(KeyModifiers.Control)) { e.Handled = true; if (await KkConfirmSave()) await SaveAsync(quiet: false); }
@@ -130,6 +136,7 @@ public partial class EntryView : UserControl, IPage
             var p = Svc.Create($"Trang {DateTime.Now:dd/MM/yyyy HH:mm}", tpl with { Columns = PageCols });
             _page = p; _closed = false;
             var ticked = _items.Where(i => i.Checked).Select(i => i.Page.Id).ToHashSet();
+            RefreshTplNames();
             _items = Svc.Pages(false).Select(x => new Item(x) { Checked = ticked.Contains(x.Id) }).ToList();
             _syncing = true;
             try { PageList.ItemsSource = _items; PageList.SelectedItem = _items.FirstOrDefault(i => i.Page.Id == p.Id); CountText.Text = $"{_items.Count} trang"; }
@@ -150,15 +157,28 @@ public partial class EntryView : UserControl, IPage
     private void ReloadList(string? selectId)
     {
         var ticked = _items.Where(i => i.Checked).Select(i => i.Page.Id).ToHashSet();
+        RefreshTplNames();
         try { _items = Svc.Pages(TrashToggle.IsChecked == true).Select(p => new Item(p) { Checked = ticked.Contains(p.Id) }).ToList(); }
         catch (BusinessException ex) { _items = new(); CountText.Text = ex.Message; }
         FillList(selectId ?? _page?.Id);
+    }
+
+    private void RefreshTplNames()
+    {
+        try { TplNames = Svc.Templates().GroupBy(t => t.Id).ToDictionary(g => g.Key, g => g.First().Name); } catch { }
+        // ô lọc theo mẫu: «Mọi mẫu» + các mẫu đang có trang
+        var used = _items.Select(i => i.Loai).Distinct().OrderBy(s => s, StringComparer.CurrentCulture).ToList();
+        var cur = LoaiFilter.SelectedItem as string;
+        _loaiSync = true;
+        try { LoaiFilter.ItemsSource = new[] { "Mọi mẫu" }.Concat(used).ToList(); LoaiFilter.SelectedItem = cur is not null && used.Contains(cur) ? cur : "Mọi mẫu"; }
+        finally { _loaiSync = false; }
     }
 
     private void FillList(string? selectId = null)
     {
         var q = (SearchBox.Text ?? "").Trim();
         var shown = q.Length == 0 ? _items : _items.Where(i => i.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        if (LoaiFilter.SelectedItem is string lf && lf != "Mọi mẫu") shown = shown.Where(i => i.Loai == lf).ToList();
         PageList.ItemsSource = shown;
         CountText.Text = $"{shown.Count} trang";
         SyncChecks();
