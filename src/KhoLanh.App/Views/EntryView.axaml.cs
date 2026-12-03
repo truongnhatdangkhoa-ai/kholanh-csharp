@@ -77,6 +77,20 @@ public partial class EntryView : UserControl, IPage
         ((Flyout)TextColorButton.Flyout).Content = ColorPalette(true);
         ColorQuick.Click += (_, _) => { if (LastColor(false) is { } c) PaintSelection(c, false); };
         TextQuick.Click += (_, _) => { if (LastColor(true) is { } c) PaintSelection(c, true); };
+        ColorButton.Content = Icon.Make("chevron-down", 12); TextColorButton.Content = Icon.Make("chevron-down", 12);
+        _grid.CellStyle = (r, c) => c < _model.ColCount && r < _model.RowCount ? CellColors.StyleFlags(_model.Get(r, ColorCol), _model.Columns[c].Key) : 0;
+        BoldBtn.Click += (_, _) => ToggleStyle(CellColors.Bold, BoldBtn);
+        ItalicBtn.Click += (_, _) => ToggleStyle(CellColors.Italic, ItalicBtn);
+        UnderBtn.Click += (_, _) => ToggleStyle(CellColors.Underline, UnderBtn);
+        StrikeBtn.Click += (_, _) => ToggleStyle(CellColors.Strike, StrikeBtn);
+        _grid.SelectionChanged += SyncStyleButtons;
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.KeyModifiers != KeyModifiers.Control || _page is null || _model.ReadOnly || !FormatBar.IsVisible) return;
+            ToggleButton? b = e.Key == Key.B ? BoldBtn : e.Key == Key.I ? ItalicBtn : e.Key == Key.U ? UnderBtn : null;
+            if (b is null) return;
+            b.IsChecked = b.IsChecked != true; b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         RefreshQuick();
         BuildMauTab();
         AttachedToVisualTree += (_, _) => LoadSuggestions();
@@ -101,7 +115,7 @@ public partial class EntryView : UserControl, IPage
         var edit = Svc.CanEdit;
         NewButton.IsEnabled = RenameButton.IsEnabled = DeleteButton.IsEnabled = RestoreButton.IsEnabled = edit;
         Tabs.SelectionChanged += (_, e) => { if (e.Source == Tabs && Tabs.SelectedIndex == 1) Dispatcher.UIThread.Post(() => PageList.ScrollIntoView(PageList.SelectedItem ?? new object())); };
-        SaveButton.IsVisible = ImportButton.IsVisible = ColumnsButton.IsVisible = TemplateButton.IsVisible = ColorButton.IsVisible = TextColorButton.IsVisible = ColorQuick.IsVisible = TextQuick.IsVisible = edit;
+        SaveButton.IsVisible = ImportButton.IsVisible = ColumnsButton.IsVisible = TemplateButton.IsVisible = FormatBar.IsVisible = ColorButton.IsVisible = TextColorButton.IsVisible = ColorQuick.IsVisible = TextQuick.IsVisible = edit;
         ExportButton.IsVisible = ExportPagesButton.IsVisible = Svc.CanExport;
         LuuTruButton.IsVisible = Svc.CanExport && App.Services.LuuTru.CanUse;
         MergeButton.IsEnabled = DoneButton.IsEnabled = SplitButton.IsEnabled = edit;
@@ -802,6 +816,39 @@ public partial class EntryView : UserControl, IPage
         _grid.Focus();
     }
 
+    /// <summary>1.291: bật / tắt kiểu chữ (đậm / nghiêng / gạch chân / gạch ngang) cho các ô đang chọn — như Excel: nếu ô đầu đã có kiểu thì tắt cho tất cả.</summary>
+    private void ToggleStyle(string prefix, ToggleButton btn)
+    {
+        if (_page is null || _model.ReadOnly) { btn.IsChecked = false; return; }
+        var cols = PageCols; var cc = ColorCol;
+        if (cc < 0) return;
+        var on = btn.IsChecked == true;
+        var cur = new Dictionary<int, string>();
+        var limit = Math.Max(_model.RowCount, _model.UsedRows()) + 50;
+        foreach (var vs in _grid.AllSel())
+        {
+            var keys = Enumerable.Range(vs.C1, vs.Cols).Where(c => c < cols.Count).Select(c => cols[c].Key).ToList();
+            foreach (var r in Enumerable.Range(Math.Max(0, vs.R1), Math.Max(0, vs.Rows)).Select(_grid.ToModel).Where(r => r >= 0 && r <= limit))
+            {
+                var old = cur.TryGetValue(r, out var o) ? o : _model.Get(r, cc);
+                cur[r] = CellColors.SetStyle(old, keys, prefix, on);
+            }
+        }
+        var cells = new List<(int, int, string)>();
+        foreach (var (r, nv) in cur) if (nv != _model.Get(r, cc) && (r < _model.RowCount || nv.Length > 0)) cells.Add((r, cc, nv));
+        _model.SetCells(cells, force: true);
+        _grid.Focus();
+    }
+
+    /// <summary>Nút B / I / U / S phản ánh kiểu chữ của ô đang đứng (như Excel).</summary>
+    private void SyncStyleButtons()
+    {
+        if (_page is null) return;
+        var cc = ColorCol; var r = _grid.Row; var c = _grid.Col;
+        var f = cc >= 0 && r >= 0 && r < _model.RowCount && c >= 0 && c < PageCols.Count ? CellColors.StyleFlags(_model.Get(r, cc), PageCols[c].Key) : 0;
+        BoldBtn.IsChecked = (f & 1) != 0; ItalicBtn.IsChecked = (f & 2) != 0; UnderBtn.IsChecked = (f & 4) != 0; StrikeBtn.IsChecked = (f & 8) != 0;
+    }
+
     /// <summary>1.285: bảng màu chi tiết như Excel — màu nhanh, 10 màu chủ đề × 5 sắc độ, màu chuẩn, màu gần đây, "Màu khác…" (hộp trộn màu), "Bỏ màu".</summary>
     private Control ColorPalette(bool fg)
     {
@@ -877,8 +924,11 @@ public partial class EntryView : UserControl, IPage
         void One(Button b, bool fg)
         {
             var c = LastColor(fg); var hex = c is null ? null : CellColors.Hex(c);
-            b.Content = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(3), Background = AppTheme.Brush(hex ?? (fg ? "#1A2433" : "#FFEB9C")), BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1) };
-            ToolTip.SetTip(b, (fg ? "Tô chữ" : "Tô nền") + " bằng màu vừa dùng" + (hex is null ? " (chưa có — chọn màu ở nút bên cạnh)" : " " + hex));
+            var bar = new Border { Height = 4, Width = 18, Background = AppTheme.Brush(hex ?? (fg ? "#E02020" : "#FFEB9C")), BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(hex is null && !fg ? 1 : 0) };
+            Control glyph = fg ? new TextBlock { Text = "A", FontWeight = FontWeight.Bold, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center } : Icon.Make("paint", 16);
+            var sp = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(glyph); sp.Children.Add(bar); b.Content = sp;
+            ToolTip.SetTip(b, (fg ? "Màu chữ" : "Màu nền") + ": bấm để dùng màu vừa chọn" + (hex is null ? " (chưa chọn — bấm mũi tên bên cạnh)" : " " + hex));
         }
         One(ColorQuick, false); One(TextQuick, true);
     }
