@@ -1893,6 +1893,29 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v210")
     Snap(main, "v210-mau-cot-he-thong");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v210) — ĐẠT: " : "Xong (v210) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.293: SHOTS_ONLY=v293 — lọc theo màu nền / màu chữ như Excel (SheetGrid.SetColorFilter). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v293")
+{
+    var gm = new KhoLanh.Core.Grid.GridModel();
+    gm.Load(new[] { new KhoLanh.Core.Grid.GridColumn { Header = "A", Width = 100 }, new KhoLanh.Core.Grid.GridColumn { Header = "B", Width = 100 } },
+        Enumerable.Range(0, 30).Select(r => new[] { "a" + r, "b" + r }));
+    var gr = new KhoLanh.App.Controls.SheetGrid(gm)
+    {
+        CellBackground = (r, c) => c == 0 && r % 3 == 0 ? KhoLanh.App.AppTheme.Brush("#FFE680") : c == 0 && r % 3 == 1 ? KhoLanh.App.AppTheme.Brush("#E3F4EA") : null,
+        CellForeground = (r, c) => c == 0 && r < 5 ? KhoLanh.App.AppTheme.Brush("#B42318") : null,
+    };
+    var okc = true;
+    gr.SetColorFilter(0, false, "#FFE680");
+    Console.WriteLine($"[v293] màu nền vàng: {gr.ShownRows.Count} dòng (cần 10)"); okc &= gr.ShownRows.Count == 10 && gr.ShownRows.All(r => r % 3 == 0);
+    gr.SetColorFilter(0, false, "");
+    Console.WriteLine($"[v293] không màu: {gr.ShownRows.Count} dòng (cần 10)"); okc &= gr.ShownRows.Count == 10 && gr.ShownRows.All(r => r % 3 == 2);
+    gr.SetColorFilter(0, true, "#B42318");
+    Console.WriteLine($"[v293] chữ đỏ: {gr.ShownRows.Count} dòng (cần 5)"); okc &= gr.ShownRows.Count == 5;
+    gr.SetColorFilter(0, false, null);
+    Console.WriteLine($"[v293] bỏ lọc: {gr.ShownRows.Count} dòng (cần 30)"); okc &= gr.ShownRows.Count == 30 && !gr.IsFiltered;
+    if (!okc) { Console.WriteLine("[v293] HỎNG"); Environment.Exit(1); }
+    Environment.Exit(0);
+}
 // 1.243: SHOTS_ONLY=v260 — Nhập liệu: xóa 1 dòng giữa bảng → lưới ở lại đúng vị trí (không nhảy xuống cuối). Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
 {

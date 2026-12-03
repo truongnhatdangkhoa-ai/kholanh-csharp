@@ -36,7 +36,8 @@ internal static class FilterMenu
 
     /// <param name="apply">(giá trị được giữ — null = mọi giá trị, có đặt lọc danh sách không)</param>
     public static Control Build(string header, List<FilterNode> tree, HashSet<string>? allowed,
-        Action<HashSet<string>?, bool> apply, Action clearColumn, Action cancel, Action<bool?>? sort = null, bool? sortNow = null)
+        Action<HashSet<string>?, bool> apply, Action clearColumn, Action cancel, Action<bool?>? sort = null, bool? sortNow = null,
+        Dictionary<string, int>? bgColors = null, Dictionary<string, int>? fgColors = null, (bool Fg, string Key)? colorNow = null, Action<bool, string?>? colorPick = null)
     {
         Node Wrap(FilterNode f, Node? parent)
         {
@@ -157,6 +158,40 @@ internal static class FilterMenu
             sp.Children.Add(S("↑ Sắp xếp A → Z", false)); sp.Children.Add(S("↓ Z → A", true));
             if (sortNow is not null) sp.Children.Add(S("Bỏ sắp xếp", null));
             root.Children.Add(sp);
+        }
+        if (colorPick is not null)
+        {   // 1.293: lọc theo màu nền / màu chữ như Excel — bấm 1 màu = chỉ giữ các dòng có ô màu đó
+            void Swatches(string title, Dictionary<string, int>? cols, bool fg)
+            {
+                if (cols is null) return;
+                var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+                foreach (var (key, n) in cols.OrderBy(k => k.Key == "" ? 1 : 0).ThenByDescending(k => k.Value))
+                {
+                    var on = colorNow is { } cn && cn.Fg == fg && cn.Key == key;
+                    var box = new Border
+                    {
+                        Width = 24, Height = 24, Margin = new Thickness(0, 0, 5, 5), CornerRadius = new CornerRadius(4),
+                        BorderThickness = new Thickness(on ? 2.5 : 1), BorderBrush = on ? AppTheme.Brush("#1F6FD6") : AppTheme.Brush("#B9C3D0"),
+                        Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+                        Background = key == "" ? Brushes.Transparent : AppTheme.Brush(key),
+                    };
+                    if (key == "") box.Child = new TextBlock { Text = fg ? "A" : "∅", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.6 };
+                    else if (fg) box.Child = new TextBlock { Text = "A", FontSize = 13, FontWeight = FontWeight.Bold, Foreground = AppTheme.Brush(key), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                    ToolTip.SetTip(box, (key == "" ? (fg ? "Màu chữ mặc định" : "Không tô màu") : key) + $"  ({n:N0} ô)");
+                    box.PointerPressed += (_, e) => { if (e.GetCurrentPoint(box).Properties.IsLeftButtonPressed) colorPick(fg, key); };
+                    wrap.Children.Add(box);
+                }
+                root.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = 12.5 });
+                root.Children.Add(wrap);
+            }
+            Swatches("Lọc theo màu nền ô", bgColors, false);
+            Swatches("Lọc theo màu chữ", fgColors, true);
+            if (colorNow is not null)
+            {
+                var off = new Button { Content = "Bỏ lọc màu", Padding = new Thickness(8, 3) }; off.Classes.Add("ghost");
+                off.Click += (_, _) => colorPick(false, null);
+                root.Children.Add(off);
+            }
         }
         root.Children.Add(search);
         root.Children.Add(allBox);
