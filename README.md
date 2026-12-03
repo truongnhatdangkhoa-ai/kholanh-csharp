@@ -101,7 +101,7 @@ App đang được dựng lại theo từng module (từ bản 1.7.0 đã gỡ c
 | Phiếu In vị trí: cột «Tổng VT» (1.235) | Đổi tên từ «Tổng vị trí», chỉ ghi tổng số kiện «Tổng: 50», không ghi kg |
 | Kiểm tra cập nhật cho mọi tài khoản (1.234) | Menu tài khoản › «Kiểm tra cập nhật phần mềm…» — quản lý / nhân viên không cần quyền Cài đặt máy; báo rõ khi máy chưa có mã GitHub hay thư mục không ghi được |
 | Phiếu In vị trí: tổng từng vị trí (1.233) | Excel / in: cột «Tổng vị trí» gộp ô theo vị trí, «số lượng · kg», tô vàng khi một nhóm cùng size vượt 60 kiện |
-| Phiếu In vị trí: nút chuyển nhanh theo đề xuất (1.232) | Nút «⚡ Chuyển nhanh theo đề xuất (n)» luôn hiện trên thanh công cụ; bấm đúp ô «Đề xuất chuyển» để chuyển riêng dòng đó |
+| Phiếu In vị trí: nút chuyển nhanh theo đề xuất (1.232) | Nút «⚡ Chuyển vị trí nhanh (n)» luôn hiện trên thanh công cụ; bấm đúp ô «Đề xuất chuyển» để chuyển riêng dòng đó |
 | Phiếu in vị trí gọn + cột Kiểm kê (1.231) | Excel / in: «Tr.lượng», Số lượng không còn chữ kiện, thêm cột Kiểm kê + Ghi chú để trống ghi tay |
 | Tồn kho gửi đọc báo cáo NXT mới (1.230) | File kho Long An Logistics dùng cột «Số lượng» thay «Số kiện» — nay nhận cả hai |
 | Tồn kho gửi báo rõ vì sao file không khớp mẫu (1.229) | Lỗi «Không tìm thấy đủ cột» nay ghi thêm cột nào thiếu + dòng tiêu đề đọc được |
