@@ -50,6 +50,9 @@ public partial class EntryView : UserControl, IPage
         public bool Done => Page.Done;
         public string DoneTip => Page.Done ? $"Đã nhập xong · {Short(Page.DoneAt)}" + (Page.DoneBy.Length > 0 ? " · " + Page.DoneBy : "") : "";
         public string Line => $"{Page.Rows:#,0} dòng · {Short(Page.UpdatedAt)}" + (Page.UpdatedBy.Length > 0 ? " · " + Page.UpdatedBy : "");
+        public string RowsText => Page.Rows.ToString("#,0", CultureInfo.InvariantCulture);
+        public string When => DateTime.TryParse(Page.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yy HH:mm") : Page.UpdatedAt;
+        public string By => Page.UpdatedBy;
         public override string ToString() => Name;
         private static string Short(string at) => DateTime.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM HH:mm") : at;
     }
