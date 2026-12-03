@@ -217,4 +217,23 @@ public class EntryRulesTests
         Assert.Null(CellColors.FgHex(s, "c1"));
         Assert.Contains("c1:y", s);
     }
+
+    [Fact]
+    public void Kieu_chu_dam_nghieng_gach_chan_gach_ngang_luu_cung_mau_291()
+    {
+        var s = CellColors.SetStyle("", new[] { "c1", "c2" }, CellColors.Bold, true);
+        s = CellColors.SetStyle(s, new[] { "c1" }, CellColors.Strike, true);
+        s = CellColors.Set(s, new[] { "c1" }, "y");
+        Assert.Equal(1 | 8, CellColors.StyleFlags(s, "c1"));
+        Assert.Equal(1, CellColors.StyleFlags(s, "c2"));
+        Assert.Equal(0, CellColors.StyleFlags(s, "c3"));
+        Assert.Equal("#FFEB9C", CellColors.Hex(CellColors.Codes(s)["c1"]));
+        var cols = new List<GridColumn> { new("c1", "A", 80) };
+        var clean = CellColors.Clean(s, cols);
+        Assert.Equal(1 | 8, CellColors.StyleFlags(clean, "c1"));
+        Assert.Equal(0, CellColors.StyleFlags(clean, "c2"));
+        Assert.Equal("b.c9", CellColors.Rekey("b.c1", "c9"));
+        s = CellColors.SetStyle(s, new[] { "c1" }, CellColors.Bold, false);
+        Assert.Equal(8, CellColors.StyleFlags(s, "c1"));
+    }
 }

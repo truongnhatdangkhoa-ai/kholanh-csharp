@@ -512,7 +512,7 @@ public sealed class EntryService
                 for (var c = 0; c < p.Columns.Count && c < r.Length; c++) if (map[c] >= 0 && !string.IsNullOrEmpty(r[c])) cells[map[c]] = r[c];
                 if (r.Length > p.Columns.Count && r[p.Columns.Count] is { Length: > 0 } bg)
                 {   // màu ô theo mã cột — đổi sang mã cột của trang gộp
-                    var codes = CellColors.Codes(bg).Select(kv => (key: (p.Columns.FindIndex(x => x.Key == CellColors.BaseKey(kv.Key)) is var ci && ci >= 0 ? (CellColors.IsFg(kv.Key) ? CellColors.FgKey(cols[map[ci]].Key) : cols[map[ci]].Key) : kv.Key), code: kv.Value));
+                    var codes = CellColors.Codes(bg).Select(kv => (key: (p.Columns.FindIndex(x => x.Key == CellColors.BaseKey(kv.Key)) is var ci && ci >= 0 ? CellColors.Rekey(kv.Key, cols[map[ci]].Key) : kv.Key), code: kv.Value));
                     foreach (var g in codes.GroupBy(x => x.code)) s2 = CellColors.Set(s2, g.Select(x => x.key).ToList(), g.Key);
                 }
                 rows.Add((cells, s2, gopIdx >= 0 && gopIdx < r.Length && r[gopIdx].Length > 0 ? r[gopIdx] : p.Id));
@@ -616,6 +616,10 @@ public sealed class EntryService
                     var c = columns.ToList().FindIndex(x => x.Key == CellColors.BaseKey(key));
                     if (c < 0) continue;
                     if (CellColors.IsFg(key)) ws.Cell(r + 2, c + 1).Style.Font.FontColor = XLColor.FromHtml(hex);
+                    else if (key.StartsWith(CellColors.Bold)) ws.Cell(r + 2, c + 1).Style.Font.Bold = true;
+                    else if (key.StartsWith(CellColors.Italic)) ws.Cell(r + 2, c + 1).Style.Font.Italic = true;
+                    else if (key.StartsWith(CellColors.Underline)) ws.Cell(r + 2, c + 1).Style.Font.Underline = XLFontUnderlineValues.Single;
+                    else if (key.StartsWith(CellColors.Strike)) ws.Cell(r + 2, c + 1).Style.Font.Strikethrough = true;
                     else ws.Cell(r + 2, c + 1).Style.Fill.BackgroundColor = XLColor.FromHtml(hex);
                 }
         var range = ws.Range(1, 1, Math.Max(1, n + 1), Math.Max(1, columns.Count));

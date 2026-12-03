@@ -84,6 +84,8 @@ public sealed class SheetGrid : UserControl
     internal bool IsRowLocked(int m) => RowLocked?.Invoke(m) == true;
     /// <summary>1.95: dòng chữ đậm (vd dòng tổng ngày ở Đối chiếu hàng ngày).</summary>
     public Func<int, bool>? RowBold { get; set; }
+    /// <summary>1.291: kiểu chữ từng ô (cờ: 1 đậm · 2 nghiêng · 4 gạch chân · 8 gạch ngang), tham số = (dòng dữ liệu, cột).</summary>
+    public Func<int, int, int>? CellStyle { get; set; }
     public event Action? SelectionChanged;
     /// <summary>Bấm chuột trái (thả ra) vào một dòng dữ liệu — chỉ số dòng dữ liệu (model).</summary>
     public Action<int>? RowClicked { get; set; }
@@ -593,7 +595,7 @@ public sealed class SheetGrid : UserControl
         var g = new SheetGrid(Model)
         {
             SpareRows = SpareRows, EmptyText = EmptyText, Display = Display, AutoNumberFormat = AutoNumberFormat, CellBackground = CellBackground, CellForeground = CellForeground, CanEnlarge = false,
-            CheckFill = CheckFill, Filterable = Filterable, Suggest = Suggest, TotalsRowFilter = TotalsRowFilter, TotalsKeepRow = TotalsKeepRow, RowLocked = RowLocked, RowBold = RowBold,
+            CheckFill = CheckFill, Filterable = Filterable, Suggest = Suggest, TotalsRowFilter = TotalsRowFilter, TotalsKeepRow = TotalsKeepRow, RowLocked = RowLocked, RowBold = RowBold, CellStyle = CellStyle,
         };
         g.SuggestionPicked += (r, c, it) => SuggestionPicked?.Invoke(r, c, it);
         g.CheckCol = CheckCol; g.RowChecks = RowChecks; g._ticks = _ticks; g._tickVer = _tickVer;   // cửa sổ lớn dùng chung dòng đã tích
@@ -1712,7 +1714,17 @@ public sealed class SheetGrid : UserControl
                         if (shown.Length == 0) continue;
                         var nl = shown.IndexOfAny(new[] { '\r', '\n' });
                         if (nl >= 0) shown = shown[..nl] + " …";
-                        var ft = new FormattedText(shown, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _g.RowBold?.Invoke(mr) == true ? HeadFace : Face, 13, _g.CellForeground?.Invoke(mr, c) ?? Text);
+                        var sf = _g.CellStyle?.Invoke(mr, c) ?? 0;
+                        var face = sf == 0 ? (_g.RowBold?.Invoke(mr) == true ? HeadFace : Face)
+                            : new Typeface(FontFamily.Default, (sf & 2) != 0 ? FontStyle.Italic : FontStyle.Normal, (sf & 1) != 0 || _g.RowBold?.Invoke(mr) == true ? FontWeight.Bold : FontWeight.Medium);
+                        var ft = new FormattedText(shown, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face, 13, _g.CellForeground?.Invoke(mr, c) ?? Text);
+                        if ((sf & 12) != 0)
+                        {
+                            var decos = new TextDecorationCollection();
+                            if ((sf & 4) != 0) foreach (var d0 in TextDecorations.Underline) decos.Add(d0);
+                            if ((sf & 8) != 0) foreach (var d0 in TextDecorations.Strikethrough) decos.Add(d0);
+                            ft.SetTextDecorations(decos);
+                        }
                         var num = m.Columns[c].Type == "number" || (m.Columns[c].Type == "text" && !_g.IsCodeColumn(c) && LooksNumber(raw));
                         var tx = m.Columns[c].Center ? cx + (cw - ft.Width) / 2 : num ? cx + cw - ft.Width - 6 : cx + 6;
                         using (dc.PushClip(rect.Deflate(new Thickness(2, 0))))

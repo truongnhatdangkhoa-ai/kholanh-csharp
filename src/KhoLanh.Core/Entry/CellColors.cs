@@ -90,13 +90,15 @@ public static class CellColors
         foreach (var part in (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var i = part.LastIndexOf(':');
-            if (i > 0 && Hex(part[(i + 1)..]) is not null) d[part[..i]] = part[(i + 1)..];
+            if (i <= 0) continue;
+            var k = part[..i]; var v = part[(i + 1)..];
+            if (Hex(v) is not null || (IsStyle(k) && v == "1")) d[k] = v;
         }
         return d;
     }
 
     /// <summary>(mã cột, mã màu HTML) để vẽ / xuất Excel.</summary>
-    public static IEnumerable<(string Key, string Hex)> Parse(string? s) => Codes(s).Select(kv => (kv.Key, Hex(kv.Value)!));
+    public static IEnumerable<(string Key, string Hex)> Parse(string? s) => Codes(s).Select(kv => (kv.Key, Hex(kv.Value) ?? ""));
 
     public static string Join(Dictionary<string, string> d) => string.Join(",", d.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + ":" + kv.Value));
 
@@ -110,10 +112,34 @@ public static class CellColors
 
     /// <summary>1.290: MÀU CHỮ lưu cùng chuỗi, khóa = "t." + mã cột (vd "t.c1:r").</summary>
     public const string FgPrefix = "t.";
+    /// <summary>1.291: kiểu chữ như Excel — khóa "b." đậm · "i." nghiêng · "u." gạch chân · "s." gạch ngang + mã cột, giá trị "1".</summary>
+    public const string Bold = "b.", Italic = "i.", Underline = "u.", Strike = "s.";
+    public static bool IsStyle(string key) => key.Length > 2 && key[1] == '.' && "bius".Contains(key[0]);
+    public static bool Has(string? s, string prefix, string colKey) => Codes(s).TryGetValue(prefix + colKey, out var v) && v == "1";
+    /// <summary>Bật / tắt 1 kiểu chữ cho các cột <paramref name="keys"/> của một dòng.</summary>
+    public static string SetStyle(string? current, IEnumerable<string> keys, string prefix, bool on)
+    {
+        var d = Codes(current);
+        foreach (var k in keys) { if (on) d[prefix + k] = "1"; else d.Remove(prefix + k); }
+        return Join(d);
+    }
+    /// <summary>Cờ kiểu chữ của ô: 1 đậm · 2 nghiêng · 4 gạch chân · 8 gạch ngang.</summary>
+    public static int StyleFlags(string? s, string colKey)
+    {
+        if (string.IsNullOrEmpty(s)) return 0;
+        var d = Codes(s); var f = 0;
+        if (d.ContainsKey(Bold + colKey)) f |= 1;
+        if (d.ContainsKey(Italic + colKey)) f |= 2;
+        if (d.ContainsKey(Underline + colKey)) f |= 4;
+        if (d.ContainsKey(Strike + colKey)) f |= 8;
+        return f;
+    }
+    /// <summary>Đổi khóa mã cột nhưng giữ nguyên tiền tố kiểu (t. / b. / i. / u. / s.).</summary>
+    public static string Rekey(string key, string newCol) => (IsFg(key) || IsStyle(key)) ? key[..2] + newCol : newCol;
     public static string FgKey(string colKey) => FgPrefix + colKey;
     public static bool IsFg(string key) => key.StartsWith(FgPrefix, StringComparison.Ordinal);
-    /// <summary>Mã cột gốc của khóa nền hoặc khóa chữ.</summary>
-    public static string BaseKey(string key) => IsFg(key) ? key[FgPrefix.Length..] : key;
+    /// <summary>Mã cột gốc của khóa nền / màu chữ / kiểu chữ.</summary>
+    public static string BaseKey(string key) => IsFg(key) || IsStyle(key) ? key[2..] : key;
 
     /// <summary>Màu chữ (mã HTML) của ô theo cột, hoặc null.</summary>
     public static string? FgHex(string? s, string colKey) => Codes(s).TryGetValue(FgKey(colKey), out var code) ? Hex(code) : null;
