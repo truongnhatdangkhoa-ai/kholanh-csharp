@@ -396,6 +396,35 @@ public sealed class SheetGrid : UserControl
     }
     internal NumFmt.Cls FmtClass(int c) { EnsureFmt(); return c >= 0 && c < _fmtCls.Length ? _fmtCls[c] : NumFmt.Cls.None; }
 
+    // 1.293: lọc theo MÀU như Excel — mỗi cột giữ 1 màu nền hoặc 1 màu chữ ("" = không màu); lưu theo khóa cột
+    private readonly Dictionary<string, (bool Fg, string Key)> _colorF = new();
+    internal static string ColorKey(IBrush? b) => b is ISolidColorBrush sb && sb.Color.A > 0 ? $"#{sb.Color.R:X2}{sb.Color.G:X2}{sb.Color.B:X2}" : "";
+    internal (bool Fg, string Key)? ColorFilterOf(int c) => c >= 0 && c < Model.ColCount && _colorF.TryGetValue(FKey(Model.Columns[c], c), out var v) ? v : null;
+    public bool ColorFilterOn => _colorF.Count > 0;
+    /// <summary>Đặt / bỏ (key = null) lọc màu của cột.</summary>
+    public void SetColorFilter(int c, bool fg, string? key)
+    {
+        if (c < 0 || c >= Model.ColCount) return;
+        var k = FKey(Model.Columns[c], c);
+        if (key is null) _colorF.Remove(k); else _colorF[k] = (fg, key);
+        ApplyFilter();
+    }
+    private bool RowPassColor(int r, Dictionary<int, (bool Fg, string Key)> cf)
+    {
+        foreach (var (c, v) in cf)
+        {
+            var b = v.Fg ? CellForeground?.Invoke(r, c) : CellBackground?.Invoke(r, c);
+            if (ColorKey(b) != v.Key) return false;
+        }
+        return true;
+    }
+    private Dictionary<int, (bool Fg, string Key)> ColorByIndex()
+    {
+        var d = new Dictionary<int, (bool, string)>();
+        for (var c = 0; c < Model.ColCount; c++) if (_colorF.TryGetValue(FKey(Model.Columns[c], c), out var v)) d[c] = v;
+        return d;
+    }
+
     private Dictionary<int, ColumnFilter> FilterByIndex()
     {
         var d = new Dictionary<int, ColumnFilter>();
@@ -409,8 +438,10 @@ public sealed class SheetGrid : UserControl
         _sumDirty = true;
         var keepRow = Row; var keepAnchor = AnchorRow;
         var act = FilterByIndex();
-        _filterOn = act.Count > 0;
+        var cf = ColorByIndex();
+        _filterOn = act.Count > 0 || cf.Count > 0;
         _map = act.Count == 0 ? null : GridFilter.Rows(Model.RowCount, CellText, act);
+        if (cf.Count > 0) _map = (_map ?? (IEnumerable<int>)Enumerable.Range(0, Model.UsedRows())).Where(r => RowPassColor(r, cf)).ToList();
         _inv = null;
         var sc = SortCol;
         if (sc >= 0)
@@ -443,8 +474,8 @@ public sealed class SheetGrid : UserControl
 
     public void ClearFilters()
     {
-        if (_filters.Count == 0 && !_filterOn) return;
-        _filters.Clear(); HideFilterEditor(false);
+        if (_filters.Count == 0 && _colorF.Count == 0 && !_filterOn) return;
+        _filters.Clear(); _colorF.Clear(); HideFilterEditor(false);
         if (Model is not null) ApplyFilter();
     }
 
@@ -457,20 +488,25 @@ public sealed class SheetGrid : UserControl
         // Nạp dữ liệu mới / đổi số dòng → lọc lại (giữ bộ lọc của cột còn tồn tại); sửa ô thì giữ nguyên các dòng đang hiện như Excel.
         if (Model.Loads != _seenLoads || Model.RowCount != _seenRows)
         {
+            if (_colorF.Count > 0)
+            {
+                var ck = Model.Columns.Select(FKey).ToHashSet();
+                foreach (var k in _colorF.Keys.Where(k => !ck.Contains(k)).ToList()) _colorF.Remove(k);
+            }
             if (_filters.Count > 0)
             {
                 var keys = Model.Columns.Select(FKey).ToHashSet();
                 foreach (var k in _filters.Keys.Where(k => !keys.Contains(k)).ToList()) _filters.Remove(k);
             }
             _seenLoads = Model.Loads; _seenRows = Model.RowCount;
-            if (_sortKey is not null && _filters.Count == 0 && Model.Loads == _seenLoads && _map is not null && Model.RowCount > _seenRows)
+            if (_sortKey is not null && _filters.Count == 0 && _colorF.Count == 0 && Model.Loads == _seenLoads && _map is not null && Model.RowCount > _seenRows)
             {   // đang sắp xếp, chỉ thêm dòng mới (gõ tiếp cuối bảng): giữ nguyên thứ tự đang hiện, dòng mới nằm cuối — như Excel
                 for (var r = _seenRows; r < Model.RowCount; r++) _map.Add(r);
                 _inv = new int[Model.RowCount]; Array.Fill(_inv, -1);
                 for (var i = 0; i < _map.Count; i++) if (_map[i] >= 0 && _map[i] < _inv.Length) _inv[_map[i]] = i;
                 _seenRows = Model.RowCount; UpdateScroll(); Redraw(); return;
             }
-            if (_filters.Count > 0 || _map is not null || _sortKey is not null) { ApplyFilter(); return; }
+            if (_filters.Count > 0 || _colorF.Count > 0 || _map is not null || _sortKey is not null) { ApplyFilter(); return; }
         }
         UpdateScroll(); Redraw();
     }
@@ -516,6 +552,16 @@ public sealed class SheetGrid : UserControl
         var rows = GridFilter.Rows(Model.RowCount, CellText, others);   // phân tầng: chỉ giá trị còn lại sau các cột khác
         var tree = GridFilter.BuildTree(rows.Select(r => CellText(r, c)), col.Type == "date");
         var cur = FilterOf(c);
+        // 1.293: các màu có trong cột (theo các dòng còn lại sau lọc cột khác) để lọc theo màu như Excel
+        var bgs = new Dictionary<string, int>(); var fgs = new Dictionary<string, int>();
+        var seen = 0;
+        foreach (var r in rows)
+        {
+            if (++seen > 30000) break;
+            var kb = ColorKey(CellBackground?.Invoke(r, c)); bgs[kb] = bgs.GetValueOrDefault(kb) + 1;
+            var kf = ColorKey(CellForeground?.Invoke(r, c)); fgs[kf] = fgs.GetValueOrDefault(kf) + 1;
+        }
+        var colorNow = ColorFilterOf(c);
         // mở ngay dưới tiêu đề cột đó
         var fl = new Flyout
         {
@@ -525,7 +571,10 @@ public sealed class SheetGrid : UserControl
         };
         fl.Content = FilterMenu.Build(col.Header, tree, cur?.Allowed, (allowed, set) => { fl.Hide(); if (set) SetFilter(c, null, allowed, true); },
             () => { fl.Hide(); SetFilter(c, "", null, true); }, () => fl.Hide(),
-            Sortable ? d => { fl.Hide(); SetSort(c, d); } : null, SortCol == c ? _sortDesc : null);
+            Sortable ? d => { fl.Hide(); SetSort(c, d); } : null, SortCol == c ? _sortDesc : null,
+            (bgs.Count > 1 || colorNow is { Fg: false }) && CellBackground is not null ? bgs : null,
+            (fgs.Count > 1 || colorNow is { Fg: true }) && CellForeground is not null ? fgs : null,
+            colorNow, (fg, key) => { fl.Hide(); SetColorFilter(c, fg, key); });
         fl.ShowAt(_surface);
     }
 
@@ -613,6 +662,7 @@ public sealed class SheetGrid : UserControl
         g.SuggestionPicked += (r, c, it) => SuggestionPicked?.Invoke(r, c, it);
         g.CheckCol = CheckCol; g.RowChecks = RowChecks; g._ticks = _ticks; g._tickVer = _tickVer;   // cửa sổ lớn dùng chung dòng đã tích
         g.ChecksChanged += () => { _sumDirty = true; Redraw(); ChecksChanged?.Invoke(); };
+        foreach (var (k, v) in _colorF) g._colorF[k] = v;
         foreach (var (k, f) in _filters) g._filters[k] = new ColumnFilter { Text = f.Text, Allowed = f.Allowed is null ? null : new HashSet<string>(f.Allowed) };
         var title = LargeTitle ?? owner.Title ?? "Bảng";
         var close = new Button { Content = "Đóng", IsCancel = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
@@ -968,7 +1018,7 @@ public sealed class SheetGrid : UserControl
         if (Model.ReadOnly) return;
         var sel = Selection; var n = sel.Rows; var at = below ? sel.R2 + 1 : sel.R1;
         var col = VSel.C1; var offX = OffsetX; var top = TopRow;   // 1.248: chọn nguyên dòng thì Col = cột cuối → trước đây bảng cuộn ngang sang tận phải
-        if (_map is not null) { _sortKey = null; _filters.Clear(); HideFilterEditor(false); ApplyFilter(); top = TopRow; }
+        if (_map is not null) { _sortKey = null; _filters.Clear(); _colorF.Clear(); HideFilterEditor(false); ApplyFilter(); top = TopRow; }
         Model.InsertRows(at, n);
         KeepPlace(ToVisual(at), col, top, offX);
     }
