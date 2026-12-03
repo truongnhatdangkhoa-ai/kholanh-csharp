@@ -122,6 +122,54 @@ public class GopTrang248Tests : IDisposable
     public void Dispose() { SqliteConnection.ClearAllPools(); try { Directory.Delete(_dir, true); } catch { } }
 
     [Fact]
+    public void Gop_lai_cac_trang_da_gop_khong_loi_chi_so_298()
+    {
+        var e = _s.Entry;
+        var c1 = new List<GridColumn> { new("vt", "Vị trí", 100), new("sl", "Số lượng", 90, "number") };
+        var c2 = new List<GridColumn> { new("vt", "Vị trí", 100), new("sl", "Số lượng", 90, "number"), new("gc", "Ghi chú", 120) };
+        PageInfoX Mk(string n, List<GridColumn> c, string[] r) => new(e.Save(e.Create(n, new EntryService.Template("t", "t", c, false)), c, new List<string[]> { r }));
+        var a = Mk("A", c1, new[] { "E.01", "1", CellColors.Set("", new[] { "sl" }, CellColors.Palette[0].Code) }).P;
+        var b = Mk("B", c2, new[] { "E.02", "2", "x", "" }).P;
+        var m1 = e.Merge(new[] { a, b }, "A gộp");
+        var m2 = e.Merge(new[] { b, a }, "B gộp");
+        var all = e.Merge(new[] { m1, m2 }, "tất cả (gộp)");
+        Assert.Equal(4, all.Rows);
+        var all2 = e.Merge(new[] { all, m1, m2, a }, "lại");
+        Assert.True(all2.Rows >= 8);
+        e.ExportPages(Path.Combine(_dir, "g.xlsx"), new[] { all, all2 });
+        Assert.True(e.Split(all2).Count >= 2);
+    }
+    private record PageInfoX(EntryService.PageInfo P);
+
+    [Fact]
+    public void Gop_lai_trang_kiem_ke_da_gop_khong_loi_chi_so_298()
+    {
+        var e = _s.Entry;
+        var kk = e.Templates().First(x => x.Id == "kiem-ke");
+        var n = kk.Columns.Count;
+        EntryService.PageInfo Mk(string name, params string[][] rows)
+        {
+            var p = e.Create(name, kk);
+            return e.Save(p, p.Columns, rows.Select(r => { var a = new string[n + 1]; Array.Fill(a, ""); for (var i = 0; i < r.Length && i < n; i++) a[i] = r[i]; return a; }).ToList());
+        }
+        var a1 = Mk("Kho 2 E - 1", new[] { "E.01.1.1", "ABC", "", "10", "3" }, new[] { "E.01.1.2", "ABD", "", "5", "" });
+        var a2 = Mk("Kho 2 E - 2", new[] { "E.02.1.1", "ABC", "", "7", "" });
+        var a3 = Mk("Kho 2 F - 1", new[] { "F.01.1.1", "XYZ", "", "2", "" });
+        var a4 = Mk("Kho 2 F - 2", new[] { "F.02.1.1", "XYZ", "", "4", "1" });
+        var m1 = e.Merge(new[] { a1, a2 }, "E (gộp)");
+        var m2 = e.Merge(new[] { a3, a4 }, "F (gộp)");
+        var mm = e.Merge(new[] { m1, m2 }, "E F (gộp) (gộp)");
+        Assert.Equal(5, mm.Rows);
+        // người dùng tô cả dòng → cột ẩn «Nguồn gộp» cũng có màu
+        var mmRows = e.LoadWithColors(mm).Select(r => { var a = (string[])r.Clone(); a[^1] = CellColors.Set(a[^1], new[] { EntryService.GopKey, "c0" }, CellColors.Palette[0].Code); return (IReadOnlyList<string>)a; }).ToList();
+        mm = e.Save(mm, mm.Columns, mmRows);
+        var four = e.Merge(new[] { mm, m1, m2, a1 }, "bốn");
+        e.LoadWithColors(four);
+        e.ExportPages(Path.Combine(_dir, "k.xlsx"), new[] { mm, m1, m2, four });
+        Assert.True(e.Split(four).Count >= 2);
+    }
+
+    [Fact]
     public void Gop_trang_noi_dong_theo_thu_tu_giu_mau_va_xuat_moi_trang_1_sheet()
     {
         var e = _s.Entry;
