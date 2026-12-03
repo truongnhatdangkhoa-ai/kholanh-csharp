@@ -12,7 +12,7 @@
               <ComboBox x:Name="PageCombo" Width="300" PlaceholderText="(chưa có trang)" SelectionChanged="OnComboSelected"/>
               <Button x:Name="NewButton" Content="+ Trang mới" Click="OnNew"/>
               <Button x:Name="CloseButton" Content="✕ Đóng trang" Click="OnClosePage" ToolTip.Tip="Lưu (nếu có sửa) rồi đóng trang đang mở"/>
-              <TextBlock x:Name="SaveState" Classes="muted" FontSize="12" VerticalAlignment="Center"/>
+              <TextBlock x:Name="SaveState" Classes="muted" FontSize="12" VerticalAlignment="Center" MinWidth="110" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
             <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
               <Button x:Name="SaveButton" Content="Lưu (Ctrl+S)" Classes="primary" Click="OnSave"/>
@@ -36,13 +36,13 @@
             </WrapPanel>
           </Grid>
         </Border>
-        <Border DockPanel.Dock="Bottom" Padding="8,5" Margin="0,6,0,0">
+        <Border DockPanel.Dock="Bottom" Padding="8,5" Margin="0,6,0,0" MinHeight="34">
           <Grid ColumnDefinitions="*,Auto,Auto">
             <TextBlock x:Name="HintText" Classes="muted" FontSize="12" TextWrapping="Wrap"
                        Text="Gõ là sửa · F2 / nhấp đúp sửa tiếp · Enter / Tab di chuyển · Ctrl+C / Ctrl+V chép dán với Excel · Delete xóa · Ctrl+Z hoàn tác · Ctrl+D điền xuống · kéo ô vuông góc để điền (cột Vị trí tự tăng) · Ctrl + «+» chèn dòng dưới · Alt + Delete xóa dòng · Alt + con lăn phóng to app"/>
             <Button Grid.Column="1" x:Name="KkCheckButton" IsVisible="False" Padding="10,2" Margin="12,0,0,0" FontSize="12" VerticalAlignment="Center"
                     Click="OnKkNext" ToolTip.Tip="Kiểm tra trang kiểm kê (chỉ báo, không chặn lưu) — bấm để nhảy tới ô có vấn đề kế tiếp"/>
-            <TextBlock Grid.Column="2" x:Name="StatusText" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" x:Name="StatusText" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center" MinWidth="230" TextTrimming="CharacterEllipsis"/>
           </Grid>
         </Border>
         <Panel x:Name="GridHost">
