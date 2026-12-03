@@ -109,4 +109,19 @@ public class GridModelTests
         Assert.True(g.Redo());
         Assert.Equal("00,20,30,10,40", Order());
     }
+
+    [Fact]
+    public void Apply_order_ghi_thu_tu_sap_xep_vao_du_lieu_va_hoan_tac_292()
+    {
+        var g = Make(2, 5);   // cột 0 = 00,10,20,30,40
+        string Order() => string.Join(",", Enumerable.Range(0, g.RowCount).Select(r => g.Get(r, 0)));
+        var before = Order();
+        Assert.True(g.ApplyOrder(new[] { 4, 2, 0, 3, 1 }));
+        Assert.Equal("40,20,00,30,10", Order());
+        Assert.Equal("41", g.Get(0, 1));                       // cả dòng đi theo
+        Assert.False(g.ApplyOrder(new[] { 0, 1, 2, 3, 4 }));   // đã đúng thứ tự
+        Assert.False(g.ApplyOrder(new[] { 0, 0, 1 }));         // trùng → bỏ
+        Assert.True(g.Undo());
+        Assert.Equal(before, Order());
+    }
 }

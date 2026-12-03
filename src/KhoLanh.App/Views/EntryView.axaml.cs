@@ -95,6 +95,7 @@ public partial class EntryView : UserControl, IPage
         BuildMauTab();
         AttachedToVisualTree += (_, _) => LoadSuggestions();
         GridHost.Children.Add(_grid);
+        _grid.SortChanged += () => { if (_page is null || _model.ReadOnly) return; _dirty = true; SaveState.Text = "Chưa lưu…"; _autosave.Stop(); _autosave.Start(); };
         _model.Changed += () =>
         {
             if (_loading) return;
@@ -506,6 +507,7 @@ public partial class EntryView : UserControl, IPage
     {
         if (_page is null || _saving || !_dirty || _model.ReadOnly) { if (!quiet && _page is not null && !_dirty) SaveState.Text = $"Đã lưu {_page.UpdatedAt}"; return true; }
         _saving = true;
+        _grid.ApplySortToData();   // 1.292: đang sắp xếp (vd theo Vị trí) → ghi đúng thứ tự đang thấy vào trang
         var page = _page;
         var cols = PageCols.Select(c => c.Clone()).ToList();
         var rows = _model.Snapshot();
