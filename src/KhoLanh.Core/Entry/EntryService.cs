@@ -643,6 +643,63 @@ public sealed class EntryService
         return saved;
     }
 
+    /// <summary>1.299: dữ liệu gộp của mọi trang cùng một loại mẫu — cột «Trang nguồn» đứng cuối.</summary>
+    public record Aggregated(string TemplateId, List<GridColumn> Columns, List<string[]> Rows, int PageCount);
+    public const string SrcCol = "_trang";
+
+    /// <summary>
+    /// 1.299: «Bảng dữ liệu» — gộp số liệu của MỌI trang (chưa vào thùng rác) theo từng loại mẫu. Cột = hợp các cột (khớp mã cột, rồi tên cột);
+    /// dòng trống bỏ; dòng của trang gộp mà trang nguồn còn trong danh sách thì bỏ (đã tính ở trang nguồn, không đếm đôi).
+    /// Chỉ đọc — không ghi gì; công thức / tự điền lấy theo giá trị đã lưu.
+    /// </summary>
+    public List<Aggregated> AggregateByTemplate()
+    {
+        Require(Perm.View);
+        static string H(string s) => (s ?? "").Trim().ToLowerInvariant();
+        var pages = Pages(false).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ToList();
+        var live = pages.Select(p => p.Id).ToHashSet();
+        var result = new List<Aggregated>();
+        foreach (var g in pages.GroupBy(p => p.Template))
+        {
+            var cols = new List<GridColumn>(); var rows = new List<(Dictionary<int, string> cells, string src)>(); var used = 0;
+            foreach (var p in g)
+            {
+                var gopIdx = p.Columns.FindIndex(c => c.Key == GopKey);
+                var map = new int[p.Columns.Count];
+                for (var c = 0; c < p.Columns.Count; c++)
+                {
+                    var sc = p.Columns[c];
+                    if (sc.Key == GopKey || sc.Width == 0 && sc.Key.StartsWith('_')) { map[c] = -1; continue; }
+                    var i = cols.FindIndex(x => x.Key == sc.Key);
+                    if (i < 0) i = cols.FindIndex(x => H(x.Header) == H(sc.Header) && H(sc.Header).Length > 0);
+                    if (i < 0) { var nc = sc.Clone(); while (cols.Any(x => x.Key == nc.Key)) nc.Key += "_g"; cols.Add(nc); i = cols.Count - 1; }
+                    map[c] = i;
+                }
+                var any = false;
+                foreach (var r in LoadWithColors(p))
+                {
+                    if (r.Take(p.Columns.Count).All(string.IsNullOrWhiteSpace)) continue;
+                    if (gopIdx >= 0 && gopIdx < r.Length && live.Contains(r[gopIdx])) continue;   // dòng này đã có ở trang nguồn
+                    var cells = new Dictionary<int, string>();
+                    for (var c = 0; c < p.Columns.Count && c < r.Length; c++) if (map[c] >= 0 && !string.IsNullOrEmpty(r[c])) cells[map[c]] = r[c];
+                    rows.Add((cells, p.Name)); any = true;
+                }
+                if (any) used++;
+            }
+            if (rows.Count == 0) continue;
+            var outCols = cols.Select(c => c.Clone()).ToList();
+            outCols.Add(new GridColumn(SrcCol, "Trang nguồn", 200) { ReadOnly = true });
+            var data = rows.Select(x =>
+            {
+                var nr = new string[outCols.Count]; Array.Fill(nr, "");
+                foreach (var (c, v) in x.cells) nr[c] = v;
+                nr[outCols.Count - 1] = x.src; return nr;
+            }).ToList();
+            result.Add(new Aggregated(g.Key, outCols, data, used));
+        }
+        return result;
+    }
+
     /// <summary>
     /// 1.256: TÁCH trang đã gộp về các trang theo nguồn (cột ẩn <see cref="GopKey"/>; dòng thêm sau khi gộp đi theo dòng phía trên).
     /// Tên = tên trang gốc (còn trong danh sách / thùng rác) hoặc «tên trang gộp (phần n)»; bỏ cột trống hết trong phần đó (trừ cột công thức / tự điền).
