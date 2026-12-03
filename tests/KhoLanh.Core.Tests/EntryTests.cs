@@ -160,6 +160,9 @@ public class GopTrang248Tests : IDisposable
         var m2 = e.Merge(new[] { a3, a4 }, "F (gộp)");
         var mm = e.Merge(new[] { m1, m2 }, "E F (gộp) (gộp)");
         Assert.Equal(5, mm.Rows);
+        // người dùng tô cả dòng → cột ẩn «Nguồn gộp» cũng có màu
+        var mmRows = e.LoadWithColors(mm).Select(r => { var a = (string[])r.Clone(); a[^1] = CellColors.Set(a[^1], new[] { EntryService.GopKey, "c0" }, CellColors.Palette[0].Code); return (IReadOnlyList<string>)a; }).ToList();
+        mm = e.Save(mm, mm.Columns, mmRows);
         var four = e.Merge(new[] { mm, m1, m2, a1 }, "bốn");
         e.LoadWithColors(four);
         e.ExportPages(Path.Combine(_dir, "k.xlsx"), new[] { mm, m1, m2, four });

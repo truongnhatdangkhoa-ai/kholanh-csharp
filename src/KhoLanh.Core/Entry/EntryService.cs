@@ -618,7 +618,9 @@ public sealed class EntryService
                 for (var c = 0; c < p.Columns.Count && c < r.Length; c++) if (map[c] >= 0 && !string.IsNullOrEmpty(r[c])) cells[map[c]] = r[c];
                 if (r.Length > p.Columns.Count && r[p.Columns.Count] is { Length: > 0 } bg)
                 {   // màu ô theo mã cột — đổi sang mã cột của trang gộp
-                    var codes = CellColors.Codes(bg).Select(kv => (key: (p.Columns.FindIndex(x => x.Key == CellColors.BaseKey(kv.Key)) is var ci && ci >= 0 ? CellColors.Rekey(kv.Key, cols[map[ci]].Key) : kv.Key), code: kv.Value));
+                    // 1.298: tô cả dòng cũng tô cột ẩn «Nguồn gộp» (map = -1) → bỏ màu của cột đó, không văng «Index was out of range»
+                    var codes = CellColors.Codes(bg).Where(kv => !(p.Columns.FindIndex(x => x.Key == CellColors.BaseKey(kv.Key)) is var c0 && c0 >= 0 && map[c0] < 0))
+                        .Select(kv => (key: (p.Columns.FindIndex(x => x.Key == CellColors.BaseKey(kv.Key)) is var ci && ci >= 0 ? CellColors.Rekey(kv.Key, cols[map[ci]].Key) : kv.Key), code: kv.Value)).ToList();
                     foreach (var g in codes.GroupBy(x => x.code)) s2 = CellColors.Set(s2, g.Select(x => x.key).ToList(), g.Key);
                 }
                 rows.Add((cells, s2, gopIdx >= 0 && gopIdx < r.Length && r[gopIdx].Length > 0 ? r[gopIdx] : p.Id));
