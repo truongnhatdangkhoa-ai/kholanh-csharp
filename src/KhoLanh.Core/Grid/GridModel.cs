@@ -197,6 +197,31 @@ public sealed class GridModel
         return true;
     }
 
+    /// <summary>1.292: xếp lại các dòng theo <paramref name="order"/> (order[i] = dòng hiện tại sẽ đứng ở vị trí i; chỉ các dòng đầu, phần còn lại giữ).
+    /// Ghi chung 1 lần hoàn tác. Trả false khi không đổi gì.</summary>
+    public bool ApplyOrder(IReadOnlyList<int> order)
+    {
+        if (ReadOnly || order.Count == 0 || order.Count > _rows.Count) return false;
+        if (order.Any(x => x < 0 || x >= _rows.Count) || order.Distinct().Count() != order.Count) return false;
+        var old = _rows.Select(r => r.ToArray()).ToList();
+        var e = new Edit { RowsBefore = _rows.Count, RowsAfter = _rows.Count, ColsBefore = Columns.Count, ColsAfter = Columns.Count };
+        for (var i = 0; i < order.Count; i++)
+        {
+            var src = order[i];
+            if (src == i) continue;
+            for (var c = 0; c < Columns.Count; c++)
+            {
+                var b = c < old[i].Length ? old[i][c] ?? "" : ""; var a = c < old[src].Length ? old[src][c] ?? "" : "";
+                if (a == b) continue;
+                e.Cells.Add((i, c, b, a));
+                _rows[i][c] = a;
+            }
+        }
+        if (e.Cells.Count == 0) return false;
+        Push(e);
+        return true;
+    }
+
     public void DeleteRows(int from, int to)
     {
         if (ReadOnly) return;

@@ -250,9 +250,22 @@ public sealed class SheetGrid : UserControl
         if (_editing) Commit(0, 0);
         var k = FKey(Model.Columns[c], c);
         if (_sortKey == k) _sortDesc = !_sortDesc; else { _sortKey = k; _sortDesc = false; }
-        ApplyFilter();
+        ApplyFilter(); SortChanged?.Invoke();
     }
-    public void ClearSort() { if (_sortKey is null) return; _sortKey = null; _sortDesc = false; ApplyFilter(); }
+    public void ClearSort() { if (_sortKey is null) return; _sortKey = null; _sortDesc = false; ApplyFilter(); SortChanged?.Invoke(); }
+    /// <summary>1.292: sắp xếp vừa đổi (bấm tiêu đề / menu / bỏ sắp xếp).</summary>
+    public event Action? SortChanged;
+    public bool IsSorted => _sortKey is not null;
+    /// <summary>1.292: ghi thứ tự đang xếp vào chính dữ liệu (để lưu được) rồi bỏ trạng thái sắp xếp. Không làm khi đang lọc. Trả true nếu đã đổi thứ tự.</summary>
+    public bool ApplySortToData()
+    {
+        if (_sortKey is null || _filterOn || _map is null || Model.ReadOnly) return false;
+        if (_editing) Commit(0, 0);
+        var order = _map.Where(r => r >= 0 && r < Model.RowCount).Take(Model.UsedRows()).ToList();
+        var ok = Model.ApplyOrder(order);
+        _sortKey = null; _sortDesc = false; ApplyFilter();
+        return ok;
+    }
     /// <summary>1.94: co giãn cột vừa dữ liệu (bấm đúp viền phải tiêu đề cột, như Excel): rộng = chữ dài nhất của tiêu đề / các dòng đang hiện.</summary>
     public void AutoFitColumn(int c)
     {
@@ -337,7 +350,7 @@ public sealed class SheetGrid : UserControl
         if (_editing) Commit(0, 0);
         if (desc is null) { ClearSort(); return; }
         _sortKey = FKey(Model.Columns[c], c); _sortDesc = desc.Value;
-        ApplyFilter();
+        ApplyFilter(); SortChanged?.Invoke();
     }
     private bool _filterOn;
     public bool IsFiltered => _filterOn;
