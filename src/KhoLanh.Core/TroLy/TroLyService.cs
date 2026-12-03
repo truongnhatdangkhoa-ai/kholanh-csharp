@@ -559,7 +559,7 @@ public sealed partial class TroLyService
                 await Task.Delay(first, cts.Token);
                 while (!cts.IsCancellationRequested)
                 {
-                    try { if (CanUse) Scan(false); } catch { /* đang quét tay / lỗi: lượt sau quét lại */ }
+                    try { if (CanUse) { using (Services.LowPriority.Scope()) using (Perf.Measure("Nền: Trợ lý quét nhanh")) Scan(false); } } catch { /* đang quét tay / lỗi: lượt sau quét lại */ }
                     await Task.Delay(every, cts.Token);
                 }
             }

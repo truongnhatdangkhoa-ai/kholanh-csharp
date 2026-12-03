@@ -992,6 +992,32 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "perf2")
     }
     catch (Exception ex) { Console.WriteLine("[PERF2] bỏ NXT Bột/Sốt: " + ex.Message); }
     Console.WriteLine($"[PERF2] nạp {n} dòng mỗi module trong {sw0.Elapsed.TotalSeconds:0.0} s: An An {s.AnAn.D.Rows.Count} · vị trí {s.ViTri.Rows.Count}");
+    // KHOIDONG=<giây>: mô phỏng lúc mới mở app (cửa sổ chính thật + mọi việc nền) rồi ghi mọi lần luồng giao diện đứng > 150 ms
+    if (int.TryParse(Environment.GetEnvironmentVariable("KHOIDONG"), out var bootSec) && bootSec > 0)
+    {
+        KhoLanh.App.MainWindow.CacheEnabled = true;
+        var boot = new KhoLanh.App.MainWindow { Width = 1440, Height = 880, WindowState = WindowState.Normal };
+        boot.Show();
+        var t0b = System.Diagnostics.Stopwatch.StartNew(); double worst = 0, total = 0; var stalls = 0;
+        var last = t0b.Elapsed.TotalMilliseconds;
+        while (t0b.Elapsed.TotalSeconds < bootSec)
+        {
+            var a = t0b.Elapsed.TotalMilliseconds;
+            Dispatcher.UIThread.RunJobs(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); Dispatcher.UIThread.RunJobs();
+            var d = t0b.Elapsed.TotalMilliseconds - a;
+            if (d > 150) { stalls++; total += d; worst = Math.Max(worst, d); Console.WriteLine($"[KHOIDONG] t={a / 1000,6:0.0}s  đứng {d,6:0} ms"); }
+            Thread.Sleep(20);
+        }
+        Console.WriteLine($"[KHOIDONG] {bootSec} s đầu: {stalls} lần đứng > 150 ms, tổng {total:0} ms, dài nhất {worst:0} ms · đã nạp sẵn: {string.Join(",", boot.Preloaded)}");
+        {
+            var gb0 = GC.GetTotalAllocatedBytes(true); var gp0 = GC.GetTotalPauseDuration().TotalMilliseconds; var sws = System.Diagnostics.Stopwatch.StartNew();
+            try { var sr = s.TroLy.Scan(false); Console.WriteLine("[KHOIDONG] bước: " + string.Join(" | ", sr.Steps.Where(x => x.Ms > 30).Select(x => $"{x.Name} {x.Ms} ms"))); } catch (Exception ex) { Console.WriteLine("[KHOIDONG] Scan lỗi: " + ex.Message); }
+            Console.WriteLine($"[KHOIDONG] Trợ lý quét nhanh: {sws.Elapsed.TotalSeconds:0.0} s, cấp phát {(GC.GetTotalAllocatedBytes(true) - gb0) / 1048576} MB, GC dừng {GC.GetTotalPauseDuration().TotalMilliseconds - gp0:0} ms");
+            sws.Restart(); try { s.Backup.DailyAutoBackup(); } catch { }
+            Console.WriteLine($"[KHOIDONG] sao lưu hằng ngày: {sws.Elapsed.TotalSeconds:0.0} s");
+        }
+        s.Lan.Dispose(); return;
+    }
     KhoLanh.App.MainWindow.CacheEnabled = false;
     var all = new List<(double ms, string what)>();
     void Jobs2() { Dispatcher.UIThread.RunJobs(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); Dispatcher.UIThread.RunJobs(); }

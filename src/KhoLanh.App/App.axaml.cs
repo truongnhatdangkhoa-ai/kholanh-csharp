@@ -52,7 +52,7 @@ public partial class App : Application
             try
             {
                 InitServices(dataFolder);
-                StartPerf();
+                StartPerf(); StallWatch.Start();   // 1.287: ghi "Giao diện đứng" vào logs/cham.log
                 // Bản mới đã tải ngầm từ lần trước → áp dụng ngay trước khi hiện cửa sổ (không cần cài lại).
                 AppUpdater.Cleanup();
                 AppUpdater.Warmup();
@@ -85,7 +85,7 @@ public partial class App : Application
                 }
                 // Sao lưu mỗi ngày chạy NGẦM (trước 1.59 chép cả CSDL trước khi hiện màn hình đăng nhập).
                 var backup = Services.Backup;
-                _ = Task.Run(() => { try { backup.DailyAutoBackup(); } catch { /* sao lưu tự động lỗi không chặn mở app */ } });
+                _ = Task.Run(() => { try { using (KhoLanh.Core.Services.LowPriority.Scope()) using (KhoLanh.Core.TroLy.Perf.Measure("Nền: sao lưu hằng ngày")) backup.DailyAutoBackup(); } catch { /* sao lưu tự động lỗi không chặn mở app */ } });
                 WindowsStartup.Refresh();
                 StartLan(desktop);
                 ShowLogin(desktop);

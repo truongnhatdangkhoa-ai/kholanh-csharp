@@ -261,7 +261,7 @@ public partial class MainWindow : Window
         if (s.LuuTru.CanUse) { s.LuuTru.StartAuto(); Closed += (_, _) => s.LuuTru.StopAuto(); }
         if (s.DriveCaNhan.CanUse) { s.DriveCaNhan.StartAuto(); Closed += (_, _) => s.DriveCaNhan.StopAuto(); }
         // Trợ lý giai đoạn 5: mọi máy (mọi tài khoản) ghi ảnh chụp tình trạng lên database dùng chung — 2 phút sau khi mở rồi mỗi 15 phút
-        s.TroLy.StartStatus(TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(15)); Closed += (_, _) => s.TroLy.StopStatus();
+        s.TroLy.StartStatus(TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(15)); Closed += (_, _) => s.TroLy.StopStatus();
         StartPreload();   // 1.181: nạp sẵn trang hay mở lúc rảnh
         // 1.179: máy chủ ghi tình trạng hệ thống dùng chung (máy khác chỉ xem); thoát app → ghi dấu thoát / tắt theo lịch
         s.HeThong.Start(TimeSpan.FromSeconds(30)); Closed += (_, _) => { s.HeThong.Stop(); s.HeThong.PublishOnExit(); };
@@ -272,7 +272,7 @@ public partial class MainWindow : Window
             Closed += (_, _) => { s.TroLy.Scanned -= OnTroLyScanned; s.TroLy.StopAuto(); };
             // 1.102: lần mở đầu sau cập nhật → quét sớm (20 giây) để báo ngay lỗi do bản mới
             _justUpdated = App.NoteVersion();
-            s.TroLy.StartAuto(TimeSpan.FromSeconds(_justUpdated ? 20 : 90), TimeSpan.FromHours(6));
+            s.TroLy.StartAuto(TimeSpan.FromSeconds(_justUpdated ? 90 : 240), TimeSpan.FromHours(6));
             if (s.TroLy.Last is { } last) OnTroLyScanned(last);
         }
         // Số "Cần xử lý" của Danh mục mã hàng trên thanh menu: tính ngầm 30 giây sau khi mở app (như app cũ), rồi tự tính lại khi
@@ -280,7 +280,7 @@ public partial class MainWindow : Window
         if (s.Session.Can(KhoLanh.Core.DanhMuc.DanhMucService.PermKey))
         {
             var closedEarly = false; Closed += (_, _) => closedEarly = true;   // đăng xuất trong 30 s đầu: không khởi động bộ đếm trên cửa sổ đã đóng (chạy mãi, giữ cửa sổ cũ trong bộ nhớ)
-            Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (closedEarly) return; RefreshDmBadge(); _dmTimer.Start(); }, TimeSpan.FromSeconds(30));
+            Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (closedEarly) return; RefreshDmBadge(); _dmTimer.Start(); }, TimeSpan.FromSeconds(120));
             _dmTimer.Tick += (_, _) => RefreshDmBadge(onlyIfChanged: true);
             Closed += (_, _) => _dmTimer.Stop();
         }
@@ -519,6 +519,7 @@ public partial class MainWindow : Window
         _dmBusy = true;
         Task.Run(() =>
         {
+            using var _ = KhoLanh.Core.Services.LowPriority.Scope(); using var pm = KhoLanh.Core.TroLy.Perf.Measure("Nền: tính số Danh mục");
             var fp = KhoLanh.Core.DanhMuc.DanhMucService.Fingerprint(s.Modules.AllVersions());
             if (onlyIfChanged && fp == _dmPrint) return (int?)null;
             var d = new KhoLanh.Core.DanhMuc.DanhMucService(() => s.Lan, s.Session, s.Audit, () => null);
@@ -832,10 +833,10 @@ public partial class MainWindow : Window
     // giữ trong bộ giữ màn hình (1.72 / 1.136). Mở trang đó lần đầu = dùng lại trang đã giữ (nếu dữ liệu nó đọc chưa đổi) → gần như tức thì.
     // Mỗi lần chỉ dựng 1 trang, chỉ khi không có thao tác ≥ 2 giây và không có hộp thoại; settings ui_napsan = "0" để tắt.
     private readonly Panel _preHost = new() { IsVisible = false };
-    internal static TimeSpan PreloadStart = TimeSpan.FromSeconds(8);
-    internal static TimeSpan PreloadIdle = TimeSpan.FromSeconds(2);
+    internal static TimeSpan PreloadStart = TimeSpan.FromSeconds(45);   // 1.287: sau các việc nền đầu tiên (trước 8 s → giao diện đứng khi vừa mở)
+    internal static TimeSpan PreloadIdle = TimeSpan.FromSeconds(3);
     internal static TimeSpan PreloadHold = TimeSpan.FromSeconds(5);
-    internal const int PreloadMax = 4;
+    internal const int PreloadMax = 2;   // 1.287: mỗi trang dựng trên luồng giao diện — chỉ 2 trang hay mở nhất
     private static readonly string[] PreloadDefaults = { "m6", "m13", "m1", "m7" };
     private static readonly HashSet<string> PreloadSkip = new(StringComparer.Ordinal) { "lx", "users", "ketnoi", "dongbo", "backup", "audit", "troly", "hengio" };
     private DateTime _lastInput = DateTime.UtcNow;
@@ -936,6 +937,7 @@ public partial class MainWindow : Window
         var vers = DbVersions();
         Control page;
         lock (_deps) { _deps[key] = new HashSet<string>(StringComparer.Ordinal); _building = key; }
+        using var pmeasure = KhoLanh.Core.TroLy.Perf.Measure("Nạp sẵn trang " + key);
         try { page = item.Create(); }
         catch { lock (_deps) _deps.Remove(key); return null; }
         finally { lock (_deps) _building = null; }

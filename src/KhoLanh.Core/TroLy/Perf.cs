@@ -19,6 +19,10 @@ public static class Perf
 
     public sealed record Entry(DateTime At, string Op, string Detail, long Ms, int Rows, string Machine, string Version);
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _active = new();
+    /// <summary>1.287: tên các thao tác đang chạy (đo bằng <see cref="Measure"/>) — ghi kèm khi giao diện đứng để biết việc nền nào gây ra.</summary>
+    public static string ActiveOps() => string.Join(", ", _active.Where(x => x.Value > 0).Select(x => x.Key));
+
     public sealed class Scope : IDisposable
     {
         private readonly Stopwatch _sw = Stopwatch.StartNew();
@@ -26,12 +30,13 @@ public static class Perf
         public int Rows { get; set; }
         /// <summary>Chi tiết (đổi được trước khi kết thúc, vd ghi rõ phần nào tốn thời gian).</summary>
         public string Detail { get; set; }
-        internal Scope(string op, string detail) { _op = op; Detail = detail; }
+        internal Scope(string op, string detail) { _op = op; Detail = detail; _active.AddOrUpdate(op, 1, (_, n) => n + 1); }
         public long ElapsedMs => _sw.ElapsedMilliseconds;
         public void Dispose()
         {
             if (_done) return; _done = true;
             _sw.Stop();
+            _active.AddOrUpdate(_op, 0, (_, n) => Math.Max(0, n - 1));
             Record(_op, Detail, _sw.ElapsedMilliseconds, Rows);
             PerfMonitor.MarkOp(_op, _sw.ElapsedMilliseconds);   // 1.100: mọi lượt đồng bộ (kể cả nhanh) vào biểu đồ Hiệu năng
         }

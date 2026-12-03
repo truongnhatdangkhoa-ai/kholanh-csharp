@@ -153,7 +153,7 @@ public static class AppUpdater
             try { if (App.Services.Updates.Auto) await CheckAndStageAsync(quiet: true); }
             catch { /* tự động: lỗi thì im lặng, lần sau hỏi lại */ }
         }
-        DispatcherTimer.RunOnce(Tick, TimeSpan.FromSeconds(20));
+        DispatcherTimer.RunOnce(Tick, TimeSpan.FromSeconds(60));
         var t = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
         t.Tick += (_, _) => Tick();
         t.Start();

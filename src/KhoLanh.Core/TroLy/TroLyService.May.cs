@@ -105,7 +105,7 @@ public sealed partial class TroLyService
             try
             {
                 await Task.Delay(first, cts.Token);
-                while (!cts.IsCancellationRequested) { PublishStatus(); await Task.Delay(every, cts.Token); }
+                while (!cts.IsCancellationRequested) { using (Services.LowPriority.Scope()) using (Perf.Measure("Nền: Trợ lý ghi tình trạng")) PublishStatus(); await Task.Delay(every, cts.Token); }
             }
             catch (OperationCanceledException) { }
         });
