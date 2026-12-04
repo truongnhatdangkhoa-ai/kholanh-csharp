@@ -863,7 +863,7 @@ public partial class EntryView : UserControl, IPage
             var code = EntryRules.CodeCol(cols);
             foreach (var x in ch) if (x.c == code) _pending.Add(x.r);
         }
-        return EntryRules.Derive(cols, _model.Get, ch, Lookup, DateTime.Today, LoLookup);
+        return EntryRules.Derive(cols, _model.Get, ch, Lookup, DateTime.Today, LoLookup, _vtCodes);
     }
 
     /// <summary>1.115: kết quả kháng sinh vừa nạp → điền Đặc tính cho các dòng đã có lô mà Đặc tính còn trống.</summary>
