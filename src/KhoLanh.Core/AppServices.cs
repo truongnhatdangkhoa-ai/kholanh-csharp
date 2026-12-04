@@ -73,6 +73,8 @@ public class AppServices
     public PhoneSync.PhoneSyncService PhoneSync { get; }
     /// <summary>Tài khoản PC dùng trên điện thoại + quyền điện thoại riêng (1.76).</summary>
     public PhoneSync.PhoneAccounts PhoneAccounts { get; }
+    /// <summary>1.325: ghim / ẩn module theo tài khoản, đi theo tài khoản sang mọi máy.</summary>
+    public UserPrefs UserPrefs { get; }
 
     /// <summary>1.143: câu báo khi cài đặt máy bị mất / được khôi phục lúc mở app (rỗng = bình thường).</summary>
     public string SettingsNotice { get; private set; } = "";
@@ -161,6 +163,7 @@ public class AppServices
         Google = new GoogleSignIn(Settings);
         PhoneSync = new PhoneSync.PhoneSyncService(this);
         PhoneAccounts = new PhoneSync.PhoneAccounts(() => Lan, Session);
+        UserPrefs = new UserPrefs(() => Lan, Settings);
         Auth.PasswordSeen = PhoneAccounts.RememberPassword;   // 1.76: tài khoản PC dùng chung trên điện thoại
         LichXuat = new KhoLanh.Core.LichXuat.LichXuatService(() => Lan, Session, Audit, Settings, () => new PhieuKhoService(() => Lan, Session, Audit, new TongHopService(() => Lan, Session, Audit, Settings)));
         // 1.121: đệm thư lịch xuất đã đọc cạnh database (lượt quét sau chỉ tải thư mới)
