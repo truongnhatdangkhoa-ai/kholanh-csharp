@@ -75,6 +75,8 @@ public sealed class SheetGrid : UserControl
     public Func<int, int, IBrush?>? CellForeground { get; set; }
     /// <summary>1.73: chú thích khi rê chuột lên ô (dòng DỮ LIỆU, cột) — null = không có (vd Nhập liệu kiểm kê báo trùng / số lỗi).</summary>
     public Func<int, int, string?>? CellTip { get; set; }
+    /// <summary>1.323: biểu tượng «hộp có mũi tên đi ra» cạnh số dòng (dòng DỮ LIỆU) — trả chú thích khi rê chuột, null = không có biểu tượng (vd Bảng dữ liệu kiểm kê: dòng đã xuất).</summary>
+    public Func<int, string?>? RowMarkTip { get; set; }
     /// <summary>Dòng nào được cộng vào dòng Tổng cuối bảng (null = mọi dòng trừ dòng tổng có sẵn) — vd bảng có dòng nhóm + dòng chi tiết thì chỉ cộng dòng chi tiết.</summary>
     public Func<int, bool>? TotalsRowFilter { get; set; }
     /// <summary>Dòng tổng / nhóm (▾ ▸ "Tổng …") vẫn được cộng vào dòng Tổng — vd nhóm đang thu gọn chỉ còn dòng tổng nhóm.</summary>
@@ -1716,6 +1718,23 @@ public sealed class SheetGrid : UserControl
         private static readonly Typeface Face = new(FontFamily.Default, FontStyle.Normal, FontWeight.Medium);   // 1.167: chữ dữ liệu trong ô đậm thêm 1 chút (Inter Medium); tiêu đề cột / dòng đậm giữ nguyên
         private static readonly Typeface Bold = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
         private static readonly Typeface HeadFace = new(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);   // tiêu đề cột đậm, sẫm — dễ đọc (1.49)
+        private static readonly IBrush OutFg = AppTheme.Brush("#1F6FD6");
+        /// <summary>1.323: hộp + mũi tên đi ra (13 px) — dòng đã xuất.</summary>
+        private static void DrawOutBox(DrawingContext dc, double x, double y)
+        {
+            var pen = new Pen(OutFg, 1.4) { LineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+            var box = new StreamGeometry();
+            using (var c = box.Open())
+            {
+                c.BeginFigure(new Point(x + 8, y + 3), false);   // hộp hở bên phải-trên để mũi tên đi ra
+                c.LineTo(new Point(x + 1, y + 3)); c.LineTo(new Point(x + 1, y + 12)); c.LineTo(new Point(x + 10, y + 12)); c.LineTo(new Point(x + 10, y + 9));
+                c.EndFigure(false);
+            }
+            dc.DrawGeometry(null, pen, box);
+            dc.DrawLine(pen, new Point(x + 5, y + 8), new Point(x + 12, y + 1));
+            dc.DrawLine(pen, new Point(x + 8, y + 1), new Point(x + 12, y + 1));
+            dc.DrawLine(pen, new Point(x + 12, y + 1), new Point(x + 12, y + 5));
+        }
         private enum Drag { None, Cells, Rows, Cols, Resize, Fill, RowMove }
         private int _moveFrom = -1, _moveTo = -1; private double _moveY0;
         private int _fillR = -1, _fillC = -1;
@@ -1956,6 +1975,7 @@ public sealed class SheetGrid : UserControl
                     var mr = _g.ToModel(r);
                     var ft = new FormattedText((mr + 1).ToString(), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Face, 11.5, filtered ? Accent : HeadText);
                     dc.DrawText(ft, new Point(_g.NumW - ft.Width - 6, y + (rh - ft.Height) / 2));
+                    if (_g.RowMarkTip is { } rmt && mr < m.RowCount && rmt(mr) is not null) DrawOutBox(dc, 4, y + (rh - 13) / 2);
                     if (_g.HasCheck && mr < m.RowCount && !_g.IsRowLocked(mr)) DrawCheck(dc, new Point(_g.NumW + 5, y + (rh - 15) / 2), _g.IsChecked(mr));
                     dc.DrawLine(HeadLine, new Point(0, y + rh - 0.5), new Point(rhw, y + rh - 0.5));
                 }
@@ -2115,6 +2135,11 @@ public sealed class SheetGrid : UserControl
                 {
                     var (vr, vc) = _g.HitCell(p);
                     if (vr >= 0 && vr < _g.TotalRows && vc >= 0) { var mr = _g.ToModel(vr); if (mr < _g.Model.RowCount) tip = ct(mr, vc); }
+                }
+                if (tip is null && _g.RowMarkTip is { } rmt && p.Y >= _g.TopH && p.X < _g.NumW)
+                {
+                    var (vr2, _) = _g.HitCell(new Point(_g.RowHeadW + 1, p.Y));
+                    if (vr2 >= 0 && vr2 < _g.TotalRows) { var mr2 = _g.ToModel(vr2); if (mr2 < _g.Model.RowCount) tip = rmt(mr2); }
                 }
                 if (!Equals(ToolTip.GetTip(this), tip)) { ToolTip.SetTip(this, tip); ToolTip.SetIsOpen(this, tip is not null); }
                 return;
