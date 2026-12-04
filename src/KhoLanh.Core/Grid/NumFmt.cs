@@ -38,7 +38,8 @@ public static class NumFmt
 
     // 26/11: số âm rất nhỏ làm tròn ra -0 → .NET in "-0.00"; "+ 0.0" đổi -0 thành 0
     public static string Kg(double v) => (Math.Round(v, 2, MidpointRounding.AwayFromZero) + 0.0).ToString("#,0.00", Inv);
-    public static string Count(double v) => (Math.Round(v, 2, MidpointRounding.AwayFromZero) + 0.0).ToString("#,0.##", Inv);
+    // 1.303 (người dùng: "cột số lượng kiện / gói / bao… chỉ lấy số nguyên, số thập phân chỉ dành cho trọng lượng, net") — cả bảng trong app lẫn Excel (XlsxSoNguyen)
+    public static string Count(double v) => (Math.Round(v, 0, MidpointRounding.AwayFromZero) + 0.0).ToString("#,0", Inv);
     public static string Num(double v) => (Math.Round(v, 3, MidpointRounding.AwayFromZero) + 0.0).ToString("#,0.###", Inv);
     public static string Of(double v, Cls cls) => cls == Cls.Kg ? Kg(v) : cls == Cls.Count ? Count(v) : Num(v);
 

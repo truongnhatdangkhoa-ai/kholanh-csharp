@@ -47,7 +47,7 @@ public class XlsxHtmlTests : IDisposable
         var x = Path.Combine(_dir, "px.xlsx"); s.ViTri.ExportExcel(x, items, "PHIẾU THAY THÙNG", new DateTime(2026, 11, 20));
         var html = XlsxHtml.Render(x, "Phiếu");
         Assert.Contains("PHIẾU THAY THÙNG : 20/11/2026", html); Assert.Contains("TPC-ABC", html); Assert.Contains("A.02.01", html); Assert.Contains("Tổng (2 dòng)", html);
-        Assert.Contains("15.50", html);
+        Assert.Contains(">16<", html.Replace(" ", ""));   // 1.303: SL xuất số nguyên (15.5 → 16)
         Assert.Contains("font-family:'Times New Roman'", html);
     }
 }

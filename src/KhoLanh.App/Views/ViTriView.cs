@@ -366,7 +366,7 @@ public sealed partial class ViTriView : UserControl, IPage
         var xi = Svc.XuatGocInfo;
         _xMore.IsVisible = matched.Count > _xRows.Count; _xMore.Content = $"Hiện tất cả (còn {matched.Count - _xRows.Count:#,0} dòng)";
         var tongSl = matched.Sum(x => x.Sl); var tongNet = matched.Sum(x => x.Sl * x.Tl);   // tổng của TOÀN BỘ kết quả khớp (không chỉ phần bảng đang hiện)
-        _xInfo.Text = $"{(matched.Count > _xRows.Count ? $"{_xRows.Count:#,0} trong {matched.Count:#,0}" : $"{_xRows.Count:#,0}")} / {all.Count:#,0} dòng · Tổng SL xuất {tongSl.ToString("#,0.##", Ui.Vi)} · Net {tongNet.ToString("#,0.##", Ui.Vi)} kg" + (matched.Count > _xRows.Count ? " (toàn bộ kết quả; sắp xếp / lọc cột / dòng Tổng của bảng chỉ tính phần đang hiện)" : "") + $" · {_xRows.Where(x => x.Nguon == "app").Select(x => x.SlipId).Distinct().Count()} phiếu app"
+        _xInfo.Text = $"{(matched.Count > _xRows.Count ? $"{_xRows.Count:#,0} trong {matched.Count:#,0}" : $"{_xRows.Count:#,0}")} / {all.Count:#,0} dòng · Tổng SL xuất {KhoLanh.Core.Grid.NumFmt.Count(tongSl)} · Net {tongNet.ToString("#,0.##", Ui.Vi)} kg" + (matched.Count > _xRows.Count ? " (toàn bộ kết quả; sắp xếp / lọc cột / dòng Tổng của bảng chỉ tính phần đang hiện)" : "") + $" · {_xRows.Where(x => x.Nguon == "app").Select(x => x.SlipId).Distinct().Count()} phiếu app"
             + (Svc.XuatGoc.Count > 0 ? $" · Excel: {Svc.XuatGoc.Count:#,0} dòng {ViTriService.Dmy(xi.From)}–{ViTriService.Dmy(xi.To)}" : " · chưa nạp Excel kho gốc");
     }
 
