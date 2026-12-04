@@ -663,10 +663,10 @@ public sealed class EntryService
     /// dòng trống bỏ; dòng của trang gộp mà trang nguồn còn trong danh sách thì bỏ (đã tính ở trang nguồn, không đếm đôi).
     /// Chỉ đọc — không ghi gì; công thức / tự điền lấy theo giá trị đã lưu.
     /// </summary>
-    public List<Aggregated> AggregateByTemplate()
+    public List<Aggregated> AggregateByTemplate(Func<PageInfo, bool>? only = null)
     {
         Require(Perm.View);
-        var pages = Pages(false).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ToList();
+        var pages = Pages(false).Where(p => only is null || only(p)).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ToList();
         var live = pages.Select(p => p.Id).ToHashSet();
         var result = new List<Aggregated>();
         foreach (var g in pages.GroupBy(p => p.Template))

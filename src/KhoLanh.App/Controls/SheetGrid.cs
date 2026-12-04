@@ -935,7 +935,7 @@ public sealed class SheetGrid : UserControl
         foreach (var t in rs.Skip(1))
             for (var v = t.R1; v <= t.R2; v++)
             {
-                var m = ToModel(v); if (m < 0 || m >= Model.RowCount) continue;
+                var m = ToModel(v); if (m < 0) continue;   // 1.304: dòng trống cuối bảng (chưa có trong dữ liệu) vẫn nhận — SetCells tự thêm dòng
                 var sm = ToModel(src.R1 + (v - t.R1) % src.Rows);
                 for (var c = t.C1; c <= t.C2; c++)
                 {
@@ -1472,7 +1472,7 @@ public sealed class SheetGrid : UserControl
             {
                 var idx = (start + n) % (rows * cols); var v = idx / cols; var c = idx % cols;
                 if (!InScope(v, c) || Model.Columns[c].Width <= 0) continue;
-                var m = ToModel(v); if (m < 0 || m >= Model.RowCount) continue;
+                var m = ToModel(v); if (m < 0) continue;   // 1.304: dòng trống cuối bảng (chưa có trong dữ liệu) vẫn nhận — SetCells tự thêm dòng
                 if (Hit(Model.Get(m, c), q)) return (v, c);
             }
             return null;
@@ -1498,7 +1498,7 @@ public sealed class SheetGrid : UserControl
             var cells = new List<(int, int, string)>();
             for (var v = 0; v < VCount; v++)
             {
-                var m = ToModel(v); if (m < 0 || m >= Model.RowCount) continue;
+                var m = ToModel(v); if (m < 0) continue;   // 1.304: dòng trống cuối bảng (chưa có trong dữ liệu) vẫn nhận — SetCells tự thêm dòng
                 for (var c = 0; c < Model.ColCount; c++)
                 {
                     if (!InScope(v, c) || !Writable(c) || SoftLock?.Invoke(m, c) == true) continue;

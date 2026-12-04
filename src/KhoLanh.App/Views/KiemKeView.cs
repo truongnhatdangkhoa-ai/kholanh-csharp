@@ -43,8 +43,9 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
 
     // ---------- tab Số liệu kiểm kê
     private readonly StackPanel _pageList = new() { Spacing = 2 };
-    private readonly CheckBox _latest = new() { Content = "Chỉ lấy lần đếm mới nhất (cùng vị trí · mã · lô đếm ở 2 ngày)", FontSize = 12.5 };
-    private readonly TextBlock _pageInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+    private readonly CheckBox _latest = new() { Content = "Chỉ lấy lần đếm mới nhất", FontSize = 12.5 };
+    private readonly TextBlock _pageInfo = new() { FontSize = 12.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Tag = "keep" };
+    private readonly Button _pageBtn = new() { Content = "Trang ▾", VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _exInfo = new() { Spacing = 4 };
     private readonly CheckBox _gop = new() { Content = "Gộp theo mã", FontSize = 12.5, IsChecked = true };
     private readonly GridModel _xm = new() { ReadOnly = true };
@@ -264,13 +265,15 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         _tabs.SelectedIndex = TNhap;
         _entry.OpenAt(pageId, row);
     }
+    /// <summary>1.304: mở thẳng tab Nhập kiểm kê (khóa cũ "m6" của module Nhập liệu đã bỏ).</summary>
+    public void ShowNhap() { if (_tabs.Items.Count > TNhap) _tabs.SelectedIndex = TNhap; }
     /// <summary>1.302: module khác (Sơ đồ kho…) mở 1 trang kiểm kê → Kiểm kê › Nhập kiểm kê; không có quyền Kiểm kê thì mở Nhập liệu như cũ.</summary>
     public static async Task OpenPage(Control from, string pageId, int row)
     {
         var s = App.Services.Session;
         if (!s.Can(KhoLanh.Core.Entry.EntryService.PermKey)) { await Ui.Message(from, "Tài khoản không có quyền nhập số liệu kiểm kê (quyền Nhập liệu)."); return; }
-        if (s.Can(KiemKeService.PermKey)) { var kv = new KiemKeView(); MainWindow.Of(from)?.Show("m9", kv); kv.OpenEntry(pageId, row); return; }
-        var ev = new EntryView(); ev.OpenAt(pageId, row); MainWindow.Of(from)?.Show("m6", ev);
+        if (!s.Can(KiemKeService.PermKey)) { await Ui.Message(from, "Tài khoản chưa có quyền xem module Kiểm kê — nhờ Quản trị bật quyền Kiểm kê (Xem) để nhập số liệu kiểm kê."); return; }
+        var kv = new KiemKeView(); MainWindow.Of(from)?.Show("m9", kv); kv.OpenEntry(pageId, row);
     }
 
     /// <summary>1.228: nguồn tồn = file người dùng nạp (mẫu file Tồn kho An An) — chuyển từ chế độ Kiểm kê nhanh đã bỏ.</summary>
@@ -296,25 +299,34 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     // Tab Số liệu kiểm kê
     // =====================================================================================
 
+    // 1.304 (người dùng duyệt mẫu B https://claude.ai/artifact/3GyzyxoUsKBEjLHV81ABrJ): danh sách trang gói vào nút «Trang: n/m ▾» trên thanh công cụ
+    // (Flyout có ô tích + Chọn tất cả / Bỏ chọn), bảng số liệu rộng hết trang — trước cột trái 380 px.
     private Control BuildPages()
     {
-        var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 8, 0, 6) };
-        head.Children.Add(Label("Trang kiểm kê dùng làm số liệu tổng hợp", true, 14));
-        head.Children.Add(Muted("Các trang mẫu Kiểm kê (hoặc mẫu riêng có cột Mã hàng + Số thùng / Số kiện / Net). Đánh dấu các trang của kỳ kiểm kê này rồi bấm Áp dụng."));
-        var btns = new ToolRow { };
-        btns.Children.Add(Btn("Chọn tất cả", () => { foreach (var p in Svc.Pages) _pick.Add(p.Id); RenderPageList(); }));
-        btns.Children.Add(Btn("Bỏ chọn", () => { _pick.Clear(); RenderPageList(); }));
-        if (_edit) btns.Children.Add(Btn("✔ Áp dụng", async () => { var ids = _pick.ToList(); var latest = _latest.IsChecked == true; await Act(() => Svc.SetChosen(ids, latest), "Đã cập nhật số liệu kiểm kê"); }, primary: true));
-        head.Children.Add(btns); head.Children.Add(_latest); head.Children.Add(_pageInfo);
-        var left = new DockPanel(); DockPanel.SetDock(head, Dock.Top); left.Children.Add(head);
-        left.Children.Add(Framed(new ScrollViewer { Content = _pageList, Padding = new Thickness(6) }));
+        var all = Btn("Chọn tất cả", () => { foreach (var p in Svc.Pages) _pick.Add(p.Id); RenderPageList(); });
+        var none = Btn("Bỏ chọn", () => { _pick.Clear(); RenderPageList(); });
+        var fbtn = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }; fbtn.Children.Add(all); fbtn.Children.Add(none);
+        var fbody = new DockPanel { Width = 360 };
+        var fhead = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };
+        fhead.Children.Add(Label("Trang kiểm kê dùng làm số liệu tổng hợp", true, 13));
+        fhead.Children.Add(fbtn);
+        DockPanel.SetDock(fhead, Dock.Top); fbody.Children.Add(fhead);
+        fbody.Children.Add(new ScrollViewer { Content = _pageList, MaxHeight = 380, Padding = new Thickness(2, 0, 8, 0) });
+        var fly = new Flyout { Placement = Avalonia.Controls.PlacementMode.BottomEdgeAlignedLeft, Content = fbody };
+        _pageBtn.Flyout = fly;
+        ToolTip.SetTip(_pageBtn, "Chọn các trang của kỳ kiểm kê này rồi bấm Áp dụng. Trang mẫu Kiểm kê (hoặc mẫu riêng có cột Mã hàng + Số thùng / Số kiện / Net).");
+        ToolTip.SetTip(_latest, "Cùng vị trí · mã · lô đếm ở 2 ngày thì chỉ lấy lần đếm mới nhất");
+        _latest.IsCheckedChanged += (_, _) => { if (!_loading) PageInfo(); };
 
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
-        bar.Children.Add(Label("Số liệu đã chọn", true, 14)); bar.Children.Add(_gop);
+        bar.Children.Add(ToolRow.Pin(_pageBtn));
+        if (_edit) bar.Children.Add(ToolRow.Pin(Btn("✔ Áp dụng", async () => { var ids = _pick.ToList(); var latest = _latest.IsChecked == true; await Act(() => Svc.SetChosen(ids, latest), "Đã cập nhật số liệu kiểm kê"); }, primary: true)));
+        bar.Children.Add(ToolRow.Pin(_gop)); bar.Children.Add(ToolRow.Pin(_latest));
+        bar.Children.Add(ToolRow.Gap()); bar.Children.Add(ToolRow.Pin(_pageInfo));
         _gop.IsCheckedChanged += (_, _) => { if (!_loading) RenderLines(); };
         var rhead = new StackPanel(); rhead.Children.Add(bar); rhead.Children.Add(_exInfo);
-        var right = new DockPanel(); DockPanel.SetDock(rhead, Dock.Top); right.Children.Add(rhead); right.Children.Add(Framed(_xg));
-        return Split(left, right, "380,10,*");
+        var root = new DockPanel(); DockPanel.SetDock(rhead, Dock.Top); root.Children.Add(rhead); root.Children.Add(Framed(_xg));
+        return root;
     }
     private void RenderPages() { RenderPageList(); RenderLines(); }
     private void RenderPageList()
@@ -336,7 +348,9 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private void PageInfo()
     {
         var changed = !_pick.SetEquals(Svc.Chosen) || (_latest.IsChecked == true) != Svc.LatestOnly;
-        _pageInfo.Text = $"Đã đánh dấu {_pick.Count} / {Svc.Pages.Count} trang" + (changed ? " — chưa áp dụng" : "");
+        _pageBtn.Content = $"Trang: {_pick.Count}/{Svc.Pages.Count} đã chọn ▾";
+        _pageInfo.Text = changed ? "Đã đổi trang / cách lấy số — chưa áp dụng" : "";
+        _pageInfo.IsVisible = changed;
         _pageInfo.Foreground = changed ? Warn : null;
     }
     private void RenderLines()
