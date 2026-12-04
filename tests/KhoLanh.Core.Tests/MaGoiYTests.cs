@@ -75,9 +75,27 @@ public class MaGoiYTests
 
         // không có size đúng 4 số → tìm như thường (chứa chuỗi)
         Assert.Equal("PBXPICYESGR005060JYB1", Assert.Single(MaGoiY.Search(all, "5060")).Ma);
-        // mã chỉ có trong danh mục: không gợi ý, vẫn tự điền / không lạ
-        Assert.Empty(MaGoiY.Search(all, "PRHL"));
+        // mã chỉ có trong danh mục: không có mã tồn nào khớp thì gợi ý từ danh mục (1.308); vẫn tự điền / không lạ
+        Assert.Equal("PRHLBTNXTPR000050IME1", Assert.Single(MaGoiY.Search(all, "PRHL")).Ma);
         Assert.Contains("PRHLBTNXTPR000050IME1", MaGoiY.Known(all));
         Assert.Equal("PTO 50/60", MaGoiY.Lookup(all)["PCTOICYUBER005060LDD1"].Ten);
+    }
+
+    [Fact]
+    public void Khong_co_trong_ton_thi_goi_y_tu_danh_muc_ton_van_duoc_uu_tien_308()
+    {
+        var anAn = new[] { new GsRow { Src = "M01", Ma = "VRHLBTNXXXTGS0050IME1", Ten = "Tôm BTP", Size = "50", Ton = 4 } };
+        var cat = new[] { ("VRHLBTNXXXTGS0030IME1", "Tôm BTP TGS 30"), ("VRHLBTNXXXTGS0050IME1", "BTP TGS 50") };
+        var seg = new Dictionary<int, Dictionary<string, string>> { [8] = new() { ["0030"] = "30" } };
+        var all = MaGoiY.Build(anAn, cat, seg);
+
+        // "TGS0030" không có tồn → lấy từ danh mục (trước đây không gợi ý gì; còn bị nhánh nhãn "TGS 30" nuốt)
+        var hit = MaGoiY.Search(all, "TGS0030");
+        Assert.Equal("VRHLBTNXXXTGS0030IME1", Assert.Single(hit).Ma);
+        Assert.Equal("30", hit[0].Size);                                        // ánh xạ Size theo Mã hóa sản phẩm
+        Assert.Equal("Tôm BTP TGS 30", MaGoiY.Lookup(all)["VRHLBTNXXXTGS0030IME1"].Ten);
+        // có tồn → chỉ mã tồn (mã danh mục gần giống không chen vào)
+        Assert.Equal("VRHLBTNXXXTGS0050IME1", Assert.Single(MaGoiY.Search(all, "TGS0050")).Ma);
+        Assert.Equal("VRHLBTNXXXTGS0050IME1", Assert.Single(MaGoiY.Search(all, "TGS")).Ma);
     }
 }
