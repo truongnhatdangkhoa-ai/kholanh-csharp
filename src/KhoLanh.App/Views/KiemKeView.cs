@@ -37,7 +37,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private readonly bool _edit, _export;
     private bool _loading;
     private readonly TextBlock _status = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _info = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _info = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Tag = "keep" };
     private readonly Border _lockBar = new() { Background = AppTheme.Brush("#FFF4CC"), BorderBrush = AppTheme.Brush("#E8C766"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), Margin = new Thickness(0, 6, 0, 0), IsVisible = false };
     internal readonly TabControl _tabs;
 
@@ -139,9 +139,13 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         tools.Children.Add(Btn("⟳ Tải lại", async () => await LoadAsync()));
         if (_export) tools.Children.Add(Btn("Xuất báo cáo Excel", async () => await ExportReport(), tip: "Đối chiếu An An, kế toán, chi tiết kiểm kê, theo vị trí — mỗi phần 1 sheet"));
         var row = new DockPanel(); DockPanel.SetDock(tools, Dock.Right); row.Children.Add(tools);
-        var left = new StackPanel(); left.Children.Add(_info); left.Children.Add(_status); row.Children.Add(left);
+        var left = new StackPanel(); left.Children.Add(_status); row.Children.Add(left);
         var top = new StackPanel { Spacing = 2 }; top.Children.Add(row); top.Children.Add(_lockBar);
-        var root = new DockPanel(); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top); root.Children.Add(_tabs);
+        // 1.313: dòng thông tin xuống đáy trang (ở thanh đầu bị nút Tải lại / Xuất báo cáo chiếm chỗ nên cắt «chưa…»)
+        var infoBar = new Border { Padding = new Thickness(10, 4), Child = _info };
+        infoBar.Classes.Add("muted");
+        DockPanel.SetDock(infoBar, Dock.Bottom);
+        var root = new DockPanel(); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top); root.Children.Add(infoBar); root.Children.Add(_tabs);
         Content = root;
         _tabs.SelectedIndex = _entry is not null ? TNhap : TSo; _prevTab = _tabs.SelectedIndex;
         AttachedToVisualTree += async (_, _) => { if (!Ui.SkipReload(this)) await LoadAsync(); };   // 1.136: quay lại trang dữ liệu chưa đổi → không đọc lại
