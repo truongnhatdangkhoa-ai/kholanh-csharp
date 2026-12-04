@@ -138,6 +138,20 @@ public partial class EntryView
         // 1.320: sửa ô ở Bảng dữ liệu cũng tự điền / chuẩn hóa như Bảng nhập liệu (vị trí gõ tắt «E.09.2.2» → «TG2.E.09.2.2», mã → Size / TL, ngày, công thức)
         _bdlModel.Derive = ch => EntryRules.Derive(cols, _bdlModel.Get, ch.Where(x => x.c < cols.Count).ToList(), Lookup, DateTime.Today, LoLookup, _vtCodes);
         _bdlGrid.SpareRows = 0;
+        // 1.321: mã dạng gói (Quy cách ở Sơ đồ kho) ghi thêm số kiện sau Số lượng — «144 (24 kiện)»; chỉ HIỂN THỊ, giá trị lưu / cộng tổng vẫn là số gói
+        var cSl = cols.FindIndex(x => x.Header.Trim().Equals("Số lượng", StringComparison.OrdinalIgnoreCase));
+        var cMa = cols.FindIndex(x => x.Header.Trim().Equals("Mã hàng", StringComparison.OrdinalIgnoreCase));
+        _bdlGrid.Display = cSl < 0 || cMa < 0 ? null : (r, c, raw) =>
+        {
+            if (c != cSl) return raw;
+            try
+            {
+                if (!double.TryParse(raw?.Trim().Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n)) return raw ?? "";
+                var t = App.Services.SoDo.KienText(_bdlModel.Get(r, cMa) ?? "", n);
+                return t.Length == 0 ? raw ?? "" : raw + " " + t;
+            }
+            catch { return raw ?? ""; }
+        };
         BdlRefreshState();
         var warn = a.DupPositions > 0 ? $" · ⚠ {a.DupPositions} vị trí trùng giữa các trang (dòng vàng)" : "";
         _bdlInfo.Text = $"{_bdlShown.Count} dòng từ {a.PageCount} trang{warn} · bấm đúp dòng để mở đúng chỗ ở trang nguồn";

@@ -159,6 +159,14 @@ public static class SoDoCore
     public sealed class Qc { public string Dv = "kiện"; public int Gk; public bool Saved; public string Ts = ""; }
     public static bool HasQc(Qc? q) => q is { Saved: true } && (q.Dv != "gói" || q.Gk >= 1);
     public static double KienOf(double sl, Qc? q) => q is { Dv: "gói", Gk: >= 1 } ? sl / q.Gk : sl;
+    /// <summary>1.321: "(24 kiện)" hoặc "(4 kiện + 3 gói)" cho SL nguyên của mã gói đã có quy cách; còn lại "".</summary>
+    public static string KienText(double sl, Qc? q)
+    {
+        if (q is not { Dv: "gói", Gk: >= 1 } || sl <= 0 || sl != Math.Floor(sl)) return "";
+        long n = (long)sl, k = n / q.Gk, r = n % q.Gk;
+        if (k == 0) return $"(0 kiện + {r} gói)";
+        return r == 0 ? $"({k:N0} kiện)" : $"({k:N0} kiện + {r} gói)";
+    }
     /// <summary>Gợi ý quy cách từ tên: "(1.8 kg x 6 gói)" → (1.8, 6, "1.8kg x6").</summary>
     public static (double Kg, int Gk, string Text)? GoiY(string? ten)
     {
