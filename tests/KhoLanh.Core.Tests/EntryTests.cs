@@ -158,14 +158,79 @@ public class GopTrang248Tests : IDisposable
         Assert.Equal(3, m1.Rows.Count);                    // trang gộp không đếm đôi vì A, B còn trong danh sách
         Assert.Equal(2, m1.PageCount);
         Assert.Contains(m1.Columns, c => c.Key == "gc");   // hợp cột
-        Assert.Equal("Trang nguồn", m1.Columns[^1].Header);
-        Assert.Equal(new[] { "A", "A", "B" }, m1.Rows.Select(r => r[^1]).ToArray());
+        Assert.Equal("Trang nguồn", m1.Columns[0].Header);
+        Assert.Equal(new[] { "A", "A", "B" }, m1.Rows.Select(r => r[0]).ToArray());
         Assert.Single(agg.Single(x => x.TemplateId == "m2").Rows);
         // xóa trang nguồn → dòng của trang gộp hiện lại
         e.Delete(a.Id); e.Delete(b.Id);
         var after = e.AggregateByTemplate().Single(x => x.TemplateId == "m1");
         Assert.Equal(3, after.Rows.Count);
-        Assert.All(after.Rows, r => Assert.Equal(gop.Name, r[^1]));
+        Assert.All(after.Rows, r => Assert.Equal(gop.Name, r[0]));
+    }
+
+    [Fact]
+    public void Bang_du_lieu_kiem_ke_du_cot_mau_va_trang_nguon_dung_dau_309()
+    {
+        var e = _s.Entry;
+        var kk = e.Templates().First(x => x.Id == "kiem-ke");
+        var p = e.Create("Kho 2 E - 1", kk);
+        e.Save(p, p.Columns, new List<IReadOnlyList<string>> { Enumerable.Range(0, kk.Columns.Count + 1).Select(i => i == 0 ? "E.01.1.1" : "").ToArray() });
+        var a = e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single();
+        Assert.Equal(EntryService.SrcCol, a.Columns[0].Key);                 // Trang nguồn đứng đầu — luôn thấy khi bảng rộng
+        Assert.Equal(kk.Columns.Select(c => c.Header), a.Columns.Skip(1).Take(kk.Columns.Count).Select(c => c.Header));   // đủ cột như mẫu, đúng thứ tự
+        Assert.Equal("Kho 2 E - 1", a.Rows[0][0]);
+        Assert.Equal("E.01.1.1", a.Rows[0][1]);
+    }
+
+    [Fact]
+    public void Bang_du_lieu_bao_trung_vi_tri_giua_cac_trang_va_nho_nguon_310()
+    {
+        var e = _s.Entry;
+        var kk = e.Templates().First(x => x.Id == "kiem-ke");
+        var n = kk.Columns.Count;
+        EntryService.PageInfo Mk(string name, params string[][] rows)
+        {
+            var p = e.Create(name, kk);
+            return e.Save(p, p.Columns, rows.Select(r => { var a = new string[n + 1]; Array.Fill(a, ""); for (var i = 0; i < r.Length && i < n; i++) a[i] = r[i]; return a; }).ToList());
+        }
+        var p1 = Mk("T1", new[] { "E.01.1.1", "A1" }, new[] { "E.01.1.2", "A2" }, new[] { "E.01.1.2", "A3" });   // cùng vị trí 2 dòng TRONG 1 trang → không báo
+        var p2 = Mk("T2", new[] { "", "" }, new[] { "e.01.1.1", "B1" });   // dòng 2 (chỉ số 1) trùng E.01.1.1 của T1
+        var a = e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single();
+        Assert.Equal(1, a.DupPositions);
+        var w = a.Columns.FindIndex(c => c.Key == EntryService.WarnCol);
+        var hit = a.Rows.Select((r, i) => (r, i)).Where(x => x.r[w].Length > 0).ToList();
+        Assert.Equal(2, hit.Count);
+        Assert.Contains("T2", hit.First(x => x.r[0] == "T1").r[w]);
+        Assert.Contains("T1", hit.First(x => x.r[0] == "T2").r[w]);
+        var o = a.Origin[hit.First(x => x.r[0] == "T2").i];
+        Assert.Equal((p2.Id, 1), o);   // nhảy đúng dòng 1 của T2
+    }
+
+    [Fact]
+    public void Sua_tren_Bang_du_lieu_ghi_nguoc_ve_trang_nguon_va_khong_de_ban_da_doi_311()
+    {
+        var e = _s.Entry;
+        var kk = e.Templates().First(x => x.Id == "kiem-ke");
+        var n = kk.Columns.Count;
+        EntryService.PageInfo Mk(string name, params string[][] rows)
+        {
+            var p = e.Create(name, kk);
+            return e.Save(p, p.Columns, rows.Select(r => { var a = new string[n + 1]; Array.Fill(a, ""); for (var i = 0; i < r.Length && i < n; i++) a[i] = r[i]; return a; }).ToList());
+        }
+        var p1 = Mk("T1", new[] { "E.01.1.1", "A1", "", "10", "5" });
+        var p2 = Mk("T2", new[] { "E.02.1.1", "B1", "", "10", "7" });
+        var a = e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single();
+        int Col(string h) => a.Columns.FindIndex(c => c.Header == h);
+        var sl = Col("Số lượng"); var net = Col("Tổng Net(kg)");
+        var i2 = a.Rows.FindIndex(r => r[0] == "T2");
+        var ok = e.ApplyEdits(a, new[] { new EntryService.CellEdit(p2.Id, a.Origin[i2].Row, sl, "7", "9") });
+        Assert.Equal(1, ok.Cells);
+        Assert.Equal("9", e.LoadWithColors(e.Pages().Single(x => x.Id == p2.Id))[0][e.Pages().Single(x => x.Id == p2.Id).Columns.FindIndex(c => c.Header == "Số lượng")]);
+        Assert.Equal("90", e.LoadWithColors(e.Pages().Single(x => x.Id == p2.Id))[0][e.Pages().Single(x => x.Id == p2.Id).Columns.FindIndex(c => c.Header == "Tổng Net(kg)")]);   // công thức tính lại
+        Assert.Equal("5", e.LoadWithColors(e.Pages().Single(x => x.Id == p1.Id))[0][e.Pages().Single(x => x.Id == p1.Id).Columns.FindIndex(c => c.Header == "Số lượng")]);     // trang khác giữ nguyên
+        // giá trị cũ không còn khớp (đã đổi ở trang nguồn) → không ghi đè
+        var bad = e.ApplyEdits(a, new[] { new EntryService.CellEdit(p2.Id, a.Origin[i2].Row, sl, "7", "99") });
+        Assert.Equal(0, bad.Cells); Assert.Single(bad.Conflicts);
     }
 
     [Fact]

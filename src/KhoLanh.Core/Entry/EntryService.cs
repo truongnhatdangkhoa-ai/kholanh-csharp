@@ -655,8 +655,14 @@ public sealed class EntryService
     }
 
     /// <summary>1.299: dữ liệu gộp của mọi trang cùng một loại mẫu — cột «Trang nguồn» đứng cuối.</summary>
-    public record Aggregated(string TemplateId, List<GridColumn> Columns, List<string[]> Rows, int PageCount);
-    public const string SrcCol = "_trang";
+    public record Aggregated(string TemplateId, List<GridColumn> Columns, List<string[]> Rows, int PageCount)
+    {
+        /// <summary>1.310: nguồn của từng dòng (song song <see cref="Rows"/>) — mã trang + số dòng (từ 0) trong trang đó, để mở đúng chỗ.</summary>
+        public List<(string PageId, int Row)> Origin { get; init; } = new();
+        /// <summary>Số vị trí trùng giữa các trang khác nhau (0 = không có cột cảnh báo).</summary>
+        public int DupPositions { get; init; }
+    }
+    public const string SrcCol = "_trang", WarnCol = "_canhbao";
 
     /// <summary>
     /// 1.299: «Bảng dữ liệu» — gộp số liệu của MỌI trang (chưa vào thùng rác) theo từng loại mẫu. Cột = hợp các cột (khớp mã cột, rồi tên cột);
@@ -671,7 +677,7 @@ public sealed class EntryService
         var result = new List<Aggregated>();
         foreach (var g in pages.GroupBy(p => p.Template))
         {
-            var cols = new List<GridColumn>(); var rows = new List<(Dictionary<int, string> cells, string src)>(); var used = 0;
+            var cols = new List<GridColumn>(); var rows = new List<(Dictionary<int, string> cells, string src, string pid, int ri)>(); var used = 0;
             foreach (var p in g)
             {
                 var gopIdx = p.Columns.FindIndex(c => c.Key == GopKey);
@@ -685,28 +691,83 @@ public sealed class EntryService
                     map[c] = i;
                 }
                 var any = false;
+                var ri = -1;
                 foreach (var r in LoadWithColors(p))
                 {
+                    ri++;
                     if (r.Take(p.Columns.Count).All(string.IsNullOrWhiteSpace)) continue;
                     if (gopIdx >= 0 && gopIdx < r.Length && live.Contains(r[gopIdx])) continue;   // dòng này đã có ở trang nguồn
                     var cells = new Dictionary<int, string>();
                     for (var c = 0; c < p.Columns.Count && c < r.Length; c++) if (map[c] >= 0 && !string.IsNullOrEmpty(r[c])) cells[map[c]] = r[c];
-                    rows.Add((cells, p.Name)); any = true;
+                    rows.Add((cells, p.Name, p.Id, ri)); any = true;
                 }
                 if (any) used++;
             }
             if (rows.Count == 0) continue;
-            var outCols = cols.Select(c => c.Clone()).ToList();
-            outCols.Add(new GridColumn(SrcCol, "Trang nguồn", 200) { ReadOnly = true });
+            // 1.309: «Trang nguồn» đứng ĐẦU (bảng gộp rộng hơn màn hình — để cuối thì phải cuộn ngang mới thấy, như thiếu cột)
+            var outCols = new List<GridColumn> { new(SrcCol, "Trang nguồn", 170) { ReadOnly = true } };
+            outCols.AddRange(cols.Select(c => c.Clone()));
             var data = rows.Select(x =>
             {
-                var nr = new string[outCols.Count]; Array.Fill(nr, "");
-                foreach (var (c, v) in x.cells) nr[c] = v;
-                nr[outCols.Count - 1] = x.src; return nr;
+                var nr = new string[outCols.Count + 1]; Array.Fill(nr, "");
+                foreach (var (c, v) in x.cells) nr[c + 1] = v;
+                nr[0] = x.src; return nr;
             }).ToList();
-            result.Add(new Aggregated(g.Key, outCols, data, used));
+            // 1.310: cảnh báo cùng Vị trí xuất hiện ở ≥ 2 TRANG khác nhau (nhập trùng giữa các file); cùng vị trí nhiều dòng trong 1 trang thì không báo
+            var dups = 0;
+            if (KiemKe.KiemKeCore.PageCols(outCols.Select(c => c.Header)).TryGetValue("vt", out var vt))
+            {
+                string Key(string[] r) => (r[vt] ?? "").Replace(" ", "").ToUpperInvariant();
+                var byPos = Enumerable.Range(0, data.Count).Where(i => Key(data[i]).Length > 0).GroupBy(i => Key(data[i]))
+                    .Where(gp => gp.Select(i => rows[i].pid).Distinct().Count() > 1).ToList();
+                dups = byPos.Count;
+                outCols.Add(new GridColumn(WarnCol, "Cảnh báo", 260) { ReadOnly = true });
+                foreach (var gp in byPos)
+                    foreach (var i in gp)
+                        data[i][^1] = "⚠ Trùng vị trí với: " + string.Join("; ", gp.Where(j => rows[j].pid != rows[i].pid).GroupBy(j => rows[j].pid).Select(h => $"{rows[h.First()].src} (dòng {string.Join(", ", h.Take(3).Select(j => rows[j].ri + 1))}{(h.Count() > 3 ? "…" : "")})").Take(3));
+            }
+            if (data.Count > 0 && data[0].Length != outCols.Count) data = data.Select(r => r[..outCols.Count]).ToList();
+            result.Add(new Aggregated(g.Key, outCols, data, used) { Origin = rows.Select(x => (x.pid, x.ri)).ToList(), DupPositions = dups });
         }
         return result;
+    }
+
+    /// <summary>1.311: một ô sửa trên Bảng dữ liệu — mã trang + dòng (từ 0) trong trang + cột của <see cref="Aggregated.Columns"/> + giá trị cũ / mới.</summary>
+    public record CellEdit(string PageId, int Row, int Col, string Old, string New);
+    public record ApplyResult(int Cells, List<string> Pages, List<string> Conflicts);
+
+    /// <summary>
+    /// 1.311: GHI NGƯỢC các ô đã sửa ở Bảng dữ liệu về đúng trang nguồn. Mỗi ô chỉ ghi khi giá trị hiện tại ở trang vẫn là <c>Old</c>
+    /// (trang đã bị sửa nơi khác → ghi vào danh sách xung đột, không đè); cột Trang nguồn / Cảnh báo / công thức bỏ qua. Mỗi trang lưu 1 lần (công thức tính lại).
+    /// </summary>
+    public ApplyResult ApplyEdits(Aggregated a, IReadOnlyList<CellEdit> edits)
+    {
+        Require(Perm.Edit);
+        var all = Pages(false).ToDictionary(p => p.Id);
+        var conflicts = new List<string>(); var pages = new List<string>(); var cells = 0;
+        foreach (var g in edits.GroupBy(e => e.PageId))
+        {
+            if (!all.TryGetValue(g.Key, out var p)) { conflicts.Add($"Trang đã bị xóa ({g.Count()} ô)"); continue; }
+            var rows = LoadWithColors(p);
+            var bh = ByHeader(p);
+            var map = p.Columns.Select(sc => sc.Key == GopKey ? -1 : MatchCol(a.Columns, sc, bh)).ToArray();
+            var changed = false;
+            foreach (var e in g)
+            {
+                if (e.Col < 0 || e.Col >= a.Columns.Count || a.Columns[e.Col].Key is SrcCol or WarnCol) continue;
+                var pc = Array.IndexOf(map, e.Col);
+                if (pc < 0) { conflicts.Add($"{p.Name} dòng {e.Row + 1}: trang không có cột «{a.Columns[e.Col].Header}»"); continue; }
+                if (p.Columns[pc].Formula.Length > 0) continue;
+                if (e.Row < 0 || e.Row >= rows.Count) { conflicts.Add($"{p.Name} dòng {e.Row + 1}: dòng không còn"); continue; }
+                if ((rows[e.Row][pc] ?? "") != (e.Old ?? "")) { conflicts.Add($"{p.Name} dòng {e.Row + 1} «{a.Columns[e.Col].Header}»: đã đổi ở trang nguồn (đang là «{rows[e.Row][pc]}»)"); continue; }
+                rows[e.Row][pc] = e.New; cells++; changed = true;
+            }
+            if (!changed) continue;
+            Save(p, p.Columns, rows.Select(r => (IReadOnlyList<string>)r).ToList());
+            pages.Add(p.Name);
+        }
+        if (cells > 0) _audit.Log(_session.Username, "Nhập liệu: sửa trên Bảng dữ liệu", $"{cells} ô → {string.Join(", ", pages)}");
+        return new ApplyResult(cells, pages, conflicts);
     }
 
     /// <summary>
