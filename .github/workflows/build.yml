@@ -32,6 +32,10 @@ jobs:
         env:
           SHOTS_ONLY: napsan
           NAPSAN_ROWS: "4000"
+      - name: Kiểm tra kéo điền xuống dòng trống (1.307)
+        run: dotnet run -c Release --project tools/Screenshots -- keodien-out
+        env:
+          SHOTS_ONLY: keodien307
       - name: Kiểm tra Apps Script tài khoản dùng chung
         run: node tests/apps-script/kiem-tra.js
       - name: Đóng gói Windows (1 file .exe nén, không cần cài .NET)
