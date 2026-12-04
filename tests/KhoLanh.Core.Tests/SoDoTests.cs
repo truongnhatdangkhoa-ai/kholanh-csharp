@@ -352,6 +352,30 @@ public class SoDoTests : IDisposable
     }
 
     [Fact]
+    public void Trang_kiem_ke_da_tao_khong_doi_khi_ton_vi_tri_va_phieu_xuat_thay_doi_313()
+    {
+        // 1 chiều: tạo trang xong thì lưu phiếu xuất / nạp lại tồn vị trí KHÔNG được đổi số trong trang kiểm kê.
+        Seed(Base()); Small();
+        var page = Sd.ToNhapLieu("TG1", "A", 1);
+        var before = _s.Entry.Load(page).Select(r => string.Join("|", r)).ToList();
+        Assert.Contains(before, r => r.Contains("|50|"));
+
+        _s.Lan.Write(ViTriService.Db, new Dictionary<string, JsonArray?> { [ViTriService.SheetMeta] = new JsonArray(new JsonObject { ["data"] = "__JSON__{}" }) });
+        var vt = new ViTriService(() => _s.Lan, _s.Session, _s.Audit); vt.Load();
+        var i = vt.Rows.FindIndex(r => r.Sl == 50);
+        Assert.True(i >= 0, "rows=" + vt.Rows.Count + " " + string.Join(";", vt.Rows.Select(r => r.Sl + "@" + r.Vt)));
+        vt.CreateSlip(new List<ViTriService.Pick> { new(i, 50) }, false, "xuất xả", DateTime.Today.AddDays(1), "phiếu ngày mai");
+        Assert.Equal(0, vt.Rows[i].Sl);                      // tồn vị trí đã trừ về 0
+
+        Seed(Base(bSl: 1));                                   // nạp lại tồn khác hẳn
+        Sd.Load();
+
+        var after = _s.Entry.Load(page).Select(r => string.Join("|", r)).ToList();
+        Assert.Equal(before, after);                          // trang kiểm kê giữ nguyên
+        Assert.Equal(before, _s.Entry.Load(_s.Entry.Pages().Single(x => x.Id == page.Id)).Select(r => string.Join("|", r)).ToList());
+    }
+
+    [Fact]
     public void Nhap_lieu_round_trip_and_review()
     {
         Seed(Base()); Small();
