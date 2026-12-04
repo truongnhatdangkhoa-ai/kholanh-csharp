@@ -787,9 +787,9 @@ public partial class MainWindow : Window
         {
             // chỉ nhận dạng thường gặp: DockPanel { phần trên Dock=Top, TabControl } ở sát đầu trang
             if (tc.GetVisualParent() is not DockPanel par || par.TranslatePoint(new Point(0, 0), root) is not { Y: < 6 }) { TitleOnly(); return; }
-            var others = par.Children.Where(c => c != tc && c.IsVisible).ToList();
+            var others = par.Children.Where(c => c != tc && c.IsVisible && DockPanel.GetDock(c) != Dock.Bottom).ToList();   // 1.314: phần Dock.Bottom (vd dòng thông tin Kiểm kê) ở yên, không cản việc kéo tab lên
             if (others.Any(c => DockPanel.GetDock(c) != Dock.Top || c.Bounds.Height > 48)) { TitleOnly(); return; }
-            foreach (var c in par.Children.Where(c => c != tc).ToList())
+            foreach (var c in par.Children.Where(c => c != tc && DockPanel.GetDock(c) != Dock.Bottom).ToList())
             {
                 _lifted.Add((par, par.Children.IndexOf(c), c, c.Margin));
                 par.Children.Remove(c);
