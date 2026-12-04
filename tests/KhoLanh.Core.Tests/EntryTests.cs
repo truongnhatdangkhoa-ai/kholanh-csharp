@@ -158,14 +158,14 @@ public class GopTrang248Tests : IDisposable
         Assert.Equal(3, m1.Rows.Count);                    // trang gộp không đếm đôi vì A, B còn trong danh sách
         Assert.Equal(2, m1.PageCount);
         Assert.Contains(m1.Columns, c => c.Key == "gc");   // hợp cột
-        Assert.Equal("Trang nguồn", m1.Columns[0].Header);
-        Assert.Equal(new[] { "A", "A", "B" }, m1.Rows.Select(r => r[0]).ToArray());
+        Assert.Equal("Trang nguồn", m1.Columns[^1].Header);
+        Assert.Equal(new[] { "A", "A", "B" }, m1.Rows.Select(r => r[^1]).ToArray());
         Assert.Single(agg.Single(x => x.TemplateId == "m2").Rows);
         // xóa trang nguồn → dòng của trang gộp hiện lại
         e.Delete(a.Id); e.Delete(b.Id);
         var after = e.AggregateByTemplate().Single(x => x.TemplateId == "m1");
         Assert.Equal(3, after.Rows.Count);
-        Assert.All(after.Rows, r => Assert.Equal(gop.Name, r[0]));
+        Assert.All(after.Rows, r => Assert.Equal(gop.Name, r[^1]));
     }
 
     [Fact]
@@ -176,10 +176,10 @@ public class GopTrang248Tests : IDisposable
         var p = e.Create("Kho 2 E - 1", kk);
         e.Save(p, p.Columns, new List<IReadOnlyList<string>> { Enumerable.Range(0, kk.Columns.Count + 1).Select(i => i == 0 ? "E.01.1.1" : "").ToArray() });
         var a = e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single();
-        Assert.Equal(EntryService.SrcCol, a.Columns[0].Key);                 // Trang nguồn đứng đầu — luôn thấy khi bảng rộng
-        Assert.Equal(kk.Columns.Select(c => c.Header), a.Columns.Skip(1).Take(kk.Columns.Count).Select(c => c.Header));   // đủ cột như mẫu, đúng thứ tự
-        Assert.Equal("Kho 2 E - 1", a.Rows[0][0]);
-        Assert.Equal("E.01.1.1", a.Rows[0][1]);
+        Assert.Equal(EntryService.SrcCol, a.Columns[^1].Key);                 // 1.317: Trang nguồn nằm CUỐI bảng
+        Assert.Equal(kk.Columns.Select(c => c.Header), a.Columns.Take(kk.Columns.Count).Select(c => c.Header));   // đủ cột như mẫu, đúng thứ tự
+        Assert.Equal("Kho 2 E - 1", a.Rows[0][^1]);
+        Assert.Equal("E.01.1.1", a.Rows[0][0]);
     }
 
     [Fact]
@@ -200,10 +200,19 @@ public class GopTrang248Tests : IDisposable
         var w = a.Columns.FindIndex(c => c.Key == EntryService.WarnCol);
         var hit = a.Rows.Select((r, i) => (r, i)).Where(x => x.r[w].Length > 0).ToList();
         Assert.Equal(2, hit.Count);
-        Assert.Contains("T2", hit.First(x => x.r[0] == "T1").r[w]);
-        Assert.Contains("T1", hit.First(x => x.r[0] == "T2").r[w]);
-        var o = a.Origin[hit.First(x => x.r[0] == "T2").i];
+        Assert.Contains("T2", hit.First(x => x.r[^1] == "T1").r[w]);
+        Assert.Contains("T1", hit.First(x => x.r[^1] == "T2").r[w]);
+        var o = a.Origin[hit.First(x => x.r[^1] == "T2").i];
         Assert.Equal((p2.Id, 1), o);   // nhảy đúng dòng 1 của T2
+    }
+
+    [Fact]
+    public void Go_tat_ngay_3_12_thanh_ngay_day_du_317()
+    {
+        var t = new DateTime(2026, 12, 4);
+        Assert.Equal("03/12/2026", EntryRules.NormNgay("3.12", t)); Assert.Equal("03/12/2026", EntryRules.NormNgay("3/12", t));
+        Assert.Equal("03/12/2026", EntryRules.NormNgay("3-12", t)); Assert.Equal("03/12/2025", EntryRules.NormNgay("3.12.25", t));
+        Assert.Equal("31/02", EntryRules.NormNgay("31/02", t)); Assert.Equal("abc", EntryRules.NormNgay("abc", t));
     }
 
     [Fact]
@@ -219,13 +228,19 @@ public class GopTrang248Tests : IDisposable
         EntryService.PageInfo Mk(string name, string vt, string rem, string nhap, string xuat)
         {
             var p = e.Create(name, kk);
-            var a = new string[n + 1]; Array.Fill(a, ""); a[0] = vt; a[cRem] = rem; a[cIn] = nhap; a[cOut] = xuat;
+            var a = new string[n + 1]; Array.Fill(a, ""); a[0] = vt; a[1] = "X1"; a[cRem] = rem; a[cIn] = nhap; a[cOut] = xuat;
             return e.Save(p, p.Columns, new List<string[]> { a });
         }
         Mk("A", "E.01.1.1", "0", "02/12/2026", "03/12/2026");   // xuất hết ngày 3
         Mk("B", "E.01.1.1", "50", "03/12/2026", "");           // nhập mới ngày 3
         Assert.Equal(0, e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single().DupPositions);
         Mk("C", "E.01.1.1", "50", "03/12/2026", "");           // còn hàng cùng lúc → trùng thật
+        Assert.Equal(1, e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single().DupPositions);
+        // 1.317: dòng chỉ có vị trí, trống mã hàng → không tính trùng
+        var pe = e.Create("D", kk); var d = new string[n + 1]; Array.Fill(d, ""); d[0] = "E.09.1.1";
+        e.Save(pe, pe.Columns, new List<string[]> { d });
+        var pf = e.Create("E", kk); var f = new string[n + 1]; Array.Fill(f, ""); f[0] = "E.09.1.1";
+        e.Save(pf, pf.Columns, new List<string[]> { f });
         Assert.Equal(1, e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single().DupPositions);
     }
 
@@ -245,7 +260,7 @@ public class GopTrang248Tests : IDisposable
         var a = e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single();
         int Col(string h) => a.Columns.FindIndex(c => c.Header == h);
         var sl = Col("Số lượng"); var net = Col("Tổng Net(kg)");
-        var i2 = a.Rows.FindIndex(r => r[0] == "T2");
+        var i2 = a.Rows.FindIndex(r => r[^1] == "T2");
         var ok = e.ApplyEdits(a, new[] { new EntryService.CellEdit(p2.Id, a.Origin[i2].Row, sl, "7", "9") });
         Assert.Equal(1, ok.Cells);
         Assert.Equal("9", e.LoadWithColors(e.Pages().Single(x => x.Id == p2.Id))[0][e.Pages().Single(x => x.Id == p2.Id).Columns.FindIndex(c => c.Header == "Số lượng")]);

@@ -183,6 +183,22 @@ public static class EntryRules
         return s[..m.Index] + $"{d:00}.{mo:00}.{y}" + s[(m.Index + m.Length)..];
     }
 
+    /// <summary>1.317: gõ tắt ngày trong ô ngày: "3.12" / "3/12" / "3-12" → "03/12/2026" (năm hiện tại), "3.12.26" → "03/12/2026". Không phải ngày → giữ nguyên.</summary>
+    public static string NormNgay(string? text, DateTime today)
+    {
+        var s = (text ?? "").Trim();
+        var m = System.Text.RegularExpressions.Regex.Match(s, @"^(\d{1,2})\s*[./\-]\s*(\d{1,2})(?:\s*[./\-]\s*(\d{4}|\d{2}))?$");
+        if (!m.Success) return text ?? "";
+        int d = int.Parse(m.Groups[1].Value), mo = int.Parse(m.Groups[2].Value);
+        var y = today.Year;
+        if (m.Groups[3].Success) { y = int.Parse(m.Groups[3].Value); if (y < 100) y += 2000; }
+        if (mo < 1 || mo > 12 || d < 1 || d > DateTime.DaysInMonth(y, mo)) return text ?? "";
+        return $"{d:00}/{mo:00}/{y}";
+    }
+
+    /// <summary>Cột ngày: kiểu «date» hoặc tiêu đề bắt đầu bằng «Ngày».</summary>
+    public static bool IsDateCol(GridColumn c) => c.Type == "date" || GridFilter.Fold(c.Header).Trim().StartsWith("ngay");
+
     /// <summary>Cột số lượng xuất (Số lượng xuất / SL xuất / Số kiện xuất).</summary>
     public static int XuatQtyCol(IReadOnlyList<GridColumn> cols)
     {
@@ -276,6 +292,13 @@ public static class EntryRules
             {
                 var raw = Get(loAny); var norm = NormLo(raw, today);
                 if (norm != raw) Set(loAny, norm);
+            }
+
+            // 2a'. (1.317) gõ tắt ngày ở mọi cột ngày
+            foreach (var dc in userChanged) if (dc < cols.Count && IsDateCol(cols[dc]) && cols[dc].Formula.Length == 0)
+            {
+                var raw = Get(dc); var norm = NormNgay(raw, today);
+                if (norm != raw) Set(dc, norm);
             }
 
             // 2b. (1.115) đổi lô → Đặc tính = kết quả kháng sinh của lô (như phiếu xuất nội địa); lô không tra được → bỏ giá trị của lô cũ
