@@ -1060,6 +1060,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
 
     private async Task Pull(CancellationToken ct, bool full)
     {
+        using var _sy = SyncScope();
         using var _perf = KhoLanh.Core.TroLy.Perf.Measure("Đồng bộ LAN", full ? "tải lại toàn bộ" : "nhận thay đổi");
         if (_server is not { } n) return;
         _lastPull = DateTime.Now;
@@ -1324,6 +1325,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
     /// <summary>Gửi sổ chờ lên máy chủ để gộp.</summary>
     private async Task Flush(CancellationToken ct)
     {
+        using var _sy = SyncScope();
         if (_server is not { } n) return;
         var rows = Batch(PendingRows());
         if (rows.Count == 0) return;
@@ -1576,6 +1578,30 @@ public sealed partial class LanService : ISheetSource, IDisposable
 
     /// <summary>1.176: máy ở NGOÀI mạng kho, không có Internet tới máy chủ (settings <c>lan_ngoai_kho</c> = "1"): làm ngoại tuyến có chủ ý —
     /// không báo lỗi đỏ, không tự thử đường Internet; vẫn giữ sổ chờ và tự nối + gộp khi tìm thấy máy chủ trong mạng kho.</summary>
+    // 1.326: cờ "đang đồng bộ" (Pull / Flush đang chạy) — chỉ báo khi kéo dài hơn 1 giây để nhãn không nhấp nháy
+    private int _syncN; private long _syncSince;
+    public bool Syncing => Volatile.Read(ref _syncN) > 0 && DateTime.UtcNow.Ticks - Interlocked.Read(ref _syncSince) > TimeSpan.TicksPerSecond;
+    private IDisposable SyncScope()
+    {
+        if (Interlocked.Increment(ref _syncN) == 1) Interlocked.Exchange(ref _syncSince, DateTime.UtcNow.Ticks);
+        return new SyncEnd(this);
+    }
+    private sealed class SyncEnd : IDisposable
+    {
+        private LanService? _s; public SyncEnd(LanService s) { _s = s; }
+        public void Dispose() { if (Interlocked.Exchange(ref _s, null) is { } s) Interlocked.Decrement(ref s._syncN); }
+    }
+
+    /// <summary>Số xung đột còn chờ chọn (đếm nhanh, không đọc dữ liệu).</summary>
+    public int ConflictCount() { try { using var c = _db.Open(); return (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM lan_conflicts WHERE status IN ('cho','gop')"); } catch { return 0; } }
+
+    /// <summary>Trạng thái đồng bộ gọn (xem <see cref="SyncStatus"/>).</summary>
+    public SyncStatus.Result SyncState()
+    {
+        var (l, n) = Serving ? MachinesByWay() : (new List<Seen>(), new List<Seen>());
+        return SyncStatus.Decide(new SyncStatus.Input(Enabled, Online, Serving, AwayMode, Syncing, _frozen, Enabled ? PendingCount() : 0, Enabled ? ConflictCount() : 0, LastSyncedAt, Via, l.Count + n.Count));
+    }
+
     public bool AwayMode => _settings.Get("lan_ngoai_kho") == "1";
     public void SetAwayMode(bool on) { _settings.Set("lan_ngoai_kho", on ? "1" : ""); _lastTry = DateTime.MinValue; Raise(); }
 

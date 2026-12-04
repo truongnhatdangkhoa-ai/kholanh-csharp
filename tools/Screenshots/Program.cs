@@ -1167,6 +1167,21 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v225")
     Snap(hw, "v225-lich-xuat-trong-ngay");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v225) — ĐẠT: " : "Xong (v225) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.326: SHOTS_ONLY=dongbo326 — nhãn trạng thái đồng bộ trên thanh menu (máy đơn: "Đã lưu trên máy này") + Trung tâm đồng bộ (bấm nhãn).
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dongbo326")
+{
+    var ok = true;
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P(40);
+    var lbl = hw.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Name == "LanLabel");
+    Console.WriteLine($"[dongbo326] nhãn: \"{lbl?.Text}\"");
+    if (lbl is null || string.IsNullOrEmpty(lbl.Text)) { Console.WriteLine("[dongbo326] LỖI: không có nhãn trạng thái đồng bộ"); ok = false; }
+    Snap(hw, "dongbo326-nhan-may-don");
+    var pill = hw.GetVisualDescendants().OfType<Button>().First(b => b.Name == "LanPill");
+    pill.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(30);
+    Snap(hw, "dongbo326-trung-tam");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (dongbo326) — ĐẠT: " : "Xong (dongbo326) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.148: SHOTS_ONLY=v248 — nút "Đã có List" / "Đã có phiếu" ở Lịch xuất trong ngày: dấu tích xanh lá (#1E7B4A). Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v248")
 {

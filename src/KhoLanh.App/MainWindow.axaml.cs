@@ -9,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using KhoLanh.App.Controls;
 using KhoLanh.App.Views;
+using KhoLanh.Core.Lan;
 using KhoLanh.Core.Models;
 using KhoLanh.Core.Services;
 
@@ -340,23 +341,85 @@ public partial class MainWindow : Window
     private readonly Avalonia.Threading.DispatcherTimer _lanTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private void OnLanChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(ShowLan);
 
-    /// <summary>Dấu chấm trạng thái LAN trên thanh menu: xanh = nối tốt / đang làm máy chủ, cam = làm riêng (mất máy chủ) hoặc đang chuyển.</summary>
+    /// <summary>1.326: nhãn trạng thái đồng bộ trên thanh menu (5 mức + máy đơn, <see cref="SyncStatus"/>); bấm = Trung tâm đồng bộ.</summary>
     private void ShowLan()
     {
         ChayAn.Sync();   // 1.129: vừa nhận / trả vai máy chủ → thêm / bỏ biểu tượng khay
         var lan = App.Services.Lan;
-        LanPill.IsVisible = lan.Enabled;
-        if (!lan.Enabled) return;
-        // 1.65: chỉ còn dấu chấm (xanh = có kết nối, đỏ = mất máy chủ / làm riêng); chữ trạng thái chuyển vào chú thích khi rê chuột.
-        LanDot.Fill = AppTheme.Brush(lan.Health == 2 ? "#E5534B" : lan.Health == 3 ? "#8A97A6" : "#3FB950");
-        ToolTip.SetTip(LanPill, lan.Short + "\n" + (lan.Health == 3
-            ? "Máy ở ngoài mạng kho: làm việc ngoại tuyến, thay đổi được giữ lại và tự gửi khi máy về mạng kho."
-            : lan.Health == 2
-            ? "Không nối được máy chủ: vẫn làm việc bình thường trên dữ liệu của máy này; có máy chủ lại sẽ tự gửi lên và gộp."
-            : "Đang dùng chung dữ liệu qua mạng LAN." + (lan.LastSync.Length > 0 ? "\n" + lan.LastSync : "")));
+        var st = lan.SyncState();
+        LanPill.IsVisible = true;
+        LanDot.Fill = AppTheme.Brush(st.Muc switch { "ok" => "#1E7B4A", "warn" => "#9A5B00", "bad" => "#B42318", _ => "#5B4BC4" });
+        LanLabel.Text = st.Label;
+        LanLabel.Foreground = AppTheme.Brush(st.Muc switch { "ok" => "#1E7B4A", "warn" => "#9A5B00", "bad" => "#B42318", _ => "#5D6B78" });
+        ToolTip.SetTip(LanPill, st.Label + "\n" + st.Detail + (lan.Enabled ? "\nBấm để xem chi tiết từng kênh." : ""));
+        NotifySync(st);
     }
 
-    private void OnLanPill(object? sender, RoutedEventArgs e) => Navigate("lan");   // 1.121: mọi tài khoản xem tab Máy chủ
+    private SyncStatus.State? _lastSyncState;
+    /// <summary>Thông báo khi mất / có lại máy chủ hoặc có xung đột mới — chỉ khi ĐỔI trạng thái (không lặp).</summary>
+    private void NotifySync(SyncStatus.Result st)
+    {
+        var prev = _lastSyncState; _lastSyncState = st.State;
+        if (prev is null || prev == st.State) return;
+        if (st.State == SyncStatus.State.NgoaiTuyen && st.Muc == "bad")
+            Ui.Notify(this, "Mất kết nối máy chủ", "Vẫn làm việc bình thường; thay đổi được giữ lại và tự gửi khi có máy chủ.", Avalonia.Controls.Notifications.NotificationType.Warning, null, 8);
+        else if (st.State == SyncStatus.State.XungDot)
+            Ui.Notify(this, "Có xung đột đồng bộ", st.Label + " — Quản trị xử lý ở Hệ thống › Đồng bộ.", Avalonia.Controls.Notifications.NotificationType.Error, () => Navigate("lan"), 10);
+        else if (prev == SyncStatus.State.NgoaiTuyen && st.State is SyncStatus.State.DaDongBo or SyncStatus.State.ChoGui or SyncStatus.State.DangDongBo)
+            Ui.Notify(this, "Đã nối lại máy chủ", "Thay đổi chờ gửi đang được gửi lên.", Avalonia.Controls.Notifications.NotificationType.Success, null, 6);
+    }
+
+    /// <summary>Trung tâm đồng bộ: từng kênh + nút xử lý (bấm nhãn trạng thái trên thanh menu).</summary>
+    private void OnLanPill(object? sender, RoutedEventArgs e)
+    {
+        var sv = App.Services;
+        var lan = sv.Lan;
+        var st = lan.SyncState();
+        var panel = new StackPanel { Spacing = 8, MinWidth = 340, MaxWidth = 420 };
+        panel.Children.Add(new TextBlock { Text = "Trung tâm đồng bộ", FontSize = 15, FontWeight = Avalonia.Media.FontWeight.Bold });
+        Control Row(string name, string value, string muc, Control? action = null)
+        {
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+            g.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 9, Height = 9, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Fill = AppTheme.Brush(muc switch { "ok" => "#1E7B4A", "warn" => "#9A5B00", "bad" => "#B42318", _ => "#8A97A6" }) });
+            var t = new StackPanel { Spacing = 1 };
+            t.Children.Add(new TextBlock { Text = name, FontWeight = Avalonia.Media.FontWeight.SemiBold });
+            t.Children.Add(new TextBlock { Text = value, Classes = { "muted" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 280, Tag = "keep" });
+            Grid.SetColumn(t, 1); g.Children.Add(t);
+            if (action is not null) { Grid.SetColumn(action, 2); g.Children.Add(action); }
+            return g;
+        }
+        Flyout? fly = null;
+        panel.Children.Add(Row("Dữ liệu", st.Label + " — " + st.Detail, st.Muc));
+        if (lan.Enabled)
+        {
+            var pend = lan.PendingCount();
+            var send = new Button { Content = "Gửi ngay", Classes = { "ghost" } };
+            send.Click += (_, _) => { lan.RetryNow(); fly?.Hide(); };
+            panel.Children.Add(Row("Sổ chờ gửi", pend == 0 ? "Không có thay đổi chờ gửi." : $"{pend} bảng đang chờ gửi lên máy chủ.", pend == 0 ? "ok" : "warn", pend > 0 || !lan.Online ? send : null));
+            var cf = lan.ConflictCount();
+            var go = new Button { Content = "Xử lý →", Classes = { "ghost" } };
+            go.Click += (_, _) => { fly?.Hide(); Navigate("lan"); };
+            panel.Children.Add(Row("Xung đột", cf == 0 ? "Không có." : Roles.IsAdmin(sv.Session.Role) ? $"{cf} mục chờ chọn bản đúng." : $"{cf} mục — đã báo Quản trị xử lý.", cf == 0 ? "ok" : "bad", cf > 0 && Roles.IsAdmin(sv.Session.Role) ? go : null));
+        }
+        try
+        {
+            var t = sv.HeThong.Build();
+            panel.Children.Add(Row("Điện thoại", !t.DtNoi ? "Chưa bật đồng bộ." : t.DtLoi.Length > 0 ? "Lỗi: " + t.DtLoi : "Tự đồng bộ: " + t.DtAuto + (t.DtLan.Length > 0 ? " · " + t.DtLan : ""), !t.DtNoi ? "info" : t.DtLoi.Length > 0 ? "bad" : "ok"));
+            panel.Children.Add(Row("Sao lưu Drive", !t.DriveDn ? "Chưa đăng nhập Gmail sao lưu." : t.DriveLoi.Length > 0 ? "Lỗi: " + t.DriveLoi : "Sao lưu mỗi " + t.DriveGio + " giờ" + (t.DriveLan.Length > 0 ? " · lần cuối " + (HtTrangThai.Parse(t.DriveLan)?.ToLocalTime().ToString("dd/MM HH:mm") ?? "") : ""),
+                !t.DriveDn ? "info" : t.DriveLoi.Length > 0 ? "bad" : "ok"));
+        }
+        catch { }
+        var bar = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
+        var sync = new Button { Content = "↻ Đồng bộ ngay", Classes = { "primary" } };
+        sync.Click += (_, _) => { lan.RetryNow(); fly?.Hide(); };
+        var open = new Button { Content = "Mở Đồng bộ & sao lưu" };
+        open.Click += (_, _) => { fly?.Hide(); Navigate("lan"); };
+        bar.Children.Add(sync); bar.Children.Add(open);
+        panel.Children.Add(bar);
+        fly = new Flyout { Content = new Border { Padding = new Thickness(14), Child = panel }, Placement = PlacementMode.BottomEdgeAlignedRight };
+        fly.ShowAt(LanPill);
+    }
 
     private static bool _autoStarted;
 
