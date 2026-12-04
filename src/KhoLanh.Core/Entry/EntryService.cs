@@ -570,6 +570,17 @@ public sealed class EntryService
         _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{title} → {path}");
     }
 
+    /// <summary>1.324: xuất nhiều bảng vào 1 file Excel — mỗi nhóm (Kho / Khu / Dãy) 1 sheet (trùng tên thêm số).</summary>
+    public void ExportSheets(string path, IReadOnlyList<(string Name, IReadOnlyList<GridColumn> Columns, IReadOnlyList<IReadOnlyList<string>> Rows)> sheets)
+    {
+        Require(Perm.Export);
+        if (sheets.Count == 0) throw new BusinessException("Không có dòng nào để xuất.");
+        using var wb = new XLWorkbook();
+        foreach (var s in sheets) WriteSheet(wb, s.Name, s.Columns, s.Rows);
+        wb.SaveInPlace(path);
+        _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{sheets.Count} sheet ({string.Join(", ", sheets.Select(x => x.Name))}) → {path}");
+    }
+
     /// <summary>1.248: xuất nhiều trang vào 1 file Excel — mỗi trang 1 sheet (tên trang; trùng tên thì thêm số).</summary>
     public void ExportPages(string path, IReadOnlyList<PageInfo> pages)
     {

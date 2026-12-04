@@ -21,7 +21,7 @@ public partial class EntryView
     private bool _bdlSync;
     private CheckBox _bdlOnly = null!, _bdlEdit = null!;
     private ComboBox _bdlKho = null!, _bdlKhu = null!, _bdlDay = null!;   // 1.312: lọc theo Kho / Khu / Dãy của Sơ đồ kho
-    private Button _bdlSave = null!;
+    private Button _bdlSave = null!, _bdlExportSplit = null!;
     private List<string[]> _bdlBase = new();   // 1.311: bản gốc từng dòng đang hiện — so với bảng để biết ô nào đã sửa
     private List<(string PageId, int Row)> _bdlOrigin = new();   // 1.310: nguồn của từng dòng đang hiện
     private List<string[]> _bdlShown = new();
@@ -48,6 +48,8 @@ public partial class EntryView
         _bdlExport = new Button { Content = "Xuất Excel" };
         _bdlExport.IsVisible = Svc.CanExport;
         _bdlExport.Click += OnBdlExport;
+        _bdlExportSplit = new Button { Content = "Xuất tách theo Kho / Khu / Dãy", IsVisible = Svc.CanExport };
+        _bdlExportSplit.Click += OnBdlExportSplit;
         _bdlOnly = new CheckBox { Content = "Chỉ dòng trùng vị trí", VerticalAlignment = VerticalAlignment.Center };
         _bdlOnly.IsCheckedChanged += (_, _) => { if (!_bdlSync) BdlShow(); };
         _bdlEdit = new CheckBox { Content = "Cho phép sửa", VerticalAlignment = VerticalAlignment.Center, IsVisible = Svc.CanEdit };
@@ -66,7 +68,7 @@ public partial class EntryView
         var bar1 = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8),
-            Children = { new TextBlock { Text = "Loại mẫu", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }, _bdlTpl, refresh, open, _bdlOnly, _bdlEdit, _bdlSave, _bdlExport, _bdlInfo },
+            Children = { new TextBlock { Text = "Loại mẫu", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }, _bdlTpl, refresh, open, _bdlOnly, _bdlEdit, _bdlSave, _bdlExport, _bdlExportSplit, _bdlInfo },
         };
         var bar = new StackPanel { Children = { bar1, locBar } };
         DockPanel.SetDock(bar, Dock.Top);
@@ -247,14 +249,49 @@ public partial class EntryView
         OpenAt(pid, row);
     }
 
+    /// <summary>1.324: nhãn bộ lọc Kho / Khu / Dãy đang chọn — đưa vào tên file / sheet khi xuất.</summary>
+    private string BdlLocLabel()
+    {
+        var l = new List<string>();
+        foreach (var b in new[] { _bdlKho, _bdlKhu, _bdlDay })
+            if (b.SelectedItem is ComboBoxItem { Tag: string t } it && t.Length > 0) l.Add(t == "Z" ? "chua co vi tri" : (b == _bdlDay ? "Day " : b == _bdlKhu ? "Khu " : "") + t);
+        return string.Join(" ", l);
+    }
+
+    // 1.324: «Xuất Excel» = đúng các dòng đang hiện (theo Kho / Khu / Dãy + «chỉ dòng trùng vị trí» đã chọn), tên file ghi kho / khu / dãy
     private async void OnBdlExport(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         var a = BdlCurrent();
-        if (a is null) { await Ui.Message(this, "Chưa có dữ liệu để xuất.", "Bảng dữ liệu"); return; }
+        if (a is null || _bdlShown.Count == 0) { await Ui.Message(this, "Chưa có dữ liệu để xuất.", "Bảng dữ liệu"); return; }
         var title = BdlName(a.TemplateId);
-        var path = await Ui.SaveFile(this, "Xuất Excel", Ui.SafeFileName("Bang du lieu " + title + $" {DateTime.Now:dd-MM-yyyy}") + ".xlsx", "xlsx", "Excel");
+        var loc = BdlLocLabel();
+        var path = await Ui.SaveFile(this, "Xuất Excel", Ui.SafeFileName("Bang du lieu " + title + (loc.Length > 0 ? " " + loc : "") + $" {DateTime.Now:dd-MM-yyyy}") + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
-        var rows = a.Rows.Select(r => (IReadOnlyList<string>)r).ToList();
-        if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportExcel(path, title, a.Columns, rows)))) Ui.Exported(this, path);
+        var rows = _bdlShown.Select(r => (IReadOnlyList<string>)r).ToList();
+        if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportExcel(path, loc.Length > 0 ? title + " " + loc : title, a.Columns, rows)))) Ui.Exported(this, path);
+    }
+
+    // 1.324: «Xuất tách…» = 1 file Excel, mỗi Kho / Khu / Dãy 1 sheet (trong phạm vi bộ lọc đang chọn)
+    private async void OnBdlExportSplit(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var a = BdlCurrent();
+        if (a is null || _bdlShown.Count == 0) { await Ui.Message(this, "Chưa có dữ liệu để xuất.", "Bảng dữ liệu"); return; }
+        var lv = await Ui.Pick(this, "Tách thành từng sheet theo:", "Xuất Excel tách theo vị trí", new[] { "Mỗi Kho một sheet", "Mỗi Khu một sheet", "Mỗi Dãy một sheet" });
+        if (lv < 0) return;
+        var vt = KhoLanh.Core.KiemKe.KiemKeCore.PageCols(a.Columns.Select(c => c.Header)).GetValueOrDefault("vt", -1);
+        if (vt < 0) { await Ui.Message(this, "Bảng này không có cột Vị trí nên không tách được.", "Bảng dữ liệu"); return; }
+        string Key(string[] r)
+        {
+            var p = vt < r.Length ? KhoLanh.Core.SoDo.SoDoCore.Parse(r[vt]) : null;
+            if (p is null) return "Chua co vi tri";
+            var kho = KhoLanh.Core.SoDo.SoDoCore.KhoLabel(p.Kho);
+            return lv == 0 ? kho : lv == 1 ? $"{kho} Khu {p.Khu}" : $"{kho} Khu {p.Khu} Day {KhoLanh.Core.SoDo.SoDoCore.Two(p.D)}";
+        }
+        var groups = _bdlShown.GroupBy(Key).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+        var title = BdlName(a.TemplateId); var loc = BdlLocLabel();
+        var path = await Ui.SaveFile(this, "Xuất Excel tách", Ui.SafeFileName("Bang du lieu " + title + (loc.Length > 0 ? " " + loc : "") + $" tach {DateTime.Now:dd-MM-yyyy}") + ".xlsx", "xlsx", "Excel");
+        if (path is null) return;
+        var sheets = groups.Select(g => (g.Key, (IReadOnlyList<GridColumn>)a.Columns, (IReadOnlyList<IReadOnlyList<string>>)g.Select(r => (IReadOnlyList<string>)r).ToList())).ToList();
+        if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportSheets(path, sheets)))) Ui.Exported(this, path);
     }
 }
