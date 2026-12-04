@@ -112,7 +112,7 @@ public partial class EntryView : UserControl, IPage
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         RefreshQuick();
         BuildMauTab();
-        if (!KkOnly) BuildBangDuLieuTab();
+        BuildBangDuLieuTab();   // 1.304: Kiểm kê cũng có tab Bảng dữ liệu (chỉ gộp trang kiểm kê)
         LoaiFilter.IsVisible = !KkOnly;
         AttachedToVisualTree += (_, _) => LoadSuggestions();
         GridHost.Children.Add(_grid);

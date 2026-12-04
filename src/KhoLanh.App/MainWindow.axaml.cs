@@ -209,10 +209,6 @@ public partial class MainWindow : Window
             {
                 new NavItem("lx", "Tổng quan", () => new TongQuanView()),
             }),
-            ("NHẬP LIỆU", new[]
-            {
-                new NavItem("m6", "Nhập liệu", () => new EntryView()),
-            }),
             ("PHIẾU XUẤT KHO", new[]
             {
                 new NavItem("m13", "Phiếu xuất kho", () => new PhieuKhoView()),
@@ -654,6 +650,9 @@ public partial class MainWindow : Window
         // 1.105: Dữ liệu & sao lưu + Đồng bộ điện thoại gộp vào "Đồng bộ & sao lưu" — khóa cũ mở đúng tab
         // 1.121: 3 tab Máy chủ · Điện thoại · Sao lưu — "lan" / "drive" / "dulieu" → Máy chủ
         if (key is "lan" or "drive" or "saoluu" or "dcn" or "dulieu" or "phone") { page ??= new DongBoView(key); key = "dongbo"; }
+        // 1.304: bỏ module Nhập liệu (người dùng: "có thể xóa module nhập liệu") — khóa cũ (lối tắt, ghim, Tìm nhanh) mở Kiểm kê › Nhập kiểm kê
+        var toNhap = key == "m6";
+        if (toNhap) { key = "m9"; if (page is not KiemKeView) page = null; }
         var item = _menu.SelectMany(m => m.items).FirstOrDefault(i => i.Key == key);
         if (item is null) return;
         if (!Allowed(item)) return;
@@ -688,6 +687,7 @@ public partial class MainWindow : Window
             Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (ReferenceEquals(Ui.Reusing, page)) Ui.Reusing = null; }, Avalonia.Threading.DispatcherPriority.Background);
         }
         else PageHost.Content = page;
+        if (toNhap && page is KiemKeView kvn) kvn.ShowNhap();
         // 1.62: bỏ dòng mô tả cạnh tiêu đề ở mọi module (gọn) — mô tả chuyển vào nút ⓘ Hướng dẫn
         if (page is IPage p) { PageTitle.Text = p.Title; PageSubtitle.Text = ""; }
         foreach (var b in _buttons.Values) b.Classes.Remove("active");
@@ -903,7 +903,7 @@ public partial class MainWindow : Window
     internal static TimeSpan PreloadIdle = TimeSpan.FromSeconds(3);
     internal static TimeSpan PreloadHold = TimeSpan.FromSeconds(5);
     internal const int PreloadMax = 2;   // 1.287: mỗi trang dựng trên luồng giao diện — chỉ 2 trang hay mở nhất
-    private static readonly string[] PreloadDefaults = { "m6", "m13", "m1", "m7" };
+    private static readonly string[] PreloadDefaults = { "m9", "m13", "m1", "m7" };
     private static readonly HashSet<string> PreloadSkip = new(StringComparer.Ordinal) { "lx", "users", "ketnoi", "dongbo", "backup", "audit", "troly", "hengio" };
     private DateTime _lastInput = DateTime.UtcNow;
     private bool _closedPre;

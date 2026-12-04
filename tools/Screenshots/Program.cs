@@ -2413,11 +2413,11 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "an274")
     var canHide = (bool)T.GetProperty("CanHideModules", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
     Console.WriteLine($"[an274] tài khoản hiện tại = {s.Session.Username} ({s.Session.Role}), được ẩn module = {canHide}, nút menu = {btn.Count}");
     if (canHide == string.Equals(s.Session.Username, "admin", StringComparison.OrdinalIgnoreCase)) ok = false;   // chỉ tài khoản admin không được ẩn
-    var h = (HashSet<string>)hid.GetValue(main)!; h.Add("m6"); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);   // thử cơ chế ẩn (bỏ qua vai trò)
-    Console.WriteLine($"[an274] ẩn Nhập liệu → còn nút m6 = {btn.Contains("m6")}, nút Tổng quan = {btn.Contains("lx")}");
-    if (btn.Contains("m6") || !btn.Contains("lx")) ok = false;
+    var h = (HashSet<string>)hid.GetValue(main)!; h.Add("m13"); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);   // thử cơ chế ẩn (bỏ qua vai trò)
+    Console.WriteLine($"[an274] ẩn Phiếu xuất kho → còn nút m13 = {btn.Contains("m13")}, nút Tổng quan = {btn.Contains("lx")}");
+    if (btn.Contains("m13") || !btn.Contains("lx")) ok = false;
     h.Clear(); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);
-    if (!btn.Contains("m6")) ok = false;
+    if (!btn.Contains("m13")) ok = false;
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (an274) — ĐẠT: " : "Xong (an274) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.302: SHOTS_ONLY=ghim302 — tài khoản ghim module ra thanh menu chính (nút riêng sau Tổng quan, rút khỏi nhóm). Thoát mã 1 nếu hỏng.
@@ -2607,6 +2607,12 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chon272")
     T.GetMethod("FillDownSelection", bf)!.Invoke(g, null); P(3);
     Console.WriteLine($"[chon272] Ctrl+D nhiều vùng → dòng 5 = {g.Model.Get(4, 0)}/{g.Model.Get(4, 1)}, dòng 7 = {g.Model.Get(6, 0)}, dòng 3 giữ {g.Model.Get(2, 0)}");
     if (g.Model.Get(4, 0) != "w1" || g.Model.Get(4, 1) != "k1" || g.Model.Get(6, 0) != "w1" || g.Model.Get(2, 0) != "w2") ok = false;
+    // 1.304: Ctrl + D nhiều vùng tới DÒNG TRỐNG cuối bảng (chưa có trong dữ liệu) — người dùng ảnh Nhập kiểm kê
+    var rc0 = g.Model.RowCount;
+    Click(At(10, topH + rowH * 7.5), none); Click(At(10, topH + rowH * (rc0 + 0.5)), ctl); Click(At(10, topH + rowH * (rc0 + 2.5)), ctl);
+    T.GetMethod("FillDownSelection", bf)!.Invoke(g, null); P(3);
+    Console.WriteLine($"[chon272] Ctrl+D tới dòng trống → số dòng {rc0} → {g.Model.RowCount}, dòng {rc0 + 1} = {g.Model.Get(rc0, 0)}, dòng {rc0 + 3} = {g.Model.Get(rc0 + 2, 0)}");
+    if (g.Model.RowCount < rc0 + 3 || g.Model.Get(rc0, 0) != "w7" || g.Model.Get(rc0 + 2, 0) != "w7") ok = false;
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (chon272) — ĐẠT: " : "Xong (chon272) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loc271")
@@ -4085,11 +4091,36 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                 if (names.Count != kk) { Console.WriteLine("[KK302] LỖI: danh sách không phải chỉ trang kiểm kê"); Environment.ExitCode = 1; }
             }
             Snap(main, "26n-kiem-ke-nhap");
+            if (ev is not null)
+            {   // 1.304: tab «Bảng dữ liệu» trong Nhập kiểm kê — gộp mọi trang kiểm kê
+                var et = ev.FindControl<TabControl>("Tabs")!;
+                var bi = et.Items.OfType<TabItem>().FirstOrDefault(i => i.Header as string == "Bảng dữ liệu");
+                if (bi is null) { Console.WriteLine("[BDL304] LỖI: Nhập kiểm kê không có tab Bảng dữ liệu"); Environment.ExitCode = 1; }
+                else
+                {
+                    et.SelectedItem = bi; for (var i = 0; i < 40; i++) { Thread.Sleep(50); Pump(); }
+                    var bg = ((Control)bi.Content!).GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+                    var kkRows = s.Entry.Pages(false).Where(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage).Sum(p => p.Rows);
+                    Console.WriteLine($"[BDL304] Bảng dữ liệu: {bg.Model.RowCount} dòng, cột: {string.Join(", ", bg.Model.Columns.Take(4).Select(c => c.Header))} … (thứ tự tab: {string.Join(" | ", et.Items.OfType<TabItem>().Select(i => i.Header))})");
+                    if (bg.Model.RowCount == 0 && kkRows > 0) { Console.WriteLine("[BDL304] LỖI: bảng gộp trống"); Environment.ExitCode = 1; }
+                    Snap(main, "26p-kiem-ke-bang-du-lieu");
+                    et.SelectedIndex = 0; Pump();
+                }
+            }
         }
         tc.SelectedIndex = KiemKeView.TAn; Pump();
         var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
         g.Select(0, 1); Pump(); Snap(main, "26-doi-chieu-kiem-ke");
         tc.SelectedIndex = KiemKeView.TSo; Pump(); Snap(main, "26b-kiem-ke-so-lieu");
+        {   // 1.304 mẫu B: chọn trang = nút «Trang: n/m ▾» trên thanh công cụ, bảng rộng gần hết trang
+            var kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
+            var pb = (Button)typeof(KiemKeView).GetField("_pageBtn", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(kv)!;
+            var xg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+            Console.WriteLine($"[SO304] nút: {pb.Content} · rộng bảng {xg.Bounds.Width:0} / trang {main.PageHost.Bounds.Width:0}");
+            if (!pb.IsEffectivelyVisible || xg.Bounds.Width < main.PageHost.Bounds.Width * 0.85) { Console.WriteLine("[SO304] LỖI: bảng chưa rộng hết trang / không thấy nút chọn trang"); Environment.ExitCode = 1; }
+            pb.Flyout!.ShowAt(pb); for (var i = 0; i < 8; i++) { Thread.Sleep(30); Pump(); }
+            SnapPopup(main, (Control)((Flyout)pb.Flyout).Content!, pb, "26o-kiem-ke-chon-trang"); pb.Flyout.Hide(); Pump();
+        }
         tc.SelectedIndex = KiemKeView.TKt; Pump(); Snap(main, "26c-kiem-ke-ke-toan");
         {   // 1.256: tồn kho gửi nạp vào nguồn riêng (19 ký tự → 21: 1 dòng tự đoán, 1 dòng sai mã)
             var gl = new[] { ("VRHLBTN0040IME10046", "L1", "BTP40", 120.0, 12.0), ("VRHLBTN0050IME10023", "TGS-9", "TGS 50", 48.0, 4.0), ("ABC", "", "", 7.0, 1.0) }

@@ -15,7 +15,7 @@ public static class Perm
     public static readonly Item[] Items =
     {
         new("lx", "Tổng quan · Lịch xuất", "Tổng quan", new[] { View, Edit }, "Sửa = thêm / sửa / xóa / chuyển lịch xuất, việc cần làm, số cont"),
-        new("m6", "Nhập liệu", "Nhập liệu", new[] { View, Export, Edit }, "Sửa = tạo / sửa / xóa trang, lưu mẫu"),
+        new("m6", "Nhập kiểm kê (Kiểm kê › Nhập kiểm kê)", "Nhập liệu", new[] { View, Export, Edit }, "Sửa = tạo / sửa / xóa trang kiểm kê, lưu mẫu (cần thêm quyền Kiểm kê để mở)"),
         new("m1", "Tồn kho An An", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = nạp file, Đặc tính, chuyển mã"),
         new("m2", "Tồn kho gửi", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = nạp file, phiếu xuất, Đặc tính"),
         new("m7", "Tồn kho theo vị trí", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = nạp file, lập / sửa / xóa phiếu xuất"),

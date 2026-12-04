@@ -38,7 +38,7 @@ public partial class EntryView
         _bdlGrid = new SheetGrid(_bdlModel);
         var body = new DockPanel { Margin = new Thickness(0, 8, 0, 0), Children = { bar, _bdlGrid } };
         var item = new TabItem { Header = "Bảng dữ liệu", Content = body };
-        Tabs.Items.Add(item);
+        Tabs.Items.Insert(Math.Min(2, Tabs.Items.Count), item);   // sau «Danh sách trang», trước «Mẫu»
         Tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, Tabs) && ReferenceEquals(Tabs.SelectedItem, item)) BdlReload(); };
     }
 
@@ -48,8 +48,10 @@ public partial class EntryView
     {
         var seq = ++_bdlSeq;
         _bdlInfo.Text = "Đang gộp số liệu các trang…";
+        if (_dirty) await FlushAsync();   // 1.304: trang đang sửa dở cũng vào bảng gộp
+        if (seq != _bdlSeq) return;
         List<EntryService.Aggregated> got;
-        try { got = await Task.Run(() => Svc.AggregateByTemplate()); }
+        try { got = await Task.Run(() => KkOnly ? Svc.AggregateByTemplate(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage) : Svc.AggregateByTemplate()); }
         catch (Exception ex) { got = new(); if (seq == _bdlSeq) _bdlInfo.Text = ex.Message; }
         if (seq != _bdlSeq) return;
         _bdl = got;
