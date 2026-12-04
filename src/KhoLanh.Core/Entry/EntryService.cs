@@ -696,13 +696,14 @@ public sealed class EntryService
                 if (any) used++;
             }
             if (rows.Count == 0) continue;
-            var outCols = cols.Select(c => c.Clone()).ToList();
-            outCols.Add(new GridColumn(SrcCol, "Trang nguồn", 200) { ReadOnly = true });
+            // 1.309: «Trang nguồn» đứng ĐẦU (bảng gộp rộng hơn màn hình — để cuối thì phải cuộn ngang mới thấy, như thiếu cột)
+            var outCols = new List<GridColumn> { new(SrcCol, "Trang nguồn", 170) { ReadOnly = true } };
+            outCols.AddRange(cols.Select(c => c.Clone()));
             var data = rows.Select(x =>
             {
                 var nr = new string[outCols.Count]; Array.Fill(nr, "");
-                foreach (var (c, v) in x.cells) nr[c] = v;
-                nr[outCols.Count - 1] = x.src; return nr;
+                foreach (var (c, v) in x.cells) nr[c + 1] = v;
+                nr[0] = x.src; return nr;
             }).ToList();
             result.Add(new Aggregated(g.Key, outCols, data, used));
         }

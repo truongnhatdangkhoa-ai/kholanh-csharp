@@ -158,14 +158,28 @@ public class GopTrang248Tests : IDisposable
         Assert.Equal(3, m1.Rows.Count);                    // trang gộp không đếm đôi vì A, B còn trong danh sách
         Assert.Equal(2, m1.PageCount);
         Assert.Contains(m1.Columns, c => c.Key == "gc");   // hợp cột
-        Assert.Equal("Trang nguồn", m1.Columns[^1].Header);
-        Assert.Equal(new[] { "A", "A", "B" }, m1.Rows.Select(r => r[^1]).ToArray());
+        Assert.Equal("Trang nguồn", m1.Columns[0].Header);
+        Assert.Equal(new[] { "A", "A", "B" }, m1.Rows.Select(r => r[0]).ToArray());
         Assert.Single(agg.Single(x => x.TemplateId == "m2").Rows);
         // xóa trang nguồn → dòng của trang gộp hiện lại
         e.Delete(a.Id); e.Delete(b.Id);
         var after = e.AggregateByTemplate().Single(x => x.TemplateId == "m1");
         Assert.Equal(3, after.Rows.Count);
-        Assert.All(after.Rows, r => Assert.Equal(gop.Name, r[^1]));
+        Assert.All(after.Rows, r => Assert.Equal(gop.Name, r[0]));
+    }
+
+    [Fact]
+    public void Bang_du_lieu_kiem_ke_du_cot_mau_va_trang_nguon_dung_dau_309()
+    {
+        var e = _s.Entry;
+        var kk = e.Templates().First(x => x.Id == "kiem-ke");
+        var p = e.Create("Kho 2 E - 1", kk);
+        e.Save(p, p.Columns, new List<IReadOnlyList<string>> { Enumerable.Range(0, kk.Columns.Count + 1).Select(i => i == 0 ? "E.01.1.1" : "").ToArray() });
+        var a = e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single();
+        Assert.Equal(EntryService.SrcCol, a.Columns[0].Key);                 // Trang nguồn đứng đầu — luôn thấy khi bảng rộng
+        Assert.Equal(kk.Columns.Select(c => c.Header), a.Columns.Skip(1).Select(c => c.Header));   // đủ cột như mẫu, đúng thứ tự
+        Assert.Equal("Kho 2 E - 1", a.Rows[0][0]);
+        Assert.Equal("E.01.1.1", a.Rows[0][1]);
     }
 
     [Fact]

@@ -78,7 +78,9 @@ public partial class EntryView
     {
         var a = BdlCurrent();
         if (a is null) { _bdlModel.Load(new[] { new GridColumn("x", "Chưa có dữ liệu", 300) }, new List<string[]>()); _bdlInfo.Text = "Chưa có trang nào có dữ liệu."; return; }
-        _bdlModel.Load(a.Columns, a.Rows);
+        // 1.309: cột Size canh giữa như Bảng nhập liệu (trước: số «50» canh phải, chữ «41/50» canh trái → nhìn lộn xộn)
+        var cols = a.Columns.Select(c => { var x = c.Clone(); if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
+        _bdlModel.Load(cols, a.Rows);
         _bdlInfo.Text = $"{a.Rows.Count} dòng từ {a.PageCount} trang · cột «Trang nguồn» cho biết dòng thuộc trang nào";
     }
 
