@@ -27,6 +27,17 @@ public partial class EntryView
     private List<string[]> _bdlShown = new();
     private static readonly Avalonia.Media.IBrush BdlEditBg = AppTheme.Brush("#E3F4EA");
     private static readonly Avalonia.Media.IBrush BdlWarnBg = AppTheme.Brush("#FFF2D6");
+    private static readonly Avalonia.Media.IBrush BdlOutBg = AppTheme.Brush("#FDE8E6");   // 1.318: dòng đã xuất hết
+
+    // 1.318: dòng có mã hàng, Số lượng xuất > 0 và Số lượng còn lại = 0 → đã xuất hết
+    private bool BdlExhausted(string[] row)
+    {
+        int Col(Func<string, bool> f) => _bdlModel.Columns.FindIndex(x => f((x.Header ?? "").Trim().ToLowerInvariant()));
+        var ma = Col(h => h == "mã hàng"); var xu = Col(h => h.StartsWith("số lượng xuất")); var cl = Col(h => h.StartsWith("số lượng còn lại"));
+        if (ma < 0 || xu < 0 || cl < 0 || Math.Max(ma, Math.Max(xu, cl)) >= row.Length) return false;
+        if (string.IsNullOrWhiteSpace(row[ma])) return false;
+        return Ui.TryParseNumber(row[xu], out var x) && x > 0 && Ui.TryParseNumber(row[cl], out var c) && c == 0;
+    }
 
     private void BuildBangDuLieuTab()
     {
@@ -69,7 +80,7 @@ public partial class EntryView
             if (r < 0 || r >= _bdlShown.Count || c >= _bdlModel.ColCount) return null;
             if (r < _bdlBase.Count && c < _bdlBase[r].Length && _bdlModel.Get(r, c) != _bdlBase[r][c]) return BdlEditBg;
             var row = _bdlShown[r]; var w = _bdlModel.Columns.FindIndex(x => x.Key == EntryService.WarnCol);
-            return w >= 0 && w < row.Length && row[w].Length > 0 && (c == w || _bdlModel.Columns[c].Header.Trim().Equals("Vị trí", StringComparison.CurrentCultureIgnoreCase)) ? BdlWarnBg : null;
+            return w >= 0 && w < row.Length && row[w].Length > 0 && (c == w || _bdlModel.Columns[c].Header.Trim().Equals("Vị trí", StringComparison.CurrentCultureIgnoreCase)) ? BdlWarnBg : (BdlExhausted(row) ? BdlOutBg : null);
         };
         var body = new DockPanel { Margin = new Thickness(0, 8, 0, 0), Children = { bar, _bdlGrid } };
         var item = new TabItem { Header = "Bảng dữ liệu", Content = body };
