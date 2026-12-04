@@ -718,13 +718,28 @@ public sealed class EntryService
             if (KiemKe.KiemKeCore.PageCols(outCols.Select(c => c.Header)).TryGetValue("vt", out var vt))
             {
                 string Key(string[] r) => (r[vt] ?? "").Replace(" ", "").ToUpperInvariant();
+                // 1.316: vị trí đã XUẤT HẾT (còn lại = 0) trước ngày nhập của dòng kia thì nhập hàng mới vào là bình thường → không tính trùng
+                int ColOf(Func<string, bool> f) => outCols.FindIndex(c => f((c.Header ?? "").ToLowerInvariant()));
+                var cRem = ColOf(h => h.Contains("còn lại") && !h.Contains("net"));
+                var cIn = ColOf(h => h.StartsWith("ngày nhập"));
+                var cOut = ColOf(h => h.StartsWith("ngày xuất"));
+                string Cell(int i, int c) => c >= 0 ? (data[i][c] ?? "") : "";
+                DateTime? D(string t) => DateTime.TryParseExact(t.Trim(), new[] { "dd/MM/yyyy", "d/M/yyyy", "dd/MM/yy" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+                bool Gone(int i, int j)
+                {
+                    var rm = Cell(i, cRem).Trim();
+                    if (rm.Length == 0 || !decimal.TryParse(rm.Replace(",", ""), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var q) || q > 0) return false;
+                    var xo = D(Cell(i, cOut)); var ni = D(Cell(j, cIn));
+                    return xo is not null && (ni is null || xo <= ni);   // phải có Ngày xuất mới coi là đã xuất
+                }
+                bool Clash(int i, int j) => rows[i].pid != rows[j].pid && !Gone(i, j) && !Gone(j, i);
                 var byPos = Enumerable.Range(0, data.Count).Where(i => Key(data[i]).Length > 0).GroupBy(i => Key(data[i]))
-                    .Where(gp => gp.Select(i => rows[i].pid).Distinct().Count() > 1).ToList();
+                    .Select(gp => gp.Where(i => gp.Any(j => Clash(i, j))).ToList()).Where(l => l.Count > 0).ToList();
                 dups = byPos.Count;
                 outCols.Add(new GridColumn(WarnCol, "Cảnh báo", 260) { ReadOnly = true });
                 foreach (var gp in byPos)
                     foreach (var i in gp)
-                        data[i][^1] = "⚠ Trùng vị trí với: " + string.Join("; ", gp.Where(j => rows[j].pid != rows[i].pid).GroupBy(j => rows[j].pid).Select(h => $"{rows[h.First()].src} (dòng {string.Join(", ", h.Take(3).Select(j => rows[j].ri + 1))}{(h.Count() > 3 ? "…" : "")})").Take(3));
+                        data[i][^1] = "⚠ Trùng vị trí với: " + string.Join("; ", gp.Where(j => Clash(i, j)).GroupBy(j => rows[j].pid).Select(h => $"{rows[h.First()].src} (dòng {string.Join(", ", h.Take(3).Select(j => rows[j].ri + 1))}{(h.Count() > 3 ? "…" : "")})").Take(3));
             }
             if (data.Count > 0 && data[0].Length != outCols.Count) data = data.Select(r => r[..outCols.Count]).ToList();
             result.Add(new Aggregated(g.Key, outCols, data, used) { Origin = rows.Select(x => (x.pid, x.ri)).ToList(), DupPositions = dups });
