@@ -1146,7 +1146,7 @@ public sealed partial class ViTriService
         }
         ws.Cell(r, 1).Value = $"Tổng ({items.Count} dòng)"; ws.Cell(r, 3).Value = items.Sum(i => i.X); ws.Cell(r, 4).Value = items.Sum(KienShown);
         ws.Range(r, 1, r, 7).Style.Font.Bold = true; ws.Range(r, 1, r, 7).Style.Border.TopBorder = XLBorderStyleValues.Medium;
-        ws.Range(3, 3, r, 5).Style.NumberFormat.Format = "#,##0.00"; ws.Range(3, 4, r, 4).Style.NumberFormat.Format = "#,##0.##"; ws.Range(3, 3, r, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+        ws.Range(3, 3, r, 4).Style.NumberFormat.Format = "#,##0"; ws.Range(3, 5, r, 5).Style.NumberFormat.Format = "#,##0.00";   // 1.303: SL / Số kiện số nguyên ws.Range(3, 3, r, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
         var tbl = ws.Range(2, 1, r, 7);
         tbl.Style.Border.OutsideBorder = XLBorderStyleValues.Thin; tbl.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
         tbl.Style.Border.OutsideBorderColor = XLColor.Black; tbl.Style.Border.InsideBorderColor = XLColor.Black;

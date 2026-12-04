@@ -154,6 +154,6 @@ public static class GuiExport
         }
         lens[2] = Math.Max(lens[2], 4); lens[6] = Math.Max(lens[6], 8);
         for (var c = 0; c < 7; c++) ws.Column(c + 1).Width = Math.Min(max[c], Math.Max(min[c], lens[c] * (16.0 / 11) * 1.1 + 2));
-        using var ms = new MemoryStream(); wb.SaveAs(ms); return ms.ToArray();
+        using var ms = new MemoryStream(); XlsxSoNguyen.Apply(wb); wb.SaveAs(ms); return ms.ToArray();
     }
 }

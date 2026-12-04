@@ -60,7 +60,7 @@ public sealed class XlsxOut
     {
         using var wb = new XLWorkbook();
         foreach (var sh in Sheets) Write(wb, sh);
-        var ms = new MemoryStream(); wb.SaveAs(ms); ms.Position = 0; return ms;
+        var ms = new MemoryStream(); XlsxSoNguyen.Apply(wb); wb.SaveAs(ms); ms.Position = 0; return ms;
     }
 
     private static void Write(XLWorkbook wb, Sheet sh)

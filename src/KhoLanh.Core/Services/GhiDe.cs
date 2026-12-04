@@ -13,6 +13,7 @@ public static class GhiDe
     public static void SaveInPlace(this IXLWorkbook wb, string path)
     {
         using var ms = new MemoryStream();
+        XlsxSoNguyen.Apply(wb);
         wb.SaveAs(ms);
         Write(path, ms.GetBuffer().AsSpan(0, (int)ms.Length));
     }
