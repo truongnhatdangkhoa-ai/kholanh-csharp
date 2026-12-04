@@ -20,12 +20,12 @@ public static class DbStats
         {
             using (var cmd = c.CreateCommand())
             {
-                cmd.CommandText = "SELECT db_key, sheet, LENGTH(CAST(data AS BLOB)), row_count FROM module_sheets";
+                cmd.CommandText = "SELECT m.db_key, m.sheet, LENGTH(CAST(m.data AS BLOB)) + COALESCE((SELECT SUM(LENGTH(CAST(r.data AS BLOB))) FROM sheet_row r WHERE r.db_key=m.db_key AND r.sheet=m.sheet), 0), m.row_count FROM module_sheets m";
                 using var r = cmd.ExecuteReader();
                 while (r.Read()) tables.Add(new Table(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? 0 : r.GetInt64(2), r.IsDBNull(3) ? 0 : r.GetInt64(3)));
             }
-            hist = Scalar(c, "SELECT COALESCE(SUM(LENGTH(CAST(data AS BLOB))), 0) FROM sheet_history");
-            histRows = Scalar(c, "SELECT COUNT(*) FROM sheet_history");
+            hist = Scalar(c, "SELECT COALESCE((SELECT SUM(LENGTH(CAST(data AS BLOB))) FROM sheet_history), 0) + COALESCE((SELECT SUM(LENGTH(CAST(old_data AS BLOB))) FROM sheet_rlog), 0)");
+            histRows = Scalar(c, "SELECT (SELECT COUNT(*) FROM sheet_history) + (SELECT COUNT(*) FROM sheet_rlog)");
             audit = Scalar(c, "SELECT COUNT(*) FROM audit_log");
         }
         long Size(string p) { try { return File.Exists(p) ? new FileInfo(p).Length : 0; } catch { return 0; } }

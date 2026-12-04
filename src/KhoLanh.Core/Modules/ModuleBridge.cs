@@ -33,7 +33,7 @@ public class ModuleStore
         CheckName("database", dbKey); CheckName("sheet", sheet);
         ReadTrack.Note(dbKey);
         using var c = _db.Open();
-        return c.ExecuteScalar<string?>("SELECT data FROM module_sheets WHERE db_key=@dbKey AND sheet=@sheet", new { dbKey, sheet }) ?? "[]";
+        return RowStore.GetData(c, null, dbKey, sheet) ?? "[]";
     }
 
     public JsonArray ReadSheet(string dbKey, string sheet) =>
@@ -59,8 +59,8 @@ public class ModuleStore
     {
         CheckName("database", dbKey); CheckName("sheet", sheet);
         using var c = _db.Open();
-        var r = c.QuerySingleOrDefault<(string data, long version)?>("SELECT data, version FROM module_sheets WHERE db_key=@dbKey AND sheet=@sheet", new { dbKey, sheet });
-        if (r is { } x) return (x.data, x.version);
+        var r = c.QuerySingleOrDefault<(string data, long version, long storage)?>("SELECT data, version, storage FROM module_sheets WHERE db_key=@dbKey AND sheet=@sheet", new { dbKey, sheet });
+        if (r is { } x) return (x.storage == 1 ? RowStore.ReadJson(c, null, dbKey, sheet) : x.data, x.version);
         var t = c.ExecuteScalar<long?>("SELECT version FROM sheet_tombstones WHERE db_key=@dbKey AND sheet=@sheet", new { dbKey, sheet }) ?? 0;
         return ("[]", t);
     }
@@ -133,42 +133,82 @@ public class ModuleStore
 
     private static void Put(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx, string dbKey, string name, string? data, long v, string now, string by)
     {
-        var old = c.QuerySingleOrDefault<(string data, long version)?>("SELECT data, version FROM module_sheets WHERE db_key=@dbKey AND sheet=@name", new { dbKey, name }, tx);
-        if (old is { } o && o.version > 0)
-        {
-            c.Execute("INSERT INTO sheet_history(db_key, sheet, version, data, saved_at) VALUES(@dbKey, @name, @v, @d, @now)",
-                new { dbKey, name, v = o.version, d = o.data, now }, tx);
-            c.Execute("""
-                DELETE FROM sheet_history WHERE db_key=@dbKey AND sheet=@name AND id NOT IN
-                  (SELECT id FROM sheet_history WHERE db_key=@dbKey AND sheet=@name ORDER BY version DESC LIMIT 3)
-                """, new { dbKey, name }, tx);
-        }
+        var meta = c.QuerySingleOrDefault<(long version, long storage)?>("SELECT version, storage FROM module_sheets WHERE db_key=@dbKey AND sheet=@name", new { dbKey, name }, tx);
+        var existed = meta is not null;
+        var oldVer = meta?.version ?? 0;
+        var rowMode = meta?.storage == 1;
+        var prevVer = existed ? oldVer : c.ExecuteScalar<long?>("SELECT version FROM sheet_tombstones WHERE db_key=@dbKey AND sheet=@name", new { dbKey, name }, tx) ?? 0;
+
         if (data is null)
         {
+            if (rowMode) RowStore.DeleteRows(c, tx, dbKey, name, v, true, prevVer);
+            else if (existed) SaveLegacyHistory(c, tx, dbKey, name, now);
             c.Execute("DELETE FROM module_sheets WHERE db_key=@dbKey AND sheet=@name", new { dbKey, name }, tx);
             c.Execute("INSERT INTO sheet_tombstones(db_key, sheet, version) VALUES(@dbKey, @name, @v) ON CONFLICT(db_key, sheet) DO UPDATE SET version=excluded.version",
                 new { dbKey, name, v }, tx);
             return;
         }
-        var n = JsonNode.Parse(data) is JsonArray a ? a.Count : 0;
+        // bảng cũ còn kiểu JSON (lúc mở chuyển không được hoặc mới nạp từ máy khác): chuyển ngay lúc ghi
+        if (existed && !rowMode && oldVer > 0)
+        {
+            var oldJson = c.ExecuteScalar<string>("SELECT data FROM module_sheets WHERE db_key=@dbKey AND sheet=@name", new { dbKey, name }, tx) ?? "[]";
+            if (RowStore.ConvertOne(c, tx, dbKey, name, oldJson, oldVer)) rowMode = true;
+        }
+        var n = 0;
+        var stored = false;
+        if (!existed || rowMode)
+        {
+            try { n = JsonNode.Parse(data) is JsonArray a0 ? a0.Count : 0; } catch { n = 0; }
+            stored = RowStore.WriteRows(c, tx, dbKey, name, data, v, existed && rowMode, prevVer);
+        }
+        if (stored)
+        {
+            c.Execute(
+                """
+                INSERT INTO module_sheets(db_key, sheet, data, row_count, updated_at, updated_by, version, storage)
+                VALUES(@dbKey, @name, '', @n, @now, @by, @v, 1)
+                ON CONFLICT(db_key, sheet) DO UPDATE SET data='', storage=1, row_count=excluded.row_count,
+                    updated_at=excluded.updated_at, updated_by=excluded.updated_by, version=excluded.version
+                """,
+                new { dbKey, name, n, now, by, v }, tx);
+            c.Execute("DELETE FROM sheet_tombstones WHERE db_key=@dbKey AND sheet=@name", new { dbKey, name }, tx);
+            return;
+        }
+        // dữ liệu không phải mảng object: giữ kiểu JSON cũ (hiếm / chỉ test)
+        if (rowMode) c.Execute("DELETE FROM sheet_row WHERE db_key=@dbKey AND sheet=@name", new { dbKey, name }, tx);
+        else if (existed) SaveLegacyHistory(c, tx, dbKey, name, now);
+        var nn = JsonNode.Parse(data) is JsonArray a ? a.Count : 0;
         c.Execute(
             """
-            INSERT INTO module_sheets(db_key, sheet, data, row_count, updated_at, updated_by, version)
-            VALUES(@dbKey, @name, @data, @n, @now, @by, @v)
-            ON CONFLICT(db_key, sheet) DO UPDATE SET data=excluded.data, row_count=excluded.row_count,
+            INSERT INTO module_sheets(db_key, sheet, data, row_count, updated_at, updated_by, version, storage)
+            VALUES(@dbKey, @name, @data, @nn, @now, @by, @v, 0)
+            ON CONFLICT(db_key, sheet) DO UPDATE SET data=excluded.data, storage=0, row_count=excluded.row_count,
                 updated_at=excluded.updated_at, updated_by=excluded.updated_by, version=excluded.version
             """,
-            new { dbKey, name, data, n, now, by, v }, tx);
+            new { dbKey, name, data, nn, now, by, v }, tx);
         c.Execute("DELETE FROM sheet_tombstones WHERE db_key=@dbKey AND sheet=@name", new { dbKey, name }, tx);
+    }
+
+    /// <summary>Đường cũ: bảng kiểu JSON giữ 3 bản sao đầy đủ.</summary>
+    private static void SaveLegacyHistory(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx, string dbKey, string name, string now)
+    {
+        var old = c.QuerySingleOrDefault<(string data, long version)?>("SELECT data, version FROM module_sheets WHERE db_key=@dbKey AND sheet=@name", new { dbKey, name }, tx);
+        if (old is not { } o || o.version <= 0) return;
+        c.Execute("INSERT INTO sheet_history(db_key, sheet, version, data, saved_at) VALUES(@dbKey, @name, @v, @d, @now)",
+            new { dbKey, name, v = o.version, d = o.data, now }, tx);
+        c.Execute("""
+            DELETE FROM sheet_history WHERE db_key=@dbKey AND sheet=@name AND id NOT IN
+              (SELECT id FROM sheet_history WHERE db_key=@dbKey AND sheet=@name ORDER BY version DESC LIMIT 3)
+            """, new { dbKey, name }, tx);
     }
 
     /// <summary>Các bảng (kể cả bảng đã xóa) có số phiên bản lớn hơn <paramref name="since"/>.</summary>
     public List<SheetRow> ChangesSince(long since)
     {
         using var c = _db.Open();
-        var list = c.Query<(string db_key, string sheet, long version, string data)>(
-            "SELECT db_key, sheet, version, data FROM module_sheets WHERE version > @since ORDER BY version", new { since })
-            .Select(r => new SheetRow(r.db_key, r.sheet, r.version, r.data)).ToList();
+        var list = c.Query<(string db_key, string sheet, long version, string data, long storage)>(
+            "SELECT db_key, sheet, version, data, storage FROM module_sheets WHERE version > @since ORDER BY version", new { since }).ToList()
+            .Select(r => new SheetRow(r.db_key, r.sheet, r.version, r.storage == 1 ? RowStore.ReadJson(c, null, r.db_key, r.sheet) : r.data)).ToList();
         list.AddRange(c.Query<(string db_key, string sheet, long version)>(
             "SELECT db_key, sheet, version FROM sheet_tombstones WHERE version > @since", new { since })
             .Select(r => new SheetRow(r.db_key, r.sheet, r.version, null)));
@@ -180,12 +220,14 @@ public class ModuleStore
     {
         using var c = _db.Open();
         var list = new List<SheetRow>();
-        var cur = c.QuerySingleOrDefault<(string data, long version)?>("SELECT data, version FROM module_sheets WHERE db_key=@dbKey AND sheet=@sheet", new { dbKey, sheet });
-        if (cur is { } x) list.Add(new SheetRow(dbKey, sheet, x.version, x.data));
+        var cur = c.QuerySingleOrDefault<(string data, long version, long storage)?>("SELECT data, version, storage FROM module_sheets WHERE db_key=@dbKey AND sheet=@sheet", new { dbKey, sheet });
+        if (cur is { } x) list.Add(new SheetRow(dbKey, sheet, x.version, x.storage == 1 ? RowStore.ReadJson(c, null, dbKey, sheet) : x.data));
         else if (c.ExecuteScalar<long?>("SELECT version FROM sheet_tombstones WHERE db_key=@dbKey AND sheet=@sheet", new { dbKey, sheet }) is { } tv)
             list.Add(new SheetRow(dbKey, sheet, tv, null));
-        list.AddRange(c.Query<(long version, string data)>("SELECT version, data FROM sheet_history WHERE db_key=@dbKey AND sheet=@sheet ORDER BY version DESC", new { dbKey, sheet })
-            .Select(h => new SheetRow(dbKey, sheet, h.version, h.data)));
+        var old = c.Query<(long version, string data)>("SELECT version, data FROM sheet_history WHERE db_key=@dbKey AND sheet=@sheet", new { dbKey, sheet })
+            .Select(h => new SheetRow(dbKey, sheet, h.version, h.data)).ToList();
+        old.AddRange(RowStore.Previous(c, dbKey, sheet).Where(p => p.Json is not null).Select(p => new SheetRow(dbKey, sheet, p.Ver, p.Json)));
+        list.AddRange(old.OrderByDescending(r => r.Version));
         return list;
     }
 
@@ -213,9 +255,20 @@ public class ModuleStore
     public string? DataAtOrBefore(string dbKey, string sheet, long v)
     {
         using var c = _db.Open();
-        var cur = c.QuerySingleOrDefault<(string data, long version)?>("SELECT data, version FROM module_sheets WHERE db_key=@dbKey AND sheet=@sheet", new { dbKey, sheet });
-        if (cur is { } x && x.version <= v) return x.data;
-        return c.ExecuteScalar<string?>("SELECT data FROM sheet_history WHERE db_key=@dbKey AND sheet=@sheet AND version <= @v ORDER BY version DESC LIMIT 1", new { dbKey, sheet, v });
+        var cur = c.QuerySingleOrDefault<(string data, long version, long storage)?>("SELECT data, version, storage FROM module_sheets WHERE db_key=@dbKey AND sheet=@sheet", new { dbKey, sheet });
+        if (cur is { } x && x.version <= v) return x.storage == 1 ? RowStore.ReadJson(c, null, dbKey, sheet) : x.data;
+        var legacy = c.ExecuteScalar<string?>("SELECT data FROM sheet_history WHERE db_key=@dbKey AND sheet=@sheet AND version <= @v ORDER BY version DESC LIMIT 1", new { dbKey, sheet, v });
+        if (legacy is not null) return legacy;
+        foreach (var (ver, json) in RowStore.Previous(c, dbKey, sheet))
+            if (ver <= v) return json;
+        return null;
+    }
+
+    /// <summary>Mọi bảng (nội dung đầy đủ, kiểu lưu nào cũng được) — dùng cho chụp lên Drive.</summary>
+    public List<(string Db, string Sheet, long Version, string Data)> ExportAll()
+    {
+        using var c = _db.Open();
+        return RowStore.ReadAllFrom(c);
     }
 
     /// <summary>

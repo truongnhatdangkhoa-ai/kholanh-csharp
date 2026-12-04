@@ -122,8 +122,37 @@ public class Database
             c.Execute("PRAGMA user_version = 6;", transaction: tx);
             tx.Commit();
         }
+        if (version < 7)
+        {
+            // v7 (1.326): bảng module lưu từng DÒNG (sheet_row) thay cho 1 ô JSON cả bảng — xem Modules/RowStore.cs
+            using var tx = c.BeginTransaction();
+            c.Execute("ALTER TABLE module_sheets ADD COLUMN storage INTEGER NOT NULL DEFAULT 0;", transaction: tx);
+            foreach (var sql in KhoLanh.Core.Modules.RowStore.Schema) c.Execute(sql, transaction: tx);
+            c.Execute("PRAGMA user_version = 7;", transaction: tx);
+            tx.Commit();
+            version = 7;
+        }
+        // chuyển các bảng còn kiểu JSON (tự sao lưu trước; chạy lại an toàn: bảng đã chuyển bị bỏ qua)
+        try
+        {
+            if (c.ExecuteScalar<long>("SELECT COUNT(*) FROM module_sheets WHERE storage=0 AND row_count > 0") > 0)
+                SafetyCopy(c);
+            KhoLanh.Core.Modules.RowStore.Migrate(c);
+        }
+        catch { /* CSDL chỉ đọc / đang khóa: chạy ở lần mở sau, bảng vẫn dùng kiểu cũ */ }
         // 1.136 (hiệu năng): mốc phiên bản theo database đọc mỗi lần chuyển trang — chỉ mục nhỏ, không phải lướt cột data (bảng lớn nhiều MB)
         try { c.Execute("CREATE INDEX IF NOT EXISTS ix_module_sheets_ver ON module_sheets(db_key, version);"); } catch { /* CSDL chỉ đọc / đang khóa: chạy như cũ */ }
+    }
+
+    /// <summary>Bản chép an toàn cạnh file CSDL trước khi chuyển kiểu lưu (không xóa tự động).</summary>
+    private void SafetyCopy(Microsoft.Data.Sqlite.SqliteConnection c)
+    {
+        if (string.IsNullOrEmpty(FilePath) || !File.Exists(FilePath)) return;
+        var dir = Path.GetDirectoryName(FilePath)!;
+        var target = Path.Combine(dir, $"truoc-chuan-hoa_{DateTime.Now:yyyyMMdd-HHmmss}.db");
+        using var dst = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = target, Pooling = false }.ToString());
+        dst.Open();
+        c.BackupDatabase(dst);
     }
 
     /// <summary>

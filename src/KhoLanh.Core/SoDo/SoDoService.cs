@@ -10,6 +10,7 @@ using KhoLanh.Core.Services;
 using KhoLanh.Core.TongHop;
 using KhoLanh.Core.ViTri;
 using static KhoLanh.Core.SoDo.SoDoCore;
+using Lock = KhoLanh.Core.SoDo.SoDoCore.Lock;
 
 namespace KhoLanh.Core.SoDo;
 
