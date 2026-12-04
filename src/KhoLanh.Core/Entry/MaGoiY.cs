@@ -113,12 +113,21 @@ public static class MaGoiY
 
     public static List<Sug> Search(IReadOnlyList<Sug> all, string text, int lim = 8)
     {
-        if (TagQuery(all, text) is { } tq)
-            return all.Where(s => s.CoTon && TagHit(s, tq)).OrderByDescending(s => s.Ton > 0).ThenBy(s => s.TagCmp, StringComparer.Ordinal).ThenBy(s => s.Ma, StringComparer.Ordinal).Take(Math.Max(lim, 12)).ToList();
+        // 1.308: ưu tiên mã CÒN TỒN ở Tồn kho An An; không có mã tồn nào khớp thì mới lấy từ Danh mục mã hàng (trước đây mã chỉ có ở danh mục không bao giờ được gợi ý,
+        // và gõ kiểu "TGS0030" bị nhánh nhãn "TGS 30" nuốt → trả rỗng cả khi mã có tồn).
+        var r = SearchIn(all, text, lim, true);
+        return r.Count > 0 ? r : SearchIn(all, text, lim, false);
+    }
+
+    private static List<Sug> SearchIn(IReadOnlyList<Sug> all, string text, int lim, bool tonOnly)
+    {
+        bool Ok(Sug s) => s.CoTon == tonOnly;
+        if (TagQuery(all, text) is { } tq && all.Any(s => Ok(s) && TagHit(s, tq)))
+            return all.Where(s => Ok(s) && TagHit(s, tq)).OrderByDescending(s => s.Ton > 0).ThenBy(s => s.TagCmp, StringComparer.Ordinal).ThenBy(s => s.Ma, StringComparer.Ordinal).Take(Math.Max(lim, 12)).ToList();
         var words = Gs.Norm(text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Gs.Cmp).Where(w => w.Length > 0).ToList();
         if (words.Sum(w => w.Length) < 2) return new();
         var head = Gs.Norm(Gs.MaKey(text));
-        var hits = all.Where(s => s.CoTon && words.All(w => s.Hay.Contains(w, StringComparison.Ordinal))).ToList();
+        var hits = all.Where(s => Ok(s) && words.All(w => s.Hay.Contains(w, StringComparison.Ordinal))).ToList();
         // gõ đúng 4 chữ số = đoạn Size của mã: có mã đúng size thì chỉ giữ chúng (không kèm 005060, 000500… chỉ chứa chuỗi số đó)
         if (System.Text.RegularExpressions.Regex.IsMatch(head, @"^\d{4}$") && hits.Where(s => SizeSeg(s.Ma) == head).ToList() is { Count: > 0 } exact) hits = exact;
         return hits
