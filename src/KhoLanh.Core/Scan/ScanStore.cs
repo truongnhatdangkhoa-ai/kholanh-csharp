@@ -15,6 +15,8 @@ public sealed class ScanPage
     public int Rot;
     public string Mode = ScanCore.DefaultMode;
     public ScanParams? P;
+    /// <summary>1.305: mã lần nạp — các trang nạp cùng 1 lần (chọn nhiều ảnh / 1 file PDF nhiều trang) cùng mã → sửa 1 trang, các trang kia đồng bộ theo.</summary>
+    public string Nhom = "";
 }
 
 public sealed class ScanDoc
@@ -89,7 +91,7 @@ public sealed class ScanStore
             File.WriteAllBytes(Path.Combine(tmp, file), pg.Source);
             var o = new JsonObject
             {
-                ["file"] = file, ["cropOn"] = pg.CropOn, ["rot"] = pg.Rot, ["mode"] = pg.Mode,
+                ["file"] = file, ["cropOn"] = pg.CropOn, ["rot"] = pg.Rot, ["mode"] = pg.Mode, ["nhom"] = pg.Nhom,
                 ["quad"] = new JsonArray(pg.Quad.Select(q => (JsonNode)new JsonObject { ["x"] = q.X, ["y"] = q.Y }).ToArray()),
             };
             if (pg.P is { } p) o["p"] = new JsonObject { ["kieu"] = p.Kieu, ["bong"] = p.Bong, ["trang"] = p.Trang, ["dam"] = p.Dam, ["li"] = p.Li, ["gam"] = p.Gam, ["nhat"] = p.Nhat };
@@ -117,7 +119,7 @@ public sealed class ScanStore
         {
             var file = Path.Combine(dir, Path.GetFileName(n["file"]?.GetValue<string>() ?? ""));
             if (!File.Exists(file)) continue;
-            var pg = new ScanPage { Source = File.ReadAllBytes(file), CropOn = n["cropOn"]?.GetValue<bool>() ?? false, Rot = (int)(n["rot"]?.GetValue<double>() ?? 0), Mode = n["mode"]?.GetValue<string>() ?? ScanCore.DefaultMode };
+            var pg = new ScanPage { Source = File.ReadAllBytes(file), CropOn = n["cropOn"]?.GetValue<bool>() ?? false, Rot = (int)(n["rot"]?.GetValue<double>() ?? 0), Mode = n["mode"]?.GetValue<string>() ?? ScanCore.DefaultMode, Nhom = n["nhom"]?.GetValue<string>() ?? "" };
             if (n["quad"] is JsonArray q && q.Count == 4) pg.Quad = q.Select(x => new ScanPoint(x?["x"]?.GetValue<double>() ?? 0, x?["y"]?.GetValue<double>() ?? 0)).ToList();
             if (n["p"] is JsonObject p)
                 pg.P = new ScanParams(p["kieu"]?.GetValue<string>() ?? "xam", p["bong"]?.GetValue<double>() ?? 80, p["trang"]?.GetValue<double>() ?? 50, p["dam"]?.GetValue<double>() ?? 50, p["li"]?.GetValue<bool>() ?? false, p["gam"]?.GetValue<double>() ?? 1, p["nhat"]?.GetValue<double>() ?? 0);
