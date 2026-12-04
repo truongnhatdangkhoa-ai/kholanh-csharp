@@ -54,9 +54,7 @@ public sealed partial class LanService
     {
         lock (_dataLock)
         {
-            using var c = _db.Open();
-            return c.Query<(string db_key, string sheet, long version, string data)>("SELECT db_key, sheet, version, data FROM module_sheets ORDER BY db_key, sheet")
-                .Select(x => (x.db_key, x.sheet, x.version, x.data)).ToList();
+            return _store.ExportAll();
         }
     }
 

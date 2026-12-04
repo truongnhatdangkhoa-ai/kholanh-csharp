@@ -976,7 +976,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         using (var src = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = dbPath, Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false }.ToString()))
         {
             src.Open();
-            rows = src.Query<(string, string, string, long)>("SELECT db_key, sheet, data, version FROM module_sheets").ToList();
+            rows = RowStore.ReadAllFrom(src).Select(x => (x.Db, x.Sheet, x.Data, x.Version)).ToList();
         }
         if (rows.Count == 0) return false;
         lock (_dataLock)
