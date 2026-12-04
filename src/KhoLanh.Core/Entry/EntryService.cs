@@ -727,13 +727,10 @@ public sealed class EntryService
                 var cOut = ColOf(h => h.StartsWith("ngày xuất"));
                 string Cell(int i, int c) => c >= 0 ? (data[i][c] ?? "") : "";
                 DateTime? D(string t) => DateTime.TryParseExact(t.Trim(), new[] { "dd/MM/yyyy", "d/M/yyyy", "dd/MM/yy" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
-                bool Gone(int i, int j)
-                {
-                    var rm = Cell(i, cRem).Trim();
-                    if (rm.Length == 0 || !decimal.TryParse(rm.Replace(",", ""), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var q) || q > 0) return false;
-                    var xo = D(Cell(i, cOut)); var ni = D(Cell(j, cIn));
-                    return xo is not null && (ni is null || xo <= ni);   // phải có Ngày xuất mới coi là đã xuất
-                }
+                var cXuat = ColOf(h => h.Contains("số lượng xuất") || h.Contains("sl xuất"));
+                bool Num0(string t, bool pos) => decimal.TryParse(t.Trim().Replace(",", ""), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var q) && (pos ? q > 0 : q <= 0);
+                // 1.322: Số lượng xuất đã nhập tay (> 0) → vị trí đó đã xuất → KHÔNG tính trùng (không xét ngày). Còn lại = 0 khi Số lượng trống không nói lên gì nên không dùng riêng
+                bool Gone(int i, int j) => cXuat >= 0 && Num0(Cell(i, cXuat), true);
                 bool Clash(int i, int j) => rows[i].pid != rows[j].pid && !Gone(i, j) && !Gone(j, i);
                 var byPos = Enumerable.Range(0, data.Count).Where(i => Key(data[i]).Length > 0 && (maI < 0 || !string.IsNullOrWhiteSpace(data[i][maI]))).GroupBy(i => Key(data[i]))
                     .Select(gp => gp.Where(i => gp.Any(j => Clash(i, j))).ToList()).Where(l => l.Count > 0).ToList();
