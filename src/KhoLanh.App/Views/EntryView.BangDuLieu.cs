@@ -135,6 +135,8 @@ public partial class EntryView
         foreach (var c in cols) if (c.Key is EntryService.SrcCol or EntryService.WarnCol || c.Formula.Length > 0) c.ReadOnly = true;
         _bdlBase = _bdlShown.Select(r => (string[])r.Clone()).ToList();
         _bdlModel.Load(cols, _bdlShown.Select(r => (string[])r.Clone()).ToList());
+        // 1.320: sửa ô ở Bảng dữ liệu cũng tự điền / chuẩn hóa như Bảng nhập liệu (vị trí gõ tắt «E.09.2.2» → «TG2.E.09.2.2», mã → Size / TL, ngày, công thức)
+        _bdlModel.Derive = ch => EntryRules.Derive(cols, _bdlModel.Get, ch.Where(x => x.c < cols.Count).ToList(), Lookup, DateTime.Today, LoLookup, _vtCodes);
         _bdlGrid.SpareRows = 0;
         BdlRefreshState();
         var warn = a.DupPositions > 0 ? $" · ⚠ {a.DupPositions} vị trí trùng giữa các trang (dòng vàng)" : "";
