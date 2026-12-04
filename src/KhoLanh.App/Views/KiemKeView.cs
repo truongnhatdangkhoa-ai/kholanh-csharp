@@ -19,8 +19,8 @@ namespace KhoLanh.App.Views;
 /// </summary>
 public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
 {
-    public string Title => "Đối chiếu kiểm kê";
-    public string Subtitle => "Số liệu kiểm kê (trang Nhập liệu) ↔ Tồn kho An An, Kế toán (+ Tồn kho gửi) — nguồn số liệu nạp riêng ở tab Nguồn dữ liệu; gợi ý nguyên nhân lệch, chốt kỳ kiểm kê.";
+    public string Title => "Kiểm kê";
+    public string Subtitle => "1.302: nhập số liệu kiểm kê (từng trang) · số liệu tổng hợp ↔ Tồn kho An An, Kế toán (+ Tồn kho gửi) — nguồn số liệu nạp riêng ở tab Nguồn dữ liệu; gợi ý nguyên nhân lệch, chốt kỳ kiểm kê.";
 
     private static KiemKeService Svc => App.Services.KiemKe;
     private static readonly IBrush Line_ = AppTheme.Brush("#D0D7E2");
@@ -46,7 +46,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private readonly CheckBox _latest = new() { Content = "Chỉ lấy lần đếm mới nhất (cùng vị trí · mã · lô đếm ở 2 ngày)", FontSize = 12.5 };
     private readonly TextBlock _pageInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel _exInfo = new() { Spacing = 4 };
-    private readonly CheckBox _gop = new() { Content = "Gộp theo mã", FontSize = 12.5 };
+    private readonly CheckBox _gop = new() { Content = "Gộp theo mã", FontSize = 12.5, IsChecked = true };
     private readonly GridModel _xm = new() { ReadOnly = true };
     private readonly SheetGrid _xg;
     private readonly HashSet<string> _pick = new();
@@ -78,7 +78,11 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private readonly CheckBox _ktOnlyLech = new() { Content = "Chỉ dòng lệch", IsChecked = true, FontSize = 12.5 };
     private List<Row> _kRows = new();
     private bool _ktDirty;
-    public bool HasUnsaved => _ktDirty;
+    public bool HasUnsaved => _ktDirty || _entry?.IsDirty == true;
+
+    // ---------- 1.302: tab Nhập kiểm kê = bảng Nhập liệu chế độ chỉ kiểm kê (từng trang để sửa)
+    private readonly EntryView? _entry;
+    private int _prevTab = -1;
 
     // ---------- tab Chốt kỳ
     private readonly StackPanel _ready = new() { Spacing = 4 };
@@ -103,19 +107,33 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         _bChot = Btn("🔒 Chốt kỳ kiểm kê…", async () => await DoChot(), primary: true);
         _bMo = Btn("Hủy chốt…", async () => await MoChot(), danger: true);
 
+        if (App.Services.Session.Can(KhoLanh.Core.Entry.EntryService.PermKey)) _entry = new EntryView(kkOnly: true);
         _tabs = new TabControl
         {
             Items =
             {
-                // 1.256: tab Nguồn dữ liệu (nguồn riêng + ghép mã) đứng đầu; bỏ Tồn kho gửi (gộp vào Nguồn), Theo vị trí, Lệnh đếm
+                // 1.302: gộp Nhập liệu (mẫu Kiểm kê) vào đây — tab đầu nhập từng trang, tab 2 tổng hợp số liệu các trang để đối chiếu
+                new TabItem { Header = "Nhập kiểm kê", Content = _entry is not null ? _entry : Muted("Tài khoản chưa được phân quyền nhập số liệu kiểm kê (quyền «Nhập liệu»). Nhờ Quản trị bật ở Tài khoản › Phân quyền.") },
+                new TabItem { Header = "Số liệu tổng hợp", Content = BuildPages() },
+                // 1.256: tab Nguồn dữ liệu (nguồn riêng + ghép mã); bỏ Tồn kho gửi (gộp vào Nguồn), Theo vị trí, Lệnh đếm
                 new TabItem { Header = "Nguồn dữ liệu", Content = BuildNguon() },
-                new TabItem { Header = "Số liệu kiểm kê", Content = BuildPages() },
                 new TabItem { Header = "Đối chiếu An An", Content = BuildAn() },
                 new TabItem { Header = "Đối chiếu kế toán", Content = BuildKt() },
                 new TabItem { Header = "Chốt kỳ", Content = BuildChot() },
             },
         };
-        _tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _tabs) && !_loading && Svc.Loaded) RenderTab(); };   // 1.172
+        _tabs.SelectionChanged += async (_, e) =>
+        {
+            if (!ReferenceEquals(e.Source, _tabs)) return;   // 1.172
+            var prev = _prevTab; _prevTab = _tabs.SelectedIndex;
+            // 1.302: rời tab Nhập kiểm kê → lưu trang đang sửa, có lưu thì đọc lại số liệu kiểm kê
+            if (prev == TNhap && _entry is not null && _tabs.SelectedIndex != TNhap)
+            {
+                await _entry.FlushAsync();
+                if (_entry.TakeSaved()) { await LoadAsync(); return; }
+            }
+            if (!_loading && Svc.Loaded) RenderTab();
+        };
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
         tools.Children.Add(Btn("⟳ Tải lại", async () => await LoadAsync()));
         if (_export) tools.Children.Add(Btn("Xuất báo cáo Excel", async () => await ExportReport(), tip: "Đối chiếu An An, kế toán, chi tiết kiểm kê, theo vị trí — mỗi phần 1 sheet"));
@@ -124,6 +142,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         var top = new StackPanel { Spacing = 2 }; top.Children.Add(row); top.Children.Add(_lockBar);
         var root = new DockPanel(); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top); root.Children.Add(_tabs);
         Content = root;
+        _tabs.SelectedIndex = _entry is not null ? TNhap : TSo; _prevTab = _tabs.SelectedIndex;
         AttachedToVisualTree += async (_, _) => { if (!Ui.SkipReload(this)) await LoadAsync(); };   // 1.136: quay lại trang dữ liệu chưa đổi → không đọc lại
     }
 
@@ -224,17 +243,34 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         RenderTab();
     }
     /// <summary>Chỉ số tab (1.256) — dùng hằng, không viết số thẳng.</summary>
-    internal const int TNguon = 0, TSo = 1, TAn = 2, TKt = 3, TChot = 4;
+    internal const int TNhap = 0, TSo = 1, TNguon = 2, TAn = 3, TKt = 4, TChot = 5;
     private void RenderTab()
     {
         switch (_tabs.SelectedIndex)
         {
+            case TNhap: break;
             case TNguon: RenderNguon(); break;
             case TSo: RenderPages(); break;
             case TAn: RenderAn(); break;
             case TKt: RenderKtResult(); break;
             case TChot: RenderChot(); break;
         }
+    }
+
+    /// <summary>1.302: mở trang kiểm kê <paramref name="pageId"/> ở tab Nhập kiểm kê, chọn dòng <paramref name="row"/>.</summary>
+    public void OpenEntry(string pageId, int row)
+    {
+        if (_entry is null) { _ = Ui.Message(this, "Tài khoản chưa được phân quyền nhập số liệu kiểm kê."); return; }
+        _tabs.SelectedIndex = TNhap;
+        _entry.OpenAt(pageId, row);
+    }
+    /// <summary>1.302: module khác (Sơ đồ kho…) mở 1 trang kiểm kê → Kiểm kê › Nhập kiểm kê; không có quyền Kiểm kê thì mở Nhập liệu như cũ.</summary>
+    public static async Task OpenPage(Control from, string pageId, int row)
+    {
+        var s = App.Services.Session;
+        if (!s.Can(KhoLanh.Core.Entry.EntryService.PermKey)) { await Ui.Message(from, "Tài khoản không có quyền nhập số liệu kiểm kê (quyền Nhập liệu)."); return; }
+        if (s.Can(KiemKeService.PermKey)) { var kv = new KiemKeView(); MainWindow.Of(from)?.Show("m9", kv); kv.OpenEntry(pageId, row); return; }
+        var ev = new EntryView(); ev.OpenAt(pageId, row); MainWindow.Of(from)?.Show("m6", ev);
     }
 
     /// <summary>1.228: nguồn tồn = file người dùng nạp (mẫu file Tồn kho An An) — chuyển từ chế độ Kiểm kê nhanh đã bỏ.</summary>
@@ -263,7 +299,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private Control BuildPages()
     {
         var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 8, 0, 6) };
-        head.Children.Add(Label("Trang Nhập liệu dùng làm số liệu kiểm kê", true, 14));
+        head.Children.Add(Label("Trang kiểm kê dùng làm số liệu tổng hợp", true, 14));
         head.Children.Add(Muted("Các trang mẫu Kiểm kê (hoặc mẫu riêng có cột Mã hàng + Số thùng / Số kiện / Net). Đánh dấu các trang của kỳ kiểm kê này rồi bấm Áp dụng."));
         var btns = new ToolRow { };
         btns.Children.Add(Btn("Chọn tất cả", () => { foreach (var p in Svc.Pages) _pick.Add(p.Id); RenderPageList(); }));
@@ -284,7 +320,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private void RenderPageList()
     {
         _pageList.Children.Clear();
-        if (Svc.Pages.Count == 0) _pageList.Children.Add(Muted("Chưa có trang kiểm kê nào trong Nhập liệu. Tạo trang theo mẫu Kiểm kê ở module Nhập liệu (hoặc từ Sơ đồ kho › Phiếu In vị trí › Chuyển sang Nhập liệu)."));
+        if (Svc.Pages.Count == 0) _pageList.Children.Add(Muted("Chưa có trang kiểm kê nào. Nhập ở tab “Nhập kiểm kê” (hoặc tạo từ Sơ đồ kho › Phiếu In vị trí › Chuyển sang Nhập liệu)."));
         foreach (var p in Svc.Pages)
         {
             var n = p.Rows.Count(r => r.Any(c => !string.IsNullOrWhiteSpace(c)));
@@ -380,7 +416,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private void RenderTodo()
     {
         _todo.Children.Clear(); var s = Svc.Summary;
-        if (Svc.Lines.Count == 0) { _todo.Children.Add(Label("📝 Chưa có số liệu kiểm kê — chọn trang ở tab “Số liệu kiểm kê”.", fg: Warn)); _todo.Children.Add(Btn("Mở Số liệu kiểm kê", () => _tabs.SelectedIndex = TSo)); }
+        if (Svc.Lines.Count == 0) { _todo.Children.Add(Label("📝 Chưa có số liệu kiểm kê — chọn trang ở tab “Số liệu tổng hợp”.", fg: Warn)); _todo.Children.Add(Btn("Mở Số liệu tổng hợp", () => _tabs.SelectedIndex = TSo)); }
         if (Svc.Stock.Count == 0) _todo.Children.Add(Label("📦 Chưa có Tồn kho An An — nạp file ở module Tồn kho An An.", fg: Warn));
         if (s.Auto > 0 && _edit && !Svc.Locked)
             _todo.Children.Add(Btn($"🪄 Sửa {s.Auto} mã kiểm kê gõ sai theo mã An An", async () => await FixAll(), tip: "Cặp mã chỉ khác 1–2 ký tự và cùng số kg — đổi mã ở trang Nhập liệu nguồn"));
@@ -481,7 +517,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
             var b = new Button { Content = text + " ↗", Classes = { "ghost" }, Padding = new Thickness(4, 1), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left };
             if (x.Lech) b.Foreground = Warn;
             ToolTip.SetTip(b, $"Mở Nhập liệu › {line.Page}, dòng {line.Row}");
-            b.Click += (_, _) => { var ev = new EntryView(); ev.OpenAt(line.PageId, Math.Max(0, line.Row - 1)); MainWindow.Of(this)?.Show("m6", ev); };
+            b.Click += (_, _) => OpenEntry(line.PageId, Math.Max(0, line.Row - 1));
             _det.Children.Add(b);
         }
         if (list.Count - chua.Count > 30) _det.Children.Add(Muted($"… và {list.Count - chua.Count - 30} vị trí nữa"));

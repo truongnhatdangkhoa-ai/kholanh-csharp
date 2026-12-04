@@ -115,7 +115,7 @@ public sealed partial class SoDoView
         else if (st == KiemKeCore.KkChuaDem) box.Children.Add(Muted("Dãy này không có trong trang kiểm kê đang xem."));
         if (m.RowOf.TryGetValue(p.Code, out var row))
         {
-            var b = Btn($"Mở dòng {row + 1} ở Nhập liệu", async () => await KkOpenEntry(p), tip: "Mở trang kiểm kê ở module Nhập liệu, chọn đúng dòng của vị trí này (hoặc bấm đúp ô trên sơ đồ)");
+            var b = Btn($"Mở dòng {row + 1} ở Kiểm kê", async () => await KkOpenEntry(p), tip: "Mở trang kiểm kê ở module Nhập liệu, chọn đúng dòng của vị trí này (hoặc bấm đúp ô trên sơ đồ)");
             box.Children.Add(b);
         }
         host.Children.Add(new Border { BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6), Child = box });
@@ -173,11 +173,8 @@ public sealed partial class SoDoView
     private async Task KkOpenEntry(Pos p)
     {
         if (_kkMap is not { } m || _kkPageId is null) return;
-        if (!App.Services.Session.Can("m6")) { await Ui.Message(this, "Tài khoản không có quyền xem module Nhập liệu."); return; }
         var row = m.RowOf.GetValueOrDefault(p.Code, 0);
-        var ev = new EntryView();
-        ev.OpenAt(_kkPageId, row);
-        MainWindow.Of(this)?.Show("m6", ev);
+        await KiemKeView.OpenPage(this, _kkPageId, row);   // 1.302: mở ở Kiểm kê › Nhập kiểm kê
     }
 
     /// <summary>Công cụ chụp ảnh: bật chế độ kiểm kê với trang cho sẵn.</summary>
