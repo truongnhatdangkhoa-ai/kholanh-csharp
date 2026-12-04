@@ -732,6 +732,44 @@ public sealed class EntryService
         return result;
     }
 
+    /// <summary>1.311: một ô sửa trên Bảng dữ liệu — mã trang + dòng (từ 0) trong trang + cột của <see cref="Aggregated.Columns"/> + giá trị cũ / mới.</summary>
+    public record CellEdit(string PageId, int Row, int Col, string Old, string New);
+    public record ApplyResult(int Cells, List<string> Pages, List<string> Conflicts);
+
+    /// <summary>
+    /// 1.311: GHI NGƯỢC các ô đã sửa ở Bảng dữ liệu về đúng trang nguồn. Mỗi ô chỉ ghi khi giá trị hiện tại ở trang vẫn là <c>Old</c>
+    /// (trang đã bị sửa nơi khác → ghi vào danh sách xung đột, không đè); cột Trang nguồn / Cảnh báo / công thức bỏ qua. Mỗi trang lưu 1 lần (công thức tính lại).
+    /// </summary>
+    public ApplyResult ApplyEdits(Aggregated a, IReadOnlyList<CellEdit> edits)
+    {
+        Require(Perm.Edit);
+        var all = Pages(false).ToDictionary(p => p.Id);
+        var conflicts = new List<string>(); var pages = new List<string>(); var cells = 0;
+        foreach (var g in edits.GroupBy(e => e.PageId))
+        {
+            if (!all.TryGetValue(g.Key, out var p)) { conflicts.Add($"Trang đã bị xóa ({g.Count()} ô)"); continue; }
+            var rows = LoadWithColors(p);
+            var bh = ByHeader(p);
+            var map = p.Columns.Select(sc => sc.Key == GopKey ? -1 : MatchCol(a.Columns, sc, bh)).ToArray();
+            var changed = false;
+            foreach (var e in g)
+            {
+                if (e.Col < 0 || e.Col >= a.Columns.Count || a.Columns[e.Col].Key is SrcCol or WarnCol) continue;
+                var pc = Array.IndexOf(map, e.Col);
+                if (pc < 0) { conflicts.Add($"{p.Name} dòng {e.Row + 1}: trang không có cột «{a.Columns[e.Col].Header}»"); continue; }
+                if (p.Columns[pc].Formula.Length > 0) continue;
+                if (e.Row < 0 || e.Row >= rows.Count) { conflicts.Add($"{p.Name} dòng {e.Row + 1}: dòng không còn"); continue; }
+                if ((rows[e.Row][pc] ?? "") != (e.Old ?? "")) { conflicts.Add($"{p.Name} dòng {e.Row + 1} «{a.Columns[e.Col].Header}»: đã đổi ở trang nguồn (đang là «{rows[e.Row][pc]}»)"); continue; }
+                rows[e.Row][pc] = e.New; cells++; changed = true;
+            }
+            if (!changed) continue;
+            Save(p, p.Columns, rows.Select(r => (IReadOnlyList<string>)r).ToList());
+            pages.Add(p.Name);
+        }
+        if (cells > 0) _audit.Log(_session.Username, "Nhập liệu: sửa trên Bảng dữ liệu", $"{cells} ô → {string.Join(", ", pages)}");
+        return new ApplyResult(cells, pages, conflicts);
+    }
+
     /// <summary>
     /// 1.256: TÁCH trang đã gộp về các trang theo nguồn (cột ẩn <see cref="GopKey"/>; dòng thêm sau khi gộp đi theo dòng phía trên).
     /// Tên = tên trang gốc (còn trong danh sách / thùng rác) hoặc «tên trang gộp (phần n)»; bỏ cột trống hết trong phần đó (trừ cột công thức / tự điền).

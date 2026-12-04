@@ -207,6 +207,33 @@ public class GopTrang248Tests : IDisposable
     }
 
     [Fact]
+    public void Sua_tren_Bang_du_lieu_ghi_nguoc_ve_trang_nguon_va_khong_de_ban_da_doi_311()
+    {
+        var e = _s.Entry;
+        var kk = e.Templates().First(x => x.Id == "kiem-ke");
+        var n = kk.Columns.Count;
+        EntryService.PageInfo Mk(string name, params string[][] rows)
+        {
+            var p = e.Create(name, kk);
+            return e.Save(p, p.Columns, rows.Select(r => { var a = new string[n + 1]; Array.Fill(a, ""); for (var i = 0; i < r.Length && i < n; i++) a[i] = r[i]; return a; }).ToList());
+        }
+        var p1 = Mk("T1", new[] { "E.01.1.1", "A1", "", "10", "5" });
+        var p2 = Mk("T2", new[] { "E.02.1.1", "B1", "", "10", "7" });
+        var a = e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single();
+        int Col(string h) => a.Columns.FindIndex(c => c.Header == h);
+        var sl = Col("Số lượng"); var net = Col("Tổng Net(kg)");
+        var i2 = a.Rows.FindIndex(r => r[0] == "T2");
+        var ok = e.ApplyEdits(a, new[] { new EntryService.CellEdit(p2.Id, a.Origin[i2].Row, sl, "7", "9") });
+        Assert.Equal(1, ok.Cells);
+        Assert.Equal("9", e.LoadWithColors(e.Pages().Single(x => x.Id == p2.Id))[0][e.Pages().Single(x => x.Id == p2.Id).Columns.FindIndex(c => c.Header == "Số lượng")]);
+        Assert.Equal("90", e.LoadWithColors(e.Pages().Single(x => x.Id == p2.Id))[0][e.Pages().Single(x => x.Id == p2.Id).Columns.FindIndex(c => c.Header == "Tổng Net(kg)")]);   // công thức tính lại
+        Assert.Equal("5", e.LoadWithColors(e.Pages().Single(x => x.Id == p1.Id))[0][e.Pages().Single(x => x.Id == p1.Id).Columns.FindIndex(c => c.Header == "Số lượng")]);     // trang khác giữ nguyên
+        // giá trị cũ không còn khớp (đã đổi ở trang nguồn) → không ghi đè
+        var bad = e.ApplyEdits(a, new[] { new EntryService.CellEdit(p2.Id, a.Origin[i2].Row, sl, "7", "99") });
+        Assert.Equal(0, bad.Cells); Assert.Single(bad.Conflicts);
+    }
+
+    [Fact]
     public void Gop_lai_trang_kiem_ke_da_gop_khong_loi_chi_so_298()
     {
         var e = _s.Entry;
