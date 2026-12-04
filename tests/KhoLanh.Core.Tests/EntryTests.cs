@@ -177,9 +177,33 @@ public class GopTrang248Tests : IDisposable
         e.Save(p, p.Columns, new List<IReadOnlyList<string>> { Enumerable.Range(0, kk.Columns.Count + 1).Select(i => i == 0 ? "E.01.1.1" : "").ToArray() });
         var a = e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single();
         Assert.Equal(EntryService.SrcCol, a.Columns[0].Key);                 // Trang nguồn đứng đầu — luôn thấy khi bảng rộng
-        Assert.Equal(kk.Columns.Select(c => c.Header), a.Columns.Skip(1).Select(c => c.Header));   // đủ cột như mẫu, đúng thứ tự
+        Assert.Equal(kk.Columns.Select(c => c.Header), a.Columns.Skip(1).Take(kk.Columns.Count).Select(c => c.Header));   // đủ cột như mẫu, đúng thứ tự
         Assert.Equal("Kho 2 E - 1", a.Rows[0][0]);
         Assert.Equal("E.01.1.1", a.Rows[0][1]);
+    }
+
+    [Fact]
+    public void Bang_du_lieu_bao_trung_vi_tri_giua_cac_trang_va_nho_nguon_310()
+    {
+        var e = _s.Entry;
+        var kk = e.Templates().First(x => x.Id == "kiem-ke");
+        var n = kk.Columns.Count;
+        EntryService.PageInfo Mk(string name, params string[][] rows)
+        {
+            var p = e.Create(name, kk);
+            return e.Save(p, p.Columns, rows.Select(r => { var a = new string[n + 1]; Array.Fill(a, ""); for (var i = 0; i < r.Length && i < n; i++) a[i] = r[i]; return a; }).ToList());
+        }
+        var p1 = Mk("T1", new[] { "E.01.1.1", "A1" }, new[] { "E.01.1.2", "A2" }, new[] { "E.01.1.2", "A3" });   // cùng vị trí 2 dòng TRONG 1 trang → không báo
+        var p2 = Mk("T2", new[] { "", "" }, new[] { "e.01.1.1", "B1" });   // dòng 2 (chỉ số 1) trùng E.01.1.1 của T1
+        var a = e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single();
+        Assert.Equal(1, a.DupPositions);
+        var w = a.Columns.FindIndex(c => c.Key == EntryService.WarnCol);
+        var hit = a.Rows.Select((r, i) => (r, i)).Where(x => x.r[w].Length > 0).ToList();
+        Assert.Equal(2, hit.Count);
+        Assert.Contains("T2", hit.First(x => x.r[0] == "T1").r[w]);
+        Assert.Contains("T1", hit.First(x => x.r[0] == "T2").r[w]);
+        var o = a.Origin[hit.First(x => x.r[0] == "T2").i];
+        Assert.Equal((p2.Id, 1), o);   // nhảy đúng dòng 1 của T2
     }
 
     [Fact]

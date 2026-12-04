@@ -17,6 +17,10 @@ public partial class EntryView
     private Button _bdlExport = null!;
     private List<EntryService.Aggregated> _bdl = new();
     private bool _bdlSync;
+    private CheckBox _bdlOnly = null!;
+    private List<(string PageId, int Row)> _bdlOrigin = new();   // 1.310: nguồn của từng dòng đang hiện
+    private List<string[]> _bdlShown = new();
+    private static readonly Avalonia.Media.IBrush BdlWarnBg = AppTheme.Brush("#FFF2D6");
 
     private void BuildBangDuLieuTab()
     {
@@ -27,15 +31,27 @@ public partial class EntryView
         _bdlExport = new Button { Content = "Xuất Excel" };
         _bdlExport.IsVisible = Svc.CanExport;
         _bdlExport.Click += OnBdlExport;
+        _bdlOnly = new CheckBox { Content = "Chỉ dòng trùng vị trí", VerticalAlignment = VerticalAlignment.Center };
+        _bdlOnly.IsCheckedChanged += (_, _) => { if (!_bdlSync) BdlShow(); };
+        var open = new Button { Content = "Mở trang nguồn" };
+        open.Click += (_, _) => BdlOpenSource();
         _bdlInfo = new TextBlock { Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         var bar = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8),
-            Children = { new TextBlock { Text = "Loại mẫu", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }, _bdlTpl, refresh, _bdlExport, _bdlInfo },
+            Children = { new TextBlock { Text = "Loại mẫu", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }, _bdlTpl, refresh, open, _bdlOnly, _bdlExport, _bdlInfo },
         };
         DockPanel.SetDock(bar, Dock.Top);
         _bdlModel.ReadOnly = true;
         _bdlGrid = new SheetGrid(_bdlModel);
+        _bdlGrid.DoubleTapped += (_, _) => BdlOpenSource();
+        _bdlGrid.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter && !e.Handled) { e.Handled = true; BdlOpenSource(); } };
+        _bdlGrid.CellBackground = (r, c) =>
+        {
+            if (r < 0 || r >= _bdlShown.Count || c >= _bdlModel.ColCount) return null;
+            var row = _bdlShown[r]; var w = _bdlModel.Columns.FindIndex(x => x.Key == EntryService.WarnCol);
+            return w >= 0 && w < row.Length && row[w].Length > 0 && (c == w || _bdlModel.Columns[c].Header.Trim().Equals("Vị trí", StringComparison.CurrentCultureIgnoreCase)) ? BdlWarnBg : null;
+        };
         var body = new DockPanel { Margin = new Thickness(0, 8, 0, 0), Children = { bar, _bdlGrid } };
         var item = new TabItem { Header = "Bảng dữ liệu", Content = body };
         Tabs.Items.Insert(Math.Min(2, Tabs.Items.Count), item);   // sau «Danh sách trang», trước «Mẫu»
@@ -77,11 +93,27 @@ public partial class EntryView
     private void BdlShow()
     {
         var a = BdlCurrent();
-        if (a is null) { _bdlModel.Load(new[] { new GridColumn("x", "Chưa có dữ liệu", 300) }, new List<string[]>()); _bdlInfo.Text = "Chưa có trang nào có dữ liệu."; return; }
+        if (a is null) { _bdlOrigin = new(); _bdlShown = new(); _bdlModel.Load(new[] { new GridColumn("x", "Chưa có dữ liệu", 300) }, new List<string[]>()); _bdlInfo.Text = "Chưa có trang nào có dữ liệu."; return; }
         // 1.309: cột Size canh giữa như Bảng nhập liệu (trước: số «50» canh phải, chữ «41/50» canh trái → nhìn lộn xộn)
         var cols = a.Columns.Select(c => { var x = c.Clone(); if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
-        _bdlModel.Load(cols, a.Rows);
-        _bdlInfo.Text = $"{a.Rows.Count} dòng từ {a.PageCount} trang · cột «Trang nguồn» cho biết dòng thuộc trang nào";
+        var w = cols.FindIndex(x => x.Key == EntryService.WarnCol);
+        var idx = Enumerable.Range(0, a.Rows.Count).Where(i => _bdlOnly.IsChecked != true || w < 0 || a.Rows[i][w].Length > 0).ToList();
+        _bdlShown = idx.Select(i => a.Rows[i]).ToList();
+        _bdlOrigin = idx.Select(i => i < a.Origin.Count ? a.Origin[i] : ("", 0)).ToList();
+        _bdlOnly.IsEnabled = w >= 0;
+        _bdlModel.Load(cols, _bdlShown);
+        var warn = a.DupPositions > 0 ? $" · ⚠ {a.DupPositions} vị trí trùng giữa các trang (dòng vàng)" : "";
+        _bdlInfo.Text = $"{_bdlShown.Count} dòng từ {a.PageCount} trang{warn} · bấm đúp dòng để mở đúng chỗ ở trang nguồn";
+    }
+
+    /// <summary>1.310: mở trang nguồn của dòng đang chọn và nhảy tới đúng dòng (Bảng nhập liệu).</summary>
+    private async void BdlOpenSource()
+    {
+        var r = _bdlGrid.Row;
+        if (r < 0 || r >= _bdlOrigin.Count || _bdlOrigin[r].PageId.Length == 0) return;
+        var (pid, row) = _bdlOrigin[r];
+        if (Svc.Pages(false).All(p => p.Id != pid)) { await Ui.Message(this, "Không còn trang nguồn của dòng này (đã xóa hoặc vào thùng rác).", "Bảng dữ liệu"); return; }
+        OpenAt(pid, row);
     }
 
     private async void OnBdlExport(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

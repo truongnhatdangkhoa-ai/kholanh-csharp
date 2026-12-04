@@ -655,8 +655,14 @@ public sealed class EntryService
     }
 
     /// <summary>1.299: dữ liệu gộp của mọi trang cùng một loại mẫu — cột «Trang nguồn» đứng cuối.</summary>
-    public record Aggregated(string TemplateId, List<GridColumn> Columns, List<string[]> Rows, int PageCount);
-    public const string SrcCol = "_trang";
+    public record Aggregated(string TemplateId, List<GridColumn> Columns, List<string[]> Rows, int PageCount)
+    {
+        /// <summary>1.310: nguồn của từng dòng (song song <see cref="Rows"/>) — mã trang + số dòng (từ 0) trong trang đó, để mở đúng chỗ.</summary>
+        public List<(string PageId, int Row)> Origin { get; init; } = new();
+        /// <summary>Số vị trí trùng giữa các trang khác nhau (0 = không có cột cảnh báo).</summary>
+        public int DupPositions { get; init; }
+    }
+    public const string SrcCol = "_trang", WarnCol = "_canhbao";
 
     /// <summary>
     /// 1.299: «Bảng dữ liệu» — gộp số liệu của MỌI trang (chưa vào thùng rác) theo từng loại mẫu. Cột = hợp các cột (khớp mã cột, rồi tên cột);
@@ -671,7 +677,7 @@ public sealed class EntryService
         var result = new List<Aggregated>();
         foreach (var g in pages.GroupBy(p => p.Template))
         {
-            var cols = new List<GridColumn>(); var rows = new List<(Dictionary<int, string> cells, string src)>(); var used = 0;
+            var cols = new List<GridColumn>(); var rows = new List<(Dictionary<int, string> cells, string src, string pid, int ri)>(); var used = 0;
             foreach (var p in g)
             {
                 var gopIdx = p.Columns.FindIndex(c => c.Key == GopKey);
@@ -685,13 +691,15 @@ public sealed class EntryService
                     map[c] = i;
                 }
                 var any = false;
+                var ri = -1;
                 foreach (var r in LoadWithColors(p))
                 {
+                    ri++;
                     if (r.Take(p.Columns.Count).All(string.IsNullOrWhiteSpace)) continue;
                     if (gopIdx >= 0 && gopIdx < r.Length && live.Contains(r[gopIdx])) continue;   // dòng này đã có ở trang nguồn
                     var cells = new Dictionary<int, string>();
                     for (var c = 0; c < p.Columns.Count && c < r.Length; c++) if (map[c] >= 0 && !string.IsNullOrEmpty(r[c])) cells[map[c]] = r[c];
-                    rows.Add((cells, p.Name)); any = true;
+                    rows.Add((cells, p.Name, p.Id, ri)); any = true;
                 }
                 if (any) used++;
             }
@@ -701,11 +709,25 @@ public sealed class EntryService
             outCols.AddRange(cols.Select(c => c.Clone()));
             var data = rows.Select(x =>
             {
-                var nr = new string[outCols.Count]; Array.Fill(nr, "");
+                var nr = new string[outCols.Count + 1]; Array.Fill(nr, "");
                 foreach (var (c, v) in x.cells) nr[c + 1] = v;
                 nr[0] = x.src; return nr;
             }).ToList();
-            result.Add(new Aggregated(g.Key, outCols, data, used));
+            // 1.310: cảnh báo cùng Vị trí xuất hiện ở ≥ 2 TRANG khác nhau (nhập trùng giữa các file); cùng vị trí nhiều dòng trong 1 trang thì không báo
+            var dups = 0;
+            if (KiemKe.KiemKeCore.PageCols(outCols.Select(c => c.Header)).TryGetValue("vt", out var vt))
+            {
+                string Key(string[] r) => (r[vt] ?? "").Replace(" ", "").ToUpperInvariant();
+                var byPos = Enumerable.Range(0, data.Count).Where(i => Key(data[i]).Length > 0).GroupBy(i => Key(data[i]))
+                    .Where(gp => gp.Select(i => rows[i].pid).Distinct().Count() > 1).ToList();
+                dups = byPos.Count;
+                outCols.Add(new GridColumn(WarnCol, "Cảnh báo", 260) { ReadOnly = true });
+                foreach (var gp in byPos)
+                    foreach (var i in gp)
+                        data[i][^1] = "⚠ Trùng vị trí với: " + string.Join("; ", gp.Where(j => rows[j].pid != rows[i].pid).GroupBy(j => rows[j].pid).Select(h => $"{rows[h.First()].src} (dòng {string.Join(", ", h.Take(3).Select(j => rows[j].ri + 1))}{(h.Count() > 3 ? "…" : "")})").Take(3));
+            }
+            if (data.Count > 0 && data[0].Length != outCols.Count) data = data.Select(r => r[..outCols.Count]).ToList();
+            result.Add(new Aggregated(g.Key, outCols, data, used) { Origin = rows.Select(x => (x.pid, x.ri)).ToList(), DupPositions = dups });
         }
         return result;
     }
