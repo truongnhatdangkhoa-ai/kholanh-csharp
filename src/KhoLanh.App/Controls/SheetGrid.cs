@@ -1000,10 +1000,13 @@ public sealed class SheetGrid : UserControl
         }
         void Put(int v, int c, List<string> src, int k, bool ser, bool back)
         {
-            if (!Writable(c) || v < 0 || v >= VCount) return;
+            // 1.307: nhận cả dòng trống cuối bảng (chưa có trong dữ liệu) — SetCells tự thêm dòng
+            if (!Writable(c) || v < 0 || v >= TotalRows) return;
             var m = ToModel(v);
             if (SoftLock?.Invoke(m, c) == true) return;
-            cells.Add((m, c, KhoLanh.Core.Grid.GridFill.Next(src, k, ser, back)));
+            var value = KhoLanh.Core.Grid.GridFill.Next(src, k, ser, back);
+            if (m >= Model.RowCount && value.Length == 0) return;   // kéo ô trống không tạo thêm dòng rỗng
+            cells.Add((m, c, value));
         }
         if (cells.Count > 0) Model.SetCells(cells);
         ReportHardLock();
