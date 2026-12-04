@@ -25,7 +25,7 @@ public static class Perm
         new("m13", "Phiếu xuất kho", "Tồn kho gốc", new[] { View, Export, Edit }, "Xem + xuất file = xuất Excel phiếu; Sửa = lập / sửa / xóa phiếu"),
         new("m4", "Báo cáo rã đông", "Chức năng", new[] { View, Export, Edit }, "Sửa = nạp file, lưu số liệu theo ngày"),
         new("m5", "Đối chiếu hàng ngày (báo cáo hàng ngày)", "Chức năng", new[] { View, Export, Edit }, "Sửa = ghi vào file Excel Kho đã liên kết"),
-        new("m9", "Đối chiếu kiểm kê", "Chức năng", new[] { View, Export, Edit }, "Sửa = chọn trang kiểm kê, nạp nguồn dữ liệu, ghép mã, sửa mã, chốt kỳ"),
+        new("m9", "Kiểm kê", "Chức năng", new[] { View, Export, Edit }, "Nhập số liệu theo quyền Nhập liệu · Sửa = chọn trang kiểm kê, nạp nguồn dữ liệu, ghép mã, sửa mã, chốt kỳ"),
         new("m7ck", "Số liệu cuối kỳ (đối chiếu kế toán - kho)", "Chức năng", new[] { View, Export, Edit }, "Sửa = nạp file, xác nhận nguyên nhân, sửa mã / điều chỉnh, hoàn tác, xóa dữ liệu kỳ"),
         new("m12", "In chứng từ kho", "Chức năng", new[] { View, Export, Edit }, "Xem + xuất file = in / xuất Excel phiếu; Sửa = nạp file, gộp / tách phiếu, người ký, bổ sung tên hàng"),
         new("m10", "Kết quả kháng sinh", "Chức năng", new[] { View, Export, Edit }, "Sửa = nhập kết quả (theo lô, Excel), xóa dữ liệu, sửa quy định kháng sinh"),

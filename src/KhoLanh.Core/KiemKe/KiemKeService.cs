@@ -40,11 +40,11 @@ public sealed class KiemKeService
     public bool CanView => _session.Can(PermKey, Perm.View);
     public bool CanEdit => _session.Can(PermKey, Perm.Edit);
     public bool CanExport => _session.Can(PermKey, Perm.Export);
-    private void RequireView() { if (!CanView) throw new BusinessException("Tài khoản không có quyền xem Đối chiếu kiểm kê."); }
-    private void RequireEdit() { if (!CanEdit) throw new BusinessException("Tài khoản không có quyền sửa Đối chiếu kiểm kê (chọn trang, số kế toán, chốt)."); }
-    private void RequireExport() { if (!CanExport) throw new BusinessException("Tài khoản không có quyền xuất file Đối chiếu kiểm kê."); }
+    private void RequireView() { if (!CanView) throw new BusinessException("Tài khoản không có quyền xem Kiểm kê."); }
+    private void RequireEdit() { if (!CanEdit) throw new BusinessException("Tài khoản không có quyền sửa Kiểm kê (chọn trang, số kế toán, chốt)."); }
+    private void RequireExport() { if (!CanExport) throw new BusinessException("Tài khoản không có quyền xuất file Kiểm kê."); }
     private string UserName => _session.CurrentUser is { } u ? (u.FullName.Length > 0 ? u.FullName : u.Username) : "";
-    private void Log(string action, string detail) => _audit.Log(_session.Username, "Đối chiếu kiểm kê: " + action, detail);
+    private void Log(string action, string detail) => _audit.Log(_session.Username, "Kiểm kê: " + action, detail);
 
     // ------------------------------------------------------------------ trạng thái
 
@@ -106,11 +106,14 @@ public sealed class KiemKeService
     private static double Num0(JsonNode? n) => n is JsonValue v && v.TryGetValue<double>(out var d) ? d : (Num(S(n)) is { } x && !double.IsNaN(x) ? x : 0);
     private static string Iso() => DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
+    /// <summary>Trang Nhập liệu dạng kiểm kê (dùng làm số liệu kiểm kê) — cũng là danh sách trang ở Kiểm kê › Nhập kiểm kê (1.302).</summary>
+    public static bool IsKkPage(EntryService.PageInfo p) => p.Template is not ("nhap-kho" or "xuat-kho" or "trong") && IsKiemKe(p.Columns.Select(c => c.Header));
+
     public void Load()
     {
         RequireView();
         // trang Nhập liệu dạng kiểm kê
-        Pages = _entry.PagesForRead().Where(p => p.Template is not ("nhap-kho" or "xuat-kho" or "trong") && IsKiemKe(p.Columns.Select(c => c.Header)))
+        Pages = _entry.PagesForRead().Where(IsKkPage)
             .Select(p => new Page { Id = p.Id, Name = p.Name, Template = p.Template, UpdatedAt = p.UpdatedAt, Ngay = NgayOf(p.Name, p.CreatedAt), Columns = p.Columns.Select(c => c.Header).ToList(), Rows = _entry.LoadForRead(p), Gop = p.Columns.FindIndex(c => c.Key == EntryService.GopKey) })
             .OrderByDescending(p => p.Ngay, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList();
         var st = Read(Db, SheetState); var sj = st.Count > 0 && st[0] is JsonObject so ? JsonOf(S(so["data"])) as JsonObject : null;

@@ -57,6 +57,7 @@ public static class Icon
         ["chevron-left"] = "M15 6 L9 12 L15 18",
         ["chevron-right"] = "M9 6 L15 12 L9 18",
         ["chevron-down"] = "M6 9 L12 15 L18 9",
+        ["chevron-up"] = "M6 15 L12 9 L18 15",
         ["x"] = "M6 6 L18 18 M18 6 L6 18",
         ["warn"] = "M12 3 L22 20 H2 Z M12 9 V14 M12 17 V17.5",
         ["info"] = "M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 M12 11 V16 M12 7.5 V8",

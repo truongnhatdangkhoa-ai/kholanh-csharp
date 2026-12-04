@@ -2420,6 +2420,31 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "an274")
     if (!btn.Contains("m6")) ok = false;
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (an274) — ĐẠT: " : "Xong (an274) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.302: SHOTS_ONLY=ghim302 — tài khoản ghim module ra thanh menu chính (nút riêng sau Tổng quan, rút khỏi nhóm). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ghim302")
+{
+    void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var T = typeof(KhoLanh.App.MainWindow); var ok = true;
+    var btn = (System.Collections.IDictionary)T.GetField("_buttons", bf)!.GetValue(main)!;
+    var groups = (System.Collections.IDictionary)T.GetField("_navGroups", bf)!.GetValue(main)!;
+    var pin = (List<string>)T.GetField("_pin", bf)!.GetValue(main)!;
+    Console.WriteLine($"[ghim302] trước: Kiểm kê trong nhóm = {groups.Contains("m9")}");
+    pin.Clear(); pin.Add("m9"); pin.Add("m8"); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);
+    var navPanel = main.FindControl<StackPanel>("NavPanel")!;
+    string Lbl(Control c) => string.Join(" ", c.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+    var labels = navPanel.Children.Select(Lbl).ToList();
+    Console.WriteLine("[ghim302] thanh menu: " + string.Join(" | ", labels));
+    if (groups.Contains("m9") || groups.Contains("m8")) { Console.WriteLine("[ghim302] HỎNG: module ghim vẫn nằm trong nhóm"); ok = false; }
+    if (labels.Count < 3 || !labels[1].StartsWith("Kiểm kê") || !labels[2].StartsWith("Sơ đồ kho")) { Console.WriteLine("[ghim302] HỎNG: nút ghim không đứng sau Tổng quan theo thứ tự"); ok = false; }
+    Snap(main, "03f-menu-ghim-module");
+    main.Navigate("m9"); P(40);
+    if (!((Button)btn["m9"]!).Classes.Contains("active")) { Console.WriteLine("[ghim302] HỎNG: nút ghim không sáng khi mở"); ok = false; }
+    Snap(main, "26n-kiem-ke-nhap");
+    pin.Clear(); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);
+    if (!groups.Contains("m9")) { Console.WriteLine("[ghim302] HỎNG: bỏ ghim không về nhóm"); ok = false; }
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ghim302) — ĐẠT: " : "Xong (ghim302) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.285: SHOTS_ONLY=phim285 — phím tắt / điền / tìm thay / bảng màu kiểu Excel trong Nhập liệu (phím + chuột thật). Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "phim285")
 {
@@ -3053,7 +3078,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v230")
     s.KiemKe.Load(); s.KiemKe.SetChosen(new[] { kp.Id }, false); s.KiemKe.Load();
     main.Navigate("m9"); P(60);
     var kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
-    kv._tabs.SelectedIndex = 0; P(20);
+    kv._tabs.SelectedIndex = KiemKeView.TAn; P(20);
     var key = KhoLanh.Core.SoDo.SoDoCore.KeyMa(it0.Ma);
     var ri = kv._aRows.FindIndex(r => KhoLanh.Core.SoDo.SoDoCore.KeyMa(r.Ma) == key);
     if (ri < 0) Bad("không thấy mã ở Đối chiếu An An");
@@ -4047,6 +4072,20 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
     if (key == "m9")
     {
         var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+        {   // 1.302: tab Nhập kiểm kê = bảng nhập chỉ trang kiểm kê
+            tc.SelectedIndex = KiemKeView.TNhap; for (var i = 0; i < 8; i++) { Thread.Sleep(30); Pump(); }
+            var ev = main.PageHost.GetVisualDescendants().OfType<EntryView>().FirstOrDefault();
+            if (ev is null || !ev.KkOnly) { Console.WriteLine("[KK302] LỖI: không có bảng Nhập kiểm kê"); Environment.ExitCode = 1; }
+            else
+            {
+                var pl = ev.FindControl<ListBox>("PageList")!;
+                var names = (pl.ItemsSource as System.Collections.IEnumerable)?.Cast<object>().Select(o => o.ToString()).ToList() ?? new();
+                var all = s.Entry.Pages(false).Count; var kk = s.Entry.Pages(false).Count(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage);
+                Console.WriteLine($"[KK302] Nhập kiểm kê: {names.Count} trang (mọi trang Nhập liệu {all}, trang kiểm kê {kk})");
+                if (names.Count != kk) { Console.WriteLine("[KK302] LỖI: danh sách không phải chỉ trang kiểm kê"); Environment.ExitCode = 1; }
+            }
+            Snap(main, "26n-kiem-ke-nhap");
+        }
         tc.SelectedIndex = KiemKeView.TAn; Pump();
         var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
         g.Select(0, 1); Pump(); Snap(main, "26-doi-chieu-kiem-ke");

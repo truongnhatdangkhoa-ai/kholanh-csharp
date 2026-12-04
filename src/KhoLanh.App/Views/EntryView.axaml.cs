@@ -57,8 +57,24 @@ public partial class EntryView : UserControl, IPage
         private static string Short(string at) => DateTime.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM HH:mm") : at;
     }
 
-    public EntryView()
+    public EntryView() : this(false) { }
+
+    /// <summary>1.302: chế độ CHỈ KIỂM KÊ (nhúng trong Kiểm kê › Nhập kiểm kê) — danh sách chỉ trang kiểm kê, trang mới / bảng trống theo mẫu Kiểm kê, bỏ tab Bảng dữ liệu (tổng hợp ở tab Số liệu tổng hợp của Kiểm kê).</summary>
+    public bool KkOnly { get; }
+    /// <summary>Trang đang sửa chưa lưu (Kiểm kê hỏi khi rời trang).</summary>
+    public bool IsDirty => _dirty;
+    /// <summary>Có lưu trang nào từ lần gọi <see cref="TakeSaved"/> trước (Kiểm kê biết để đọc lại số liệu).</summary>
+    private bool _savedAny;
+    public bool TakeSaved() { var x = _savedAny; _savedAny = false; return x; }
+    /// <summary>Lưu trang đang sửa dở (nếu có).</summary>
+    public async Task<bool> FlushAsync() => !_dirty || _model.ReadOnly || await SaveAsync(quiet: true);
+    private EntryService.Template KkTpl() => Svc.Templates().FirstOrDefault(t => t.Id == "kiem-ke") ?? EntryService.BuiltIn[1];
+    private EntryService.Template DraftTpl() => KkOnly ? KkTpl() : Svc.Templates().FirstOrDefault(t => t.Id == "trong") ?? EntryService.BuiltIn[0];
+    private List<EntryService.PageInfo> ListPages(bool trash) => Svc.Pages(trash).Where(p => !KkOnly || KhoLanh.Core.KiemKe.KiemKeService.IsKkPage(p)).ToList();
+
+    public EntryView(bool kkOnly)
     {
+        KkOnly = kkOnly;
         InitializeComponent();
         _grid = new SheetGrid(_model) { IsVisible = false, RowChecks = false };   // 1.94: bảng Nhập liệu không cần ô tích
         _grid.Display = FormatCell;
@@ -96,7 +112,8 @@ public partial class EntryView : UserControl, IPage
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         RefreshQuick();
         BuildMauTab();
-        BuildBangDuLieuTab();
+        if (!KkOnly) BuildBangDuLieuTab();
+        LoaiFilter.IsVisible = !KkOnly;
         AttachedToVisualTree += (_, _) => LoadSuggestions();
         GridHost.Children.Add(_grid);
         _grid.SortChanged += () => { if (_page is null || _model.ReadOnly) return; _dirty = true; SaveState.Text = "Chưa lưu…"; RestartAutosave(); };
@@ -138,7 +155,7 @@ public partial class EntryView : UserControl, IPage
     private void OpenDraft()
     {
         if (!Svc.CanEdit || TrashToggle.IsChecked == true) return;
-        var tpl = Svc.Templates().FirstOrDefault(t => t.Id == "trong") ?? EntryService.BuiltIn[0];
+        var tpl = DraftTpl();
         _loading = true;
         _page = null; _draft = true; _closed = true;
         LoadModel(tpl.Columns, Array.Empty<string[]>());
@@ -161,12 +178,12 @@ public partial class EntryView : UserControl, IPage
         _draft = false;
         try
         {
-            var tpl = Svc.Templates().FirstOrDefault(t => t.Id == "trong") ?? EntryService.BuiltIn[0];
-            var p = Svc.Create($"Trang {DateTime.Now:dd/MM/yyyy HH:mm}", tpl with { Columns = PageCols });
+            var tpl = DraftTpl();
+            var p = Svc.Create($"{(KkOnly ? "Kiểm kê" : "Trang")} {DateTime.Now:dd/MM/yyyy HH:mm}", tpl with { Columns = PageCols });
             _page = p; _closed = false;
             var ticked = _items.Where(i => i.Checked).Select(i => i.Page.Id).ToHashSet();
             RefreshTplNames();
-            _items = Svc.Pages(false).Select(x => new Item(x) { Checked = ticked.Contains(x.Id) }).ToList();
+            _items = ListPages(false).Select(x => new Item(x) { Checked = ticked.Contains(x.Id) }).ToList();
             _syncing = true;
             try { PageList.ItemsSource = _items; PageList.SelectedItem = _items.FirstOrDefault(i => i.Page.Id == p.Id); CountText.Text = $"{_items.Count} trang"; }
             finally { _syncing = false; }
@@ -187,7 +204,7 @@ public partial class EntryView : UserControl, IPage
     {
         var ticked = _items.Where(i => i.Checked).Select(i => i.Page.Id).ToHashSet();
         RefreshTplNames();
-        try { _items = Svc.Pages(TrashToggle.IsChecked == true).Select(p => new Item(p) { Checked = ticked.Contains(p.Id) }).ToList(); }
+        try { _items = ListPages(TrashToggle.IsChecked == true).Select(p => new Item(p) { Checked = ticked.Contains(p.Id) }).ToList(); }
         catch (BusinessException ex) { _items = new(); CountText.Text = ex.Message; }
         FillList(selectId ?? _page?.Id);
     }
@@ -379,6 +396,8 @@ public partial class EntryView : UserControl, IPage
     private async void OnNew(object? sender, RoutedEventArgs e)
     {
         var tpls = Svc.Templates();
+        if (KkOnly) tpls = tpls.Where(t => t.Id == "kiem-ke" || (t.Id is not ("trong" or "nhap-kho" or "xuat-kho") && KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(t.Columns.Select(c => c.Header)))).ToList();
+        if (tpls.Count == 0) tpls = new() { KkTpl() };
         var r = await Ui.Choose(this, "Chọn mẫu cột cho trang mới (đổi cột được sau, ở tab Mẫu › Cột của trang đang mở).", "Trang mới",
             tpls.Select(t => t.BuiltIn ? t.Name + (t.Edited ? " (đã sửa)" : "") : t.Name + " (mẫu tự tạo)").ToList(), 0, "Tên trang", "", "Tạo trang");
         if (r is not { } pick || pick.Index < 0) return;
@@ -584,6 +603,7 @@ public partial class EntryView : UserControl, IPage
         {
             var saved = await Task.Run(() => Svc.Save(page, cols, rows));
             if (_page?.Id == saved.Id) _page = saved;
+            _savedAny = true;
             if (_model.Version == version) _dirty = false;
             SaveState.Text = _dirty ? "Chưa lưu…" : $"Đã lưu {DateTime.Now:HH:mm:ss}";
             var idx = _items.FindIndex(i => i.Page.Id == saved.Id);

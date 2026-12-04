@@ -28,7 +28,7 @@ public class LegacyImporter
     {
         ("ton-kho-an-an", "Tồn kho An An"), ("ton-kho-gui", "Tồn kho gửi"), ("ton-vi-tri-an-an", "Tồn kho theo vị trí"), ("so-do-vi-tri", "Sơ đồ kho"),
         ("nxt-bot-sot", "NXT Bột/Sốt · Vị Trí Bột"), ("lichxuat", "Lịch xuất nhập (Tổng quan, email, việc cần làm)"), ("phieu-nhap-xuat", "Phiếu xuất kho · List sản xuất"),
-        ("nhap-lieu", "Nhập liệu"), ("so-lieu-kiem-ke", "Đối chiếu kiểm kê"), ("so-lieu-cuoi-ky", "Số liệu cuối kỳ"), ("in-chung-tu-kho", "In chứng từ kho"),
+        ("nhap-lieu", "Nhập liệu"), ("so-lieu-kiem-ke", "Kiểm kê"), ("so-lieu-cuoi-ky", "Số liệu cuối kỳ"), ("in-chung-tu-kho", "In chứng từ kho"),
         ("tong-hop", "Tổng hợp · Danh mục mã hàng"), ("ket-qua-khang-sinh", "Kết quả kháng sinh"), ("bao-cao-ra-dong", "Báo cáo rã đông"),
         ("container-3d", "Container 3D"), ("doi-chieu-hang-ngay", "Đối chiếu hàng ngày"),
     };
