@@ -46,14 +46,14 @@ public partial class MainWindow : Window
 
     // 1.274: tài khoản (trừ Quản trị) tự ẩn / mở module đã được phân quyền khỏi MENU của mình (chỉ ẩn hiển thị, không đổi quyền; mở lại bất cứ lúc nào)
     private HashSet<string> _hid = new();
-    private static string HideKey => "ui_an_menu:" + App.Services.Session.Username;
+    private const string HideKey = "ui_an_menu";   // 1.325: lưu theo tài khoản trên bảng dùng chung (UserPrefs), đi theo tài khoản sang mọi máy
     /// <summary>1.276: mọi tài khoản tự ẩn / hiện module được, TRỪ tài khoản tên «admin» (kể cả tài khoản vai Quản trị khác như KHOA).</summary>
     private static bool CanHideModules => !string.Equals(App.Services.Session.Username, "admin", StringComparison.OrdinalIgnoreCase);
     private void LoadHidden()
     {
         _hid = new();
         if (!CanHideModules) return;
-        try { foreach (var k in App.Services.Settings.Get(HideKey, "").Split(',', StringSplitOptions.RemoveEmptyEntries)) if (k != "lx") _hid.Add(k.Trim()); } catch { }
+        try { foreach (var k in App.Services.UserPrefs.Get(App.Services.Session.Username, HideKey).Split(',', StringSplitOptions.RemoveEmptyEntries)) if (k != "lx") _hid.Add(k.Trim()); } catch { }
     }
     /// <summary>Có quyền và không bị chính tài khoản này ẩn khỏi menu.</summary>
     private bool Shown(NavItem i) => Allowed(i) && !_hid.Contains(i.Key);
@@ -63,7 +63,7 @@ public partial class MainWindow : Window
         if (!CanHideModules) return;
         var boxes = new List<(NavItem it, CheckBox cb)>();
         var body = new StackPanel { Spacing = 4 };
-        body.Children.Add(new TextBlock { Text = "Bỏ tích module bạn không dùng để ẩn khỏi menu. Chỉ ẩn trên menu của tài khoản này, không đổi quyền — tích lại là hiện lại.", Classes = { "muted" }, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        body.Children.Add(new TextBlock { Text = "Bỏ tích module bạn không dùng để ẩn khỏi menu. Chỉ ẩn trên menu của tài khoản này (mọi máy), không đổi quyền — tích lại là hiện lại.", Classes = { "muted" }, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         foreach (var (group, items) in _menu)
         {
             var list = items.Where(i => Allowed(i) && i.Key != "lx").ToList();
@@ -87,18 +87,18 @@ public partial class MainWindow : Window
         await Ui.Show(this, w);
         if (!saved) return;
         _hid = new(boxes.Where(x => x.cb.IsChecked != true).Select(x => x.it.Key));
-        try { App.Services.Settings.Set(HideKey, string.Join(",", _hid.OrderBy(x => x))); } catch { }
+        try { App.Services.UserPrefs.Set(App.Services.Session.Username, HideKey, string.Join(",", _hid.OrderBy(x => x))); } catch { }
         BuildNav();
         if (_hid.Contains(_current)) Navigate("lx");   // đang ở module vừa ẩn → về Tổng quan
     }
 
     // 1.302: mỗi tài khoản tự GHIM module ra thanh menu chính (nút riêng, không phải mở nhóm) — như Tổng quan › Thao tác nhanh
     private List<string> _pin = new();
-    private static string PinKey => "ui_ghim_menu:" + App.Services.Session.Username;
+    private const string PinKey = "ui_ghim_menu";   // 1.325: như HideKey
     private void LoadPinned()
     {
         _pin = new();
-        try { foreach (var k in App.Services.Settings.Get(PinKey, "").Split(',', StringSplitOptions.RemoveEmptyEntries)) if (k.Trim() is { Length: > 0 } x && x != "lx" && !_pin.Contains(x)) _pin.Add(x); } catch { }
+        try { foreach (var k in App.Services.UserPrefs.Get(App.Services.Session.Username, PinKey).Split(',', StringSplitOptions.RemoveEmptyEntries)) if (k.Trim() is { Length: > 0 } x && x != "lx" && !_pin.Contains(x)) _pin.Add(x); } catch { }
     }
     private async void OnPinModules(object? sender, RoutedEventArgs e)
     {
@@ -130,7 +130,7 @@ public partial class MainWindow : Window
             }
         }
         Paint();
-        var note = new TextBlock { Text = "Tích module muốn có nút riêng trên thanh menu chính (bấm là mở ngay, không phải mở nhóm). Thứ tự nút theo thứ tự trong danh sách — dùng mũi tên để đổi chỗ. Chỉ áp dụng cho tài khoản này.", Classes = { "muted" }, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Avalonia.Thickness(0, 0, 0, 6) };
+        var note = new TextBlock { Text = "Tích module muốn có nút riêng trên thanh menu chính (bấm là mở ngay, không phải mở nhóm). Thứ tự nút theo thứ tự trong danh sách — dùng mũi tên để đổi chỗ. Đi theo tài khoản này sang mọi máy.", Classes = { "muted" }, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Avalonia.Thickness(0, 0, 0, 6) };
         var none = new Button { Content = "Bỏ ghim tất cả" }; none.Click += (_, _) => { on.Clear(); Paint(); };
         var ok = new Button { Content = "Lưu", Classes = { "primary" }, IsDefault = true }; var cancel = new Button { Content = "Đóng", IsCancel = true };
         var root = new DockPanel { LastChildFill = true };
@@ -142,7 +142,7 @@ public partial class MainWindow : Window
         await Ui.Show(this, w);
         if (!saved) return;
         _pin = order.Where(i => on.Contains(i.Key)).Select(i => i.Key).ToList();
-        try { App.Services.Settings.Set(PinKey, string.Join(",", _pin)); } catch { }
+        try { App.Services.UserPrefs.Set(App.Services.Session.Username, PinKey, string.Join(",", _pin)); } catch { }
         BuildNav();
     }
 
