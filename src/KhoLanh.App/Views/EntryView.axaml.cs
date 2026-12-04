@@ -120,6 +120,7 @@ public partial class EntryView : UserControl, IPage
         BuildMauTab();
         BuildBangDuLieuTab();   // 1.304: Kiểm kê cũng có tab Bảng dữ liệu (chỉ gộp trang kiểm kê)
         LoaiFilter.IsVisible = !KkOnly;
+        if (KkOnly) { BottomBar.MinHeight = 0; BottomBar.Margin = new Thickness(0, 2, 0, 0); BottomBar.Padding = new Thickness(8, 2); }   // 1.316: bớt khoảng trống dưới bảng
         BuildPageGrid();
         AttachedToVisualTree += (_, _) => LoadSuggestions();
         GridHost.Children.Add(_grid);

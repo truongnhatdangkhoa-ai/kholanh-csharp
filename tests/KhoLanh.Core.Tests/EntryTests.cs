@@ -207,6 +207,29 @@ public class GopTrang248Tests : IDisposable
     }
 
     [Fact]
+    public void Trung_vi_tri_khong_bao_khi_vi_tri_da_xuat_het_truoc_ngay_nhap_moi_316()
+    {
+        var e = _s.Entry;
+        var kk = e.Templates().First(x => x.Id == "kiem-ke");
+        var n = kk.Columns.Count;
+        int Ix(string h) => kk.Columns.FindIndex(c => c.Header.ToLowerInvariant().StartsWith(h));
+        var cRem = kk.Columns.FindIndex(c => c.Header.ToLowerInvariant().Contains("còn lại") && !c.Header.ToLowerInvariant().Contains("net"));
+        var cIn = Ix("ngày nhập"); var cOut = Ix("ngày xuất");
+        Assert.True(cRem >= 0 && cIn >= 0 && cOut >= 0);
+        EntryService.PageInfo Mk(string name, string vt, string rem, string nhap, string xuat)
+        {
+            var p = e.Create(name, kk);
+            var a = new string[n + 1]; Array.Fill(a, ""); a[0] = vt; a[cRem] = rem; a[cIn] = nhap; a[cOut] = xuat;
+            return e.Save(p, p.Columns, new List<string[]> { a });
+        }
+        Mk("A", "E.01.1.1", "0", "02/12/2026", "03/12/2026");   // xuất hết ngày 3
+        Mk("B", "E.01.1.1", "50", "03/12/2026", "");           // nhập mới ngày 3
+        Assert.Equal(0, e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single().DupPositions);
+        Mk("C", "E.01.1.1", "50", "03/12/2026", "");           // còn hàng cùng lúc → trùng thật
+        Assert.Equal(1, e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single().DupPositions);
+    }
+
+    [Fact]
     public void Sua_tren_Bang_du_lieu_ghi_nguoc_ve_trang_nguon_va_khong_de_ban_da_doi_311()
     {
         var e = _s.Entry;

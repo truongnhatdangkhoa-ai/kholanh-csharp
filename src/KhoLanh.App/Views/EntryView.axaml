@@ -36,7 +36,7 @@
             </WrapPanel>
           </Grid>
         </Border>
-        <Border DockPanel.Dock="Bottom" Padding="8,5" Margin="0,6,0,0" MinHeight="34">
+        <Border x:Name="BottomBar" DockPanel.Dock="Bottom" Padding="8,5" Margin="0,6,0,0" MinHeight="34">
           <Grid ColumnDefinitions="*,Auto,Auto">
             <TextBlock x:Name="HintText" Classes="muted" FontSize="12" TextWrapping="Wrap"
                        Text="Gõ là sửa · F2 / nhấp đúp sửa tiếp · Enter / Tab di chuyển · Ctrl+C / Ctrl+V chép dán với Excel · Delete xóa · Ctrl+Z hoàn tác · Ctrl+D điền xuống · kéo ô vuông góc để điền (cột Vị trí tự tăng) · Ctrl + «+» chèn dòng dưới · Alt + Delete xóa dòng · Alt + con lăn phóng to app"/>
