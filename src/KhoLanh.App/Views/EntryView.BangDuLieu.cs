@@ -55,7 +55,7 @@ public partial class EntryView
         _bdlSave = new Button { Content = "Lưu về các trang", IsVisible = false };
         _bdlSave.Classes.Add("primary");
         _bdlSave.Click += OnBdlSave;
-        ComboBox LocBox() { var c = new ComboBox { MinWidth = 150, VerticalAlignment = VerticalAlignment.Center }; c.SelectionChanged += (_, e) => { if (!_bdlSync && ReferenceEquals(e.Source, c)) BdlShow(); }; return c; }
+        ComboBox LocBox() { var c = new ComboBox { MinWidth = 150, VerticalAlignment = VerticalAlignment.Center }; c.SelectionChanged += (_, e) => { if (!_bdlSync && ReferenceEquals(e.Source, c)) Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!_bdlSync) BdlShow(); }); }; return c; }   // 1.319: dựng lại ô đang đổi lựa chọn NGAY trong SelectionChanged → «Index was out of range»; hoãn sang lượt sau
         _bdlKho = LocBox(); _bdlKhu = LocBox(); _bdlDay = LocBox();
         var open = new Button { Content = "Mở trang nguồn" };
         open.Click += (_, _) => BdlOpenSource();
