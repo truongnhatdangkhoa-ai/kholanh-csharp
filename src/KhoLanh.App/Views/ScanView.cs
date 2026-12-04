@@ -58,7 +58,7 @@ public sealed partial class ScanView : UserControl, IPage
     {
         _draftT.Tick += (_, _) => { _draftT.Stop(); SaveDraft(); };
         _prevT.Tick += (_, _) => { _prevT.Stop(); _ = Preview(); };
-        _crop.QuadChanged += () => { if (Cur is { } p) { p.Quad = _crop.Quad.ToList(); p.CropOn = true; Dirty(); RefreshThumbSoon(p); } };
+        _crop.QuadChanged += () => { if (Cur is { } p) { foreach (var x in Targets(p)) { x.Quad = _crop.Quad.ToList(); x.CropOn = true; } Dirty(); RefreshThumbSoon(p); } };
         _name.Text = _doc.Name; _name.TextChanged += (_, _) => { _doc.Name = _name.Text ?? ""; Dirty(false); };
         _fmt.SelectedIndex = Store.GetSetting("format") == "fit" ? 1 : 0;
         _fmt.SelectionChanged += (_, _) => Store.SetSetting("format", _fmt.SelectedIndex == 1 ? "fit" : "a4");
@@ -185,6 +185,7 @@ public sealed partial class ScanView : UserControl, IPage
     public async Task AddFiles(List<string> paths)
     {
         var skipped = new List<string>(); var added = 0; var first = _doc.Pages.Count;
+        var nhom = "n" + DateTime.Now.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);   // 1.305: các trang của lần nạp này
         var mode = Store.GetSetting("mode") ?? ScanCore.DefaultMode;
         foreach (var path in paths)
         {
@@ -206,7 +207,7 @@ public sealed partial class ScanView : UserControl, IPage
                             var img = new RgbaImage(w, h, rgba);
                             return MakePage(img, false, mode);   // trang PDF đã thẳng: không tự cắt
                         });
-                        _doc.Pages.Add(pg.page); Remember(pg.page, pg.img); added++;
+                        pg.page.Nhom = nhom; _doc.Pages.Add(pg.page); Remember(pg.page, pg.img); added++;
                     }
                     if (n > take) skipped.Add($"{name}: chỉ lấy {take} trang đầu / {n} trang");
                 }
@@ -214,7 +215,7 @@ public sealed partial class ScanView : UserControl, IPage
                 {
                     _busy.Text = $"Đang xử lý {name}…";
                     var pg = await Task.Run(() => MakePage(ScanImaging.Decode(bytes), true, mode));
-                    _doc.Pages.Add(pg.page); Remember(pg.page, pg.img); added++;
+                    pg.page.Nhom = nhom; _doc.Pages.Add(pg.page); Remember(pg.page, pg.img); added++;
                 }
             }
             catch (Exception e) { skipped.Add(name + ": " + e.Message); }
@@ -353,13 +354,21 @@ public sealed partial class ScanView : UserControl, IPage
         var p = Cur;
         if (p is null) { _panel.Children.Add(Muted("Chưa có trang nào.")); _painting = false; return; }
         _panel.Children.Add(new TextBlock { Text = $"Trang {_cur + 1} / {_doc.Pages.Count}", FontWeight = FontWeight.Bold, Foreground = Dark, FontSize = 14 });
+        var grp = Group(p);
+        if (grp.Count > 1)
+        {   // 1.305 (người dùng: "chỉnh sửa trang thì các trang nạp chung cũng đồng bộ theo, tránh chỉnh mỗi trang 1 lần")
+            var sync = new CheckBox { Content = new TextBlock { Text = $"Đồng bộ chỉnh sửa cho {grp.Count} trang nạp cùng lần", TextWrapping = TextWrapping.Wrap }, IsChecked = SyncOn, FontSize = 12, FontWeight = FontWeight.SemiBold };
+            ToolTip.SetTip(sync, "Bật: đổi chế độ / thanh chỉnh / khung cắt / xoay ở trang này thì mọi trang nạp cùng lần (cùng lần chọn file, cùng 1 file PDF) đổi theo. Tắt: chỉ sửa trang đang xem.");
+            sync.IsCheckedChanged += (_, _) => { if (_painting) return; Store.SetSetting("dongBo", sync.IsChecked == true ? "1" : "0"); };
+            _panel.Children.Add(sync);
+        }
         _panel.Children.Add(H("Chế độ"));
         var modes = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
         foreach (var m in ScanCore.Modes)
         {
             var b = new ToggleButton { Content = m.Ten, IsChecked = p.Mode == m.Key, FontSize = 12.5, Padding = new Thickness(8, 3) };
             ToolTip.SetTip(b, m.Full + " — " + m.Tip);
-            b.Click += (_, _) => { p.Mode = m.Key; p.P = m.Key == "tuy" ? (Store.GetSetting("pTuy") is { } js ? ParseP(js) : null) : null; Dirty(); RefreshThumbSoon(p); RenderPanel(); };
+            b.Click += (_, _) => { var np = m.Key == "tuy" ? (Store.GetSetting("pTuy") is { } js ? ParseP(js) : null) : null; Each(p, x => { x.Mode = m.Key; x.P = np; }); RenderPanel(); };
             modes.Children.Add(b);
         }
         _panel.Children.Add(modes);
@@ -368,11 +377,11 @@ public sealed partial class ScanView : UserControl, IPage
         if (p.Mode == "tuy")
         {
             var kieu = new ComboBox { ItemsSource = ScanCore.Kieu.Values.ToList(), SelectedIndex = Math.Max(0, ScanCore.Kieu.Keys.ToList().IndexOf(pr.Kieu)), Width = 180 };
-            kieu.SelectionChanged += (_, _) => { if (_painting) return; p.P = ScanCore.Resolve(p.Mode, p.P) with { Kieu = ScanCore.Kieu.Keys.ElementAt(Math.Max(0, kieu.SelectedIndex)) }; Dirty(); RefreshThumbSoon(p); };
+            kieu.SelectionChanged += (_, _) => { if (_painting) return; var np = ScanCore.Resolve(p.Mode, p.P) with { Kieu = ScanCore.Kieu.Keys.ElementAt(Math.Max(0, kieu.SelectedIndex)) }; Each(p, x => { x.Mode = p.Mode; x.P = np; }); };
             var ks = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }; ks.Children.Add(new TextBlock { Text = "Kiểu:", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 }); ks.Children.Add(kieu);
             _panel.Children.Add(ks);
         }
-        void Set(Func<ScanParams, ScanParams> f) { p.P = f(ScanCore.Resolve(p.Mode, p.P)); Dirty(); RefreshThumbSoon(p); }
+        void Set(Func<ScanParams, ScanParams> f) { var np = f(ScanCore.Resolve(p.Mode, p.P)); Each(p, x => { x.Mode = p.Mode; x.P = np; }); }
         SliderRow("Khử bóng", pr.Bong, 0, 100, v => Set(q => q with { Bong = v }), "Làm đều độ sáng nền giấy (bóng tay, bóng đèn, giấy ngả vàng)");
         SliderRow("Độ trắng nền", pr.Trang, 0, 100, v => Set(q => q with { Trang = v }));
         SliderRow("Độ đậm chữ", pr.Dam, 0, 100, v => Set(q => q with { Dam = v }));
@@ -384,34 +393,54 @@ public sealed partial class ScanView : UserControl, IPage
         var defs = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
         defs.Children.Add(Btn("Áp dụng cho mọi trang", () => { foreach (var x in _doc.Pages) { x.Mode = p.Mode; x.P = p.P; } _thumbs.Clear(); Dirty(); RenderAll(); _status.Text = "Đã áp dụng chế độ cho mọi trang."; }));
         defs.Children.Add(Btn("Đặt làm mặc định", () => { Store.SetSetting("mode", p.Mode); if (p.Mode == "tuy" && p.P is { } q) Store.SetSetting("pTuy", FormatP(q)); _status.Text = "Trang mới sẽ dùng chế độ " + ScanCore.ModeOf(p.Mode).Ten + "."; }));
-        defs.Children.Add(Btn("Về mặc định của chế độ", () => { p.P = null; Dirty(); RefreshThumbSoon(p); RenderPanel(); }));
+        defs.Children.Add(Btn("Về mặc định của chế độ", () => { Each(p, x => { x.Mode = p.Mode; x.P = null; }); RenderPanel(); }));
         _panel.Children.Add(defs);
 
         _panel.Children.Add(H("Cắt trang"));
         var cropOn = new CheckBox { Content = "Cắt theo khung (nắn thẳng tờ giấy)", IsChecked = p.CropOn, FontSize = 12 };
-        cropOn.IsCheckedChanged += (_, _) => { if (_painting) return; p.CropOn = cropOn.IsChecked == true; Dirty(); RefreshThumbSoon(p); };
+        cropOn.IsCheckedChanged += (_, _) => { if (_painting) return; var on = cropOn.IsChecked == true; Each(p, x => x.CropOn = on); };
         _panel.Children.Add(cropOn);
         var cw = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
-        cw.Children.Add(Btn(_cropMode ? "✔ Xong chỉnh khung" : "Chỉnh khung cắt", () => { _cropMode = !_cropMode; if (!_cropMode) RefreshThumbSoon(p); RenderAll(); }, null, _cropMode));
+        cw.Children.Add(Btn(_cropMode ? "✔ Xong chỉnh khung" : "Chỉnh khung cắt", () => { _cropMode = !_cropMode; if (!_cropMode) foreach (var x in Targets(p)) RefreshThumbSoon(x); RenderAll(); }, null, _cropMode));
         cw.Children.Add(Btn("Tự tìm lại", async () =>
         {
-            var q = await Task.Run(() => ScanCore.DetectQuad(SourceOf(p)));
-            if (q is null) { await Ui.Message(this, "Không thấy rìa tờ giấy (ảnh đã là trang giấy, hoặc bàn cùng màu giấy). Bấm “Chỉnh khung cắt” để kéo 4 góc bằng tay."); return; }
-            p.Quad = q; p.CropOn = true; Dirty(); RefreshThumbSoon(p); RenderAll();
+            // 1.305: đồng bộ → mỗi trang trong lần nạp tự tìm rìa giấy của CHÍNH nó
+            var ts = Targets(p).ToList(); var srcs = ts.Select(SourceOf).ToList();
+            var qs = await Task.Run(() => srcs.Select(ScanCore.DetectQuad).ToList());
+            if (qs[ts.IndexOf(p)] is null && ts.Count == 1) { await Ui.Message(this, "Không thấy rìa tờ giấy (ảnh đã là trang giấy, hoặc bàn cùng màu giấy). Bấm “Chỉnh khung cắt” để kéo 4 góc bằng tay."); return; }
+            var found = 0;
+            for (var i = 0; i < ts.Count; i++) if (qs[i] is { } q) { ts[i].Quad = q; ts[i].CropOn = true; RefreshThumbSoon(ts[i]); found++; }
+            Dirty(); RenderAll();
+            if (ts.Count > 1) _status.Text = $"Tự tìm rìa giấy: thấy {found} / {ts.Count} trang.";
         }));
-        cw.Children.Add(Btn("Lấy cả ảnh", () => { p.CropOn = false; p.Quad = ScanCore.DefaultQuad(); Dirty(); RefreshThumbSoon(p); RenderAll(); }));
+        cw.Children.Add(Btn("Lấy cả ảnh", () => { Each(p, x => { x.CropOn = false; x.Quad = ScanCore.DefaultQuad(); }); RenderAll(); }));
         _panel.Children.Add(cw);
         if (_cropMode) _panel.Children.Add(Muted("Kéo 4 chấm tròn tới 4 góc tờ giấy (hoặc kéo cả khung). Bấm “Xong chỉnh khung” để xem kết quả."));
 
         _panel.Children.Add(H("Trang"));
         var pw = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
-        pw.Children.Add(Btn("⟲ Xoay trái", () => { p.Rot = (p.Rot + 270) % 360; Dirty(); RefreshThumbSoon(p); }));
-        pw.Children.Add(Btn("⟳ Xoay phải", () => { p.Rot = (p.Rot + 90) % 360; Dirty(); RefreshThumbSoon(p); }));
+        pw.Children.Add(Btn("⟲ Xoay trái", () => Each(p, x => x.Rot = (x.Rot + 270) % 360)));
+        pw.Children.Add(Btn("⟳ Xoay phải", () => Each(p, x => x.Rot = (x.Rot + 90) % 360)));
         pw.Children.Add(Btn("◀ Dời trước", () => Move(-1)));
         pw.Children.Add(Btn("Dời sau ▶", () => Move(1)));
         pw.Children.Add(Btn("🗑 Xóa trang", async () => { if (!await Ui.Confirm(this, $"Xóa trang {_cur + 1}?", yes: "Xóa")) return; _doc.Pages.RemoveAt(_cur); _thumbs.Remove(p); _src.Remove(p); _cropMode = false; Dirty(false); RenderAll(); }));
         _panel.Children.Add(pw);
         _painting = false;
+    }
+
+    // ------------------------------------------------------------ 1.305: đồng bộ chỉnh sửa theo lần nạp
+    private bool SyncOn => Store.GetSetting("dongBo") != "0";
+    /// <summary>Các trang nạp cùng lần với <paramref name="p"/> (theo thứ tự trong tài liệu); trang cũ chưa có mã lần nạp → chỉ chính nó.</summary>
+    private List<ScanPage> Group(ScanPage p) => p.Nhom.Length == 0 ? new() { p } : _doc.Pages.Where(x => x.Nhom == p.Nhom).ToList();
+    private IEnumerable<ScanPage> Targets(ScanPage p) => SyncOn ? Group(p) : new List<ScanPage> { p };
+    /// <summary>Áp thay đổi cho trang đang sửa + (khi bật đồng bộ) các trang nạp cùng lần, rồi vẽ lại hình thu nhỏ / xem trước.</summary>
+    private void Each(ScanPage p, Action<ScanPage> f)
+    {
+        var ts = Targets(p).ToList();
+        foreach (var x in ts) f(x);
+        Dirty();
+        foreach (var x in ts) RefreshThumbSoon(x);
+        if (ts.Count > 1) _status.Text = $"Đã áp dụng cho {ts.Count} trang nạp cùng lần.";
     }
 
     private void Move(int d)

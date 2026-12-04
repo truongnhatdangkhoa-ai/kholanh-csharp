@@ -3967,6 +3967,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dm") { DmScene(); s.Lan
     cropBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Wait(800); Snap(main, "51-scan-khung-cat");
     var modeBtn = main.PageHost.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == "Màu");
     modeBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Wait(300);
+    {   // 1.305: 2 ảnh nạp cùng lần → đổi chế độ ở trang 1 thì trang 2 đổi theo (đồng bộ bật sẵn)
+        var dd = (KhoLanh.Core.Scan.ScanDoc)typeof(ScanView).GetField("_doc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(scan)!;
+        var okS = dd.Pages.Count == 2 && dd.Pages[0].Nhom.Length > 0 && dd.Pages.All(x => x.Mode == "mau" && x.Nhom == dd.Pages[0].Nhom);
+        var syncBox = main.PageHost.GetVisualDescendants().OfType<CheckBox>().Any(c => c.IsEffectivelyVisible && c.Content is TextBlock ctb && (ctb.Text ?? "").StartsWith("Đồng bộ chỉnh sửa cho 2 trang"));
+        Console.WriteLine($"[SCAN305] chế độ các trang: {string.Join(", ", dd.Pages.Select(x => x.Mode))} · ô đồng bộ hiện = {syncBox} {(okS && syncBox ? "ĐẠT" : "HỎNG")}");
+        if (!okS || !syncBox) { s.Lan.Dispose(); Environment.Exit(1); }
+    }
     var done = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == "Xong chỉnh khung");
     done.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Wait(2500); Snap(main, "51-scan-mau");
     if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tools") { s.Lan.Dispose(); Console.WriteLine("Xong (chỉ công cụ): " + outDir); return; }

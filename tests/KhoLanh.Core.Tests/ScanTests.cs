@@ -110,11 +110,12 @@ public class ScanTests
             var s = new Session { CurrentUser = new User { Username = "anan", Role = Roles.Admin } };
             var st = new ScanStore(root, s);
             var doc = new ScanDoc { Id = ScanStore.NewId(), Name = "Phiếu nhập" };
-            doc.Pages.Add(new ScanPage { Source = new byte[] { 1, 2, 3 }, CropOn = true, Rot = 90, Mode = "tuy", P = new ScanParams("xam", 70, 40, 30, true, 0.9, 10) });
+            doc.Pages.Add(new ScanPage { Source = new byte[] { 1, 2, 3 }, CropOn = true, Rot = 90, Mode = "tuy", P = new ScanParams("xam", 70, 40, 30, true, 0.9, 10), Nhom = "n1" });
             st.Save(doc);
             var l = st.List(); Assert.Single(l); Assert.Equal("Phiếu nhập", l[0].Name);
             var back = st.Load(doc.Id)!;
             Assert.Equal(90, back.Pages[0].Rot); Assert.True(back.Pages[0].CropOn); Assert.Equal(70, back.Pages[0].P!.Bong); Assert.Equal(new byte[] { 1, 2, 3 }, back.Pages[0].Source);
+            Assert.Equal("n1", back.Pages[0].Nhom);   // 1.305: mã lần nạp giữ sau khi lưu / mở lại
             s.CurrentUser = new User { Username = "khac", Role = Roles.Admin };
             Assert.Empty(st.List());                                    // tài khoản khác không thấy
             Assert.Throws<BusinessException>(() => st.Load("../x"));
