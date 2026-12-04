@@ -20,6 +20,7 @@ public partial class EntryView
     private List<EntryService.Aggregated> _bdl = new();
     private bool _bdlSync;
     private CheckBox _bdlOnly = null!, _bdlEdit = null!;
+    private ComboBox _bdlKho = null!, _bdlKhu = null!, _bdlDay = null!;   // 1.312: lọc theo Kho / Khu / Dãy của Sơ đồ kho
     private Button _bdlSave = null!;
     private List<string[]> _bdlBase = new();   // 1.311: bản gốc từng dòng đang hiện — so với bảng để biết ô nào đã sửa
     private List<(string PageId, int Row)> _bdlOrigin = new();   // 1.310: nguồn của từng dòng đang hiện
@@ -43,14 +44,20 @@ public partial class EntryView
         _bdlSave = new Button { Content = "Lưu về các trang", IsVisible = false };
         _bdlSave.Classes.Add("primary");
         _bdlSave.Click += OnBdlSave;
+        ComboBox LocBox() { var c = new ComboBox { MinWidth = 150, VerticalAlignment = VerticalAlignment.Center }; c.SelectionChanged += (_, e) => { if (!_bdlSync && ReferenceEquals(e.Source, c)) BdlShow(); }; return c; }
+        _bdlKho = LocBox(); _bdlKhu = LocBox(); _bdlDay = LocBox();
         var open = new Button { Content = "Mở trang nguồn" };
         open.Click += (_, _) => BdlOpenSource();
         _bdlInfo = new TextBlock { Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-        var bar = new StackPanel
+        TextBlock Lbl(string t) => new() { Text = t, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center };
+        var locBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8),
+            Children = { Lbl("Phân loại theo Sơ đồ kho:"), Lbl("Kho"), _bdlKho, Lbl("Khu"), _bdlKhu, Lbl("Dãy"), _bdlDay } };
+        var bar1 = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8),
             Children = { new TextBlock { Text = "Loại mẫu", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }, _bdlTpl, refresh, open, _bdlOnly, _bdlEdit, _bdlSave, _bdlExport, _bdlInfo },
         };
+        var bar = new StackPanel { Children = { bar1, locBar } };
         DockPanel.SetDock(bar, Dock.Top);
         _bdlModel.ReadOnly = true;
         _bdlModel.Changed += () => BdlRefreshState();
@@ -109,7 +116,8 @@ public partial class EntryView
         // 1.309: cột Size canh giữa như Bảng nhập liệu (trước: số «50» canh phải, chữ «41/50» canh trái → nhìn lộn xộn)
         var cols = a.Columns.Select(c => { var x = c.Clone(); if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
         var w = cols.FindIndex(x => x.Key == EntryService.WarnCol);
-        var idx = Enumerable.Range(0, a.Rows.Count).Where(i => _bdlOnly.IsChecked != true || w < 0 || a.Rows[i][w].Length > 0).ToList();
+        var loc = BdlLoc(a);
+        var idx = Enumerable.Range(0, a.Rows.Count).Where(i => (_bdlOnly.IsChecked != true || w < 0 || a.Rows[i][w].Length > 0) && loc(i)).ToList();
         _bdlShown = idx.Select(i => a.Rows[i]).ToList();
         _bdlOrigin = idx.Select(i => i < a.Origin.Count ? a.Origin[i] : ("", 0)).ToList();
         _bdlOnly.IsEnabled = w >= 0;
@@ -120,6 +128,42 @@ public partial class EntryView
         BdlRefreshState();
         var warn = a.DupPositions > 0 ? $" · ⚠ {a.DupPositions} vị trí trùng giữa các trang (dòng vàng)" : "";
         _bdlInfo.Text = $"{_bdlShown.Count} dòng từ {a.PageCount} trang{warn} · bấm đúp dòng để mở đúng chỗ ở trang nguồn";
+    }
+
+    /// <summary>
+    /// 1.312: dựng 3 ô lọc Kho › Khu › Dãy (danh sách = Sơ đồ kho + vị trí có trong dữ liệu, kèm số dòng) giữ lựa chọn đang có,
+    /// trả hàm cho biết dòng dữ liệu i có thuộc lựa chọn không. Vị trí không đọc được (sai dạng) chỉ hiện khi để «Tất cả».
+    /// </summary>
+    private Func<int, bool> BdlLoc(EntryService.Aggregated a)
+    {
+        var vt = KhoLanh.Core.KiemKe.KiemKeCore.PageCols(a.Columns.Select(c => c.Header)).GetValueOrDefault("vt", -1);
+        var parts = Enumerable.Range(0, a.Rows.Count).Select(i => vt >= 0 ? KhoLanh.Core.SoDo.SoDoCore.Parse(a.Rows[i][vt]) : null).ToList();
+        HashSet<string> codes;
+        try { codes = App.Services.SoDo.AllCodes(); } catch { codes = new(); }
+        var all = codes.Select(c => KhoLanh.Core.SoDo.SoDoCore.Parse(c)).Where(x => x is not null).Select(x => x!).ToList();
+        string Sel(ComboBox b) => (b.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+        string kho = Sel(_bdlKho), khu = Sel(_bdlKhu), day = Sel(_bdlDay);
+        void Fill(ComboBox b, string all0, IEnumerable<string> keys, Func<string, string> label, Func<string, int> count, ref string cur)
+        {
+            var list = keys.Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
+            if (cur.Length > 0 && !list.Contains(cur)) cur = "";
+            b.Items.Clear();
+            b.Items.Add(new ComboBoxItem { Tag = "", Content = all0 });
+            foreach (var k in list) b.Items.Add(new ComboBoxItem { Tag = k, Content = $"{label(k)} ({count(k):#,0})" });
+            b.SelectedIndex = cur.Length == 0 ? 0 : list.IndexOf(cur) + 1;
+        }
+        _bdlSync = true;
+        try
+        {
+            var vtAll = parts.Where(x => x is not null).Select(x => x!).Concat(all).ToList();
+            Fill(_bdlKho, "Tất cả kho", vtAll.Select(x => x.Kho), k => KhoLanh.Core.SoDo.SoDoCore.KhoLabel(k), k => parts.Count(x => x?.Kho == k), ref kho);
+            var inKho = vtAll.Where(x => kho.Length == 0 || x.Kho == kho).ToList();
+            Fill(_bdlKhu, "Tất cả khu", inKho.Select(x => x.Khu), k => k == "Z" ? "Chưa có vị trí" : "Khu " + k, k => parts.Count(x => x is not null && (kho.Length == 0 || x.Kho == kho) && x.Khu == k), ref khu);
+            var inKhu = inKho.Where(x => khu.Length == 0 || x.Khu == khu).ToList();
+            Fill(_bdlDay, "Tất cả dãy", inKhu.Select(x => KhoLanh.Core.SoDo.SoDoCore.Two(x.D)), k => "Dãy " + k, k => parts.Count(x => x is not null && (kho.Length == 0 || x.Kho == kho) && (khu.Length == 0 || x.Khu == khu) && KhoLanh.Core.SoDo.SoDoCore.Two(x.D) == k), ref day);
+        }
+        finally { _bdlSync = false; }
+        return i => parts[i] is { } p ? (kho.Length == 0 || p.Kho == kho) && (khu.Length == 0 || p.Khu == khu) && (day.Length == 0 || KhoLanh.Core.SoDo.SoDoCore.Two(p.D) == day) : kho.Length == 0 && khu.Length == 0 && day.Length == 0;
     }
 
     /// <summary>Các ô đã sửa so với bản gốc: (dòng đang hiện, cột).</summary>
@@ -135,6 +179,7 @@ public partial class EntryView
     private void BdlRefreshState()
     {
         var n = BdlChanges().Count;
+        _bdlKho.IsEnabled = _bdlKhu.IsEnabled = _bdlDay.IsEnabled = n == 0;
         _bdlSave.IsVisible = _bdlEdit.IsChecked == true && n > 0;
         if (n > 0) _bdlSave.Content = $"Lưu về các trang ({n} ô)";
         _bdlTpl.IsEnabled = n == 0;   // đang có ô sửa dở thì khóa đổi mẫu / bộ lọc
