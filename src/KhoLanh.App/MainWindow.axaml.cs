@@ -171,6 +171,7 @@ public partial class MainWindow : Window
         ApplyZoom();
         AddHandler(KeyDownEvent, (_, e) =>
         {
+            if (e.Key == Avalonia.Input.Key.F10 && e.KeyModifiers == Avalonia.Input.KeyModifiers.None) { e.Handled = true; SetKhoMode(!_khoMode); return; }   // 1.326: F10 = Màn hình kho
             if (e.Key == Avalonia.Input.Key.H && e.KeyModifiers == Avalonia.Input.KeyModifiers.Alt) { e.Handled = true; OpenSearch(); return; }   // 1.161: Alt + H = Tìm nhanh
             if (!e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control) || e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift)) return;
             if (e.Key == Avalonia.Input.Key.K) { e.Handled = true; OpenSearch(); return; }
@@ -265,6 +266,9 @@ public partial class MainWindow : Window
         ToolTip.SetTip(SearchButton, "Tìm nhanh (Alt + H)");
         RefreshButton.Content = Controls.Icon.Make("refresh", 16);   // 1.139: làm mới trang đang mở
         ToolTip.SetTip(RefreshButton, "Làm mới");
+        KhoModeButton.Content = Controls.Icon.Make("expand", 16);
+        if (App.Services.Settings.Get(KhoModeKey, "0") == "1") SetKhoMode(true, save: false);
+        else PaintKhoMode();
         // 1.255: nút kiểm tra cập nhật LUÔN hiện cho MỌI tài khoản (1.234 chỉ đặt trong menu tài khoản — người dùng không thấy).
         // Có bản đã tải sẵn thì nút «Cập nhật» (xanh) hiện thay chỗ.
         CheckUpdateButton.Content = Controls.Icon.Make("download", 16);
@@ -1217,8 +1221,31 @@ public partial class MainWindow : Window
     /// <summary>Dựng lại màn hình đang mở (để các ô vẽ tay lấy màu mới).</summary>
     private void ReloadPage() { _cache.Clear(); _preHost.Children.Clear(); if (_current.Length > 0 && PageHost.Content is Control) Show(_current, null); }
 
+    // 1.326: «Màn hình kho» — chữ lớn + bảng thoáng cho màn hình gắn tường / đứng xa; nhớ theo MÁY (không theo tài khoản).
+    // Không ghi đè cỡ chữ / mật độ riêng của tài khoản: tắt chế độ thì nạp lại đúng lựa chọn đã lưu.
+    public const string KhoModeKey = "ui_che_do_kho";
+    public const double KhoScale = 1.3;
+    private bool _khoMode;
+    public bool KhoMode => _khoMode;
+    private void OnKhoMode(object? sender, RoutedEventArgs e) => SetKhoMode(!_khoMode);
+    private void SetKhoMode(bool on, bool save = true)
+    {
+        _khoMode = on;
+        if (on) { AppTheme.SetDensity("thoang"); AppTheme.Apply(AppTheme.Current, KhoScale); }
+        else AppTheme.LoadFor(App.Services.Session.Username);
+        ApplyZoom(); TitleBar.Apply(this);
+        if (save) { try { App.Services.Settings.Set(KhoModeKey, on ? "1" : "0"); } catch { } ReloadPage(); }
+        PaintKhoMode();
+    }
+    private void PaintKhoMode()
+    {
+        ToolTip.SetTip(KhoModeButton, _khoMode ? "Màn hình kho: ĐANG BẬT (F10 để tắt)" : "Màn hình kho: chữ lớn, bảng thoáng (F10)");
+        KhoModeButton.Background = _khoMode ? AppTheme.Brush("#E6F0FC") : null;
+    }
+
     private void Zoom(double delta)
     {
+        if (_khoMode) return;   // đang ở Màn hình kho: cỡ chữ cố định, tắt chế độ trước khi chỉnh
         var sc = delta == 0 ? 1.0 : AppTheme.Scale + delta;
         AppTheme.Apply(AppTheme.Current, sc); ApplyZoom(); AppTheme.SaveFor(App.Services.Session.Username);
     }

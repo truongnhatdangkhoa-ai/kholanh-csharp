@@ -50,6 +50,7 @@ public static class Icon
         ["download"] = "M12 4 V16 M6 10 L12 16 L18 10 M4 20 H20",
         ["upload"] = "M12 20 V8 M6 14 L12 8 L18 14 M4 4 H20",
         ["refresh"] = "M21 12 A9 9 0 1 1 18.4 5.6 L21 8 M21 3 V8 H16",
+        ["expand"] = "M4 9 V4 H9 M20 9 V4 H15 M4 15 V20 H9 M20 15 V20 H15",
         ["trash"] = "M3 6 H21 M8 6 V4 H16 V6 M6 6 L7 21 H17 L18 6 M10 11 V17 M14 11 V17",
         ["undo"] = "M9 14 L4 9 L9 4 M4 9 H15 A5 5 0 0 1 15 19 H11",
         ["copy"] = "M9 9 H20 V20 H9 Z M5 15 H4 V4 H15 V5",
