@@ -28,6 +28,21 @@ public class NhapLieu130Tests
     }
 
     [Fact]
+    public void Go_tat_vi_tri_lay_kho_theo_so_do_306()
+    {
+        var sd = new HashSet<string> { "TG1.A.01.1.1", "TG1.E.01.2.1", "TG2.E.01.2.1", "TG2.F.03.1.2", "TG2.F.03.1.3" };
+        Assert.Equal("TG2.F.03.1.2", EntryRules.NormVt("F.03.1.2", null, sd));          // dòng đầu, chỉ TG2 có khu F → TG2
+        Assert.Equal("TG2.F.03.1.2", EntryRules.NormVt("f0312", "TG1.A.01.1.1", sd));   // dòng trên TG1 nhưng TG1 không có vị trí này → TG2
+        Assert.Equal("TG2.F.03.1.3", EntryRules.NormVt("0313", "TG2.F.03.1.2", sd));    // chỉ số → cùng kho + khu dòng trên
+        Assert.Equal("TG1.E.01.2.1", EntryRules.NormVt("E.01.2.1", "TG1.A.01.1.1", sd)); // 2 kho cùng có → theo kho dòng trên
+        Assert.Equal("TG2.E.01.2.1", EntryRules.NormVt("E.01.2.1", "TG2.F.03.1.2", sd));
+        Assert.Equal("E.01.2.1", EntryRules.NormVt("E.01.2.1", null, sd));               // 2 kho cùng có, không dòng trên → không đoán
+        Assert.Equal("TG1.F.03.1.2", EntryRules.NormVt("1F0312", null, sd));            // gõ số kho → theo số đã gõ
+        Assert.Equal("TG1.Z.09.1.1", EntryRules.NormVt("z0911", "TG1.A.01.1.1", sd));   // sơ đồ không có → như cũ theo dòng trên
+        Assert.Equal("z0911", EntryRules.NormVt("z0911", null, sd));
+    }
+
+    [Fact]
     public void O_so_tinh_duoc()
     {
         Assert.Equal("15", EntryRules.Calc("10+5"));

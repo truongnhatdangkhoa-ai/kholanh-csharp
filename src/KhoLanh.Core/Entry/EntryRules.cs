@@ -80,25 +80,46 @@ public static class EntryRules
     /// = dòng trên gần nhất), "0113" (chỉ số) → cùng kho + khu với dòng trên, "tg2a0112" / "2a0112" → kho TG2, "tg1.a.01.1.2" → viết hoa đúng dạng.
     /// Không hiểu / không có dòng trên để lấy kho → giữ nguyên (Kiểm tra kiểm kê vẫn báo vị trí lạ).
     /// </summary>
-    public static string NormVt(string? text, string? refVt)
+    /// <para>1.306 (người dùng: "gõ tắt, cập nhật TG1, TG2… theo sơ đồ kho"): gõ không có kho (vd "E.01.2.1", kể cả ở dòng đầu) → kho tra theo
+    /// <paramref name="known"/> = mọi vị trí của Sơ đồ kho: kho của dòng trên có vị trí đó → giữ kho dòng trên; không thì đúng 1 kho có vị trí đó
+    /// → kho đó; nhiều kho cùng có (vd TG1 và TG2 đều có E.01.2.1) mà không có dòng trên → giữ nguyên (không đoán). Gõ có số kho → theo số đã gõ.</para>
+    public static string NormVt(string? text, string? refVt, IReadOnlySet<string>? known = null)
     {
         var raw = (text ?? "").Trim();
         if (raw.Length == 0) return raw;
         if (SoDoCore.Parse(raw) is { } full) return full.Code;
         var rf = SoDoCore.Parse(refVt);
         string? kho = rf?.Kho, khu = rf?.Khu; int d, t, k;
-        var m = ReVtFull.Match(raw);
+        var m = ReVtFull.Match(raw); var khoGo = false;
         if (m.Success)
         {
-            if (m.Groups[1].Success) kho = "TG" + int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            if (khoGo = m.Groups[1].Success) kho = "TG" + int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
             khu = m.Groups[2].Value.ToUpperInvariant();
             (d, t, k) = (int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value));
         }
         else if ((m = ReVtNum.Match(raw)).Success && khu is not null)
             (d, t, k) = (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value));
         else return raw;
+        if (!khoGo) kho = KhoTheoSoDo(kho, khu!, d, t, k, known) ?? kho;
         if (kho is null) return raw;
         return SoDoCore.Parse(SoDoCore.CodeOf(kho, khu!, d, t, k))?.Code ?? raw;
+    }
+
+    /// <summary>1.306: kho của vị trí gõ tắt theo Sơ đồ kho (null = không xác định được bằng sơ đồ).</summary>
+    private static string? KhoTheoSoDo(string? refKho, string khu, int d, int t, int k, IReadOnlySet<string>? known)
+    {
+        if (known is null || known.Count == 0) return null;
+        if (refKho is not null && known.Contains(SoDoCore.CodeOf(refKho, khu, d, t, k))) return refKho;
+        var suffix = SoDoCore.CodeOf("", khu, d, t, k);   // ".E.01.2.1"
+        string? found = null;
+        foreach (var c in known)
+        {
+            if (c.Length <= suffix.Length || !c.EndsWith(suffix, StringComparison.Ordinal)) continue;
+            var kho = c[..^suffix.Length];
+            if (found is null) found = kho;
+            else if (found != kho) return null;   // nhiều kho cùng có vị trí này → không đoán
+        }
+        return found;
     }
 
     private static readonly Regex ReCalc = new(@"^[\d\s.,+\-*/xX×()]+$");
@@ -183,7 +204,7 @@ public static class EntryRules
     /// </summary>
     public static List<(int r, int c, string v)> Derive(IReadOnlyList<GridColumn> cols, Func<int, int, string> get,
         IEnumerable<(int r, int c, string before, string after)> changed, Func<string, Info?> lookup, DateTime today,
-        Func<string, string?>? loLookup = null)
+        Func<string, string?>? loLookup = null, IReadOnlySet<string>? vtKnown = null)
     {
         var res = new List<(int r, int c, string v)>();
         var byRow = changed.Where(x => x.c < cols.Count).GroupBy(x => x.r);
@@ -241,7 +262,7 @@ public static class EntryRules
                 string? Above() { for (var rr = r - 1; rr >= 0 && rr >= r - 300; rr--) { var v = get(rr, vtCol).Trim(); if (v.Length > 0) return v; } return null; }
                 if (userChanged.Contains(vtCol))
                 {
-                    var raw = Get(vtCol); var norm = NormVt(raw, Above());
+                    var raw = Get(vtCol); var norm = NormVt(raw, Above(), vtKnown);
                     if (norm != raw.Trim()) Set(vtCol, norm);
                 }
                 else if (Get(vtCol).Trim().Length == 0 && userChanged.Any(c => !Derived(cols[c]))
