@@ -223,12 +223,12 @@ public class GopTrang248Tests : IDisposable
         var n = kk.Columns.Count;
         int Ix(string h) => kk.Columns.FindIndex(c => c.Header.ToLowerInvariant().StartsWith(h));
         var cRem = kk.Columns.FindIndex(c => c.Header.ToLowerInvariant().Contains("còn lại") && !c.Header.ToLowerInvariant().Contains("net"));
-        var cIn = Ix("ngày nhập"); var cOut = Ix("ngày xuất");
+        var cIn = Ix("ngày nhập"); var cOut = Ix("ngày xuất"); var cX = Ix("số lượng xuất");
         Assert.True(cRem >= 0 && cIn >= 0 && cOut >= 0);
         EntryService.PageInfo Mk(string name, string vt, string rem, string nhap, string xuat)
         {
             var p = e.Create(name, kk);
-            var a = new string[n + 1]; Array.Fill(a, ""); a[0] = vt; a[1] = "X1"; a[cRem] = rem; a[cIn] = nhap; a[cOut] = xuat;
+            var a = new string[n + 1]; Array.Fill(a, ""); a[0] = vt; a[1] = "X1"; a[cRem] = rem; a[cIn] = nhap; a[cOut] = xuat; if (rem == "0") a[cX] = "50";
             return e.Save(p, p.Columns, new List<string[]> { a });
         }
         Mk("A", "E.01.1.1", "0", "02/12/2026", "03/12/2026");   // xuất hết ngày 3
@@ -241,6 +241,10 @@ public class GopTrang248Tests : IDisposable
         e.Save(pe, pe.Columns, new List<string[]> { d });
         var pf = e.Create("E", kk); var f = new string[n + 1]; Array.Fill(f, ""); f[0] = "E.09.1.1";
         e.Save(pf, pf.Columns, new List<string[]> { f });
+        Assert.Equal(1, e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single().DupPositions);
+        // 1.322: còn lại = 0 KHÔNG bao giờ tính trùng, kể cả ngày xuất SAU ngày nhập của dòng kia; dòng kia còn hàng thì không có gì để trùng
+        Mk("F", "E.05.2.2", "0", "03/12/2026", "04/12/2026");
+        Mk("G", "E.05.2.2", "60", "01/12/2026", "");
         Assert.Equal(1, e.AggregateByTemplate(Core.KiemKe.KiemKeService.IsKkPage).Single().DupPositions);
     }
 
