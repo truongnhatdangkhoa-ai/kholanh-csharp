@@ -165,6 +165,13 @@ public sealed class SoDoService
     /// <summary>1.267: số kiện của (mã, SL) theo Quy cách — đọc bảng Quy cách riêng (không cần quyền / không nạp cả sơ đồ), nhớ 20 giây.</summary>
     public double KienOfMa(string ma, double sl)
     {
+        RefreshQcKien();
+        return SoDoCore.KienOf(sl, _qcKien.GetValueOrDefault(KeyMa(ma)));
+    }
+    /// <summary>1.321: chữ «(24 kiện)» / «(4 kiện + 3 gói)» ghi thêm sau số lượng của mã dạng gói; mã kiện / chưa khai quy cách → "".</summary>
+    public string KienText(string ma, double sl) { RefreshQcKien(); return SoDoCore.KienText(sl, _qcKien.GetValueOrDefault(KeyMa(ma))); }
+    private void RefreshQcKien()
+    {
         if ((DateTime.UtcNow - _qcAt).TotalSeconds > 20)
         {
             try
@@ -177,7 +184,6 @@ public sealed class SoDoService
             catch { }
             _qcAt = DateTime.UtcNow;
         }
-        return SoDoCore.KienOf(sl, _qcKien.GetValueOrDefault(KeyMa(ma)));
     }
     private Dictionary<string, Qc> _qcKien = new();
     public Qc? QcOf(string ma) { var k = KeyMa(ma); return QcMap.TryGetValue(k, out var q) ? q : TamKnown && !TamSet.Contains(k) ? ImplicitKien : null; }

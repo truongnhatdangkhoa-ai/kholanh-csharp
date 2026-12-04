@@ -476,4 +476,16 @@ public class SoDoTests : IDisposable
         // bộ lọc trạng thái dùng cùng quy tắc
         Assert.Equal(3, b.Pos.Count(p => Pass(p, new Filter { St = "mm" }, b, _ => "")));
     }
+
+    [Fact]
+    public void Chu_so_kien_canh_so_luong_cho_ma_dang_goi_321()
+    {
+        var goi = new Qc { Dv = "gói", Gk = 6 };
+        Assert.Equal("(24 kiện)", KienText(144, goi));
+        Assert.Equal("(4 kiện + 3 gói)", KienText(27, goi));
+        Assert.Equal("(0 kiện + 5 gói)", KienText(5, goi));
+        Assert.Equal("", KienText(144, new Qc { Dv = "kiện" }));
+        Assert.Equal("", KienText(144, null));
+        Assert.Equal("", KienText(0, goi));
+    }
 }
