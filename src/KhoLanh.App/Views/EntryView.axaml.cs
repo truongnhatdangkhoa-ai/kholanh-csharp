@@ -28,6 +28,12 @@ public partial class EntryView : UserControl, IPage
     private bool _dirty, _loading, _saving;
     private readonly DispatcherTimer _autosave = new() { Interval = TimeSpan.FromSeconds(2) };
     private List<Item> _items = new();
+    // 1.309: Danh sách trang = SheetGrid chỉ xem (hàng thấp, dòng tìm theo cột, sắp xếp ở tiêu đề, ô tích đầu dòng)
+    private readonly GridModel _pgModel = new() { ReadOnly = true };
+    private SheetGrid _pg = null!;
+    private List<Item> _shown = new();
+    private bool _pgSync;
+    private Item? CurItem => _pg.Selection.R1 is var r && r >= 0 && r < _shown.Count ? _shown[r] : null;
     /// <summary>1.288: id mẫu → tên mẫu (nạp lại mỗi lần tải danh sách trang).</summary>
     internal static Dictionary<string, string> TplNames = new();
     private bool _loaiSync;
@@ -54,7 +60,7 @@ public partial class EntryView : UserControl, IPage
         public string When => DateTime.TryParse(Page.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yy HH:mm") : Page.UpdatedAt;
         public string By => Page.UpdatedBy;
         public override string ToString() => Name;
-        private static string Short(string at) => DateTime.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM HH:mm") : at;
+        internal static string Short(string at) => DateTime.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM HH:mm") : at;
     }
 
     public EntryView() : this(false) { }
@@ -114,6 +120,7 @@ public partial class EntryView : UserControl, IPage
         BuildMauTab();
         BuildBangDuLieuTab();   // 1.304: Kiểm kê cũng có tab Bảng dữ liệu (chỉ gộp trang kiểm kê)
         LoaiFilter.IsVisible = !KkOnly;
+        BuildPageGrid();
         AttachedToVisualTree += (_, _) => LoadSuggestions();
         GridHost.Children.Add(_grid);
         _grid.SortChanged += () => { if (_page is null || _model.ReadOnly) return; _dirty = true; SaveState.Text = "Chưa lưu…"; RestartAutosave(); };
@@ -136,7 +143,6 @@ public partial class EntryView : UserControl, IPage
         DetachedFromVisualTree += async (_, _) => { if (_dirty) await SaveAsync(quiet: true); };
         var edit = Svc.CanEdit;
         NewButton.IsEnabled = RenameButton.IsEnabled = DeleteButton.IsEnabled = RestoreButton.IsEnabled = edit;
-        Tabs.SelectionChanged += (_, e) => { if (e.Source == Tabs && Tabs.SelectedIndex == 1) Dispatcher.UIThread.Post(() => PageList.ScrollIntoView(PageList.SelectedItem ?? new object())); };
         SaveButton.IsVisible = ImportButton.IsVisible = FormatBar.IsVisible = ColorButton.IsVisible = TextColorButton.IsVisible = ColorQuick.IsVisible = TextQuick.IsVisible = edit;
         ExportButton.IsVisible = ExportPagesButton.IsVisible = Svc.CanExport;
         LuuTruButton.IsVisible = Svc.CanExport && App.Services.LuuTru.CanUse;
@@ -164,7 +170,6 @@ public partial class EntryView : UserControl, IPage
         _dirty = false;
         _grid.IsVisible = true; EmptyText.IsVisible = false;
         _grid.Refresh(); _grid.Select(0, 0);
-        PageList.SelectedItem = null;
         SyncCombo();
         PageCombo.PlaceholderText = "Trang mới (chưa lưu)";
         SaveState.Text = "Bảng trống — gõ / dán để tạo trang mới, hoặc chọn trang ở ô Trang";
@@ -185,7 +190,7 @@ public partial class EntryView : UserControl, IPage
             RefreshTplNames();
             _items = ListPages(false).Select(x => new Item(x) { Checked = ticked.Contains(x.Id) }).ToList();
             _syncing = true;
-            try { PageList.ItemsSource = _items; PageList.SelectedItem = _items.FirstOrDefault(i => i.Page.Id == p.Id); CountText.Text = $"{_items.Count} trang"; }
+            try { FillGrid(p.Id); CountText.Text = $"{_items.Count} trang"; }
             finally { _syncing = false; }
             SyncCombo();
             return true;
@@ -225,13 +230,14 @@ public partial class EntryView : UserControl, IPage
         var q = (SearchBox.Text ?? "").Trim();
         var shown = q.Length == 0 ? _items : _items.Where(i => i.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
         if (LoaiFilter.SelectedItem is string lf && lf != "Mọi mẫu") shown = shown.Where(i => i.Loai == lf).ToList();
-        PageList.ItemsSource = shown;
+        _shown = shown.ToList();
+        FillGrid(selectId ?? _page?.Id);
         CountText.Text = $"{shown.Count} trang";
         SyncChecks();
         var trash = TrashToggle.IsChecked == true;
         RestoreButton.IsVisible = trash; RenameButton.IsVisible = MergeButton.IsVisible = DoneButton.IsVisible = SplitButton.IsVisible = !trash;
         var target = shown.FirstOrDefault(i => i.Page.Id == selectId) ?? (_page is null && !trash && !_closed ? shown.FirstOrDefault() : null);
-        if (target is not null) PageList.SelectedItem = target;
+        if (target is not null && !ReferenceEquals(target, CurItem)) SelectItem(target);
         SyncCombo();
         EmptyText.IsVisible = _page is null && !_draft;
         EmptyText.Text = trash ? "Chọn một trang trong thùng rác để xem hoặc khôi phục."
@@ -265,7 +271,6 @@ public partial class EntryView : UserControl, IPage
         _autosave.Stop();
         _closed = true; _dirty = false; _page = null;
         _grid.IsVisible = false; SaveState.Text = ""; StatusText.Text = ""; RecheckKk();
-        PageList.SelectedItem = null;
         FillList(null);
         OpenDraft();   // 1.256: đóng trang → về bảng trống như Excel
     }
@@ -274,49 +279,100 @@ public partial class EntryView : UserControl, IPage
     {
         if (_syncing || PageCombo.SelectedItem is not Item it || it.Page.Id == _page?.Id) return;
         if (_dirty && !await SaveAsync(quiet: true)) { SyncCombo(); return; }
-        PageList.SelectedItem = _items.FirstOrDefault(i => i.Page.Id == it.Page.Id);
+        if (_items.FirstOrDefault(i => i.Page.Id == it.Page.Id) is { } cur) SelectItem(cur);
         if (_page?.Id != it.Page.Id) Open(it.Page);
     }
 
     // ------------------------------------------------------------------ 1.117: ô tích danh sách trang
 
-    private List<Item> Shown() => (PageList.ItemsSource as IEnumerable<Item>)?.ToList() ?? new();
-    private List<Item> Ticked() => Shown().Where(i => i.Checked).ToList();
+    private List<Item> Shown() => _shown;
+    private List<Item> Ticked() => _pg.ShownRows.Where(r => r < _shown.Count && _pg.IsChecked(r)).Select(r => _shown[r]).ToList();
 
-    private void OnAllCheck(object? sender, RoutedEventArgs e)
+    private void BuildPageGrid()
     {
-        var on = AllCheck.IsChecked == true;
-        foreach (var i in Shown()) i.Checked = on;
-        SyncChecks();
+        _pg = new SheetGrid(_pgModel) { SpareRows = 0, RowChecks = true, MinRows = 8, AutoGrow = false };
+        _pg.Display = (r, c, t) => t;
+        _pg.CellForeground = (r, c) => c == 2 && r < _shown.Count && _shown[r].Done ? AppTheme.Brush("#1E7B4A") : null;
+        _pg.CellTip = (r, c) => r < _shown.Count && c == 2 && _shown[r].Done ? _shown[r].DoneTip : null;
+        _pg.ChecksChanged += () =>
+        {
+            if (_pgSync) return;
+            for (var r = 0; r < _shown.Count; r++) _shown[r].Checked = _pg.IsChecked(r);
+            SyncChecks();
+        };
+        _pg.SelectionChanged += () => { if (!_pgSync) OnPageSelected(); };
+        _pg.DoubleTapped += (_, _) => { if (_page is not null) Tabs.SelectedIndex = 0; };
+        PageGridHost.Children.Add(_pg);
     }
 
-    private void OnRowCheck(object? sender, RoutedEventArgs e) => SyncChecks();
+    /// <summary>Đổ <see cref="_shown"/> vào lưới (giữ lọc / sắp xếp theo cột), tích lại theo mã trang, chọn đúng trang đang mở.</summary>
+    private void FillGrid(string? selectId)
+    {
+        _pgSync = true;
+        try
+        {
+            var cols = new[]
+            {
+                new GridColumn("name", "Tên trang", 480) { ReadOnly = true },
+                new GridColumn("loai", "Phân loại (mẫu)", 190) { ReadOnly = true },
+                new GridColumn("done", "Đã nhập", 120) { ReadOnly = true },
+                new GridColumn("rows", "Số dòng", 80, "number") { ReadOnly = true },
+                new GridColumn("when", "Cập nhật", 140, "date") { ReadOnly = true },
+                new GridColumn("by", "Người sửa", 160) { ReadOnly = true },
+            };
+            _pgModel.Load(cols, _shown.Select(i => (IEnumerable<string?>)new[]
+            {
+                i.Name, i.Loai, i.Done ? "✓ " + Item.Short(i.Page.DoneAt) : "", i.Page.Rows.ToString(CultureInfo.InvariantCulture),
+                DateTime.TryParse(i.Page.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yyyy HH:mm") : i.Page.UpdatedAt, i.By,
+            }));
+            _pg.SetChecked(Enumerable.Range(0, _shown.Count).Where(r => _shown[r].Checked), true);
+            var sel = selectId is null ? -1 : _shown.FindIndex(i => i.Page.Id == selectId);
+            if (sel >= 0) _pg.Select(sel, 0);
+            _pg.Refresh();
+        }
+        finally { _pgSync = false; }
+    }
 
-    /// <summary>Ô tiêu đề: tích hết / bỏ hết / một phần; nút Xóa / Khôi phục ghi số trang đã tích.</summary>
+    private void SelectItem(Item it)
+    {
+        var r = _shown.FindIndex(i => i.Page.Id == it.Page.Id);
+        if (r < 0) return;
+        _pgSync = true;
+        try { _pg.Select(r, 0); } finally { _pgSync = false; }
+    }
+
+    /// <summary>Ô tích đổi từ nơi khác (Xóa / Đã nhập xong bỏ tích…) → vẽ lại ô tích trong lưới.</summary>
+    private void ApplyTicks()
+    {
+        var want = Enumerable.Range(0, _shown.Count).Where(r => _shown[r].Checked).ToHashSet();
+        var have = Enumerable.Range(0, _shown.Count).Where(r => _pg.IsChecked(r)).ToHashSet();
+        if (want.SetEquals(have)) return;
+        _pgSync = true;
+        try { _pg.SetChecked(have.Except(want), false); _pg.SetChecked(want.Except(have), true); }
+        finally { _pgSync = false; }
+    }
+
+    /// <summary>Ô tiêu đề: nút Xóa / Khôi phục ghi số trang đã tích.</summary>
     private void SyncChecks()
     {
-        var shown = Shown(); var n = shown.Count(i => i.Checked);
-        AllCheck.IsThreeState = n > 0 && n < shown.Count;
-        AllCheck.IsChecked = n == 0 ? false : n == shown.Count ? true : null;
-        AllCheck.IsEnabled = shown.Count > 0;
+        ApplyTicks();
+        var shown = _shown; var tk = Ticked(); var n = tk.Count;
         var trash = TrashToggle.IsChecked == true;
         var del = trash ? "Xóa hẳn" : "Xóa";
         DeleteButton.Content = n > 0 ? $"{del} {n} trang" : del;
         RestoreButton.Content = n > 0 ? $"Khôi phục {n} trang" : "Khôi phục";
         MergeButton.Content = n >= 2 ? $"Gộp {n} trang" : "Gộp trang";
-        var tk = shown.Where(i => i.Checked).ToList();
         DoneButton.Content = tk.Count > 0 && tk.All(i => i.Done) ? $"Bỏ đã nhập ({tk.Count})" : tk.Count > 0 ? $"✓ Đã nhập ({tk.Count})" : "✓ Đã nhập";
         ExportPagesButton.Content = n > 0 ? $"Xuất Excel {n} trang" : "Xuất Excel";
         CountText.Text = n > 0 ? $"{shown.Count} trang · đã tích {n}" : $"{shown.Count} trang";
     }
 
     private void OnOpenPage(object? sender, RoutedEventArgs e) { if (_page is not null) Tabs.SelectedIndex = 0; }
-    private void OnListDoubleTapped(object? sender, TappedEventArgs e) { if (_page is not null) Tabs.SelectedIndex = 0; }
 
-    private async void OnPageSelected(object? sender, SelectionChangedEventArgs e)
+    private async void OnPageSelected()
     {
-        if (PageList.SelectedItem is not Item it || it.Page.Id == _page?.Id) return;
-        if (_dirty && !await SaveAsync(quiet: true)) { PageList.SelectedItem = _items.FirstOrDefault(i => i.Page.Id == _page?.Id); return; }
+        if (_pg.Selection.Rows != 1 || CurItem is not { } it || it.Page.Id == _page?.Id) return;
+        if (_dirty && !await SaveAsync(quiet: true)) { if (_items.FirstOrDefault(i => i.Page.Id == _page?.Id) is { } cur) SelectItem(cur); return; }
         Open(it.Page);
     }
 
@@ -449,7 +505,7 @@ public partial class EntryView : UserControl, IPage
     private async Task<List<EntryService.PageInfo>?> TickedPagesAsync(bool fallbackCurrent)
     {
         var ids = Ticked().Select(i => i.Page.Id).ToList();
-        if (ids.Count == 0 && fallbackCurrent && PageList.SelectedItem is Item it) ids.Add(it.Page.Id);
+        if (ids.Count == 0 && fallbackCurrent && CurItem is { } it) ids.Add(it.Page.Id);
         if (ids.Count == 0) return new();
         if (_dirty && _page is not null && ids.Contains(_page.Id) && !await SaveAsync(quiet: true)) return null;
         var all = Svc.Pages(TrashToggle.IsChecked == true);
@@ -460,7 +516,7 @@ public partial class EntryView : UserControl, IPage
     private async void OnDone(object? sender, RoutedEventArgs e)
     {
         var picked = Ticked();
-        if (picked.Count == 0 && PageList.SelectedItem is Item it) picked = new() { it };
+        if (picked.Count == 0 && CurItem is { } it) picked = new() { it };
         if (picked.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng các trang đã nhập xong (hoặc chọn 1 trang) rồi bấm «✓ Đã nhập».", "Đã nhập"); return; }
         var done = !picked.All(i => i.Done);
         var ids = picked.Select(i => i.Page.Id).ToList();
@@ -607,7 +663,7 @@ public partial class EntryView : UserControl, IPage
             if (_model.Version == version) _dirty = false;
             SaveState.Text = _dirty ? "Chưa lưu…" : $"Đã lưu {DateTime.Now:HH:mm:ss}";
             var idx = _items.FindIndex(i => i.Page.Id == saved.Id);
-            if (idx >= 0) { _items[idx] = new Item(saved) { Checked = _items[idx].Checked }; var sel = PageList.SelectedItem; FillList(saved.Id); }
+            if (idx >= 0) { _items[idx] = new Item(saved) { Checked = _items[idx].Checked }; FillList(saved.Id); }
             return true;
         }
         catch (SheetConflictException)

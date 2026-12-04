@@ -1931,23 +1931,18 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v210")
     var ev = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.EntryView>().First();
     var tabs = ev.GetVisualDescendants().OfType<TabControl>().First(t => t.Name == "Tabs");
     tabs.SelectedIndex = 1; P(30);
-    var list = ev.GetVisualDescendants().OfType<ListBox>().First(l => l.Name == "PageList");
-    var items = list.ItemsSource!.Cast<KhoLanh.App.Views.EntryView.Item>().ToList();
-    items[1].Checked = true; items[2].Checked = true; P(5);
-    var rowChecks = list.GetVisualDescendants().OfType<CheckBox>().Where(c => c.IsEffectivelyVisible).ToList();
-    rowChecks.First(c => c.IsChecked == true).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(5);
-    var all = ev.GetVisualDescendants().OfType<CheckBox>().First(c => c.Name == "AllCheck");
+    var pg = (KhoLanh.App.Controls.SheetGrid)typeof(KhoLanh.App.Views.EntryView).GetField("_pg", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(ev)!;
+    var items = ((System.Collections.Generic.List<KhoLanh.App.Views.EntryView.Item>)typeof(KhoLanh.App.Views.EntryView).GetField("_shown", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(ev)!).ToList();
     var del = ev.GetVisualDescendants().OfType<Button>().First(b => b.Name == "DeleteButton");
-    Console.WriteLine($"[v210] ô tích dòng: {rowChecks.Count} · chọn tất cả = {all.IsChecked?.ToString() ?? "một phần"} · nút: {del.Content}");
-    if (rowChecks.Count < items.Count || all.IsChecked is not null || del.Content?.ToString() != "Xóa 2 trang") ok = false;
-    var lbi = list.GetVisualDescendants().OfType<ListBoxItem>().First();
-    Console.WriteLine($"[v210] viền dòng: {lbi.BorderThickness}");
-    if (lbi.BorderThickness.Bottom < 1) ok = false;
+    // 1.309: danh sách trang là SheetGrid — tích 2 dòng bằng API lưới → nút Xóa ghi 2 trang; tích hết → n trang; có dòng tìm theo cột
+    pg.SetChecked(new[] { 1, 2 }, true); P(5);
+    Console.WriteLine($"[v210] lưới danh sách: {pg.Model.RowCount} dòng · {pg.Model.ColCount} cột · tích 2 dòng → nút: {del.Content}");
+    if (pg.Model.RowCount != items.Count || del.Content?.ToString() != "Xóa 2 trang" || items.Count(i => i.Checked) != 2) ok = false;
     Snap(main, "v210-danh-sach-tich");
-    all.IsChecked = true; all.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(5);
+    pg.SetChecked(Enumerable.Range(0, items.Count), true); P(5);
     Console.WriteLine($"[v210] chọn tất cả: {items.Count(i => i.Checked)}/{items.Count} · nút: {del.Content}");
     if (items.Any(i => !i.Checked)) ok = false;
-
+    pg.SetChecked(Enumerable.Range(0, items.Count), false); P(3);
     tabs.SelectedIndex = 2; P(30);
     var mauList = ev.GetVisualDescendants().OfType<ListBox>().First(l => l.IsEffectivelyVisible && l.Name != "PageList");
     mauList.SelectedItem = mauList.Items.OfType<ListBoxItem>().First(i => i.Tag is KhoLanh.Core.Entry.EntryService.Template { Id: "kiem-ke" }); P(20);
