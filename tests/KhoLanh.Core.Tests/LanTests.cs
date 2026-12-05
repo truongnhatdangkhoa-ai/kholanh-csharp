@@ -653,4 +653,104 @@ public class LanTests : IDisposable
         Assert.Equal("trung", srv2.Lan.ApplyExternal(new[] { second }, "may-con").Single()["st"]!.ToString());
         Assert.Equal("a,b,c", Local(srv2, "S"));
     }
+
+    // ---- 1.331: gói dòng (proto 2) ----
+    private static string[] Big(int n, string tag = "") => Enumerable.Range(0, n).Select(i => $"ma{i:D4}-{new string('x', 70)}{tag}").ToArray();
+
+    [Fact]
+    public void Bang_lon_cap_nhat_bang_goi_dong_va_du_lieu_giong_het()
+    {
+        var (srv, cli, _, _) = Pair();
+        var rows = Big(400);
+        srv.Lan.Write(Db, One("S", Rows(rows)));
+        cli.Lan.Read(Db, "S");
+        Until(() => Local(cli, "S") == string.Join(",", rows), "máy con có bảng đầu");
+        var served0 = srv.Lan.PatchesServed; var in0 = cli.Lan.PatchesIn;
+        var cur = rows;
+        for (var round = 0; round < 6 && (srv.Lan.PatchesServed == served0 || cli.Lan.PatchesIn == in0); round++)
+        {
+            cur = cur.Append("moi-" + round).ToArray(); cur[10 + round] = "da-sua-" + round;
+            srv.Lan.Write(Db, One("S", Rows(cur)));
+            var want = string.Join(",", cur);
+            Until(() => Local(cli, "S") == want, "máy con nhận thay đổi");
+        }
+        Assert.True(srv.Lan.PatchesServed > served0, "máy chủ phải trả gói dòng");
+        Assert.True(cli.Lan.PatchesIn > in0, "máy con phải ghép gói dòng");
+        var rows2 = cur;
+        Assert.Equal(string.Join(",", rows2), Local(srv, "S"));
+    }
+
+    [Fact]
+    public void Doc_bang_lon_khong_doi_tra_same_va_doi_it_tra_goi()
+    {
+        var (srv, cli, _, _) = Pair();
+        var rows = Big(400);
+        srv.Lan.Write(Db, One("S", Rows(rows)));
+        cli.Lan.Read(Db, "S");
+        var before = srv.Lan.PatchesServed;
+        cli.Lan.Read(Db, "S");
+        Assert.Equal(string.Join(",", rows), Local(cli, "S"));
+        Assert.True(srv.Lan.PatchesServed >= before);
+    }
+
+    [Fact]
+    public void May_con_ghi_bang_lon_bang_goi_dong_va_may_chu_ghep_dung()
+    {
+        var (srv, cli, _, _) = Pair();
+        var rows = Big(400);
+        srv.Lan.Write(Db, One("S", Rows(rows)));
+        Until(() => Local(cli, "S") == string.Join(",", rows), "máy con có bảng");
+        cli.Lan.Read(Db, "S");
+        var rows2 = rows.Append("them-tu-may-con").ToArray();
+        cli.Lan.Write(Db, One("S", Rows(rows2)));
+        Until(() => Local(srv, "S") == string.Join(",", rows2), "máy chủ có dòng mới");
+    }
+
+    [Fact]
+    public void May_chu_ban_cu_khong_hieu_goi_van_chay_bang_ca_bang()
+    {
+        var (srv, cli, _, _) = Pair();
+        srv.Lan.NoPatches = true;
+        var rows = Big(400);
+        srv.Lan.Write(Db, One("S", Rows(rows)));
+        cli.Lan.Read(Db, "S");
+        var rows2 = rows.Append("moi").ToArray();
+        srv.Lan.Write(Db, One("S", Rows(rows2)));
+        Until(() => Local(cli, "S") == string.Join(",", rows2), "máy con nhận cả bảng");
+        Assert.Equal(0, srv.Lan.PatchesServed);
+    }
+
+    [Fact]
+    public void May_con_ban_cu_khong_hieu_goi_van_chay_bang_ca_bang()
+    {
+        var (srv, cli, _, _) = Pair();
+        cli.Lan.NoPatches = true;
+        var rows = Big(400);
+        srv.Lan.Write(Db, One("S", Rows(rows)));
+        cli.Lan.Read(Db, "S");
+        var rows2 = rows.Append("moi").ToArray();
+        srv.Lan.Write(Db, One("S", Rows(rows2)));
+        Until(() => Local(cli, "S") == string.Join(",", rows2), "máy con (cũ) nhận cả bảng");
+        cli.Lan.Read(Db, "S");
+        cli.Lan.Write(Db, One("S", Rows(rows2.Append("tu-con-cu").ToArray())));
+        Until(() => Local(srv, "S").EndsWith("tu-con-cu"), "máy chủ nhận bảng từ máy con cũ");
+        Assert.Equal(0, cli.Lan.PatchesIn);
+    }
+
+    [Fact]
+    public void Ngoai_tuyen_bang_lon_roi_noi_lai_van_gop_dung_khong_mat_dong()
+    {
+        var (srv, cli, ms, _) = Pair();
+        var rows = Big(400);
+        srv.Lan.Write(Db, One("S", Rows(rows)));
+        Until(() => Local(cli, "S") == string.Join(",", rows), "máy con có bảng");
+        Stop(srv);
+        cli.Lan.Write(Db, One("S", Rows(rows.Append("con-them").ToArray())));
+        Until(() => !cli.Lan.Online, "máy con mất máy chủ");
+        var srv2 = Boot(ms);
+        srv2.Lan.Write(Db, One("S", Rows(rows.Prepend("chu-them").ToArray())));
+        Until(() => cli.Lan.Online && cli.Lan.PendingCount() == 0, "nối lại và gửi sổ chờ");
+        Until(() => Local(srv2, "S").Contains("con-them") && Local(srv2, "S").Contains("chu-them"), "gộp đủ cả hai bên (conflict=" + srv2.Lan.Conflicts().Count + ", pend=" + cli.Lan.PendingCount() + ", srv=" + Local(srv2, "S").Length + ")");
+        Assert.Equal(402, JsonNode.Parse(srv2.Modules.ReadVersioned(Db, "S").Json)!.AsArray().Count);
+    }
 }
