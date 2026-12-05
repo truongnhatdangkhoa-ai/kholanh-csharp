@@ -53,6 +53,23 @@ public class ChoXuLy339Tests : IDisposable
     }
 
     [Fact]
+    public void Ghi_chu_khoan_cho_luu_rieng_khong_doi_so_lieu_va_xuat_excel_340()
+    {
+        var e = _s.Entry;
+        var p = Page("T", ("TG1.A.01.1.1", Ma1, "50"));
+        e.HaCho(new[] { new EntryService.ChoReq(p.Id, 0, "") }, "05/12/2026");
+        var id = e.ChoList().Single().Item.Id;
+        e.SetChoGhi(id, "  gửi kho Long An  ");
+        var l = e.ChoList(); Assert.Equal("gửi kho Long An", l.Single().Item.Ghi);
+        Assert.Equal("50", Cell(p, 0, "Số lượng")); Assert.Equal("", Cell(p, 0, "Số lượng xuất"));
+        var f = Path.Combine(_dir, "cho.xlsx"); e.ExportCho(f, l, new DateTime(2026, 12, 5));
+        using var wb = new ClosedXML.Excel.XLWorkbook(f); var ws = wb.Worksheet("Cho_Xu_Ly");
+        Assert.Equal("Mã hàng", ws.Cell(2, 1).GetString()); Assert.Equal(Ma1, ws.Cell(3, 1).GetString());
+        Assert.Equal(50, ws.Cell(3, 3).GetDouble()); Assert.Equal("gửi kho Long An", ws.Cell(3, 7).GetString());
+        Assert.Equal(50, ws.Cell(4, 3).GetDouble());
+    }
+
+    [Fact]
     public void Tra_ve_ke_chia_nhieu_vi_tri_them_dong_moi_tru_dong_cu_va_hy_cho_339()
     {
         var e = _s.Entry;

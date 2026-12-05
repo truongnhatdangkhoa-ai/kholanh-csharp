@@ -21,7 +21,9 @@ namespace KhoLanh.App.Views;
 public sealed partial class KiemKeView
 {
     private int _xtMode;                       // 0 = Đã xuất · 1 = Chờ xử lý
-    private readonly GridModel _chm = new() { ReadOnly = true };
+    private readonly GridModel _chm = new();
+    private bool _chLoading;
+    private Button _xtBtnChoXls = null!;
     private SheetGrid _chg = null!;
     private Button _xtSegDone = null!, _xtSegCho = null!, _xtBtnXn = null!, _xtBtnTra = null!, _xtBtnHuy = null!;
     private List<EntryService.ChoRow> _xtCho = new(), _chShown = new();
@@ -33,12 +35,14 @@ public sealed partial class KiemKeView
     {
         _xtCanEntry = canEntry;
         _chg = new SheetGrid(_chm) { SpareRows = 0, RowChecks = true, EmptyText = "Không có hàng nào đang chờ xử lý." };
+        _chm.Changed += ChoGhiChanged;
         _chg.DoubleTapped += (_, _) => ChoOpenSource();
         _chg.CellBackground = (r, c) => r >= 0 && r < _chShown.Count ? ChoBg(_chShown[r]) : null;
         _chg.CellTip = (r, c) => r >= 0 && r < _chShown.Count ? ChoTip(_chShown[r]) : null;
         _xtSegDone = Btn("Đã xuất", () => { _xtMode = 0; ApplyMode(); }, tip: "Dòng đã xuất ra khỏi kho");
         _xtSegCho = Btn("⏳ Chờ xử lý", () => { _xtMode = 1; ApplyMode(); }, tip: "Hàng đã hạ khỏi kệ nhưng chưa xuất ra khỏi kho (tạm gửi) — chưa trừ vào kiểm kê");
         _xtBtnXn = Btn("✓ Xác nhận xuất…", async () => await ChoXacNhan(), primary: true, tip: "Tích các dòng chờ rồi bấm — nhập số thực xuất; phần còn lại ở lại Chờ xử lý");
+        _xtBtnChoXls = Btn("⤓ Xuất Excel", async () => await ChoExport(), tip: "Xuất danh sách chờ theo khuôn phiếu xuất của Tồn theo vị trí (kèm Ghi chú)");
         _xtBtnTra = Btn("↩ Trả về kệ…", async () => await ChoTra(), tip: "Chọn 1 dòng chờ — chia số kiện ra một hoặc nhiều vị trí đích (đổi vị trí)");
         _xtBtnHuy = Btn("Hủy chờ", async () => await ChoHuy(), danger: true, tip: "Hàng quay lại kệ cũ — bỏ khỏi Chờ xử lý, số liệu kiểm kê không đổi");
     }
@@ -61,16 +65,42 @@ public sealed partial class KiemKeView
         var cols = new List<GridColumn>
         {
             new("t", "Trang kiểm kê", 190), new("vt", "Vị trí kệ cũ", 140), new("ma", "Mã hàng", 240), new("sz", "Size", 80) { Center = true },
-            new("sl", "SL chờ (kiện)", 110, "number"), new("net", "Net (kg)", 100, "number"), new("ng", "Ngày hạ", 100), new("cho", "Chờ", 110),
+            new("sl", "SL chờ (kiện)", 110, "number"), new("net", "Net (kg)", 100, "number"), new("ng", "Ngày hạ", 100), new("cho", "Chờ", 110), new("ghi", "Ghi chú", 260),
         };
-        foreach (var c in cols) c.ReadOnly = true;
+        foreach (var c in cols) c.ReadOnly = c.Key != "ghi";
+        _chLoading = true;
         _chm.Load(cols, _chShown.Select(r => new[]
         {
             r.PageName, r.Item.Vt, r.Item.Ma, r.Size, Q(r.Item.Sl), r.Valid ? Kg(r.Net) : "", r.Item.NgayHa,
-            !r.Valid ? "⚠ không còn dòng" : ChoDays(r.Item.NgayHa) is var n && n <= 0 ? "hôm nay" : n + " ngày",
+            !r.Valid ? "⚠ không còn dòng" : ChoDays(r.Item.NgayHa) is var n && n <= 0 ? "hôm nay" : n + " ngày", r.Item.Ghi,
         }).ToList());
+        _chLoading = false;
         _chg.Refresh();
         ApplyMode();
+    }
+
+    /// <summary>Ghi chú nhập trực tiếp ở bảng Chờ xử lý: lưu ngay vào khoản chờ, không đụng số liệu kiểm kê.</summary>
+    private void ChoGhiChanged()
+    {
+        if (_chLoading || _chm.RowCount != _chShown.Count) return;
+        var gc = _chm.Columns.Count - 1; var any = false;
+        for (var i = 0; i < _chShown.Count; i++)
+        {
+            var v = (_chm.Row(i)[gc] ?? "").Trim();
+            if (v == _chShown[i].Item.Ghi) continue;
+            try { Ent.SetChoGhi(_chShown[i].Item.Id, v); _chShown[i] = _chShown[i] with { Item = _chShown[i].Item with { Ghi = v } }; any = true; }
+            catch (Exception ex) { _ = Ui.Message(this, ex.Message); }
+        }
+        if (any) { var map = _chShown.ToDictionary(r => r.Item.Id, r => r.Item.Ghi); _xtCho = _xtCho.Select(r => map.TryGetValue(r.Item.Id, out var g) ? r with { Item = r.Item with { Ghi = g } } : r).ToList(); }
+    }
+
+    private async Task ChoExport()
+    {
+        if (_chShown.Count == 0) { await Ui.Message(this, "Chưa có hàng chờ để xuất."); return; }
+        var path = await Ui.SaveFile(this, "Xuất hàng chờ xử lý", $"Hang cho xu ly {DateTime.Today:dd-MM-yyyy}", "xlsx", "Excel");
+        if (path is null) return;
+        var rows = _chShown.ToList();
+        if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportCho(path, rows, DateTime.Today)))) Ui.Exported(this, path);
     }
 
     private void ApplyMode()
@@ -83,6 +113,7 @@ public sealed partial class KiemKeView
         _xtBtnHoan.IsVisible = _xtCanEntry && !cho;
         _xtBtnExport.IsVisible = _xtBtnSplit.IsVisible = _export && !cho;
         _xtBtnXn.IsVisible = _xtBtnTra.IsVisible = _xtBtnHuy.IsVisible = _xtCanEntry && cho;
+        _xtBtnChoXls.IsVisible = cho;
         _xtBtnXn.IsEnabled = _xtBtnTra.IsEnabled = open && _chShown.Any(r => r.Valid); _xtBtnHuy.IsEnabled = open && _chShown.Count > 0;
         _xtCap.Text = cho ? $"Chờ xử lý  ·  {_chShown.Count:#,0} khoản  ·  {Q(_chShown.Sum(r => r.Item.Sl))} kiện  ·  hàng đã hạ khỏi kệ, chưa xuất — chưa trừ vào kiểm kê" : _xtCapDone;
     }

@@ -17,9 +17,9 @@ public sealed partial class EntryService
     public const string ChoSheet = "KkCho";
 
     /// <summary>Một khoản chờ: dòng <see cref="Row"/> (từ 0, chỉ là gợi ý — khớp lại theo Vị trí + Mã hàng) của trang <see cref="PageId"/>, <see cref="Sl"/> = số lượng đang chờ.</summary>
-    public record ChoItem(string Id, string PageId, int Row, string Vt, string Ma, double Sl, string NgayHa, string By);
+    public record ChoItem(string Id, string PageId, int Row, string Vt, string Ma, double Sl, string NgayHa, string By, string Ghi = "");
     /// <summary>Khoản chờ kèm thông tin lấy từ trang: tên trang, Size, Trọng lượng, Net(kg) = Sl × TL; <see cref="Valid"/> = tìm lại được dòng.</summary>
-    public record ChoRow(ChoItem Item, string PageName, string Size, double Tl, double Net, double SlDong, bool Valid, int RowNow);
+    public record ChoRow(ChoItem Item, string PageName, string Size, double Tl, double Net, double SlDong, bool Valid, int RowNow, string Dt = "");
     /// <summary>Yêu cầu hạ chờ: trang, dòng (từ 0), số lượng ("" = hết Số lượng còn lại chưa chờ / chưa xuất).</summary>
     public record ChoReq(string PageId, int Row, string Sl);
     public record DichTra(string Vt, double Sl);
@@ -33,19 +33,19 @@ public sealed partial class EntryService
     {
         Require(Perm.View);
         return ReadArr(ChoSheet).OfType<JsonObject>().Select(o => new ChoItem(S(o["id"]), S(o["page"]), int.TryParse(S(o["row"]), out var r) ? r : -1, S(o["vt"]), S(o["ma"]),
-            Num(S(o["sl"]), out var q) ? q : 0, S(o["ngay"]), S(o["by"]))).Where(x => x.Id.Length > 0 && x.Sl > 0).ToList();
+            Num(S(o["sl"]), out var q) ? q : 0, S(o["ngay"]), S(o["by"]), S(o["ghi"]))).Where(x => x.Id.Length > 0 && x.Sl > 0).ToList();
     }
 
     private void ChoWrite(IEnumerable<ChoItem> items)
     {
         var arr = new JsonArray();
         foreach (var x in items.Where(x => x.Sl > 1e-9))
-            arr.Add(new JsonObject { ["id"] = x.Id, ["page"] = x.PageId, ["row"] = x.Row.ToString(CultureInfo.InvariantCulture), ["vt"] = x.Vt, ["ma"] = x.Ma, ["sl"] = FmtQ(x.Sl), ["ngay"] = x.NgayHa, ["by"] = x.By });
+            arr.Add(new JsonObject { ["id"] = x.Id, ["page"] = x.PageId, ["row"] = x.Row.ToString(CultureInfo.InvariantCulture), ["vt"] = x.Vt, ["ma"] = x.Ma, ["sl"] = FmtQ(x.Sl), ["ngay"] = x.NgayHa, ["by"] = x.By, ["ghi"] = x.Ghi });
         _src().Write(Db, new Dictionary<string, JsonArray?> { [ChoSheet] = arr });
     }
 
     internal List<ChoItem> ChoForRead() => ReadArr(ChoSheet).OfType<JsonObject>().Select(o => new ChoItem(S(o["id"]), S(o["page"]), int.TryParse(S(o["row"]), out var r) ? r : -1, S(o["vt"]), S(o["ma"]),
-        Num(S(o["sl"]), out var q) ? q : 0, S(o["ngay"]), S(o["by"]))).Where(x => x.Id.Length > 0 && x.Sl > 0).ToList();
+        Num(S(o["sl"]), out var q) ? q : 0, S(o["ngay"]), S(o["by"]), S(o["ghi"]))).Where(x => x.Id.Length > 0 && x.Sl > 0).ToList();
 
     /// <summary>Bỏ phần hàng đang chờ xử lý khỏi số liệu một trang (kệ cũ coi như đã trống): trừ vào Số lượng dòng, hết thì bỏ dòng. Dùng cho Sơ đồ kho › kết quả kiểm kê.</summary>
     public static List<string[]> ChoApply(IReadOnlyList<GridColumn> cols, List<string[]> rows, IEnumerable<ChoItem> items)
@@ -96,7 +96,7 @@ public sealed partial class EntryService
             var row = data[ri];
             string G(Func<string, bool> f) { var c = p.Columns.FindIndex(x => f(GridFilter.Fold(x.Header).Trim())); return c >= 0 && c < row.Length ? row[c] ?? "" : ""; }
             Num(G(h => h == "trong luong"), out var tl); Num(G(h => h == "so luong"), out var sld);
-            res.Add(new ChoRow(it, p.Name, G(h => h == "size"), tl, it.Sl * tl, sld, true, ri));
+            res.Add(new ChoRow(it, p.Name, G(h => h == "size"), tl, it.Sl * tl, sld, true, ri, G(h => h == "dac tinh")));
         }
         return res.OrderByDescending(r => r.Item.NgayHa, StringComparer.Ordinal).ThenBy(r => r.PageName, StringComparer.Ordinal).ToList();
     }
@@ -235,6 +235,46 @@ public sealed partial class EntryService
         ChoWrite(cur);
         _audit.Log(_session.Username, "Nhập liệu: trả về kệ", $"{p.Name} {it.Vt} {it.Ma}: " + string.Join(", ", ds.Select(d => $"{FmtQ(d.Sl)} → {d.Vt.Trim()}")) + (it.Sl - total > 1e-9 ? $" (còn chờ {FmtQ(it.Sl - total)})" : ""));
         return moved.Count;
+    }
+
+    /// <summary>Ghi chú của khoản chờ (nhập trực tiếp ở bảng Chờ xử lý) — chỉ để theo dõi, không đổi số liệu trang kiểm kê.</summary>
+    public void SetChoGhi(string id, string ghi)
+    {
+        Require(Perm.Edit);
+        var cur = ChoRaw(); var i = cur.FindIndex(c => c.Id == id); if (i < 0) return;
+        ghi = (ghi ?? "").Trim(); if (cur[i].Ghi == ghi) return;
+        cur[i] = cur[i] with { Ghi = ghi }; ChoWrite(cur);
+    }
+
+    /// <summary>Xuất Excel danh sách chờ theo khuôn phiếu xuất của Tồn theo vị trí (tiêu đề «… : dd/MM/yyyy», Times New Roman, kẻ khung, dòng Tổng).</summary>
+    public void ExportCho(string path, IReadOnlyList<ChoRow> rows, DateTime day)
+    {
+        Require(Perm.View);
+        using var wb = new ClosedXML.Excel.XLWorkbook();
+        var ws = wb.AddWorksheet("Cho_Xu_Ly");
+        ws.Style.Font.FontName = "Times New Roman"; ws.Style.Font.FontSize = 16;
+        ws.Cell(1, 1).Value = $"HÀNG CHỜ XỬ LÝ (TẠM GỬI) : {day:dd/MM/yyyy}";
+        ws.Range(1, 1, 1, 7).Merge(); ws.Cell(1, 1).Style.Font.Bold = true;
+        var heads = new[] { "Mã hàng", "Vị trí", "SL xuất", "Trọng lượng", "Net (kg)", "Đặc tính", "Ghi chú" };
+        for (var c = 0; c < 7; c++) { var h = ws.Cell(2, c + 1); h.Value = heads[c]; h.Style.Font.Bold = true; h.Style.Alignment.Horizontal = ClosedXML.Excel.XLAlignmentHorizontalValues.Center; }
+        var r = 3;
+        foreach (var x in rows)
+        {
+            ws.Cell(r, 1).Value = x.Item.Ma; ws.Cell(r, 2).Value = x.Item.Vt; ws.Cell(r, 3).Value = x.Item.Sl;
+            if (x.Valid) { ws.Cell(r, 4).Value = x.Tl; ws.Cell(r, 5).Value = x.Net; }
+            ws.Cell(r, 6).Value = x.Dt; ws.Cell(r, 7).Value = x.Item.Ghi; r++;
+        }
+        ws.Cell(r, 1).Value = $"Tổng ({rows.Count} dòng)"; ws.Cell(r, 3).Value = rows.Sum(i => i.Item.Sl); ws.Cell(r, 5).Value = rows.Where(i => i.Valid).Sum(i => i.Net);
+        ws.Range(r, 1, r, 7).Style.Font.Bold = true; ws.Range(r, 1, r, 7).Style.Border.TopBorder = ClosedXML.Excel.XLBorderStyleValues.Medium;
+        ws.Range(3, 3, r, 3).Style.NumberFormat.Format = "#,##0"; ws.Range(3, 4, r, 5).Style.NumberFormat.Format = "#,##0.00";
+        ws.Range(3, 3, r, 5).Style.Alignment.Horizontal = ClosedXML.Excel.XLAlignmentHorizontalValues.Right;
+        var tbl = ws.Range(2, 1, r, 7);
+        tbl.Style.Border.OutsideBorder = ClosedXML.Excel.XLBorderStyleValues.Thin; tbl.Style.Border.InsideBorder = ClosedXML.Excel.XLBorderStyleValues.Thin;
+        for (var i = 1; i <= r; i++) ws.Row(i).Height = 28;
+        ws.Columns(1, 7).AdjustToContents(2, r); foreach (var col in ws.Columns(1, 7)) col.Width = Math.Max(col.Width * 1.15, 10);
+        ws.SheetView.FreezeRows(2);
+        ws.PageSetup.PageOrientation = ClosedXML.Excel.XLPageOrientation.Portrait; ws.PageSetup.FitToPages(1, 0);
+        wb.SaveInPlace(path);
     }
 
     /// <summary>«Hủy chờ»: hàng quay lại kệ cũ — chỉ bỏ khoản chờ, không đổi số liệu trang kiểm kê.</summary>
