@@ -46,7 +46,7 @@ public partial class EntryView
         _model.SetCells(cells, force: true);
         _grid.Refresh();
         if (!await SaveAsync(quiet: true)) return;
-        try { Svc.NoteHoanXuat(_page.Name, rows.Count, why, detail); } catch (BusinessException) { }
+        try { Svc.NoteHoanXuat(_page.Name, rows.Count, why, detail, _page.Id); } catch (BusinessException) { }
         StatusText.Text = $"Đã hoàn xuất {rows.Count} dòng";
     }
 
