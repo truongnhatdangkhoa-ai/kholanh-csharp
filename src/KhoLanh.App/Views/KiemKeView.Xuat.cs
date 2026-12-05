@@ -7,6 +7,8 @@ using KhoLanh.App.Controls;
 using KhoLanh.Core.Entry;
 using KhoLanh.Core.Grid;
 using KhoLanh.Core.KiemKe;
+using KhoLanh.Core.Models;
+using KhoLanh.Core.Modules;
 using KhoLanh.Core.Services;
 using KhoLanh.Core.SoDo;
 
@@ -15,7 +17,8 @@ namespace KhoLanh.App.Views;
 /// <summary>
 /// 1.327 — tab «Xuất kiểm kê» (người dùng duyệt mẫu ở anh-giao-dien/mau-xuat-kiem-ke): lấy số liệu «Bảng dữ liệu» của các trang kiểm kê trong khoảng
 /// từ lúc bắt đầu kiểm kê tới lúc chốt (hoặc tới bây giờ khi chưa chốt), lọc Kho / Khu / Dãy, xuất Excel (Bảng dữ liệu · Tóm tắt đợt · Đã xuất).
-/// Chỉ xem — sửa ở tab Nhập kiểm kê. Dòng đã xuất khóa + mờ (xem <see cref="XuatKk"/>).
+/// 1.331 (người dùng chốt mẫu 05/12): MỘT bảng duy nhất chỉ hiện các dòng ĐÃ XUẤT; nút «Chọn dòng xuất…» mở Bảng dữ liệu (cửa sổ lớn) để tích dòng / gõ SL xuất → ghi ngay
+/// vào trang kiểm kê (<see cref="EntryService.XuatDong"/>) và hiện ở bảng; «Hoàn xuất» (lý do + nhật ký) mở khóa. Không đụng Tồn kho An An. Dòng đã xuất khóa (xem <see cref="XuatKk"/>).
 /// </summary>
 public sealed partial class KiemKeView
 {
@@ -30,7 +33,7 @@ public sealed partial class KiemKeView
     private readonly TextBlock _xtBannerText = new() { FontWeight = FontWeight.SemiBold, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel _xtSide = new() { Spacing = 5, Margin = new Thickness(10, 8) };
     private readonly TextBlock _xtCap = new() { FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
-    private Button _xtBtnExport = null!, _xtBtnSplit = null!;
+    private Button _xtBtnExport = null!, _xtBtnSplit = null!, _xtBtnPick = null!, _xtBtnHoan = null!;
     private List<EntryService.Aggregated> _xtAgg = new();
     private List<XuatKk.Row> _xtXuat = new();
     private List<EntryService.PageInfo> _xtPages = new();
@@ -43,25 +46,27 @@ public sealed partial class KiemKeView
     private Control BuildXuat()
     {
         _xtg = new SheetGrid(_xtm) { SpareRows = 0 };
-        _xtg.CellForeground = (r, c) => r >= 0 && r < _xtShown.Count && XuatRowAt(r) ? AppTheme.Brush("#9AA5B1") : null;
-        _xtg.CellBackground = (r, c) => r >= 0 && r < _xtShown.Count && XuatRowAt(r) ? AppTheme.Brush("#F1F3F6") : null;
-        _xtg.RowMarkTip = r => r >= 0 && r < _xtShown.Count && XuatRowAt(r) ? "Dòng đã xuất — khóa" : null;
+        _xtg.RowMarkTip = r => r >= 0 && r < _xtShown.Count ? "Dòng đã xuất — khóa (chọn dòng › «Hoàn xuất» để mở)" : null;
         _xtg.DoubleTapped += (_, _) => XuatOpenSource();
         void Post(Action a) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!_xtSync) a(); });
         _xtDot.SelectionChanged += (_, e) => { if (!_xtSync && ReferenceEquals(e.Source, _xtDot)) Post(() => { XuatPickRange(); _ = XuatReload(); }); };
         foreach (var t in new[] { _xtFrom, _xtTo }) t.LostFocus += (_, _) => { if (!_xtSync) XuatRangeEdited(); };
         foreach (var b in new[] { _xtTpl, _xtKho, _xtKhu, _xtDay }) b.SelectionChanged += (_, e) => { if (!_xtSync && ReferenceEquals(e.Source, b)) Post(XuatShow); };
-        _xtBtnExport = Btn("⤓ Xuất Excel", async () => await XuatExport(-1), primary: true, tip: "Xuất đúng các dòng đang hiện: Bảng dữ liệu · Tóm tắt đợt · Đã xuất");
+        _xtBtnExport = Btn("⤓ Xuất Excel", async () => await XuatExport(-1), tip: "Xuất đúng các dòng đang hiện: Bảng dữ liệu · Tóm tắt đợt · Đã xuất");
         _xtBtnSplit = Btn("Xuất tách Kho / Khu / Dãy", async () => await XuatExportSplit(), tip: "1 file, mỗi Kho / Khu / Dãy 1 sheet (kèm Tóm tắt đợt và Đã xuất)");
         _xtBtnExport.IsVisible = _xtBtnSplit.IsVisible = _export;
+        var canEntry = App.Services.Session.Can(EntryService.PermKey, Perm.Edit);
+        _xtBtnPick = Btn("➕ Chọn dòng xuất…", async () => await XuatPick(), primary: true, tip: "Mở Bảng dữ liệu để tích dòng cần xuất; xuất xong dòng hiện ở bảng này");
+        _xtBtnHoan = Btn("↩ Hoàn xuất…", async () => await XuatHoan(), danger: true, tip: "Chọn (bôi đen) các dòng rồi bấm — xóa SL xuất + Ngày xuất, bắt buộc nhập lý do");
+        _xtBtnPick.IsVisible = _xtBtnHoan.IsVisible = canEntry;
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
         TextBlock L(string t) => new() { Text = t, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center };
         foreach (var c in new Control[] { L("Đợt"), _xtDot, L("Từ"), _xtFrom, L("đến"), _xtTo, _xtTpl, _xtKho, _xtKhu, _xtDay }) bar.Children.Add(c);
         bar.Children.Add(ToolRow.Gap());
-        bar.Children.Add(_xtBtnSplit); bar.Children.Add(_xtBtnExport);
+        bar.Children.Add(_xtBtnPick); bar.Children.Add(_xtBtnHoan); bar.Children.Add(_xtBtnSplit); bar.Children.Add(_xtBtnExport);
         var gridBox = new DockPanel();
         var cap = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(8, 4) };
-        cap.Children.Add(_xtCap); cap.Children.Add(Muted("Chỉ xem — sửa ở tab Nhập kiểm kê. Bấm đúp dòng để mở trang nguồn."));
+        cap.Children.Add(_xtCap); cap.Children.Add(Muted("Chỉ các dòng đã xuất. Bấm đúp dòng để mở trang nguồn."));
         DockPanel.SetDock(cap, Dock.Top); gridBox.Children.Add(cap); gridBox.Children.Add(_xtg);
         var side = new Border { BorderBrush = Line_, BorderThickness = new Thickness(1), Child = new ScrollViewer { Content = _xtSide } };
         var body = Split(Framed(gridBox), side, "*,10,300");
@@ -180,8 +185,8 @@ public sealed partial class KiemKeView
         }
         if (a is null)
         {
-            _xtShown = new(); _xtm.Load(new[] { new GridColumn("x", "Không có trang kiểm kê nào trong khoảng này", 380) }, new List<string[]>());
-            _xtCap.Text = "Không có dữ liệu"; XuatSide(null, 0); _xtBtnExport.IsEnabled = _xtBtnSplit.IsEnabled = false; return;
+            _xtShown = new(); _xtOrigin = new(); _xtm.Load(new[] { new GridColumn("x", "Không có trang kiểm kê nào trong khoảng này", 380) }, new List<string[]>());
+            _xtCap.Text = "Không có dữ liệu"; XuatSide(null, 0); _xtBtnExport.IsEnabled = _xtBtnSplit.IsEnabled = _xtBtnPick.IsEnabled = _xtBtnHoan.IsEnabled = false; return;
         }
         var vt = KiemKeCore.PageCols(a.Columns.Select(c => c.Header)).GetValueOrDefault("vt", -1);
         var parts = a.Rows.Select(row => vt >= 0 && vt < row.Length ? SoDoCore.Parse(row[vt]) : null).ToList();
@@ -205,7 +210,7 @@ public sealed partial class KiemKeView
             Fill(_xtDay, "Dãy: Tất cả", inKhu.Select(x => SoDoCore.Two(x.D)), k => "Dãy " + k, ref day);
         }
         finally { _xtSync = false; }
-        bool Keep(int i) => parts[i] is { } p ? (kho.Length == 0 || p.Kho == kho) && (khu.Length == 0 || p.Khu == khu) && (day.Length == 0 || SoDoCore.Two(p.D) == day) : kho.Length == 0 && khu.Length == 0 && day.Length == 0;
+        bool Keep(int i) => XuatKk.IsXuat(a.Columns, a.Rows[i]) && (parts[i] is { } p ? (kho.Length == 0 || p.Kho == kho) && (khu.Length == 0 || p.Khu == khu) && (day.Length == 0 || SoDoCore.Two(p.D) == day) : kho.Length == 0 && khu.Length == 0 && day.Length == 0);
         var idx = Enumerable.Range(0, a.Rows.Count).Where(Keep).ToList();
         _xtShown = idx.Select(i => a.Rows[i]).ToList();
         _xtOrigin = idx.Select(i => i < a.Origin.Count ? a.Origin[i] : ("", 0)).ToList();
@@ -213,8 +218,10 @@ public sealed partial class KiemKeView
         _xtm.Load(cols, _xtShown.Select(row => (string[])row.Clone()).ToList());
         _xtg.Refresh();
         var nx = _xtShown.Count(row => XuatKk.IsXuat(a.Columns, row));
-        _xtCap.Text = $"Bảng dữ liệu kiểm kê  ·  {_xtPages.Count} trang  ·  {_xtShown.Count:#,0} dòng" + (nx > 0 ? $"  ·  🔒 {nx} đã xuất" : "");
+        _xtCap.Text = $"Bảng dữ liệu xuất  ·  {_xtShown.Count:#,0} dòng đã xuất  ·  {_xtPages.Count} trang kiểm kê";
         _xtBtnExport.IsEnabled = _xtBtnSplit.IsEnabled = _xtShown.Count > 0;
+        var open = r is { Chot: false };
+        _xtBtnPick.IsEnabled = open && a.Rows.Count > nx; _xtBtnHoan.IsEnabled = open && _xtShown.Count > 0;
         XuatSide(a, nx);
     }
     private List<(string PageId, int Row)> _xtOrigin = new();
@@ -237,19 +244,158 @@ public sealed partial class KiemKeView
             if (r.Chot) _xtSide.Children.Add(Muted($"{r.ChotBy} — lý do: «{r.LyDo}»"));
         }
         if (a is null) return;
-        _xtSide.Children.Add(Label("Tổng", true, 13));
-        _xtSide.Children.Add(Label($"{_xtPages.Count} trang · {_xtShown.Count:#,0} dòng", size: 12.5));
-        _xtSide.Children.Add(Label($"Số lượng: {ColSum(a, h => h == "so luong"):#,0}    Net(kg): {ColSum(a, h => h.Contains("net")):#,0.00}", size: 12.5));
-        _xtSide.Children.Add(Label($"🔒 Đã xuất: {nx} dòng · SL xuất {ColSum(a, h => h == "so luong xuat"):#,0}", size: 12.5));
+        _xtSide.Children.Add(Label("Đã xuất", true, 13));
+        _xtSide.Children.Add(Label($"{_xtShown.Count:#,0} dòng · {_xtPages.Count} trang", size: 12.5));
+        _xtSide.Children.Add(Label($"SL xuất: {ColSum(a, h => h == "so luong xuat"):#,0}    Net(kg): {ColSum(a, h => h.Contains("net")):#,0.00}", size: 12.5));
+        var nc = a.Columns.FindIndex(x => GridFilter.Fold(x.Header).Trim().StartsWith("ngay xuat")); var xc = EntryRules.XuatQtyCol(a.Columns);
+        if (nc >= 0 && xc >= 0)
+        {
+            _xtSide.Children.Add(Label("Theo ngày xuất", true, 13));
+            foreach (var g in _xtShown.GroupBy(r => nc < r.Length ? r[nc].Trim() : "").OrderByDescending(g => g.Key, StringComparer.Ordinal).Take(8))
+            {
+                double q = 0; foreach (var rw in g) if (xc < rw.Length && Ui.TryParseNumber(rw[xc], out var v)) q += v;
+                _xtSide.Children.Add(Label($"{(g.Key.Length == 0 ? "(chưa ghi ngày)" : g.Key)}: {q:#,0} · {g.Count()} dòng", size: 12.5));
+            }
+        }
         _xtSide.Children.Add(Label("Kiểm tra trước khi xuất", true, 13));
         void Chk(bool ok, string t) => _xtSide.Children.Add(Label((ok ? "✔ " : "⚠ ") + t, size: 12.5, fg: ok ? AppTheme.Brush("#2E7D32") : AppTheme.Brush("#9A6700")));
         var notDone = _xtPages.Count(p => !p.Done);
-        Chk(notDone == 0, notDone == 0 ? "Mọi trang đã tích «Đã nhập»" : $"{notDone} trang chưa tích «Đã nhập»");
+        Chk(notDone == 0, notDone == 0 ? "Mọi trang đã tích «Đã nhập»" : $"{notDone} trang chưa tích «Đã nhập»");   // 1.327
         Chk(a.DupPositions == 0, a.DupPositions == 0 ? "Không có vị trí trùng giữa các trang" : $"{a.DupPositions} vị trí trùng giữa các trang");
         if (_xtRange is { Chot: true }) Chk(Svc.Summary.Open == 0 || true, $"Bản chốt v{_xtRange.Ver}");
         else Chk(!Svc.Loaded || Svc.Summary.Open == 0, !Svc.Loaded ? "Chưa nạp đối chiếu" : Svc.Summary.Open == 0 ? "Không còn mã lệch" : $"Chưa chốt kỳ — còn {Svc.Summary.Open} mã lệch");
         _xtSide.Children.Add(Label("Tệp Excel gồm", true, 13));
         _xtSide.Children.Add(Muted("«Bảng dữ liệu» (đủ cột theo mẫu) · «Tóm tắt đợt» (từ, đến, bản chốt, người chốt, lý do) · «Đã xuất» (mã hàng, vị trí, SL xuất, ngày xuất, trang nguồn" + (_xtRange is { Chot: true } ? "; lấy theo bản lưu lúc chốt nếu có" : "") + ")."));
+    }
+
+    private static int ColBy(IReadOnlyList<GridColumn> cols, Func<string, bool> f) => cols.ToList().FindIndex(c => f(GridFilter.Fold(c.Header).Trim()));
+
+    /// <summary>1.331: cửa sổ lớn «Chọn dòng xuất» — Bảng dữ liệu của đợt; tích ô đầu dòng (xuất hết) hoặc gõ SL xuất; Xuất → ghi vào trang kiểm kê.</summary>
+    internal Window? XuatPickerWindow { get; private set; }
+    internal Task XuatPickForTest() => XuatPick();
+    private async Task XuatPick()
+    {
+        var a = XuatCur();
+        if (a is null || _xtRange is not { Chot: false } || TopLevel.GetTopLevel(this) is not Window owner) return;
+        if (_entry is { IsDirty: true }) await _entry.FlushAsync();
+        var cols = a.Columns;
+        int cVt = EntryRules.VtCol(cols), cMa = XuatKk.MaCol(cols), cSl = ColBy(cols, h => h == "so luong"), cNet = ColBy(cols, h => h.StartsWith("net"));
+        string G(string[] r, int c) => c >= 0 && c < r.Length ? r[c] ?? "" : "";
+        var parts = a.Rows.Select(r => cVt >= 0 ? SoDoCore.Parse(G(r, cVt)) : null).ToList();
+        var done = a.Rows.Select(r => XuatKk.IsXuat(cols, r)).ToList();
+        var sx = new Dictionary<int, string>();     // dòng của a → SL xuất đang gõ
+        var shown = new List<int>();
+        var m = new GridModel();
+        var mcols = new List<GridColumn> { new("vt", "Vị trí", 130) { ReadOnly = true }, new("ma", "Mã hàng", 240) { ReadOnly = true }, new("sl", "Số lượng", 90, "number") { ReadOnly = true }, new("net", "Net(kg)", 90, "number") { ReadOnly = true }, new("sx", "SL xuất", 100, "number") };
+        var grid = new SheetGrid(m) { SpareRows = 0, CheckCol = 4, ShowTotals = true };
+        grid.CheckFill = r => r >= 0 && r < shown.Count ? G(a.Rows[shown[r]], cSl) : "";
+        grid.RowLocked = r => r >= 0 && r < shown.Count && done[shown[r]];
+        grid.CellForeground = (r, c) => r >= 0 && r < shown.Count && done[shown[r]] ? AppTheme.Brush("#9AA5B1") : null;
+        grid.CellBackground = (r, c) => r >= 0 && r < shown.Count && done[shown[r]] ? AppTheme.Brush("#F1F3F6") : null;
+        var kho = new ComboBox { MinWidth = 110 }; var khu = new ComboBox { MinWidth = 100 }; var day = new ComboBox { MinWidth = 100 };
+        var ngay = new TextBox { Width = 110, Text = DateTime.Now.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) };
+        var info = new TextBlock { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var go = new Button { Content = "Xuất", Classes = { "primary" }, MinWidth = 150, HorizontalContentAlignment = HorizontalAlignment.Center };
+        var sync = false;
+        void Harvest() { for (var r = 0; r < shown.Count && r < m.RowCount; r++) { var v = m.Get(r, 4).Trim(); if (v.Length > 0) sx[shown[r]] = v; else sx.Remove(shown[r]); } }
+        void Info()
+        {
+            double q = 0; var n = 0;
+            for (var r = 0; r < shown.Count && r < m.RowCount; r++) if (!done[shown[r]] && Ui.TryParseNumber(m.Get(r, 4), out var v) && v > 0) { n++; q += v; }
+            foreach (var kv in sx) if (!shown.Contains(kv.Key) && !done[kv.Key] && Ui.TryParseNumber(kv.Value, out var v2) && v2 > 0) { n++; q += v2; }
+            info.Text = n == 0 ? "Chưa chọn dòng nào." : $"Đã chọn {n} dòng · SL xuất {q:#,0}";
+            go.Content = n == 0 ? "Xuất" : $"Xuất {n} dòng"; go.IsEnabled = n > 0;
+        }
+        void Fill(ComboBox b, string all, IEnumerable<string> keys, Func<string, string> label, string cur)
+        {
+            var list = keys.Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
+            b.Items.Clear(); b.Items.Add(new ComboBoxItem { Tag = "", Content = all });
+            foreach (var k in list) b.Items.Add(new ComboBoxItem { Tag = k, Content = label(k) });
+            b.SelectedIndex = cur.Length == 0 || !list.Contains(cur) ? 0 : list.IndexOf(cur) + 1;
+        }
+        void Rebuild(bool refill)
+        {
+            if (m.RowCount > 0) Harvest();
+            string kk = Tag(kho), ku = Tag(khu), dd = Tag(day);
+            sync = true;
+            try
+            {
+                if (refill)
+                {
+                    var ps = parts.Where(x => x is not null).Select(x => x!).ToList();
+                    Fill(kho, "Kho: Tất cả", ps.Select(x => x.Kho), k => SoDoCore.KhoLabel(k), kk);
+                    var inKho = ps.Where(x => Tag(kho).Length == 0 || x.Kho == Tag(kho)).ToList();
+                    Fill(khu, "Khu: Tất cả", inKho.Select(x => x.Khu), k => k == "Z" ? "Chưa có vị trí" : "Khu " + k, ku);
+                    var inKhu = inKho.Where(x => Tag(khu).Length == 0 || x.Khu == Tag(khu)).ToList();
+                    Fill(day, "Dãy: Tất cả", inKhu.Select(x => SoDoCore.Two(x.D)), k => "Dãy " + k, dd);
+                    kk = Tag(kho); ku = Tag(khu); dd = Tag(day);
+                }
+            }
+            finally { sync = false; }
+            shown = Enumerable.Range(0, a.Rows.Count).Where(i => parts[i] is { } p ? (kk.Length == 0 || p.Kho == kk) && (ku.Length == 0 || p.Khu == ku) && (dd.Length == 0 || SoDoCore.Two(p.D) == dd) : kk.Length == 0 && ku.Length == 0 && dd.Length == 0).ToList();
+            m.Load(mcols.Select(c => c.Clone()).ToList(), shown.Select(i => new[] { G(a.Rows[i], cVt), G(a.Rows[i], cMa), G(a.Rows[i], cSl), G(a.Rows[i], cNet), done[i] ? G(a.Rows[i], EntryRules.XuatQtyCol(cols)) : sx.GetValueOrDefault(i, "") }).ToArray().ToList());
+            grid.Refresh(); Info();
+        }
+        kho.SelectionChanged += (_, e) => { if (!sync && ReferenceEquals(e.Source, kho)) Avalonia.Threading.Dispatcher.UIThread.Post(() => Rebuild(true)); };
+        khu.SelectionChanged += (_, e) => { if (!sync && ReferenceEquals(e.Source, khu)) Avalonia.Threading.Dispatcher.UIThread.Post(() => Rebuild(true)); };
+        day.SelectionChanged += (_, e) => { if (!sync && ReferenceEquals(e.Source, day)) Avalonia.Threading.Dispatcher.UIThread.Post(() => Rebuild(false)); };
+        m.Changed += () => Info();
+        Rebuild(true);
+        var top = new ToolRow { Margin = new Thickness(0, 0, 0, 8) };
+        top.Children.Add(kho); top.Children.Add(khu); top.Children.Add(day);
+        top.Children.Add(new TextBlock { Text = "Ngày xuất", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }); top.Children.Add(ngay);
+        var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        DockPanel.SetDock(go, Dock.Right); foot.Children.Add(go);
+        foot.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { info, Muted("Dòng mờ đã xuất — không chọn được. Tích ô đầu dòng = xuất hết, hoặc gõ SL xuất. Không trừ Tồn kho An An.") } });
+        var root = new DockPanel();
+        DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
+        root.Children.Add(top); root.Children.Add(foot); root.Children.Add(grid);
+        var scr = owner.Screens.ScreenFromWindow(owner)?.WorkingArea; var sc = owner.RenderScaling <= 0 ? 1 : owner.RenderScaling;
+        var w = new Window
+        {
+            Title = "Chọn dòng xuất — tích ô đầu dòng (xuất hết) hoặc gõ SL xuất",
+            Width = Math.Max(900, (scr?.Width ?? 1400) / sc * 0.92), Height = Math.Max(560, (scr?.Height ?? 860) / sc * 0.88),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, Background = AppTheme.Card, MinWidth = 700, MinHeight = 420,
+            Content = new Border { Padding = new Thickness(14, 12), Child = root },
+        };
+        string? error = null; EntryService.XuatResult? res = null;
+        go.Click += async (_, _) =>
+        {
+            Harvest();
+            var items = sx.Where(kv => !done[kv.Key] && Ui.TryParseNumber(kv.Value, out var v) && v > 0 && kv.Key < a.Origin.Count && a.Origin[kv.Key].PageId.Length > 0)
+                .Select(kv => new EntryService.XuatItem(a.Origin[kv.Key].PageId, a.Origin[kv.Key].Row, kv.Value)).ToList();
+            var nd = (ngay.Text ?? "").Trim();
+            if (!TryDt(nd, out var d)) { await Ui.Message(w, "Ngày xuất dạng dd/MM/yyyy.", "Chọn dòng xuất"); return; }
+            go.IsEnabled = false;
+            try { res = await Task.Run(() => Ent.XuatDong(items, d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))); w.Close(); }
+            catch (SheetConflictException) { error = "Có trang vừa bị máy khác sửa. Mở lại «Chọn dòng xuất» rồi thử lại."; w.Close(); }
+            catch (BusinessException ex) { await Ui.Message(w, ex.Message, "Chọn dòng xuất"); go.IsEnabled = true; }
+        };
+        XuatPickerWindow = w; w.Closed += (_, _) => XuatPickerWindow = null;
+        await Ui.Show(this, w);
+        if (error is not null) { await Ui.Message(this, error, "Chọn dòng xuất"); return; }
+        if (res is null) return;
+        _entry?.ReopenCurrent();
+        await LoadAsync();
+        if (res.Skipped.Count > 0) await Ui.Message(this, $"Đã xuất {res.Rows} dòng. Bỏ qua {res.Skipped.Count} dòng:\n" + string.Join("\n", res.Skipped.Take(15)) + (res.Skipped.Count > 15 ? "\n…" : ""), "Chọn dòng xuất");
+    }
+
+    /// <summary>1.331: «Hoàn xuất» các dòng đang chọn ở bảng xuất (bắt buộc lý do, ghi nhật ký).</summary>
+    private async Task XuatHoan()
+    {
+        var sel = _xtg.SelectedRows.Where(r => r < _xtOrigin.Count && _xtOrigin[r].PageId.Length > 0).Distinct().ToList();
+        if (sel.Count == 0) { await Ui.Message(this, "Chọn (bôi đen) các dòng cần hoàn xuất rồi bấm «Hoàn xuất».", "Hoàn xuất"); return; }
+        var why = await Ui.Prompt(this, $"Hoàn xuất {sel.Count} dòng: xóa Số lượng xuất và Ngày xuất ở trang nguồn, dòng được mở khóa.\nNhập lý do (ghi vào nhật ký):", "Hoàn xuất");
+        if (why is null) return;
+        if (why.Trim().Length == 0) { await Ui.Message(this, "Cần nhập lý do hoàn xuất.", "Hoàn xuất"); return; }
+        if (_entry is { IsDirty: true } && !await _entry.FlushAsync()) return;
+        int n;
+        try { n = await Task.Run(() => Ent.HoanXuat(sel.Select(r => _xtOrigin[r]), why)); }
+        catch (SheetConflictException) { await Ui.Message(this, "Có trang vừa bị máy khác sửa. Bấm «Tải lại» rồi thử lại.", "Hoàn xuất"); return; }
+        catch (BusinessException ex) { await Ui.Message(this, ex.Message, "Hoàn xuất"); return; }
+        _entry?.ReopenCurrent();
+        await LoadAsync();
+        _xtCap.Text = $"Đã hoàn xuất {n} dòng";
     }
 
     private async void XuatOpenSource()
@@ -307,7 +453,7 @@ public sealed partial class KiemKeView
             var kho = SoDoCore.KhoLabel(p.Kho);
             return level == 0 ? kho : level == 1 ? $"{kho} Khu {p.Khu}" : $"{kho} Khu {p.Khu} Day {SoDoCore.Two(p.D)}";
         }
-        if (level < 0) sheets.Add(("Bảng dữ liệu", a.Columns, _xtShown.Select(r => (IReadOnlyList<string>)r).ToList()));
+        if (level < 0) sheets.Add(("Dòng đã xuất", a.Columns, _xtShown.Select(r => (IReadOnlyList<string>)r).ToList()));
         else foreach (var g in _xtShown.GroupBy(Key).OrderBy(g => g.Key, StringComparer.Ordinal)) sheets.Add((g.Key, a.Columns, g.Select(r => (IReadOnlyList<string>)r).ToList()));
         var tt = XuatSheetTomTat(_xtShown.Count, loc); sheets.Add(("Tóm tắt đợt", tt.Cols, tt.Rows));
         var xx = XuatSheetXuat(); sheets.Add(("Đã xuất", xx.Cols, xx.Rows));
