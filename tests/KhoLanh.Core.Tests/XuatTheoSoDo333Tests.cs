@@ -44,4 +44,29 @@ public class XuatTheoSoDo333Tests
         Assert.Equal(6, XuatTheoSoDo.FilterCodes(all, "", "", "").Count);
         Assert.Single(XuatTheoSoDo.FilterCodes(all, "", "F", "02"));
     }
+
+    [Fact]
+    public void Phieu_vi_tri_so_luong_con_lai_du_vi_tri_trong_dung_mau_334()
+    {
+        var cols = new GridColumn[] { new("vt", "Vị trí"), new("ma", "Mã hàng"), new("tl", "Trọng lượng"), new("sk", "Số lượng", 80, "number"), new("xs", "Số lượng xuất", 80, "number"), new("sc", "Số lượng còn lại", 80, "number") };
+        var rows = new List<string[]> { new[] { "TG1.A.01.1.1", "MA1", "1.8", "50", "10", "40" }, new[] { "TG1.A.01.1.1", "MA2", "8", "20", "20", "0" }, new[] { "TG1.A.01.1.3", "MA3", "", "5", "", "" } };
+        var pages = XuatPhieuViTri.Build(cols, rows, Diagram(1, 4), new(false, false, true), (m, t) => (m + "X", "8 kg"));
+        var p = Assert.Single(pages);
+        Assert.Equal("Day 01", p.Name);
+        Assert.Equal(5, p.Lines.Count);   // 2 dòng vị trí 1 + vị trí 2 trống + vị trí 3 + vị trí 4 trống
+        Assert.Equal(40, p.Lines[0].Sl); Assert.Equal(0, p.Lines[1].Sl); Assert.True(p.Lines[1].HasSl);
+        Assert.True(p.Lines[2].Empty); Assert.Equal("TG1.A.01.1.2", p.Lines[2].Code);
+        Assert.Equal(5, p.Lines[3].Sl); Assert.Equal("MA3X", p.Lines[3].Ma);
+        var f = Path.Combine(Path.GetTempPath(), "pvt334_" + Guid.NewGuid().ToString("N") + ".xlsx");
+        try
+        {
+            XuatPhieuViTri.Write(f, pages);
+            using var wb = new ClosedXML.Excel.XLWorkbook(f);
+            var ws = wb.Worksheet("Day 01");
+            Assert.StartsWith("PHIẾU IN VỊ TRÍ", ws.Cell(1, 1).GetString());
+            Assert.Equal("Kiểm kê", ws.Cell(3, 6).GetString());
+            Assert.Equal(40, ws.Cell(4, 4).GetDouble()); Assert.Equal(40, ws.Cell(4, 5).GetDouble());
+        }
+        finally { try { File.Delete(f); } catch { } }
+    }
 }

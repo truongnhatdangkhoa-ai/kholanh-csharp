@@ -462,20 +462,26 @@ public sealed partial class KiemKeView
         var loc = XuatLocLabel();
         var path = await Ui.SaveFile(this, "Xuất kiểm kê", XuatFileName(loc.Length > 0 ? " " + loc.Replace(" · ", " ") : ""), "xlsx", "Excel");
         if (path is null) return;
-        var sheets = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)>();
         var ord = XuatOrder(a.Columns); var ocols = XuatPermute(a.Columns, ord);
-        if (level < 0) sheets.Add(("Dòng đã xuất", ocols, _xtShown.Select(r => XuatPermute(r, ord)).ToList()));
-        else
+        var tt = XuatSheetTomTat(_xtShown.Count, loc); var xx = XuatSheetXuat();
+        var extra = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)> { ("Tóm tắt đợt", tt.Cols, tt.Rows), ("Đã xuất", xx.Cols, xx.Rows) };
+        if (level < 0)
         {
-            // 1.333: mỗi sheet đủ vị trí theo Sơ đồ kho (vị trí trống vẫn có dòng), tùy chọn gộp size / mã + cột Kiểm lần 2
-            var so = App.Services.SoDo; var prow = _xtShown.Select(r => XuatPermute(r, ord).ToArray()).ToList();
-            HashSet<string> codes; var (fKho, fKhu, fDay) = XuatSelLoc();
-            try { codes = XuatTheoSoDo.FilterCodes(so.AllCodes(), fKho, fKhu, fDay); } catch { codes = new(); }
-            foreach (var x in XuatTheoSoDo.Build(ocols, prow, level, codes, opt ?? new XuatTheoSoDo.Options(false, false, false), (m, t) => { try { return so.Label(m, t); } catch { return ""; } })) sheets.Add((x.Name, x.Columns, x.Rows));
+            var sheets = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)> { ("Dòng đã xuất", ocols, _xtShown.Select(r => XuatPermute(r, ord)).ToList()) };
+            sheets.AddRange(extra);
+            if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportSheets(path, sheets)))) Ui.Exported(this, path);
+            return;
         }
-        var tt = XuatSheetTomTat(_xtShown.Count, loc); sheets.Add(("Tóm tắt đợt", tt.Cols, tt.Rows));
-        var xx = XuatSheetXuat(); sheets.Add(("Đã xuất", xx.Cols, xx.Rows));
-        if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportSheets(path, sheets)))) Ui.Exported(this, path);
+        // 1.334: theo mẫu Phiếu in vị trí, mỗi dãy 1 sheet, Số lượng = còn lại, chỉ trong bộ lọc Kho / Khu / Dãy đang chọn
+        var so = App.Services.SoDo; var prow = _xtShown.Select(r => XuatPermute(r, ord).ToArray()).ToList();
+        var (fKho, fKhu, fDay) = XuatSelLoc();
+        var o = opt ?? new XuatTheoSoDo.Options(false, false, false);
+        var pages = await Task.Run(() =>
+        {
+            HashSet<string> codes; try { codes = XuatTheoSoDo.FilterCodes(so.AllCodes(), fKho, fKhu, fDay); } catch { codes = new(); }
+            return XuatPhieuViTri.Build(ocols, prow, codes, o, (m, t) => { try { return so.LabelParts(m, t); } catch { return ("", ""); } });
+        });
+        if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportPhieuViTri(path, pages, extra)))) Ui.Exported(this, path);
     }
     private async Task XuatExportSplit()
     {

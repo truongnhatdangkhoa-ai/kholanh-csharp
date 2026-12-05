@@ -314,9 +314,8 @@ public partial class EntryView
         var sheets = await Task.Run(() =>
         {
             HashSet<string> codes; try { codes = XuatTheoSoDo.FilterCodes(so.AllCodes(), fKho, fKhu, fDay); } catch { codes = new(); }
-            return XuatTheoSoDo.Build(cols, data, lv, codes, opt, (m, t) => { try { return so.Label(m, t); } catch { return ""; } })
-                .Select(x => (x.Name, x.Columns, x.Rows)).ToList();
+            return XuatPhieuViTri.Build(cols, data, codes, opt, (m, t) => { try { return so.LabelParts(m, t); } catch { return ("", ""); } });
         });
-        if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportSheets(path, sheets)))) Ui.Exported(this, path);
+        if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportPhieuViTri(path, sheets)))) Ui.Exported(this, path);
     }
 }
