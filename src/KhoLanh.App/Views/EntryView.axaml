@@ -16,6 +16,7 @@
             </StackPanel>
             <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
               <Button x:Name="SaveButton" Content="Lưu (Ctrl+S)" Classes="primary" Click="OnSave"/>
+              <Button x:Name="HoanXuatButton" Content="↩ Hoàn xuất…" Click="OnHoanXuat" IsVisible="False" ToolTip.Tip="Dòng đã xuất (Số lượng xuất &gt; 0) bị khóa. Chọn dòng mờ rồi bấm để xóa Số lượng xuất + Ngày xuất và mở khóa (có lý do, ghi nhật ký)"/>
               <Button x:Name="ImportButton" Content="Nhập Excel…" Click="OnImport"/>
               <Button x:Name="ExportButton" Content="Xuất Excel…" Click="OnExport"/>
               <StackPanel Orientation="Horizontal" Spacing="2" x:Name="FormatBar">
