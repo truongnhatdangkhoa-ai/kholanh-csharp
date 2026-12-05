@@ -32,4 +32,16 @@ public class XuatTheoSoDo333Tests
         Assert.Equal(8, d1.Columns.Count); Assert.Equal("Kiểm lần 2", d1.Columns[6].Header);
         Assert.Single(s.Single(x => x.Name == XuatTheoSoDo.Khac).Rows);
     }
+
+    [Fact]
+    public void Loc_theo_khu_chi_xuat_dung_khu_da_chon_334()
+    {
+        var all = new[] { "TG1.A.01.1.1", "TG1.A.01.1.2", "TG1.B.01.1.1", "TG2.A.01.1.1", "TG2.F.01.1.1", "TG2.F.02.1.1" };
+        var f = XuatTheoSoDo.FilterCodes(all, "", "F", "");
+        Assert.Equal(2, f.Count);
+        var s = XuatTheoSoDo.Build(Cols, new List<string[]>(), 1, f, new(false, false, false));
+        Assert.Single(s); Assert.Contains("Khu F", s[0].Name);
+        Assert.Equal(6, XuatTheoSoDo.FilterCodes(all, "", "", "").Count);
+        Assert.Single(XuatTheoSoDo.FilterCodes(all, "", "F", "02"));
+    }
 }

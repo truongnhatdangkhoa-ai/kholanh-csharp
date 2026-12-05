@@ -13,6 +13,19 @@ public static class XuatTheoSoDo
     public sealed record Sheet(string Name, IReadOnlyList<GridColumn> Columns, IReadOnlyList<IReadOnlyList<string>> Rows);
 
     public const string Khac = "Chua co vi tri";
+    /// <summary>1.334: chỉ giữ vị trí Sơ đồ kho nằm trong bộ lọc Kho / Khu / Dãy đang chọn ("" = tất cả).</summary>
+    public static HashSet<string> FilterCodes(IEnumerable<string> codes, string kho, string khu, string day)
+    {
+        var r = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var c in codes)
+        {
+            var p = SoDoCore.Parse(c);
+            if (p is null) { if (kho.Length == 0 && khu.Length == 0 && day.Length == 0) r.Add(c); continue; }
+            if ((kho.Length == 0 || p.Kho == kho) && (khu.Length == 0 || p.Khu == khu) && (day.Length == 0 || SoDoCore.Two(p.D) == day)) r.Add(c);
+        }
+        return r;
+    }
+
     public static string KeyOf(SoDoCore.VtParts? p, int level)
     {
         if (p is null) return Khac;

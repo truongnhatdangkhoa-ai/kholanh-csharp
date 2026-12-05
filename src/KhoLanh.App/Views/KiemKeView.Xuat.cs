@@ -469,7 +469,8 @@ public sealed partial class KiemKeView
         {
             // 1.333: mỗi sheet đủ vị trí theo Sơ đồ kho (vị trí trống vẫn có dòng), tùy chọn gộp size / mã + cột Kiểm lần 2
             var so = App.Services.SoDo; var prow = _xtShown.Select(r => XuatPermute(r, ord).ToArray()).ToList();
-            HashSet<string> codes; try { codes = so.AllCodes(); } catch { codes = new(); }
+            HashSet<string> codes; var (fKho, fKhu, fDay) = XuatSelLoc();
+            try { codes = XuatTheoSoDo.FilterCodes(so.AllCodes(), fKho, fKhu, fDay); } catch { codes = new(); }
             foreach (var x in XuatTheoSoDo.Build(ocols, prow, level, codes, opt ?? new XuatTheoSoDo.Options(false, false, false), (m, t) => { try { return so.Label(m, t); } catch { return ""; } })) sheets.Add((x.Name, x.Columns, x.Rows));
         }
         var tt = XuatSheetTomTat(_xtShown.Count, loc); sheets.Add(("Tóm tắt đợt", tt.Cols, tt.Rows));
