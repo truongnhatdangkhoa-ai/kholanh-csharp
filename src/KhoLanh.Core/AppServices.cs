@@ -75,6 +75,7 @@ public class AppServices
     public PhoneSync.PhoneAccounts PhoneAccounts { get; }
     /// <summary>1.325: ghim / ẩn module theo tài khoản, đi theo tài khoản sang mọi máy.</summary>
     public UserPrefs UserPrefs { get; }
+    public BoCuc BoCuc { get; }
 
     /// <summary>1.143: câu báo khi cài đặt máy bị mất / được khôi phục lúc mở app (rỗng = bình thường).</summary>
     public string SettingsNotice { get; private set; } = "";
@@ -164,6 +165,7 @@ public class AppServices
         PhoneSync = new PhoneSync.PhoneSyncService(this);
         PhoneAccounts = new PhoneSync.PhoneAccounts(() => Lan, Session);
         UserPrefs = new UserPrefs(() => Lan, Settings);
+        BoCuc = new BoCuc(UserPrefs, () => Lan);
         Auth.PasswordSeen = PhoneAccounts.RememberPassword;   // 1.76: tài khoản PC dùng chung trên điện thoại
         LichXuat = new KhoLanh.Core.LichXuat.LichXuatService(() => Lan, Session, Audit, Settings, () => new PhieuKhoService(() => Lan, Session, Audit, new TongHopService(() => Lan, Session, Audit, Settings)));
         // 1.121: đệm thư lịch xuất đã đọc cạnh database (lượt quét sau chỉ tải thư mới)
