@@ -24,11 +24,11 @@ public static class TonKk
         int vt = EntryRules.VtCol(cols), ma = XuatKk.MaCol(cols), x = EntryRules.XuatQtyCol(cols), nx = XuatKk.NgayCol(cols);
         int sc = Col(cols, h => h == "so luong"), cl = Col(cols, h => h == "so luong con lai"), net = Col(cols, h => h.StartsWith("tong net") && h.Contains("con lai")), tl = Col(cols, h => h == "trong luong");
         var end = day.Date;
-        var has = new HashSet<(string, string, string)>(); var upto = new Dictionary<(string, string, string), double>();
+        var has = new HashSet<(string, string, string)>(); var lastD = new Dictionary<(string, string, string), DateTime>(); var upto = new Dictionary<(string, string, string), double>();
         foreach (var s in so)
         {
             var k = (s.PageId, NV(s.Vt), NV(s.Ma)); has.Add(k);
-            if (!ParseDay(s.Ngay, out var d) || d.Date <= end) upto[k] = upto.GetValueOrDefault(k) + s.Sl;
+            if (!ParseDay(s.Ngay, out var d) || d.Date <= end) { upto[k] = upto.GetValueOrDefault(k) + s.Sl; if (s.Sl > 0 && d != default && (!lastD.TryGetValue(k, out var ld) || d.Date > ld)) lastD[k] = d.Date; }
         }
         var res = new List<string[]>(); var fb = 0; double tx = 0, tc = 0, tn = 0;
         for (var i = 0; i < rows.Count; i++)
@@ -41,6 +41,7 @@ public static class TonKk
             if (has.Contains(k))
             {
                 var left = Math.Max(0, upto.GetValueOrDefault(k)); take = Math.Min(have, left); upto[k] = left - take;
+                if (take > 1e-9 && nx >= 0 && lastD.TryGetValue(k, out var ld2)) r[nx] = ld2.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             }
             else
             {
