@@ -1563,7 +1563,19 @@ public sealed partial class LanService : ISheetSource, IDisposable
             }
             catch (LanUnreachableException) { /* mất máy chủ giữa chừng → ghi vào database riêng + sổ chờ */ }
         }
-        WritePending(dbKey, raw);
+        lock (_dataLock)
+        {
+            // Máy vừa lên làm máy chủ (Promote) giữa lúc kiểm «Serving» ở đầu hàm và lúc vào đây: ghi vào sổ chờ lúc này sẽ để lại mục chờ mồ côi
+            // và ghi đè bảng KHÔNG đổi số phiên bản → máy con gửi lên rồi đè mất thay đổi này. Kiểm lại trong khóa, đi đường máy chủ.
+            if (Serving && !_frozen)
+            {
+                var vers = _store.WriteSheets(dbKey, sheets, Exp());
+                foreach (var (s, v) in vers) _readVersions[K(dbKey, s)] = v;
+                _lastWriteAt = DateTime.Now;
+                return;
+            }
+            WritePending(dbKey, raw);
+        }
     }
 
     // =====================================================================================

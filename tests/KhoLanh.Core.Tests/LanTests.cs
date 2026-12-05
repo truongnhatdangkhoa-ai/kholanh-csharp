@@ -749,9 +749,12 @@ public class LanTests : IDisposable
         cli.Lan.Write(Db, One("S", Rows(rows.Append("con-them").ToArray())));
         Until(() => !cli.Lan.Online, "máy con mất máy chủ");
         var srv2 = Boot(ms);
-        srv2.Lan.Write(Db, One("S", Rows(rows.Prepend("chu-them").ToArray())));
+        // máy chủ ghi NGAY khi vừa mở (có thể trùng lúc đang lên làm chủ, máy con đang gửi sổ chờ) — thay đổi này không được mất
+        var cur = JsonNode.Parse(srv2.Modules.ReadVersioned(Db, "S").Json)!.AsArray().Select(r => r!["ma"]!.ToString()).ToArray();
+        srv2.Lan.Write(Db, One("S", Rows(cur.Prepend("chu-them").ToArray())));
         Until(() => cli.Lan.Online && cli.Lan.PendingCount() == 0, "nối lại và gửi sổ chờ");
-        Until(() => Local(srv2, "S").Contains("con-them") && Local(srv2, "S").Contains("chu-them"), "gộp đủ cả hai bên (conflict=" + srv2.Lan.Conflicts().Count + ", pend=" + cli.Lan.PendingCount() + ", srv=" + Local(srv2, "S").Length + ")");
+        Until(() => Local(srv2, "S").Contains("con-them") && Local(srv2, "S").Contains("chu-them"), "gộp đủ cả hai bên (conflict=" + srv2.Lan.Conflicts().Count + ", pend=" + cli.Lan.PendingCount() + ", srvPend=" + srv2.Lan.PendingCount() + ")");
         Assert.Equal(402, JsonNode.Parse(srv2.Modules.ReadVersioned(Db, "S").Json)!.AsArray().Count);
+        Assert.Equal(0, srv2.Lan.PendingCount());
     }
 }
