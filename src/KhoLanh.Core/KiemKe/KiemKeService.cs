@@ -23,7 +23,7 @@ namespace KhoLanh.Core.KiemKe;
 public sealed class KiemKeService
 {
     public const string Db = "so-lieu-kiem-ke", PermKey = "m9";
-    public const string SheetState = "CS_TrangThai", SheetKt = "CS_KeToan", SheetKtMeta = "CS_KeToanMeta", SheetChot = "CS_ChotLichSu", SheetChotBan = "CS_ChotBan",
+    public const string SheetState = "CS_TrangThai", SheetKt = "CS_KeToan", SheetKtMeta = "CS_KeToanMeta", SheetChot = "CS_ChotLichSu", SheetChotBan = "CS_ChotBan", SheetChotXuat = "CS_ChotXuat",
         SheetSnap = "TonChot", SheetSnapMeta = "TonChotMeta", SheetGui = "CS_Gui", SheetGuiMeta = "CS_GuiMeta", SheetGhep = "CS_GhepMa", Truoc = "_Truoc";
     /// <summary>Mã 3 nguồn dữ liệu của tab Nguồn dữ liệu.</summary>
     public const string NguonAn = "an", NguonKt = "kt", NguonGui = "gui";
@@ -370,7 +370,16 @@ public sealed class KiemKeService
                 ["tonKien"] = r.TonKien is { } tk ? tk : "", ["tonKg"] = r.TonKg is { } tg ? tg : "", ["ktKg"] = r.KtKg is { } kt ? kt : "", ["status"] = r.Status, ["ktStatus"] = r.KtStatus,
             });
         var hist = Read(Db, SheetChot); hist.Add(ChotJson(c));
-        _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetChot] = hist, [SheetChotBan] = ban });
+        // 1.327: lưu kèm danh sách dòng đã xuất tại lúc chốt (sau này dòng bị hoàn xuất / xóa vẫn còn bằng chứng)
+        var cx = Read(Db, SheetChotXuat);
+        try
+        {
+            var j = 0;
+            foreach (var x in _entry.XuatList(IsKkPage))
+                cx.Add(new JsonObject { ["id"] = $"v{ver}#{j++}", ["ver"] = ver, ["trang"] = x.PageName, ["dong"] = x.RowNo, ["vt"] = x.Vt, ["ma"] = x.Ma, ["sl"] = x.Sl, ["ngay"] = x.NgayXuat });
+        }
+        catch (BusinessException) { /* không có quyền xem Nhập liệu → chốt không kèm danh sách */ }
+        _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetChot] = hist, [SheetChotBan] = ban, [SheetChotXuat] = cx });
         Chots.Add(c);
         Log("chốt kỳ kiểm kê", $"v{ver}, {c.NMa} mã, còn {c.NChenh} mã lệch — lý do: {c.LyDo}");
         return c;
@@ -391,6 +400,13 @@ public sealed class KiemKeService
         ["id"] = c.Id, ["kind"] = c.Kind, ["ver"] = c.Ver, ["at"] = c.At, ["by"] = c.By, ["lyDo"] = c.LyDo, ["nMa"] = c.NMa, ["nChenh"] = c.NChenh, ["kgChenh"] = c.KgChenh, ["ktLech"] = c.KtLech,
     };
     public sealed record BanRow(string Ma, string Ten, double KkKien, double KkKg, double? TonKien, double? TonKg, double? KtKg, string Status, string KtStatus);
+    public sealed record ChotXuatRow(string Trang, int Dong, string Vt, string Ma, string Sl, string Ngay);
+    /// <summary>1.327: các dòng đã xuất tại lúc chốt bản <paramref name="ver"/>.</summary>
+    public List<ChotXuatRow> ChotXuat(int ver) => Read(Db, SheetChotXuat).OfType<JsonObject>().Where(o => (int)Num0(o["ver"]) == ver)
+        .Select(o => new ChotXuatRow(S(o["trang"]), (int)Num0(o["dong"]), S(o["vt"]), S(o["ma"]), S(o["sl"]), S(o["ngay"]))).ToList();
+    /// <summary>Các bản chốt còn hiệu lực (chưa bị hủy), cũ → mới.</summary>
+    public List<Chot> EffectiveChots() => Chots.Where(c => c.Kind == "chot" && !Chots.Any(m => m.Kind == "mo" && m.Ver == c.Ver && string.CompareOrdinal(m.At, c.At) > 0))
+        .OrderBy(c => c.At, StringComparer.Ordinal).ToList();
     public List<BanRow> ChotBan(int ver) => Read(Db, SheetChotBan).OfType<JsonObject>().Where(o => (int)Num0(o["ver"]) == ver)
         .Select(o => new BanRow(S(o["ma"]), S(o["ten"]), Num0(o["kkKien"]), Num0(o["kkKg"]), S(o["tonKien"]).Length > 0 ? Num0(o["tonKien"]) : null, S(o["tonKg"]).Length > 0 ? Num0(o["tonKg"]) : null,
             S(o["ktKg"]).Length > 0 ? Num0(o["ktKg"]) : null, S(o["status"]), S(o["ktStatus"]))).ToList();

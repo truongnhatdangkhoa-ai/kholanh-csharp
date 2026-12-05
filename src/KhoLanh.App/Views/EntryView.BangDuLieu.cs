@@ -21,7 +21,7 @@ public partial class EntryView
     private bool _bdlSync;
     private CheckBox _bdlOnly = null!, _bdlEdit = null!;
     private ComboBox _bdlKho = null!, _bdlKhu = null!, _bdlDay = null!;   // 1.312: lọc theo Kho / Khu / Dãy của Sơ đồ kho
-    private Button _bdlSave = null!, _bdlExportSplit = null!;
+    private Button _bdlSave = null!, _bdlExportSplit = null!, _bdlHoan = null!;
     private List<string[]> _bdlBase = new();   // 1.311: bản gốc từng dòng đang hiện — so với bảng để biết ô nào đã sửa
     private List<(string PageId, int Row)> _bdlOrigin = new();   // 1.310: nguồn của từng dòng đang hiện
     private List<string[]> _bdlShown = new();
@@ -29,6 +29,25 @@ public partial class EntryView
     private static readonly Avalonia.Media.IBrush BdlWarnBg = AppTheme.Brush("#FFF2D6");
 
     // 1.323: dòng đã xuất = có mã hàng và Số lượng xuất > 0 (nhập tay) → biểu tượng «hộp mũi tên ra» cạnh số dòng, không tô đỏ nữa
+    private bool BdlXuatRow(int r) => r >= 0 && r < _bdlModel.RowCount && XuatKk.IsXuat(_bdlModel.Columns, c => _bdlModel.Get(r, c));
+
+    private async void OnBdlHoanXuat(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var sel = _bdlGrid.SelectedRows.Where(r => BdlXuatRow(r) && r < _bdlOrigin.Count && _bdlOrigin[r].PageId.Length > 0).Distinct().ToList();
+        if (sel.Count == 0) { await Ui.Message(this, "Chọn (bôi đen) các dòng đã xuất (dòng mờ) rồi bấm «Hoàn xuất».", "Hoàn xuất"); return; }
+        var why = await Ui.Prompt(this, $"Hoàn xuất {sel.Count} dòng: xóa Số lượng xuất và Ngày xuất ở trang nguồn, dòng được mở khóa.\nNhập lý do (ghi vào nhật ký):", "Hoàn xuất");
+        if (why is null) return;
+        if (why.Trim().Length == 0) { await Ui.Message(this, "Cần nhập lý do hoàn xuất.", "Hoàn xuất"); return; }
+        if (_dirty && !await SaveAsync(quiet: true)) return;
+        int n;
+        try { n = await Task.Run(() => Svc.HoanXuat(sel.Select(r => _bdlOrigin[r]), why)); }
+        catch (SheetConflictException) { await Ui.Message(this, "Có trang vừa bị máy khác sửa. Bấm «Làm mới» rồi thử lại.", "Hoàn xuất"); return; }
+        catch (BusinessException ex) { await Ui.Message(this, ex.Message, "Hoàn xuất"); return; }
+        _bdlInfo.Text = $"Đã hoàn xuất {n} dòng";
+        if (_page is not null) ReloadList(_page.Id);
+        BdlReload();
+    }
+
     private string? BdlExportedTip(string[] row)
     {
         int Col(Func<string, bool> f) => _bdlModel.Columns.FindIndex(x => f((x.Header ?? "").Trim().ToLowerInvariant()));
@@ -57,6 +76,8 @@ public partial class EntryView
         _bdlSave = new Button { Content = "Lưu về các trang", IsVisible = false };
         _bdlSave.Classes.Add("primary");
         _bdlSave.Click += OnBdlSave;
+        _bdlHoan = new Button { Content = "↩ Hoàn xuất…", IsVisible = false };
+        _bdlHoan.Click += OnBdlHoanXuat;
         ComboBox LocBox() { var c = new ComboBox { MinWidth = 150, VerticalAlignment = VerticalAlignment.Center }; c.SelectionChanged += (_, e) => { if (!_bdlSync && ReferenceEquals(e.Source, c)) Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!_bdlSync) BdlShow(); }); }; return c; }   // 1.319: dựng lại ô đang đổi lựa chọn NGAY trong SelectionChanged → «Index was out of range»; hoãn sang lượt sau
         _bdlKho = LocBox(); _bdlKhu = LocBox(); _bdlDay = LocBox();
         var open = new Button { Content = "Mở trang nguồn" };
@@ -68,18 +89,21 @@ public partial class EntryView
         var bar1 = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8),
-            Children = { new TextBlock { Text = "Loại mẫu", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }, _bdlTpl, refresh, open, _bdlOnly, _bdlEdit, _bdlSave, _bdlExport, _bdlExportSplit, _bdlInfo },
+            Children = { new TextBlock { Text = "Loại mẫu", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }, _bdlTpl, refresh, open, _bdlOnly, _bdlEdit, _bdlHoan, _bdlSave, _bdlExport, _bdlExportSplit, _bdlInfo },
         };
         var bar = new StackPanel { Children = { bar1, locBar } };
         DockPanel.SetDock(bar, Dock.Top);
         _bdlModel.ReadOnly = true;
+        _bdlModel.RowFrozen = BdlXuatRow;   // 1.327: dòng đã xuất khóa
         _bdlModel.Changed += () => BdlRefreshState();
         _bdlGrid = new SheetGrid(_bdlModel);
         _bdlGrid.DoubleTapped += (_, _) => BdlOpenSource();
         _bdlGrid.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter && !e.Handled) { e.Handled = true; BdlOpenSource(); } };
+        _bdlGrid.CellForeground = (r, c) => BdlXuatRow(r) ? XuatFg : null;
         _bdlGrid.CellBackground = (r, c) =>
         {
             if (r < 0 || r >= _bdlShown.Count || c >= _bdlModel.ColCount) return null;
+            if (BdlXuatRow(r)) return XuatBg;
             if (r < _bdlBase.Count && c < _bdlBase[r].Length && _bdlModel.Get(r, c) != _bdlBase[r][c]) return BdlEditBg;
             var row = _bdlShown[r]; var w = _bdlModel.Columns.FindIndex(x => x.Key == EntryService.WarnCol);
             return w >= 0 && w < row.Length && row[w].Length > 0 && (c == w || _bdlModel.Columns[c].Header.Trim().Equals("Vị trí", StringComparison.CurrentCultureIgnoreCase)) ? BdlWarnBg : null;
@@ -211,6 +235,7 @@ public partial class EntryView
         var n = BdlChanges().Count;
         _bdlKho.IsEnabled = _bdlKhu.IsEnabled = _bdlDay.IsEnabled = n == 0;
         _bdlSave.IsVisible = _bdlEdit.IsChecked == true && n > 0;
+        _bdlHoan.IsVisible = Svc.CanEdit && n == 0 && _bdlShown.Any(r => XuatKk.IsXuat(_bdlModel.Columns, r));
         if (n > 0) _bdlSave.Content = $"Lưu về các trang ({n} ô)";
         _bdlTpl.IsEnabled = n == 0;   // đang có ô sửa dở thì khóa đổi mẫu / bộ lọc
         _bdlOnly.IsEnabled = n == 0 && BdlCurrent()?.Columns.Any(c => c.Key == EntryService.WarnCol) == true;

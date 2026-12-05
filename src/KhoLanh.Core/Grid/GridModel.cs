@@ -102,6 +102,7 @@ public sealed class GridModel
         {
             if (r < 0 || c < 0 || c >= Columns.Count || (Columns[c].ReadOnly && !force)) continue;
             if (!force && IsLocked(r, c)) { LockedHit = true; continue; }
+            (_thawed ??= new()).Add(r);
             while (_rows.Count <= r) _rows.Add(new string[Columns.Count].Select(_ => "").ToArray());
             var before = _rows[r][c] ?? "";
             var v = v0 ?? "";
@@ -120,8 +121,15 @@ public sealed class GridModel
     /// (vd cột hệ thống của mẫu có sẵn ở Nhập liệu › Mẫu: chỉ đổi tên được). Khác <c>SheetGrid.SoftLock</c> (nhấn đúp vẫn sửa được).
     /// </summary>
     public Func<int, int, bool>? CellLocked { get; set; }
-    public bool IsLocked(int r, int c) => CellLocked is { } f && r >= 0 && r < _rows.Count && c >= 0 && c < Columns.Count && f(r, c);
-    public bool RowLocked(int r) => CellLocked is not null && Enumerable.Range(0, Columns.Count).Any(c => IsLocked(r, c));
+    public bool IsLocked(int r, int c) => r >= 0 && r < _rows.Count && c >= 0 && c < Columns.Count
+        && ((CellLocked is { } f && f(r, c)) || (RowFrozen is { } fr && !(_thawed?.Contains(r) ?? false) && fr(r)));
+    public bool RowLocked(int r) => (CellLocked is not null || RowFrozen is not null) && Enumerable.Range(0, Columns.Count).Any(c => IsLocked(r, c));
+    /// <summary>
+    /// 1.327: dòng ĐÓNG BĂNG (vd dòng đã xuất ở Kiểm kê): mọi ô khóa cứng, không xóa được. Khác <see cref="CellLocked"/>: dòng vừa được sửa trong CHÍNH lần ghi này
+    /// (<c>_thawed</c>) thì các ô tự điền kèm theo (Ngày xuất, Số lượng còn lại…) vẫn được ghi — không thì gõ Số lượng xuất xong dòng khóa ngay và Derive bị chặn.
+    /// </summary>
+    public Func<int, bool>? RowFrozen { get; set; }
+    private HashSet<int>? _thawed;
     /// <summary>Lần sửa gần nhất có chạm ô / dòng khóa (để màn hình nhắc) — màn hình tự đặt lại false.</summary>
     public bool LockedHit { get; set; }
 
@@ -132,6 +140,10 @@ public sealed class GridModel
     public Func<IReadOnlyList<(int r, int c, string before, string after)>, IEnumerable<(int r, int c, string v)>>? Derive { get; set; }
 
     private void Push(Edit e)
+    {
+        try { PushCore(e); } finally { _thawed = null; }
+    }
+    private void PushCore(Edit e)
     {
         if (Derive is not null && e.Cells.Count > 0)
         {
@@ -375,6 +387,7 @@ public sealed class GridModel
                 var c = sel.C1 + dc;
                 if (c >= Columns.Count || Columns[c].ReadOnly) continue;
                 if (IsLocked(r, c)) { LockedHit = true; continue; }
+                (_thawed ??= new()).Add(r);
                 var src = data[dr % h];
                 var v = dc % w < src.Count ? src[dc % w] : "";
                 while (_rows.Count <= r) _rows.Add(Enumerable.Repeat("", Columns.Count).ToArray());

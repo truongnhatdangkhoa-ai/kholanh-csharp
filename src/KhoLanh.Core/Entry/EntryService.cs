@@ -760,6 +760,75 @@ public sealed class EntryService
         return result;
     }
 
+    // ------------------------------------------------------------------ 1.327: dòng đã xuất (khóa / hoàn xuất)
+
+    /// <summary>Các dòng đã xuất (Mã hàng + Số lượng xuất &gt; 0) của những trang chọn bởi <paramref name="only"/> (trang chưa vào thùng rác).</summary>
+    public List<XuatKk.Row> XuatList(Func<PageInfo, bool>? only = null)
+    {
+        Require(Perm.View);
+        var res = new List<XuatKk.Row>();
+        foreach (var p in Pages(false).Where(p => only is null || only(p)).OrderBy(p => p.CreatedAt, StringComparer.Ordinal))
+        {
+            var cols = p.Columns;
+            if (EntryRules.XuatQtyCol(cols) < 0 || XuatKk.MaCol(cols) < 0) continue;
+            var vt = EntryRules.VtCol(cols); var ma = XuatKk.MaCol(cols); var x = EntryRules.XuatQtyCol(cols); var nx = XuatKk.NgayCol(cols);
+            var i = -1;
+            foreach (var r in LoadForRead(p))
+            {
+                i++;
+                if (!XuatKk.IsXuat(cols, r)) continue;
+                string G(int c) => c >= 0 && c < r.Length ? r[c] ?? "" : "";
+                res.Add(new XuatKk.Row(p.Id, p.Name, i + 1, G(vt), G(ma), G(x), G(nx), p.CreatedAt));
+            }
+        }
+        return res;
+    }
+
+    /// <summary>Số dòng đã xuất của từng trang (chỉ trang có).</summary>
+    public Dictionary<string, int> XuatCounts(IEnumerable<string> pageIds)
+    {
+        var ids = pageIds.ToHashSet();
+        return XuatList(p => ids.Contains(p.Id)).GroupBy(r => r.PageId).ToDictionary(g => g.Key, g => g.Count());
+    }
+
+    /// <summary>
+    /// «Hoàn xuất»: xóa Số lượng xuất + Ngày xuất của các dòng (mã trang, dòng từ 0) rồi lưu trang (công thức tính lại) — dòng hết khóa. Bắt buộc có lý do, ghi nhật ký.
+    /// Dòng chưa xuất bỏ qua. Trả số dòng đã hoàn.
+    /// </summary>
+    public int HoanXuat(IEnumerable<(string PageId, int Row)> rows, string lyDo)
+    {
+        Require(Perm.Edit);
+        if (string.IsNullOrWhiteSpace(lyDo)) throw new BusinessException("Cần nhập lý do hoàn xuất.");
+        var all = Pages(false).ToDictionary(p => p.Id);
+        var n = 0; var names = new List<string>(); var detail = new List<string>();
+        foreach (var g in rows.GroupBy(r => r.PageId))
+        {
+            if (!all.TryGetValue(g.Key, out var p)) continue;
+            var cols = p.Columns; var x = EntryRules.XuatQtyCol(cols); var nx = XuatKk.NgayCol(cols); var vt = EntryRules.VtCol(cols); var ma = XuatKk.MaCol(cols);
+            if (x < 0) continue;
+            var data = LoadWithColors(p); var any = false;
+            foreach (var (_, ri) in g.Distinct())
+            {
+                if (ri < 0 || ri >= data.Count || !XuatKk.IsXuat(cols, data[ri])) continue;
+                detail.Add($"{p.Name} #{ri + 1} {(vt >= 0 ? data[ri][vt] : "")} {(ma >= 0 ? data[ri][ma] : "")} SL xuất {data[ri][x]}".Replace("  ", " ").Trim());
+                data[ri][x] = ""; if (nx >= 0) data[ri][nx] = "";
+                n++; any = true;
+            }
+            if (!any) continue;
+            Save(p, p.Columns, data.Select(r => (IReadOnlyList<string>)r).ToList());
+            names.Add(p.Name);
+        }
+        if (n > 0) _audit.Log(_session.Username, "Nhập liệu: hoàn xuất", $"{n} dòng ({string.Join(", ", names)}) — lý do: {lyDo.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
+        return n;
+    }
+
+    /// <summary>Ghi nhật ký «hoàn xuất» khi giao diện đã tự xóa ô trong trang đang mở (trang lưu theo đường lưu thường).</summary>
+    public void NoteHoanXuat(string pageName, int n, string lyDo, string detail)
+    {
+        Require(Perm.Edit);
+        _audit.Log(_session.Username, "Nhập liệu: hoàn xuất", $"{n} dòng ({pageName}) — lý do: {lyDo.Trim()} — {detail}");
+    }
+
     /// <summary>1.311: một ô sửa trên Bảng dữ liệu — mã trang + dòng (từ 0) trong trang + cột của <see cref="Aggregated.Columns"/> + giá trị cũ / mới.</summary>
     public record CellEdit(string PageId, int Row, int Col, string Old, string New);
     public record ApplyResult(int Cells, List<string> Pages, List<string> Conflicts);
@@ -787,6 +856,7 @@ public sealed class EntryService
                 if (pc < 0) { conflicts.Add($"{p.Name} dòng {e.Row + 1}: trang không có cột «{a.Columns[e.Col].Header}»"); continue; }
                 if (p.Columns[pc].Formula.Length > 0) continue;
                 if (e.Row < 0 || e.Row >= rows.Count) { conflicts.Add($"{p.Name} dòng {e.Row + 1}: dòng không còn"); continue; }
+                if (XuatKk.IsXuat(p.Columns, rows[e.Row])) { conflicts.Add($"{p.Name} dòng {e.Row + 1}: dòng đã xuất bị khóa — «Hoàn xuất» trước khi sửa"); continue; }   // 1.327
                 if ((rows[e.Row][pc] ?? "") != (e.Old ?? "")) { conflicts.Add($"{p.Name} dòng {e.Row + 1} «{a.Columns[e.Col].Header}»: đã đổi ở trang nguồn (đang là «{rows[e.Row][pc]}»)"); continue; }
                 rows[e.Row][pc] = e.New; cells++; changed = true;
             }
