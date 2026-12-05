@@ -17,15 +17,8 @@
           <Button x:Name="SearchButton" Classes="topnav" Click="OnSearchClick"/>
           <Button x:Name="RefreshButton" Classes="topnav" Click="OnRefreshClick"/>
           <Button x:Name="KhoModeButton" Classes="topnav" Click="OnKhoMode"/>
-          <Button x:Name="LanPill" Classes="topnav" Click="OnLanPill">
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <Ellipse x:Name="LanDot" Width="10" Height="10" Fill="#3FB950" VerticalAlignment="Center"/>
-              <TextBlock x:Name="LanLabel" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" Tag="keep"/>
-            </StackPanel>
-          </Button>
           <Button x:Name="AutoButton" Classes="topnav" IsVisible="False" Foreground="{DynamicResource Warn}" Click="OnAutoClick"/>
           <Button x:Name="TroLyButton" Classes="topnav" IsVisible="False" Foreground="{DynamicResource Bad}" Click="OnTroLyClick"/>
-          <Button x:Name="CheckUpdateButton" Classes="topnav" Click="OnCheckUpdateMenu"/>
           <Button x:Name="UpdateButton" Classes="primary" IsVisible="False" Click="OnUpdateClick"/>
           <Button x:Name="UserButton" Classes="topnav">
             <Button.Flyout>

@@ -269,10 +269,8 @@ public partial class MainWindow : Window
         KhoModeButton.Content = Controls.Icon.Make("expand", 16);
         if (App.Services.Settings.Get(KhoModeKey, "0") == "1") SetKhoMode(true, save: false);
         else PaintKhoMode();
-        // 1.255: nút kiểm tra cập nhật LUÔN hiện cho MỌI tài khoản (1.234 chỉ đặt trong menu tài khoản — người dùng không thấy).
-        // Có bản đã tải sẵn thì nút «Cập nhật» (xanh) hiện thay chỗ.
-        CheckUpdateButton.Content = Controls.Icon.Make("download", 16);
-        ToolTip.SetTip(CheckUpdateButton, $"Kiểm tra cập nhật phần mềm (đang dùng bản {KhoLanh.Core.Services.UpdateService.Current})");
+        // 1.328: bỏ biểu tượng «Kiểm tra cập nhật» trên thanh menu (đã có «Kiểm tra cập nhật phần mềm…» trong menu tài khoản);
+        // chỉ còn nút xanh «Cập nhật» khi đã có bản tải sẵn.
         // 1.97: biểu tượng tài khoản theo quyền (phương án B): ô màu + hình khiên / cặp / người, tên, nhãn quyền
         var shownName = string.IsNullOrWhiteSpace(u.FullName) ? u.Username : u.FullName;
         UserButton.Content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children =
@@ -345,18 +343,35 @@ public partial class MainWindow : Window
     private readonly Avalonia.Threading.DispatcherTimer _lanTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private void OnLanChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(ShowLan);
 
-    /// <summary>1.326: nhãn trạng thái đồng bộ trên thanh menu (5 mức + máy đơn, <see cref="SyncStatus"/>); bấm = Trung tâm đồng bộ.</summary>
+    /// <summary>1.328: trạng thái đồng bộ KHÔNG còn nhãn ở thanh menu — chi tiết ở Trợ lý hệ thống › tab Đồng bộ; thanh menu chỉ có chấm / số trên nút Trợ lý (Quản trị) + thông báo khi đổi trạng thái.</summary>
     private void ShowLan()
     {
         ChayAn.Sync();   // 1.129: vừa nhận / trả vai máy chủ → thêm / bỏ biểu tượng khay
         var lan = App.Services.Lan;
         var st = lan.SyncState();
-        LanPill.IsVisible = true;
-        LanDot.Fill = AppTheme.Brush(st.Muc switch { "ok" => "#1E7B4A", "warn" => "#9A5B00", "bad" => "#B42318", _ => "#5B4BC4" });
-        LanLabel.Text = st.Label;
-        LanLabel.Foreground = AppTheme.Brush(st.Muc switch { "ok" => "#1E7B4A", "warn" => "#9A5B00", "bad" => "#B42318", _ => "#5D6B78" });
-        ToolTip.SetTip(LanPill, st.Label + "\n" + st.Detail + (lan.Enabled ? "\nBấm để xem chi tiết từng kênh." : ""));
+        _syncMuc = st.Muc; _syncLabel = st.Label + " — " + st.Detail;
+        _syncConf = lan.Enabled ? lan.ConflictCount() : 0;
+        PaintTroLyButton();
         NotifySync(st);
+    }
+
+    private string _syncMuc = "info", _syncLabel = "";
+    private int _syncConf, _tlDo, _tlVang; private DateTime _tlAt;
+
+    /// <summary>Nút Trợ lý trên thanh menu (chỉ Quản trị): số cảnh báo nặng + số xung đột đồng bộ; hiện «!» khi mất máy chủ.</summary>
+    private void PaintTroLyButton()
+    {
+        var admin = Roles.IsAdmin(App.Services.Session.Role);
+        var total = _tlDo + _syncConf;
+        var off = _syncMuc == "bad";
+        TroLyButton.IsVisible = admin && (total > 0 || off);
+        if (!TroLyButton.IsVisible) return;
+        TroLyButton.Content = Controls.Icon.Label(total > 0 ? $"{total}" : "!", "warn");
+        var tip = "Trợ lý hệ thống";
+        if (_tlAt != default) tip += $" · lần quét lúc {_tlAt:HH:mm}: {_tlDo} cảnh báo nặng, {_tlVang} cần xem";
+        if (_syncConf > 0) tip += $"\n{_syncConf} xung đột đồng bộ chờ xử lý";
+        if (off) tip += "\n" + _syncLabel;
+        ToolTip.SetTip(TroLyButton, tip + "\nBấm để mở Trợ lý hệ thống (tab Đồng bộ = Trung tâm đồng bộ).");
     }
 
     private SyncStatus.State? _lastSyncState;
@@ -368,61 +383,9 @@ public partial class MainWindow : Window
         if (st.State == SyncStatus.State.NgoaiTuyen && st.Muc == "bad")
             Ui.Notify(this, "Mất kết nối máy chủ", "Vẫn làm việc bình thường; thay đổi được giữ lại và tự gửi khi có máy chủ.", Avalonia.Controls.Notifications.NotificationType.Warning, null, 8);
         else if (st.State == SyncStatus.State.XungDot)
-            Ui.Notify(this, "Có xung đột đồng bộ", st.Label + " — Quản trị xử lý ở Hệ thống › Đồng bộ.", Avalonia.Controls.Notifications.NotificationType.Error, () => Navigate("lan"), 10);
+            Ui.Notify(this, "Có xung đột đồng bộ", st.Label + " — Quản trị xử lý ở Trợ lý hệ thống › Đồng bộ.", Avalonia.Controls.Notifications.NotificationType.Error, () => Navigate("troly"), 10);
         else if (prev == SyncStatus.State.NgoaiTuyen && st.State is SyncStatus.State.DaDongBo or SyncStatus.State.ChoGui or SyncStatus.State.DangDongBo)
             Ui.Notify(this, "Đã nối lại máy chủ", "Thay đổi chờ gửi đang được gửi lên.", Avalonia.Controls.Notifications.NotificationType.Success, null, 6);
-    }
-
-    /// <summary>Trung tâm đồng bộ: từng kênh + nút xử lý (bấm nhãn trạng thái trên thanh menu).</summary>
-    private void OnLanPill(object? sender, RoutedEventArgs e)
-    {
-        var sv = App.Services;
-        var lan = sv.Lan;
-        var st = lan.SyncState();
-        var panel = new StackPanel { Spacing = 8, MinWidth = 340, MaxWidth = 420 };
-        panel.Children.Add(new TextBlock { Text = "Trung tâm đồng bộ", FontSize = 15, FontWeight = Avalonia.Media.FontWeight.Bold });
-        Control Row(string name, string value, string muc, Control? action = null)
-        {
-            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-            g.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 9, Height = 9, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Fill = AppTheme.Brush(muc switch { "ok" => "#1E7B4A", "warn" => "#9A5B00", "bad" => "#B42318", _ => "#8A97A6" }) });
-            var t = new StackPanel { Spacing = 1 };
-            t.Children.Add(new TextBlock { Text = name, FontWeight = Avalonia.Media.FontWeight.SemiBold });
-            t.Children.Add(new TextBlock { Text = value, Classes = { "muted" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 280, Tag = "keep" });
-            Grid.SetColumn(t, 1); g.Children.Add(t);
-            if (action is not null) { Grid.SetColumn(action, 2); g.Children.Add(action); }
-            return g;
-        }
-        Flyout? fly = null;
-        panel.Children.Add(Row("Dữ liệu", st.Label + " — " + st.Detail, st.Muc));
-        if (lan.Enabled)
-        {
-            var pend = lan.PendingCount();
-            var send = new Button { Content = "Gửi ngay", Classes = { "ghost" } };
-            send.Click += (_, _) => { lan.RetryNow(); fly?.Hide(); };
-            panel.Children.Add(Row("Sổ chờ gửi", pend == 0 ? "Không có thay đổi chờ gửi." : $"{pend} bảng đang chờ gửi lên máy chủ.", pend == 0 ? "ok" : "warn", pend > 0 || !lan.Online ? send : null));
-            var cf = lan.ConflictCount();
-            var go = new Button { Content = "Xử lý →", Classes = { "ghost" } };
-            go.Click += (_, _) => { fly?.Hide(); Navigate("lan"); };
-            panel.Children.Add(Row("Xung đột", cf == 0 ? "Không có." : Roles.IsAdmin(sv.Session.Role) ? $"{cf} mục chờ chọn bản đúng." : $"{cf} mục — đã báo Quản trị xử lý.", cf == 0 ? "ok" : "bad", cf > 0 && Roles.IsAdmin(sv.Session.Role) ? go : null));
-        }
-        try
-        {
-            var t = sv.HeThong.Build();
-            panel.Children.Add(Row("Điện thoại", !t.DtNoi ? "Chưa bật đồng bộ." : t.DtLoi.Length > 0 ? "Lỗi: " + t.DtLoi : "Tự đồng bộ: " + t.DtAuto + (t.DtLan.Length > 0 ? " · " + t.DtLan : ""), !t.DtNoi ? "info" : t.DtLoi.Length > 0 ? "bad" : "ok"));
-            panel.Children.Add(Row("Sao lưu Drive", !t.DriveDn ? "Chưa đăng nhập Gmail sao lưu." : t.DriveLoi.Length > 0 ? "Lỗi: " + t.DriveLoi : "Sao lưu mỗi " + t.DriveGio + " giờ" + (t.DriveLan.Length > 0 ? " · lần cuối " + (HtTrangThai.Parse(t.DriveLan)?.ToLocalTime().ToString("dd/MM HH:mm") ?? "") : ""),
-                !t.DriveDn ? "info" : t.DriveLoi.Length > 0 ? "bad" : "ok"));
-        }
-        catch { }
-        var bar = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
-        var sync = new Button { Content = "↻ Đồng bộ ngay", Classes = { "primary" } };
-        sync.Click += (_, _) => { lan.RetryNow(); fly?.Hide(); };
-        var open = new Button { Content = "Mở Đồng bộ & sao lưu" };
-        open.Click += (_, _) => { fly?.Hide(); Navigate("lan"); };
-        bar.Children.Add(sync); bar.Children.Add(open);
-        panel.Children.Add(bar);
-        fly = new Flyout { Content = new Border { Padding = new Thickness(14), Child = panel }, Placement = PlacementMode.BottomEdgeAlignedRight };
-        fly.ShowAt(LanPill);
     }
 
     private static bool _autoStarted;
@@ -443,9 +406,8 @@ public partial class MainWindow : Window
 
     private void OnTroLyScanned(KhoLanh.Core.TroLy.TroLyService.ScanResult r) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
     {
-        TroLyButton.IsVisible = r.Do > 0;
-        TroLyButton.Content = Controls.Icon.Label($"{r.Do}", "warn");
-        ToolTip.SetTip(TroLyButton, $"Trợ lý hệ thống · lần quét lúc {r.At:HH:mm}: {r.Do} cảnh báo nặng, {r.Vang} cần xem. Bấm để mở Trợ lý hệ thống.");
+        _tlDo = r.Do; _tlVang = r.Vang; _tlAt = r.At;
+        PaintTroLyButton();
         NotifyFindings(r);
         // 1.186: báo cáo tuần — nhắc Quản trị mỗi 7 ngày (nội dung đầy đủ ở Trợ lý › 📊 Báo cáo tuần)
         var tl = App.Services.TroLy;
@@ -510,13 +472,13 @@ public partial class MainWindow : Window
     {
         UpdateButton.Content = Controls.Icon.Label("Cập nhật", "download");
         ToolTip.SetTip(UpdateButton, $"Đã tải xong bản {v}. Bấm để dùng ngay (app tự mở lại, dữ liệu giữ nguyên).");
-        UpdateButton.IsVisible = true; CheckUpdateButton.IsVisible = false;
+        UpdateButton.IsVisible = true;
     });
 
     private async void OnUpdateClick(object? sender, RoutedEventArgs e)
     {
         var v = AppUpdater.StagedVersion;
-        if (v is null) { UpdateButton.IsVisible = false; CheckUpdateButton.IsVisible = true; return; }
+        if (v is null) { UpdateButton.IsVisible = false; return; }
         if (!await Ui.Confirm(this, $"Cập nhật lên bản {v} ngay bây giờ?\n\nTrước khi cập nhật, phần mềm kiểm tra GitHub một lần nữa: nếu đã có bản mới hơn thì tải luôn bản đó (vài chục giây) và cập nhật thẳng lên bản mới nhất; không có thì dùng bản đã tải.\n\nPhần mềm sẽ tự đóng và mở lại sau vài giây. Dữ liệu giữ nguyên. Nhớ lưu việc đang làm dở trước.", "Cập nhật phần mềm", "Cập nhật")) return;
         await CheckNewerThenApply();
     }
@@ -539,7 +501,7 @@ public partial class MainWindow : Window
         try { newer = await AppUpdater.UpgradeStagedAsync(progress, cts.Token); }
         finally { cts.Cancel(); w.Close(); await shown; }
         var final = AppUpdater.StagedVersion;
-        if (final is null) { UpdateButton.IsVisible = false; CheckUpdateButton.IsVisible = true; return; }
+        if (final is null) { UpdateButton.IsVisible = false; return; }
         if (await Ui.Run(this, () => { if (!AppUpdater.ApplyAndRestart()) throw new KhoLanh.Core.Services.BusinessException("Không áp dụng được bản mới — thử lại sau khi mở lại phần mềm."); }))
             AppUpdater.ExitForUpdate();
     }
