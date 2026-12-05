@@ -4272,6 +4272,12 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                     var after = Rows();
                     Console.WriteLine($"[XUAT331] bảng xuất: {before} → {after} dòng sau khi xuất 1 dòng");
                     if (after != before + 1) { Console.WriteLine("[XUAT331] LỖI: dòng vừa xuất không hiện ở bảng xuất"); Environment.ExitCode = 1; }
+                    {
+                        var hs = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Select(g => g.Model.Columns.Select(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim()).ToList()).FirstOrDefault(h => h.Contains("so luong xuat") && h.Contains("lo"));
+                        var ok = hs is not null && hs.IndexOf("so luong xuat") + 1 == hs.IndexOf("so luong con lai") && hs.IndexOf("so luong con lai") + 1 == hs.FindIndex(h => h.StartsWith("tong net") && h.Contains("con lai")) && hs.FindIndex(h => h.StartsWith("tong net") && h.Contains("con lai")) + 1 == hs.IndexOf("lo");
+                        Console.WriteLine("[XUAT332] thứ tự cột: " + (hs is null ? "?" : string.Join(" | ", hs)));
+                        if (!ok) { Console.WriteLine("[XUAT332] LỖI: 3 cột chưa nằm liền trước Lô"); Environment.ExitCode = 1; }
+                    }
                     Snap(main, "26n-kiem-ke-sau-khi-xuat");
                 }
             }

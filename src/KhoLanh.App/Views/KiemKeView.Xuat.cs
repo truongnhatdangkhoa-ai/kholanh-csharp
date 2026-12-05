@@ -214,8 +214,9 @@ public sealed partial class KiemKeView
         var idx = Enumerable.Range(0, a.Rows.Count).Where(Keep).ToList();
         _xtShown = idx.Select(i => a.Rows[i]).ToList();
         _xtOrigin = idx.Select(i => i < a.Origin.Count ? a.Origin[i] : ("", 0)).ToList();
-        var cols = a.Columns.Select(c => { var x = c.Clone(); x.ReadOnly = true; if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
-        _xtm.Load(cols, _xtShown.Select(row => (string[])row.Clone()).ToList());
+        var ord = XuatOrder(a.Columns);
+        var cols = ord.Select(i => { var x = a.Columns[i].Clone(); x.ReadOnly = true; if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
+        _xtm.Load(cols, _xtShown.Select(row => ord.Select(i => i < row.Length ? row[i] : "").ToArray()).ToList());
         _xtg.Refresh();
         var nx = _xtShown.Count(row => XuatKk.IsXuat(a.Columns, row));
         _xtCap.Text = $"Bảng dữ liệu xuất  ·  {_xtShown.Count:#,0} dòng đã xuất  ·  {_xtPages.Count} trang kiểm kê";
@@ -225,6 +226,23 @@ public sealed partial class KiemKeView
         XuatSide(a, nx);
     }
     private List<(string PageId, int Row)> _xtOrigin = new();
+
+    /// <summary>Thứ tự cột hiển thị / xuất Excel: «Số lượng xuất», «Số lượng còn lại», «Tổng Net(kg) còn lại» nằm ngay trước cột «Lô» (chỉ đổi chỗ, giá trị giữ nguyên).</summary>
+    internal static int[] XuatOrder(IReadOnlyList<GridColumn> cols)
+    {
+        string F(int i) => GridFilter.Fold(cols[i].Header).Trim();
+        var all = Enumerable.Range(0, cols.Count).ToList();
+        int lo = all.FindIndex(i => F(i) == "lo");
+        var mv = new List<int>();
+        foreach (var pred in new Func<string, bool>[] { h => h == "so luong xuat", h => h == "so luong con lai", h => h.StartsWith("tong net") && h.Contains("con lai") })
+        { int i = all.FindIndex(x => pred(F(x))); if (i >= 0) mv.Add(i); }
+        if (lo < 0 || mv.Count == 0) return all.ToArray();
+        var rest = all.Where(i => !mv.Contains(i)).ToList();
+        rest.InsertRange(rest.IndexOf(lo), mv);
+        return rest.ToArray();
+    }
+    private static List<GridColumn> XuatPermute(IReadOnlyList<GridColumn> cols, int[] ord) => ord.Select(i => cols[i]).ToList();
+    private static IReadOnlyList<string> XuatPermute(string[] row, int[] ord) => ord.Select(i => i < row.Length ? row[i] : "").ToList();
 
     private double ColSum(EntryService.Aggregated a, Func<string, bool> head)
     {
@@ -453,8 +471,9 @@ public sealed partial class KiemKeView
             var kho = SoDoCore.KhoLabel(p.Kho);
             return level == 0 ? kho : level == 1 ? $"{kho} Khu {p.Khu}" : $"{kho} Khu {p.Khu} Day {SoDoCore.Two(p.D)}";
         }
-        if (level < 0) sheets.Add(("Dòng đã xuất", a.Columns, _xtShown.Select(r => (IReadOnlyList<string>)r).ToList()));
-        else foreach (var g in _xtShown.GroupBy(Key).OrderBy(g => g.Key, StringComparer.Ordinal)) sheets.Add((g.Key, a.Columns, g.Select(r => (IReadOnlyList<string>)r).ToList()));
+        var ord = XuatOrder(a.Columns); var ocols = XuatPermute(a.Columns, ord);
+        if (level < 0) sheets.Add(("Dòng đã xuất", ocols, _xtShown.Select(r => XuatPermute(r, ord)).ToList()));
+        else foreach (var g in _xtShown.GroupBy(Key).OrderBy(g => g.Key, StringComparer.Ordinal)) sheets.Add((g.Key, ocols, g.Select(r => XuatPermute(r, ord)).ToList()));
         var tt = XuatSheetTomTat(_xtShown.Count, loc); sheets.Add(("Tóm tắt đợt", tt.Cols, tt.Rows));
         var xx = XuatSheetXuat(); sheets.Add(("Đã xuất", xx.Cols, xx.Rows));
         if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportSheets(path, sheets)))) Ui.Exported(this, path);
