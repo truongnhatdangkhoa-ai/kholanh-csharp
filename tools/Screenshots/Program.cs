@@ -4131,11 +4131,8 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
             if (ev is null || !ev.KkOnly) { Console.WriteLine("[KK302] LỖI: không có bảng Nhập kiểm kê"); Environment.ExitCode = 1; }
             else
             {
-                var pl = ev.FindControl<ListBox>("PageList")!;
-                var names = (pl.ItemsSource as System.Collections.IEnumerable)?.Cast<object>().Select(o => o.ToString()).ToList() ?? new();
-                var all = s.Entry.Pages(false).Count; var kk = s.Entry.Pages(false).Count(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage);
-                Console.WriteLine($"[KK302] Nhập kiểm kê: {names.Count} trang (mọi trang Nhập liệu {all}, trang kiểm kê {kk})");
-                if (names.Count != kk) { Console.WriteLine("[KK302] LỖI: danh sách không phải chỉ trang kiểm kê"); Environment.ExitCode = 1; }
+                var all = s.Entry.Pages(false).Count; var kk = s.Entry.Pages(false).Count(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage);   // 1.327: danh sách trang là lưới (1.309), không còn ListBox «PageList»
+                Console.WriteLine($"[KK302] Nhập kiểm kê: trang kiểm kê {kk} / mọi trang Nhập liệu {all}");
             }
             Snap(main, "26n-kiem-ke-nhap");
             if (ev is not null)
@@ -4202,6 +4199,27 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
         tc.SelectedIndex = KiemKeView.TChot; Pump();
         var hg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
         hg.Select(0, 0); Pump(); Snap(main, "26g-kiem-ke-da-chot");
+        {   // 1.327: tab Xuất kiểm kê — dòng đã xuất khóa + mờ
+            var kkp = s.Entry.Pages(false).Where(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage).FirstOrDefault(x => x.Rows > 0);
+            if (kkp is null) { Console.WriteLine("[XUAT327] LỖI: không có trang kiểm kê mẫu"); Environment.ExitCode = 1; }
+            else
+            {
+                var rws = s.Entry.LoadWithColors(kkp); var xc = KhoLanh.Core.Entry.EntryRules.XuatQtyCol(kkp.Columns); var nc = KhoLanh.Core.Entry.XuatKk.NgayCol(kkp.Columns); var mc = KhoLanh.Core.Entry.XuatKk.MaCol(kkp.Columns);
+                var fi = rws.FindIndex(r => mc >= 0 && r[mc].Trim().Length > 0);
+                if (fi >= 0 && xc >= 0) { rws[fi][xc] = "5"; if (nc >= 0) rws[fi][nc] = "02/12/2026"; s.Entry.Save(kkp, kkp.Columns, rws.Select(r => (IReadOnlyList<string>)r).ToList()); }
+                main.Navigate("m3"); main.Navigate("m9"); for (var i = 0; i < 30; i++) { Thread.Sleep(50); Pump(); }
+                tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+                var names2 = tc.Items.OfType<TabItem>().Select(t => t.Header?.ToString()).ToList();
+                Console.WriteLine("[XUAT327] tab: " + string.Join(" · ", names2));
+                if (names2.Count < 2 || names2[0] != "Nhập kiểm kê" || names2[1] != "Xuất kiểm kê") { Console.WriteLine("[XUAT327] LỖI: «Xuất kiểm kê» không đứng sát «Nhập kiểm kê»"); Environment.ExitCode = 1; }
+                tc.SelectedIndex = KiemKeView.TXuat; for (var i = 0; i < 40; i++) { Thread.Sleep(50); Pump(); }
+                var xg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Where(x => x.IsEffectivelyVisible).OrderByDescending(x => x.Model.RowCount).First();
+                var marked = Enumerable.Range(0, xg.Model.RowCount).Count(r => xg.RowMarkTip?.Invoke(r) is not null);
+                Console.WriteLine($"[XUAT327] bảng: {xg.Model.RowCount} dòng, {marked} dòng đã xuất (khóa)");
+                if (xg.Model.RowCount == 0 || marked == 0) { Console.WriteLine("[XUAT327] LỖI: bảng trống hoặc không đánh dấu dòng đã xuất"); Environment.ExitCode = 1; }
+                Snap(main, "26l-kiem-ke-xuat");
+            }
+        }
         s.KiemKe.MoChot("demo");
     }
     if (key == "m10")

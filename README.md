@@ -335,4 +335,5 @@ dotnet run --project tools/Screenshots -- docs/anh
 
 Mỗi lần đẩy lên nhánh `main`, GitHub Actions tự chạy kiểm thử và đóng gói `KhoLanh.exe`. Gắn tag `v1.0.0` để tạo bản phát hành.
 | Bản 1.328 | **Trung tâm đồng bộ chuyển vào Trợ lý hệ thống** (tab «Đồng bộ»); thanh menu trên cùng bỏ nhãn trạng thái đồng bộ và biểu tượng kiểm tra cập nhật (đã có trong menu tài khoản); nút Trợ lý hiện số cảnh báo + xung đột đồng bộ (Quản trị). |
+| Bản 1.327 | **Kiểm kê › tab «Xuất kiểm kê»** (sau Nhập kiểm kê): xuất bảng dữ liệu từ lúc bắt đầu kiểm kê đến lúc chốt (hoặc bản tạm tính khi chưa chốt), lọc Kho / Khu / Dãy, kiểm tra trước khi xuất, Excel 3 sheet; **dòng đã xuất bị khóa + làm mờ** (nút «Hoàn xuất» cần lý do, ghi nhật ký), cảnh báo khi xóa trang có dòng đã xuất; Chốt kỳ lưu danh sách dòng đã xuất (`CS_ChotXuat`). |
 | Bản 1.326 | **.NET 10 LTS**; bảng module lưu **theo dòng** (có sao lưu `truoc-chuan-hoa_*.db`, tự chuyển 1 lần); nhãn **trạng thái đồng bộ 5 mức** + Trung tâm đồng bộ (bấm nhãn LAN); **Màn hình kho** (F10 / nút ⛶, chữ lớn, nhớ theo máy). Cả 3 máy cần cùng bản. |

@@ -91,8 +91,9 @@ public partial class EntryView : UserControl, IPage
         // 1.116: ô đã tự điền (Tên / Size / Trọng lượng / Ngày / Đặc tính…) khóa tạm — nhấn đúp mới sửa, chữ xám nhạt để nhận ra
         _grid.SoftLock = (r, c) => c < _model.ColCount && IsAutoCol(_model.Columns[c]) && _model.Get(r, c).Trim().Length > 0;
         _grid.CellForeground = CellFg;
-        _grid.SoftLockHit += () => { StatusText.Text = "Ô tự điền đang khóa — nhấn đúp để sửa."; StatusText.Foreground = AppTheme.Brush("#9A5B00"); };
+        _grid.SoftLockHit += () => { StatusText.Text = XuatRow(_grid.Row) ? "Dòng đã xuất bị khóa — bấm «Hoàn xuất» để sửa." : "Ô tự điền đang khóa — nhấn đúp để sửa."; StatusText.Foreground = AppTheme.Brush("#9A5B00"); };
         _model.Derive = DeriveCells;
+        InitXuat();
         InitKkCheck();
         _grid.AddMenuItems(ColorMenu());
         BuildExtraMenu();
@@ -484,6 +485,7 @@ public partial class EntryView : UserControl, IPage
         {   // 1.117: xóa / xóa hẳn các trang đã tích
             var names = string.Join(", ", many.Take(5).Select(i => "“" + i.Name + "”")) + (many.Count > 5 ? $" và {many.Count - 5} trang khác" : "");
             var m = forever ? $"Xóa hẳn {many.Count} trang: {names}? Không khôi phục được (trừ từ file sao lưu)." : $"Đưa {many.Count} trang vào thùng rác: {names}? Khôi phục lại được.";
+            m += await XuatWarnAsync(many.Select(i => i.Page.Id));   // 1.327
             if (!await Ui.Confirm(this, m, "Xóa trang", forever ? "Xóa hẳn" : "Xóa")) return;
             var ids = many.Select(i => i.Page.Id).ToList();
             if (!forever && _dirty && _page is not null && ids.Contains(_page.Id)) await SaveAsync(quiet: true);
@@ -495,6 +497,7 @@ public partial class EntryView : UserControl, IPage
         }
         if (_page is null) return;
         var msg = forever ? $"Xóa hẳn trang “{_page.Name}”? Không khôi phục được (trừ từ file sao lưu)." : $"Đưa trang “{_page.Name}” vào thùng rác? Khôi phục lại được.";
+        msg += await XuatWarnAsync(new[] { _page.Id });   // 1.327
         if (!await Ui.Confirm(this, msg, "Xóa trang", forever ? "Xóa hẳn" : "Xóa")) return;
         if (!forever && _dirty) await SaveAsync(quiet: true);
         if (!await Ui.Run(this, () => Svc.Delete(_page.Id, forever))) return;
@@ -789,7 +792,9 @@ public partial class EntryView : UserControl, IPage
     {
         var list = cols.Select(c => { var x = c.Clone(); x.ReadOnly = c.Formula.Length > 0 || c.Key == EntryService.GopKey; if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
         list.Add(new GridColumn(EntryService.ColorKey, "", 0) { ReadOnly = true });
+        _xX = -2;
         _model.Load(list, rows);
+        HoanXuatButton.IsVisible = Svc.CanEdit && EntryRules.XuatQtyCol(list) >= 0 && XuatKk.MaCol(list) >= 0;
     }
 
     /// <summary>Cột của trang (không gồm cột ẩn màu ô).</summary>
@@ -883,6 +888,7 @@ public partial class EntryView : UserControl, IPage
     private IBrush? CellBg(int r, int c)
     {
         if (c >= _model.ColCount) return null;
+        if (XuatRow(r)) return XuatBg;   // 1.327
         var col = _model.Columns[c];
         var bg = _model.Get(r, ColorCol);
         if (bg.Length > 0 && CellColors.Codes(bg).TryGetValue(col.Key, out var code) && CellColors.Hex(code) is { } hex) return AppTheme.Brush(hex);
@@ -896,6 +902,7 @@ public partial class EntryView : UserControl, IPage
     private IBrush? CellFg(int r, int c)
     {
         if (c >= _model.ColCount || r >= _model.RowCount) return null;
+        if (XuatRow(r)) return XuatFg;   // 1.327
         var col = _model.Columns[c];
         var bg = _model.Get(r, ColorCol);
         if (bg.Length > 0 && CellColors.FgHex(bg, col.Key) is { } hex) return AppTheme.Brush(hex);
