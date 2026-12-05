@@ -4265,10 +4265,22 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                 {
                     pg.Model.SetCells(new[] { (r0, 4, pg.CheckFill?.Invoke(r0) ?? "1") }); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
                     Snap(pw, "26m-kiem-ke-chon-dong-xuat");
-                    var go = pw.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Xuất"));
+                    var go = pw.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Đưa"));
                     go.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                     for (var i = 0; i < 80 && !task.IsCompleted; i++) { Thread.Sleep(50); Pump(); }
                     for (var i = 0; i < 40; i++) { Thread.Sleep(50); Pump(); }
+                    {   // 1.339: dòng vừa chọn vào tab «Chờ xử lý» (chưa trừ kiểm kê); xác nhận xuất → sang «Đã xuất»
+                        var chos = s.Entry.ChoList();
+                        var chg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Where(x => x.IsEffectivelyVisible).OrderByDescending(x => x.Model.RowCount).First();
+                        Console.WriteLine($"[CHO339] Chờ xử lý: {chos.Count} khoản, bảng hiện {chg.Model.RowCount} dòng, chưa xuất: {s.Entry.XuatList(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage).Count} dòng đã xuất");
+                        if (chos.Count != 1 || chg.Model.RowCount != 1) { Console.WriteLine("[CHO339] LỖI: dòng không vào Chờ xử lý"); Environment.ExitCode = 1; }
+                        Snap(main, "26n-kiem-ke-cho-xu-ly");
+                        var xr = s.Entry.XacNhanXuat(chos.Select(c => (c.Item.Id, 0.0)), "05/12/2026");
+                        if (xr.Rows != 1 || s.Entry.ChoList().Count != 0) { Console.WriteLine("[CHO339] LỖI: xác nhận xuất không chuyển khoản chờ"); Environment.ExitCode = 1; }
+                        kv.ReopenForTest(); for (var i = 0; i < 40; i++) { Thread.Sleep(50); Pump(); }
+                        var seg = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Đã xuất"));
+                        seg.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
+                    }
                     var after = Rows();
                     Console.WriteLine($"[XUAT331] bảng xuất: {before} → {after} dòng sau khi xuất 1 dòng");
                     if (after != before + 1) { Console.WriteLine("[XUAT331] LỖI: dòng vừa xuất không hiện ở bảng xuất"); Environment.ExitCode = 1; }

@@ -17,7 +17,7 @@ namespace KhoLanh.Core.Entry;
 ///  - sheet "Mau": các mẫu do người dùng lưu.
 /// Mỗi trang là một sheet riêng nên hai máy sửa hai trang khác nhau không đụng nhau.
 /// </summary>
-public sealed class EntryService
+public sealed partial class EntryService
 {
     public const string Db = "nhap-lieu", PermKey = "m6";
     private const string ListSheet = "DanhSach", TplSheet = "Mau";
@@ -681,6 +681,8 @@ public sealed class EntryService
         public List<(string PageId, int Row)> Origin { get; init; } = new();
         /// <summary>Số vị trí trùng giữa các trang khác nhau (0 = không có cột cảnh báo).</summary>
         public int DupPositions { get; init; }
+        /// <summary>1.339: số lượng đang CHỜ XỬ LÝ (hàng đã hạ, chưa xuất) của từng dòng (song song <see cref="Rows"/>; 0 = không chờ).</summary>
+        public List<double> Cho { get; init; } = new();
     }
     public const string SrcCol = "_trang", WarnCol = "_canhbao";
 
@@ -694,10 +696,12 @@ public sealed class EntryService
         Require(Perm.View);
         var pages = Pages(false).Where(p => only is null || only(p)).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ToList();
         var live = pages.Select(p => p.Id).ToHashSet();
+        var choRaw = ChoRaw();
         var result = new List<Aggregated>();
         foreach (var g in pages.GroupBy(p => p.Template))
         {
             var cols = new List<GridColumn>(); var rows = new List<(Dictionary<int, string> cells, string src, string pid, int ri)>(); var used = 0;
+            var choAt = new Dictionary<(string, int), double>();
             foreach (var p in g)
             {
                 var gopIdx = p.Columns.FindIndex(c => c.Key == GopKey);
@@ -712,7 +716,10 @@ public sealed class EntryService
                 }
                 var any = false;
                 var ri = -1;
-                foreach (var r in LoadWithColors(p))
+                var pdata = LoadWithColors(p);
+                foreach (var ci in choRaw.Where(c => c.PageId == p.Id))   // 1.339: khoản Chờ xử lý còn khớp dòng nào
+                { var cr = ChoFindRow(p.Columns, pdata, ci); if (cr >= 0) choAt[(p.Id, cr)] = choAt.GetValueOrDefault((p.Id, cr)) + ci.Sl; }
+                foreach (var r in pdata)
                 {
                     ri++;
                     if (r.Take(p.Columns.Count).All(string.IsNullOrWhiteSpace)) continue;
@@ -750,7 +757,7 @@ public sealed class EntryService
                 var cXuat = ColOf(h => h.Contains("số lượng xuất") || h.Contains("sl xuất"));
                 bool Num0(string t, bool pos) => decimal.TryParse(t.Trim().Replace(",", ""), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var q) && (pos ? q > 0 : q <= 0);
                 // 1.322: Số lượng xuất đã nhập tay (> 0) → vị trí đó đã xuất → KHÔNG tính trùng (không xét ngày). Còn lại = 0 khi Số lượng trống không nói lên gì nên không dùng riêng
-                bool Gone(int i, int j) => cXuat >= 0 && Num0(Cell(i, cXuat), true);
+                bool Gone(int i, int j) => (cXuat >= 0 && Num0(Cell(i, cXuat), true)) || choAt.GetValueOrDefault((rows[i].pid, rows[i].ri)) > 0;   // 1.339: hàng đã hạ chờ xử lý = kệ cũ coi như trống
                 bool Clash(int i, int j) => rows[i].pid != rows[j].pid && !Gone(i, j) && !Gone(j, i);
                 var byPos = Enumerable.Range(0, data.Count).Where(i => Key(data[i]).Length > 0 && (maI < 0 || !string.IsNullOrWhiteSpace(data[i][maI]))).GroupBy(i => Key(data[i]))
                     .Select(gp => gp.Where(i => gp.Any(j => Clash(i, j))).ToList()).Where(l => l.Count > 0).ToList();
@@ -764,7 +771,7 @@ public sealed class EntryService
             // 1.317: «Trang nguồn» chuyển xuống CUỐI bảng
             outCols.Add(outCols[0]); outCols.RemoveAt(0);
             data = data.Select(r => { var nr = new string[r.Length]; Array.Copy(r, 1, nr, 0, r.Length - 1); nr[^1] = r[0]; return nr; }).ToList();
-            result.Add(new Aggregated(g.Key, outCols, data, used) { Origin = rows.Select(x => (x.pid, x.ri)).ToList(), DupPositions = dups });
+            result.Add(new Aggregated(g.Key, outCols, data, used) { Origin = rows.Select(x => (x.pid, x.ri)).ToList(), DupPositions = dups, Cho = rows.Select(x => choAt.GetValueOrDefault((x.pid, x.ri))).ToList() });
         }
         return result;
     }
