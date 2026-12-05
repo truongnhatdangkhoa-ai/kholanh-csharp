@@ -551,6 +551,13 @@ public sealed partial class LanService : ISheetSource, IDisposable
     /// <param name="netIp">Khác null = yêu cầu đến qua đường hầm Internet (giá trị = IP công khai của máy con, có thể trống).</param>
     public JsonObject Handle(JsonObject req, string remote = "", string? netIp = null)
     {
+        var res = HandleCore(req, remote, netIp);
+        if (!NoPatches && res["proto"] is null) res["proto"] = ProtoRows;   // 1.331: báo máy gọi biết máy này hiểu «gói dòng»
+        return res;
+    }
+
+    private JsonObject HandleCore(JsonObject req, string remote, string? netIp)
+    {
         if (req["k"]?.ToString() != _key) return Err("Sai mã LAN.");
         var op = req["op"]?.ToString() ?? "";
         var from = req["m"]?.ToString() ?? "";
@@ -603,6 +610,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
                 var db = req["db"]!.ToString(); var sheet = req["sheet"]!.ToString();
                 RequireRemote(user, db, write: false);
                 var (json, v) = _store.ReadVersioned(db, sheet);
+                if (ReadPatch(req, db, sheet, json, v) is { } light) return light;   // 1.331: «không đổi» hoặc gói dòng thay cho cả bảng
                 return new JsonObject { ["ok"] = true, ["data"] = json, ["v"] = v };
             }
             case "list":
@@ -620,7 +628,8 @@ public sealed partial class LanService : ISheetSource, IDisposable
                 var opId = req["opId"]?.ToString() ?? "";
                 lock (_dataLock)
                 {
-                    if (opId.Length > 0 && Applied(opId)) return Versions(db, sheets.Keys);
+                    if (opId.Length > 0 && Applied(opId)) return Versions(db, sheets.Keys.Concat((req["wp"] as JsonObject)?.Select(p => p.Key) ?? Array.Empty<string>()).Distinct());
+                    if (WritePatches(req, db, sheets) is { } need) return need;   // 1.331: ghép gói dòng của máy con; lệch → xin cả bảng
                     try
                     {
                         var vers = _store.WriteRaw(db, sheets, exp, user);
@@ -642,7 +651,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
                 var res = new JsonObject
                 {
                     ["ok"] = true, ["seq"] = seq, ["epoch"] = Epoch, ["epochStart"] = _epochStart,
-                    ["items"] = new JsonArray(items.Select(r => (JsonNode)new JsonObject { ["db"] = r.DbKey, ["sheet"] = r.Sheet, ["v"] = r.Version, ["data"] = r.Data }).ToArray()),
+                    ["items"] = new JsonArray(items.Select(r => ChangeItem(r, since, ClientPx(req))).ToArray()),
                     ["nodes"] = NodesInfo(),
                 };
                 // Trả vai cho máy chủ chính khi nó đã chép đủ và không ai đang ghi.
@@ -740,6 +749,16 @@ public sealed partial class LanService : ISheetSource, IDisposable
         lock (_dataLock)
         {
             if (opId.Length > 0 && Applied(opId)) return R("trung");
+            // 1.331: mục sổ chờ dạng «gói dòng» (không kèm cả bảng): dựng lại bản gốc của máy con + bản máy con từ gói, kiểm băm; không dựng được → xin gửi đủ
+            if (it["dp"] is JsonArray dp)
+            {
+                var (c0, v0) = _store.ReadVersioned(db, sheet);
+                var b0 = Exists(db, sheet) && v0 == bv ? c0 : _store.DataAtOrBefore(db, sheet, bv);
+                var bh = it["bh"]?.ToString() ?? "";
+                var d2 = b0 is not null && RowPatch.Hash(b0) == bh ? RowPatch.ApplyChecked(b0, bh, dp, it["dh"]?.ToString() ?? "") : null;
+                if (d2 is null) return R("can-day-du", "không dựng lại được từ gói dòng");
+                bd = b0; d = d2;
+            }
             // Lần gửi trước của chính mục này đã được áp (máy con không nhận được trả lời) → bản gốc đúng là nội dung lần đó.
             if (it["prev"] is JsonArray prev)
                 foreach (var po in prev.OfType<JsonObject>().Reverse())
@@ -832,7 +851,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         {
             ["k"] = _key, ["op"] = op, ["m"] = MachineId, ["mn"] = MachineName, ["r"] = Role, ["u"] = _session.Username,
             ["a"] = Capable ? new JsonArray(MyAddrs().Select(a => (JsonNode)a).ToArray()) : null, ["pend"] = PendingCount(),
-            ["ep"] = Math.Max(Epoch, _maxSeenEpoch),
+            ["ep"] = Math.Max(Epoch, _maxSeenEpoch), ["px"] = ProtoRows,
         };
     }
 
@@ -848,7 +867,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         var order = _goodEp.TryGetValue(key, out var good) && n.Addrs.Contains(good) ? n.Addrs.OrderBy(a => a == good ? 0 : 1).ToList() : n.Addrs;
         foreach (var ep in order)
         {
-            try { var r = await Conn(ep).CallAsync(req, timeout, ct); _goodEp[key] = ep; _epErr.TryRemove(ep, out _); return r; }
+            try { var r = await Conn(ep).CallAsync(req, timeout, ct); _goodEp[key] = ep; _epErr.TryRemove(ep, out _); _serverProto = r["proto"]?.GetValue<int>() ?? 1; return r; }
             catch (LanUnreachableException e) { last = e; _epErr[ep] = e.InnerException?.Message ?? e.Message; }
         }
         throw last ?? new LanUnreachableException("Không có địa chỉ.");
@@ -1075,6 +1094,23 @@ public sealed partial class LanService : ISheetSource, IDisposable
         Learn(r["nodes"] as JsonArray);
         if (TestAfterPullResponse is { } hook) await hook();
         var seq = r["seq"]!.GetValue<long>();
+        // 1.331: mục nhận dạng «gói dòng» → ghép với bản đang có (kiểm băm); không khớp thì xin cả bảng (như trước 1.331)
+        var resolved = new Dictionary<string, (string? Data, long V)>();
+        try
+        {
+            foreach (var it in (r["items"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Where(i => i["patch"] is JsonObject))
+            {
+                var db = it["db"]!.ToString(); var sheet = it["sheet"]!.ToString(); var pt = (JsonObject)it["patch"]!;
+                var data = RowPatch.ApplyChecked(_store.ReadVersioned(db, sheet).Json, pt["bh"]?.ToString() ?? "", pt["ops"] as JsonArray, pt["dh"]?.ToString() ?? "");
+                if (data is not null) { resolved[db + "/" + sheet] = (data, it["v"]!.GetValue<long>()); Interlocked.Increment(ref _patchesIn); continue; }
+                Interlocked.Increment(ref _patchFallbacks);
+                var rq = Req("read"); rq["db"] = db; rq["sheet"] = sheet;
+                var rr = await CallNode(n, rq, TimeSpan.FromSeconds(60), ct);
+                if (rr["ok"]?.GetValue<bool>() != true) { LastSync = "Nhận thay đổi lỗi: " + rr["error"]; Raise(); return; }
+                resolved[db + "/" + sheet] = (rr["data"]!.ToString(), rr["v"]!.GetValue<long>());
+            }
+        }
+        catch (LanUnreachableException) { GoOffline(); return; }
         lock (_dataLock)
         {
             var pending = PendingKeys();
@@ -1086,6 +1122,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
                 var db = it["db"]!.ToString(); var sheet = it["sheet"]!.ToString();
                 got.Add(db + "/" + sheet);
                 if (Keep(db + "/" + sheet)) continue;
+                if (resolved.TryGetValue(db + "/" + sheet, out var rs)) { _store.SetExact(db, sheet, rs.Data, rs.V); continue; }
                 _store.SetExact(db, sheet, it["data"]?.ToString(), it["v"]!.GetValue<long>());
             }
             // Tải lại toàn bộ: bảng cục bộ không có trên máy chủ thì xóa — TRỪ bảng có phiên bản mới hơn mốc máy chủ vừa báo
@@ -1292,6 +1329,14 @@ public sealed partial class LanService : ISheetSource, IDisposable
         return res;
     }
 
+    private static JsonObject ItemOf((string db_key, string sheet, string op_id, string? data, long base_version, string? base_data, string username, string prev_ops) p, bool patch)
+    {
+        var o = ItemOf(p);
+        if (patch && p.base_version >= 0 && p.base_data is not null && p.data is not null && RowPatch.Diff(p.base_data, p.data) is { } d)
+        { o.Remove("bd"); o.Remove("d"); o["bh"] = d.Bh; o["dh"] = d.Dh; o["dp"] = d.Ops; }
+        return o;
+    }
+
     private static JsonObject ItemOf((string db_key, string sheet, string op_id, string? data, long base_version, string? base_data, string username, string prev_ops) p)
     {
         var o = new JsonObject { ["op"] = p.op_id, ["db"] = p.db_key, ["sheet"] = p.sheet, ["bv"] = p.base_version, ["bd"] = p.base_data, ["d"] = p.data, ["u"] = p.username };
@@ -1329,17 +1374,28 @@ public sealed partial class LanService : ISheetSource, IDisposable
         if (_server is not { } n) return;
         var rows = Batch(PendingRows());
         if (rows.Count == 0) return;
-        var req = Req("sync");
-        req["items"] = new JsonArray(rows.Select(p => (JsonNode)ItemOf(p)).ToArray());
         MarkSent(rows.Select(p => p.op_id));
-        JsonObject r;
-        try { r = await CallNode(n, req, TimeSpan.FromSeconds(120), ct); }
-        catch (LanUnreachableException) { GoOffline(); return; }
-        if (r["ok"]?.GetValue<bool>() != true) { if (r["notServing"]?.GetValue<bool>() == true) GoOffline(); else LastSync = "Gửi sổ chờ lỗi: " + r["error"]; Raise(); return; }
-        Learn(r["nodes"] as JsonArray);
+        var results = new List<JsonObject>();
+        // 1.331: bảng lớn gửi dạng «gói dòng» (so với bản gốc của mục chờ); máy chủ không dựng lại được → gửi lại các mục đó đủ cả bảng
+        for (var pass = 0; pass < 2 && rows.Count > 0; pass++)
+        {
+            var usePatch = pass == 0 && _serverProto >= ProtoRows;
+            var req = Req("sync");
+            req["items"] = new JsonArray(rows.Select(p => (JsonNode)ItemOf(p, usePatch)).ToArray());
+            JsonObject r;
+            try { r = await CallNode(n, req, TimeSpan.FromSeconds(120), ct); }
+            catch (LanUnreachableException) { GoOffline(); return; }
+            if (r["ok"]?.GetValue<bool>() != true) { if (r["notServing"]?.GetValue<bool>() == true) GoOffline(); else LastSync = "Gửi sổ chờ lỗi: " + r["error"]; Raise(); return; }
+            Learn(r["nodes"] as JsonArray);
+            var got = (r["results"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList();
+            var redo = got.Where(x => x["st"]?.ToString() == "can-day-du").Select(x => x["op"]?.ToString()).ToHashSet();
+            results.AddRange(got.Where(x => !redo.Contains(x["op"]?.ToString())));
+            if (redo.Count > 0) Interlocked.Add(ref _patchFallbacks, redo.Count);
+            rows = rows.Where(p => redo.Contains(p.op_id)).ToList();
+        }
         int ok = 0, merged = 0, conflict = 0, err = 0;
         var errors = new List<string>();
-        foreach (var it in (r["results"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+        foreach (var it in results)
         {
             var st = it["st"]?.ToString();
             if (st == "loi") { err++; errors.Add($"{it["sheet"]}: {it["note"]}"); continue; } // giữ trong sổ chờ
@@ -1387,8 +1443,23 @@ public sealed partial class LanService : ISheetSource, IDisposable
         try
         {
             var req = Req("read"); req["db"] = dbKey; req["sheet"] = sheet;
+            // 1.331: bảng lớn đã có trên máy → báo phiên bản + băm đang có; máy chủ trả «không đổi» / gói dòng thay vì cả bảng
+            string? local = null; long lv = 0;
+            if (_serverProto >= ProtoRows && Exists(dbKey, sheet))
+            {
+                (local, lv) = _store.ReadVersioned(dbKey, sheet);
+                if (local.Length >= RowPatch.MinChars && RowPatch.Hash(local) is { } lh) { req["hv"] = lv; req["hh"] = lh; } else local = null;
+            }
             var r = CallServer(req);
             if (r["ok"]?.GetValue<bool>() != true) throw new BusinessException(r["error"]?.ToString() ?? "Máy chủ báo lỗi.");
+            if (local is not null && (r["same"]?.GetValue<bool>() == true || r["patch"] is JsonObject))
+            {
+                string? got = null;
+                if (r["same"]?.GetValue<bool>() == true) got = local;
+                else { var pt = (JsonObject)r["patch"]!; got = RowPatch.ApplyChecked(local, pt["bh"]?.ToString() ?? "", pt["ops"] as JsonArray, pt["dh"]?.ToString() ?? ""); }
+                if (got is not null) r = new JsonObject { ["ok"] = true, ["data"] = got, ["v"] = r["v"]!.GetValue<long>() };
+                else { Interlocked.Increment(ref _patchFallbacks); req.Remove("hv"); req.Remove("hh"); r = CallServer(req); if (r["ok"]?.GetValue<bool>() != true) throw new BusinessException(r["error"]?.ToString() ?? "Máy chủ báo lỗi."); }
+            }
             var data = r["data"]!.ToString(); var v = r["v"]!.GetValue<long>();
             lock (_dataLock)
                 if (!HasPending(dbKey, sheet)) { _store.SetExact(dbKey, sheet, v == 0 && data == "[]" && !Exists(dbKey, sheet) ? null : data, v); Touch(dbKey, sheet); }
@@ -1449,9 +1520,28 @@ public sealed partial class LanService : ISheetSource, IDisposable
             try
             {
                 var req = Req("write"); req["db"] = dbKey; req["opId"] = Guid.NewGuid().ToString("N");
-                req["sheets"] = new JsonObject(raw.Select(p => KeyValuePair.Create(p.Key, p.Value is null ? null : JsonNode.Parse(p.Value))));
-                req["exp"] = new JsonObject(Exp().Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
+                var exp = Exp();
+                req["exp"] = new JsonObject(exp.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
+                // 1.331: bảng lớn → chỉ gửi các dòng đổi so với bản đang có (đúng phiên bản máy chủ đã đọc); lệch thì máy chủ báo «need» và gửi lại cả bảng
+                var wp = new JsonObject(); var full = new Dictionary<string, string?>(raw);
+                if (_serverProto >= ProtoRows)
+                    foreach (var (s, data) in raw)
+                    {
+                        if (data is null || data.Length < RowPatch.MinChars || !exp.TryGetValue(s, out var ev) || !Exists(dbKey, s)) continue;
+                        var (loc, lv) = _store.ReadVersioned(dbKey, s);
+                        if (lv != ev || RowPatch.Diff(loc, data) is not { } d) continue;
+                        wp[s] = new JsonObject { ["bv"] = lv, ["bh"] = d.Bh, ["dh"] = d.Dh, ["ops"] = d.Ops };
+                        full.Remove(s);
+                    }
+                req["sheets"] = new JsonObject(full.Select(p => KeyValuePair.Create(p.Key, p.Value is null ? null : JsonNode.Parse(p.Value))));
+                if (wp.Count > 0) req["wp"] = wp;
                 var r = CallServer(req);
+                if (wp.Count > 0 && r["ok"]?.GetValue<bool>() != true && r["need"] is JsonArray)
+                {
+                    Interlocked.Increment(ref _patchFallbacks);
+                    req.Remove("wp"); req["sheets"] = new JsonObject(raw.Select(p => KeyValuePair.Create(p.Key, p.Value is null ? null : JsonNode.Parse(p.Value))));
+                    r = CallServer(req);
+                }
                 if (r["ok"]?.GetValue<bool>() == true)
                 {
                     lock (_dataLock)
