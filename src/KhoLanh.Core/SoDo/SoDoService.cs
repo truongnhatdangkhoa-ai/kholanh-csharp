@@ -169,8 +169,8 @@ public sealed class SoDoService
         RefreshQcKien();
         return SoDoCore.KienOf(sl, _qcKien.GetValueOrDefault(KeyMa(ma)));
     }
-    /// <summary>1.321: chữ «(24 kiện)» / «(4 kiện + 3 gói)» ghi thêm sau số lượng của mã dạng gói; mã kiện / chưa khai quy cách → "".</summary>
-    public string KienText(string ma, double sl) { RefreshQcKien(); return SoDoCore.KienText(sl, _qcKien.GetValueOrDefault(KeyMa(ma))); }
+    /// <summary>1.338: chỉ mã Thành phẩm tạm (tính gói) mới có chữ; mã kiện / phân loại khác → "". 1.321: chữ «(24 kiện)» / «(4 kiện + 3 gói)» ghi thêm sau số lượng của mã dạng gói; mã kiện / chưa khai quy cách → "".</summary>
+    public string KienText(string ma, double sl) { RefreshQcKien(); if (TamKnown && !TamSet.Contains(KeyMa(ma))) return ""; return SoDoCore.KienText(sl, _qcKien.GetValueOrDefault(KeyMa(ma))); }
     private void RefreshQcKien()
     {
         if ((DateTime.UtcNow - _qcAt).TotalSeconds > 20)

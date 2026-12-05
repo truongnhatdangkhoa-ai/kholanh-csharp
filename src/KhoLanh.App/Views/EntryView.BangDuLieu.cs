@@ -168,16 +168,18 @@ public partial class EntryView
         // 1.321: mã dạng gói (Quy cách ở Sơ đồ kho) ghi thêm số kiện sau Số lượng — «144 (24 kiện)»; chỉ HIỂN THỊ, giá trị lưu / cộng tổng vẫn là số gói
         var cSl = cols.FindIndex(x => x.Header.Trim().Equals("Số lượng", StringComparison.OrdinalIgnoreCase));
         var cMa = cols.FindIndex(x => x.Header.Trim().Equals("Mã hàng", StringComparison.OrdinalIgnoreCase));
-        _bdlGrid.Display = cSl < 0 || cMa < 0 ? null : (r, c, raw) =>
+        // 1.338: ô Số lượng giữ SỐ THUẦN (bôi đen tính tổng nhanh được); chữ kiện chỉ ở chú thích khi rê chuột, và chỉ cho mã gói (Thành phẩm tạm)
+        _bdlGrid.Display = null;
+        _bdlGrid.CellTip = cSl < 0 || cMa < 0 ? null : (r, c) =>
         {
-            if (c != cSl) return raw;
+            if (c != cSl) return null;
             try
             {
-                if (!double.TryParse(raw?.Trim().Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n)) return raw ?? "";
+                if (!double.TryParse(_bdlModel.Get(r, cSl)?.Trim().Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n)) return null;
                 var t = App.Services.SoDo.KienText(_bdlModel.Get(r, cMa) ?? "", n);
-                return t.Length == 0 ? raw ?? "" : raw + " " + t;
+                return t.Length == 0 ? null : $"{n:N0} gói {t}";
             }
-            catch { return raw ?? ""; }
+            catch { return null; }
         };
         BdlRefreshState();
         var warn = a.DupPositions > 0 ? $" · ⚠ {a.DupPositions} vị trí trùng giữa các trang (dòng vàng)" : "";
