@@ -66,6 +66,34 @@ public class XuatKiemKe327Tests : IDisposable
     }
 
     [Fact]
+    public void Chon_dong_xuat_ghi_SL_va_ngay_vao_trang_khoa_dong_va_bo_qua_dong_sai_331()
+    {
+        var e = _s.Entry;
+        var p = Page("T2", ("TG1.A.01.1.1", Ma1, "10", "", ""), ("TG1.A.01.1.2", Ma2, "6", "", ""), ("TG1.A.01.1.3", Ma1, "5", "2", "01/12/2026"), ("TG1.A.01.1.4", "", "4", "", ""));
+        Assert.Throws<BusinessException>(() => e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 0, "") }, " "));
+        var r = e.XuatDong(new[]
+        {
+            new EntryService.XuatItem(p.Id, 0, ""),        // xuất hết 10
+            new EntryService.XuatItem(p.Id, 1, "4"),       // xuất một phần
+            new EntryService.XuatItem(p.Id, 2, "1"),       // đã xuất → bỏ qua
+            new EntryService.XuatItem(p.Id, 3, "1"),       // không có mã → bỏ qua
+        }, "05/12/2026");
+        Assert.Equal(2, r.Rows); Assert.Equal(2, r.Skipped.Count);
+        var pg = e.Pages().Single(x => x.Id == p.Id);
+        int C(string h) => pg.Columns.FindIndex(c => c.Header == h);
+        var d = e.LoadWithColors(pg);
+        Assert.Equal(("10", "05/12/2026", "0"), (d[0][C("Số lượng xuất")], d[0][C("Ngày xuất")], d[0][C("Số lượng còn lại")]));
+        Assert.Equal(("4", "2"), (d[1][C("Số lượng xuất")], d[1][C("Số lượng còn lại")]));
+        Assert.Equal(3, e.XuatList(KiemKeService.IsKkPage).Count);   // 2 vừa xuất + 1 có sẵn
+        Assert.Equal(0, e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 0, "") }, "05/12/2026").Rows);   // xuất lại: khóa
+        Assert.Equal(0, e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 1, "") }, "05/12/2026").Rows);
+        Assert.Contains(_s.Audit.Recent(50), x => x.Action.Contains("xuất kiểm kê") && x.Detail.Contains("05/12/2026"));
+        var big = e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 3, "") }, "05/12/2026");
+        Assert.Equal(0, big.Rows);
+        Assert.Equal(2, e.HoanXuat(new[] { (p.Id, 0), (p.Id, 1) }, "nhầm"));   // Hoàn xuất vẫn dùng được
+    }
+
+    [Fact]
     public void Luoi_dong_bang_khoa_dong_nhung_cho_o_tu_dien_cung_lan_go()
     {
         var m = new GridModel();

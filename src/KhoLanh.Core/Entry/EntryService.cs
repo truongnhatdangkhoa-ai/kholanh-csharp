@@ -822,6 +822,50 @@ public sealed class EntryService
         return n;
     }
 
+    /// <summary>1.331: một dòng chọn xuất — mã trang, dòng (từ 0) trong trang, SL xuất ("" = xuất hết Số lượng của dòng).</summary>
+    public record XuatItem(string PageId, int Row, string Sl);
+    public record XuatResult(int Rows, List<string> Skipped);
+
+    /// <summary>
+    /// 1.331 «Chọn dòng xuất» ở tab Xuất kiểm kê: ghi Số lượng xuất + Ngày xuất vào đúng dòng của trang kiểm kê rồi lưu (công thức tính lại, dòng tự khóa như 1.327).
+    /// Bỏ qua (ghi vào <see cref="XuatResult.Skipped"/>) dòng đã xuất, thiếu Mã hàng, SL xuất ≤ 0 hoặc lớn hơn Số lượng. Một nhật ký cho cả lượt. Không đụng Tồn kho An An.
+    /// </summary>
+    public XuatResult XuatDong(IEnumerable<XuatItem> items, string ngay)
+    {
+        Require(Perm.Edit);
+        if (string.IsNullOrWhiteSpace(ngay)) throw new BusinessException("Cần nhập ngày xuất.");
+        var all = Pages(false).ToDictionary(p => p.Id);
+        var n = 0; var skipped = new List<string>(); var names = new List<string>(); var detail = new List<string>();
+        foreach (var g in items.GroupBy(i => i.PageId))
+        {
+            if (!all.TryGetValue(g.Key, out var p)) { skipped.Add($"Trang đã bị xóa ({g.Count()} dòng)"); continue; }
+            var cols = p.Columns; var x = EntryRules.XuatQtyCol(cols); var nx = XuatKk.NgayCol(cols); var ma = XuatKk.MaCol(cols); var vt = EntryRules.VtCol(cols);
+            var sc = cols.FindIndex(c => GridFilter.Fold(c.Header).Trim() == "so luong");
+            if (x < 0 || ma < 0) { skipped.Add($"{p.Name}: thiếu cột Số lượng xuất / Mã hàng"); continue; }
+            var data = LoadWithColors(p); var any = false;
+            foreach (var it in g.GroupBy(i => i.Row).Select(z => z.First()))
+            {
+                var ri = it.Row; var tag = $"{p.Name} #{ri + 1}";
+                if (ri < 0 || ri >= data.Count) { skipped.Add(tag + ": không còn dòng này"); continue; }
+                var row = data[ri];
+                if (XuatKk.IsXuat(cols, row)) { skipped.Add(tag + ": đã xuất"); continue; }
+                if (row[ma].Trim().Length == 0) { skipped.Add(tag + ": chưa có Mã hàng"); continue; }
+                var sl = (it.Sl ?? "").Trim();
+                if (sl.Length == 0 && sc >= 0) sl = row[sc].Trim();
+                if (!double.TryParse(sl.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var q) || q <= 0) { skipped.Add(tag + ": SL xuất không hợp lệ"); continue; }
+                if (sc >= 0 && double.TryParse(row[sc].Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var have) && q > have) { skipped.Add($"{tag}: SL xuất {sl} lớn hơn Số lượng {row[sc]}"); continue; }
+                row[x] = sl; if (nx >= 0) row[nx] = ngay.Trim();
+                detail.Add($"{p.Name} #{ri + 1} {(vt >= 0 ? row[vt] : "")} {row[ma]} SL xuất {sl}".Replace("  ", " ").Trim());
+                n++; any = true;
+            }
+            if (!any) continue;
+            Save(p, p.Columns, data.Select(r => (IReadOnlyList<string>)r).ToList());
+            names.Add(p.Name);
+        }
+        if (n > 0) _audit.Log(_session.Username, "Nhập liệu: xuất kiểm kê", $"{n} dòng ({string.Join(", ", names)}) ngày {ngay.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
+        return new XuatResult(n, skipped);
+    }
+
     /// <summary>Ghi nhật ký «hoàn xuất» khi giao diện đã tự xóa ô trong trang đang mở (trang lưu theo đường lưu thường).</summary>
     public void NoteHoanXuat(string pageName, int n, string lyDo, string detail)
     {

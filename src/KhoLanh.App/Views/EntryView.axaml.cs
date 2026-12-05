@@ -72,6 +72,13 @@ public partial class EntryView : UserControl, IPage
     /// <summary>Có lưu trang nào từ lần gọi <see cref="TakeSaved"/> trước (Kiểm kê biết để đọc lại số liệu).</summary>
     private bool _savedAny;
     public bool TakeSaved() { var x = _savedAny; _savedAny = false; return x; }
+    /// <summary>1.331: trang đang mở đã bị đổi từ nơi khác (Xuất kiểm kê ghi SL xuất / hoàn xuất) → đọc lại trang (không làm khi còn sửa dở).</summary>
+    public void ReopenCurrent()
+    {
+        if (_page is null || _dirty) return;
+        var id = _page.Id; ReloadList(id);
+        if (_items.FirstOrDefault(i => i.Page.Id == id) is { } it) Open(it.Page);
+    }
     /// <summary>Lưu trang đang sửa dở (nếu có).</summary>
     public async Task<bool> FlushAsync() => !_dirty || _model.ReadOnly || await SaveAsync(quiet: true);
     private EntryService.Template KkTpl() => Svc.Templates().FirstOrDefault(t => t.Id == "kiem-ke") ?? EntryService.BuiltIn[1];

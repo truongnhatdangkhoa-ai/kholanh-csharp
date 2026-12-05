@@ -4246,6 +4246,36 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
             }
         }
         s.KiemKe.MoChot("demo");
+        {   // 1.331: «Chọn dòng xuất…» — tích 1 dòng chưa xuất → Xuất → dòng hiện ở bảng xuất
+            main.Navigate("m3"); main.Navigate("m9"); for (var i = 0; i < 30; i++) { Thread.Sleep(50); Pump(); }
+            tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+            tc.SelectedIndex = KiemKeView.TXuat; for (var i = 0; i < 40; i++) { Thread.Sleep(50); Pump(); }
+            var kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
+            int Rows() => main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Where(x => x.IsEffectivelyVisible).OrderByDescending(x => x.Model.RowCount).First().Model.RowCount;
+            var before = Rows();
+            var task = kv.XuatPickForTest(); for (var i = 0; i < 30; i++) { Thread.Sleep(50); Pump(); }
+            var pw = kv.XuatPickerWindow;
+            if (pw is null) { Console.WriteLine("[XUAT331] LỖI: không mở được cửa sổ chọn dòng xuất"); Environment.ExitCode = 1; }
+            else
+            {
+                var pg = pw.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.Model.ColCount == 5);
+                var r0 = Enumerable.Range(0, pg.Model.RowCount).FirstOrDefault(i => pg.RowLocked?.Invoke(i) != true && pg.Model.Get(i, 1).Trim().Length > 0, -1);
+                if (r0 < 0) { Console.WriteLine("[XUAT331] LỖI: không có dòng chưa xuất để chọn"); Environment.ExitCode = 1; }
+                else
+                {
+                    pg.Model.SetCells(new[] { (r0, 4, pg.CheckFill?.Invoke(r0) ?? "1") }); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
+                    Snap(pw, "26m-kiem-ke-chon-dong-xuat");
+                    var go = pw.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Xuất"));
+                    go.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    for (var i = 0; i < 80 && !task.IsCompleted; i++) { Thread.Sleep(50); Pump(); }
+                    for (var i = 0; i < 40; i++) { Thread.Sleep(50); Pump(); }
+                    var after = Rows();
+                    Console.WriteLine($"[XUAT331] bảng xuất: {before} → {after} dòng sau khi xuất 1 dòng");
+                    if (after != before + 1) { Console.WriteLine("[XUAT331] LỖI: dòng vừa xuất không hiện ở bảng xuất"); Environment.ExitCode = 1; }
+                    Snap(main, "26n-kiem-ke-sau-khi-xuat");
+                }
+            }
+        }
     }
     if (key == "m10")
     {   // 1.51: ghi chú dài thu vào nút Hướng dẫn
