@@ -61,7 +61,7 @@ public sealed partial class KiemKeView
         _xtBtnPick.IsVisible = _xtBtnHoan.IsVisible = canEntry;
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
         TextBlock L(string t) => new() { Text = t, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var c in new Control[] { L("Đợt"), _xtDot, L("Từ"), _xtFrom, L("đến"), _xtTo, _xtTpl, _xtKho, _xtKhu, _xtDay }) bar.Children.Add(c);
+        foreach (var c in new Control[] { _xtTpl, _xtKho, _xtKhu, _xtDay }) bar.Children.Add(c);
         BuildChoUi(canEntry);
         bar.Children.Add(_xtSegDone); bar.Children.Add(_xtSegCho);
         bar.Children.Add(ToolRow.Gap());
@@ -182,7 +182,7 @@ public sealed partial class KiemKeView
         // dải trạng thái
         if (r is not null)
         {
-            _xtBanner.IsVisible = true;
+            _xtBanner.IsVisible = false; // 1.341: bỏ dải «Kỳ chưa chốt» / «đã chốt» (người dùng)
             if (r.Chot) { _xtBanner.Background = AppTheme.Brush("#E3F4EA"); _xtBannerText.Foreground = AppTheme.Brush("#1E7B4A"); _xtBannerText.Text = $"🔒 Kỳ kiểm kê đã chốt bản v{r.Ver} lúc {r.To:dd/MM/yyyy HH:mm} ({r.ChotBy}) — số liệu xuất là bản cuối."; }
             else { _xtBanner.Background = AppTheme.Brush("#FFF2D6"); _xtBannerText.Foreground = AppTheme.Brush("#9A5B00"); _xtBannerText.Text = "⚠ Kỳ chưa chốt — file xuất là BẢN TẠM TÍNH (tên file và sheet «Tóm tắt đợt» ghi «chưa chốt»). Số liệu có thể đổi khi còn nhập tiếp."; }
         }
