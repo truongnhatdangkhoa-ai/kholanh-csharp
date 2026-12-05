@@ -18,6 +18,8 @@ public partial class EntryView
     private TextBlock _bdlInfo = null!;
     private Button _bdlExport = null!;
     private List<EntryService.Aggregated> _bdl = new();
+    private List<double> _bdlCho = new();
+    private static readonly Avalonia.Media.IBrush BdlChoBg = AppTheme.Brush("#EEEBFC");
     private bool _bdlSync;
     private CheckBox _bdlOnly = null!, _bdlEdit = null!;
     private ComboBox _bdlKho = null!, _bdlKhu = null!, _bdlDay = null!;   // 1.312: lọc theo Kho / Khu / Dãy của Sơ đồ kho
@@ -104,6 +106,7 @@ public partial class EntryView
         {
             if (r < 0 || r >= _bdlShown.Count || c >= _bdlModel.ColCount) return null;
             if (BdlXuatRow(r)) return XuatBg;
+            if (r < _bdlCho.Count && _bdlCho[r] > 0) return BdlChoBg;   // 1.339: hàng đã hạ khỏi kệ, chờ xử lý
             if (r < _bdlBase.Count && c < _bdlBase[r].Length && _bdlModel.Get(r, c) != _bdlBase[r][c]) return BdlEditBg;
             var row = _bdlShown[r]; var w = _bdlModel.Columns.FindIndex(x => x.Key == EntryService.WarnCol);
             return w >= 0 && w < row.Length && row[w].Length > 0 && (c == w || _bdlModel.Columns[c].Header.Trim().Equals("Vị trí", StringComparison.CurrentCultureIgnoreCase)) ? BdlWarnBg : null;
@@ -158,6 +161,7 @@ public partial class EntryView
         var idx = Enumerable.Range(0, a.Rows.Count).Where(i => (_bdlOnly.IsChecked != true || w < 0 || a.Rows[i][w].Length > 0) && loc(i)).ToList();
         _bdlShown = idx.Select(i => a.Rows[i]).ToList();
         _bdlOrigin = idx.Select(i => i < a.Origin.Count ? a.Origin[i] : ("", 0)).ToList();
+        _bdlCho = idx.Select(i => i < a.Cho.Count ? a.Cho[i] : 0).ToList();
         _bdlOnly.IsEnabled = w >= 0;
         foreach (var c in cols) if (c.Key is EntryService.SrcCol or EntryService.WarnCol || c.Formula.Length > 0) c.ReadOnly = true;
         _bdlBase = _bdlShown.Select(r => (string[])r.Clone()).ToList();
@@ -170,9 +174,10 @@ public partial class EntryView
         var cMa = cols.FindIndex(x => x.Header.Trim().Equals("Mã hàng", StringComparison.OrdinalIgnoreCase));
         // 1.338: ô Số lượng giữ SỐ THUẦN (bôi đen tính tổng nhanh được); chữ kiện chỉ ở chú thích khi rê chuột, và chỉ cho mã gói (Thành phẩm tạm)
         _bdlGrid.Display = null;
-        _bdlGrid.CellTip = cSl < 0 || cMa < 0 ? null : (r, c) =>
+        _bdlGrid.CellTip = (r, c) =>
         {
-            if (c != cSl) return null;
+            if (r >= 0 && r < _bdlCho.Count && _bdlCho[r] > 0 && (cSl < 0 || c != cSl)) return $"⏳ Chờ xử lý (tạm gửi): {_bdlCho[r]:#,0.##} kiện đã hạ khỏi kệ, chưa xuất — kệ này coi như trống (xem Kiểm kê › Xuất kiểm kê › Chờ xử lý)";
+            if (cSl < 0 || cMa < 0 || c != cSl) return null;
             try
             {
                 if (!double.TryParse(_bdlModel.Get(r, cSl)?.Trim().Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n)) return null;
@@ -311,13 +316,16 @@ public partial class EntryView
         var title = BdlName(a.TemplateId); var loc = BdlLocLabel();
         var path = await Ui.SaveFile(this, "Xuất Excel tách", Ui.SafeFileName("Bang du lieu " + title + (loc.Length > 0 ? " " + loc : "") + $" tach {DateTime.Now:dd-MM-yyyy}") + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
-        var cols = a.Columns; var data = _bdlShown.ToList(); var so = App.Services.SoDo;
+        var cols = a.Columns; var so = App.Services.SoDo;
+        // 1.339: hàng đã hạ khỏi kệ (Chờ xử lý) — kệ cũ ghi như vị trí trống, dòng chuyển sang sheet «Hàng chờ xử lý»
+        var data = _bdlShown.Where((r, i) => i >= _bdlCho.Count || _bdlCho[i] <= 0).ToList();
+        var choRows = _bdlShown.Where((r, i) => i < _bdlCho.Count && _bdlCho[i] > 0).Select(r => (IReadOnlyList<string>)r).ToList();
         string fKho = (_bdlKho.SelectedItem as ComboBoxItem)?.Tag as string ?? "", fKhu = (_bdlKhu.SelectedItem as ComboBoxItem)?.Tag as string ?? "", fDay = (_bdlDay.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         var sheets = await Task.Run(() =>
         {
             HashSet<string> codes; try { codes = XuatTheoSoDo.FilterCodes(so.AllCodes(), fKho, fKhu, fDay); } catch { codes = new(); }
             return XuatPhieuViTri.Build(cols, data, codes, opt, (m, t) => { try { return so.LabelPartsKk(m, t); } catch { return ("", ""); } });
         });
-        if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportPhieuViTri(path, sheets)))) Ui.Exported(this, path);
+        if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportPhieuViTri(path, sheets, choRows.Count == 0 ? null : new[] { ("Hàng chờ xử lý", (IReadOnlyList<GridColumn>)cols, (IReadOnlyList<IReadOnlyList<string>>)choRows) })))) Ui.Exported(this, path);
     }
 }

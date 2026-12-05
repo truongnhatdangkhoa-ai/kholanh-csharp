@@ -720,7 +720,7 @@ public sealed class SoDoService
     {
         RequireView();
         var p = _entry.PagesForRead().FirstOrDefault(x => x.Id == pageId) ?? throw new BusinessException("Không tìm thấy trang Nhập liệu này (đã xóa?).");
-        var page = new KiemKe.KiemKeCore.Page { Id = p.Id, Name = p.Name, Template = p.Template, UpdatedAt = p.UpdatedAt, Columns = p.Columns.Select(c => c.Header).ToList(), Rows = _entry.LoadForRead(p) };
+        var page = new KiemKe.KiemKeCore.Page { Id = p.Id, Name = p.Name, Template = p.Template, UpdatedAt = p.UpdatedAt, Columns = p.Columns.Select(c => c.Header).ToList(), Rows = EntryService.ChoApply(p.Columns, _entry.LoadForRead(p), _entry.ChoForRead().Where(c => c.PageId == p.Id)) };   // 1.339: hàng đã hạ chờ xử lý = kệ cũ trống
         return KiemKe.KiemKeCore.MapPage(B, page, QcOf);
     }
 

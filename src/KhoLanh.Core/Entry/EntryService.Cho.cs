@@ -1,0 +1,250 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using KhoLanh.Core.Grid;
+using KhoLanh.Core.Models;
+using KhoLanh.Core.Services;
+
+namespace KhoLanh.Core.Entry;
+
+/// <summary>
+/// 1.339 — «Chờ xử lý» (hàng đã hạ khỏi kệ nhưng chưa xuất ra khỏi kho = tạm gửi) ở Xuất kiểm kê (người dùng duyệt mẫu 05/12/2026):
+/// «Chọn dòng xuất» chỉ ĐƯA dòng vào Chờ xử lý — số liệu trang kiểm kê KHÔNG đổi. Từ Chờ xử lý có 3 việc:
+/// xác nhận xuất (một phần hoặc hết, cộng dồn vào Số lượng xuất), trả về kệ (chia nhiều vị trí đích, thêm dòng mới cho từng vị trí),
+/// hủy chờ (hàng quay lại kệ cũ, không đổi số liệu). Lưu ở sheet <see cref="ChoSheet"/> của db nhập liệu; không đụng Tồn kho An An / Tồn theo vị trí.
+/// </summary>
+public sealed partial class EntryService
+{
+    public const string ChoSheet = "KkCho";
+
+    /// <summary>Một khoản chờ: dòng <see cref="Row"/> (từ 0, chỉ là gợi ý — khớp lại theo Vị trí + Mã hàng) của trang <see cref="PageId"/>, <see cref="Sl"/> = số lượng đang chờ.</summary>
+    public record ChoItem(string Id, string PageId, int Row, string Vt, string Ma, double Sl, string NgayHa, string By);
+    /// <summary>Khoản chờ kèm thông tin lấy từ trang: tên trang, Size, Trọng lượng, Net(kg) = Sl × TL; <see cref="Valid"/> = tìm lại được dòng.</summary>
+    public record ChoRow(ChoItem Item, string PageName, string Size, double Tl, double Net, double SlDong, bool Valid, int RowNow);
+    /// <summary>Yêu cầu hạ chờ: trang, dòng (từ 0), số lượng ("" = hết Số lượng còn lại chưa chờ / chưa xuất).</summary>
+    public record ChoReq(string PageId, int Row, string Sl);
+    public record DichTra(string Vt, double Sl);
+
+    private static string FmtQ(double v) => Math.Abs(v - Math.Round(v)) < 1e-9 ? ((long)Math.Round(v)).ToString(CultureInfo.InvariantCulture) : v.ToString("0.##", CultureInfo.InvariantCulture);
+    private static bool Num(string? t, out double v) => double.TryParse((t ?? "").Trim().Replace(",", "").Replace(" ", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
+    private static string NV(string? s) => (s ?? "").Replace(" ", "").ToUpperInvariant();
+
+    /// <summary>Mọi khoản chờ đang có (chưa kiểm tra còn khớp với trang).</summary>
+    public List<ChoItem> ChoRaw()
+    {
+        Require(Perm.View);
+        return ReadArr(ChoSheet).OfType<JsonObject>().Select(o => new ChoItem(S(o["id"]), S(o["page"]), int.TryParse(S(o["row"]), out var r) ? r : -1, S(o["vt"]), S(o["ma"]),
+            Num(S(o["sl"]), out var q) ? q : 0, S(o["ngay"]), S(o["by"]))).Where(x => x.Id.Length > 0 && x.Sl > 0).ToList();
+    }
+
+    private void ChoWrite(IEnumerable<ChoItem> items)
+    {
+        var arr = new JsonArray();
+        foreach (var x in items.Where(x => x.Sl > 1e-9))
+            arr.Add(new JsonObject { ["id"] = x.Id, ["page"] = x.PageId, ["row"] = x.Row.ToString(CultureInfo.InvariantCulture), ["vt"] = x.Vt, ["ma"] = x.Ma, ["sl"] = FmtQ(x.Sl), ["ngay"] = x.NgayHa, ["by"] = x.By });
+        _src().Write(Db, new Dictionary<string, JsonArray?> { [ChoSheet] = arr });
+    }
+
+    internal List<ChoItem> ChoForRead() => ReadArr(ChoSheet).OfType<JsonObject>().Select(o => new ChoItem(S(o["id"]), S(o["page"]), int.TryParse(S(o["row"]), out var r) ? r : -1, S(o["vt"]), S(o["ma"]),
+        Num(S(o["sl"]), out var q) ? q : 0, S(o["ngay"]), S(o["by"]))).Where(x => x.Id.Length > 0 && x.Sl > 0).ToList();
+
+    /// <summary>Bỏ phần hàng đang chờ xử lý khỏi số liệu một trang (kệ cũ coi như đã trống): trừ vào Số lượng dòng, hết thì bỏ dòng. Dùng cho Sơ đồ kho › kết quả kiểm kê.</summary>
+    public static List<string[]> ChoApply(IReadOnlyList<GridColumn> cols, List<string[]> rows, IEnumerable<ChoItem> items)
+    {
+        var list = items.ToList(); if (list.Count == 0) return rows;
+        var sc = -1; for (var k = 0; k < cols.Count; k++) if (GridFilter.Fold(cols[k].Header).Trim() == "so luong") { sc = k; break; }
+        var x = EntryRules.XuatQtyCol(cols);
+        if (sc < 0) return rows;
+        var wait = new Dictionary<int, double>();
+        foreach (var it in list) { var ri = ChoFindRow(cols, rows, it); if (ri >= 0) wait[ri] = wait.GetValueOrDefault(ri) + it.Sl; }
+        var res = new List<string[]>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (!wait.TryGetValue(i, out var w)) { res.Add(rows[i]); continue; }
+            Num(rows[i][sc], out var have); var done = x >= 0 && x < rows[i].Length && Num(rows[i][x], out var dv) ? dv : 0;
+            var left = have - done - w; if (left <= 1e-9) continue;
+            var c = (string[])rows[i].Clone(); c[sc] = FmtQ(left); res.Add(c);
+        }
+        return res;
+    }
+
+    /// <summary>Tìm lại dòng của khoản chờ: đúng chỉ số gợi ý nếu Vị trí + Mã hàng còn khớp, không thì dòng đầu cùng Vị trí + Mã hàng; -1 = không còn.</summary>
+    public static int ChoFindRow(IReadOnlyList<GridColumn> cols, IReadOnlyList<string[]> data, ChoItem it)
+    {
+        var vt = EntryRules.VtCol(cols); var ma = XuatKk.MaCol(cols);
+        if (vt < 0 || ma < 0) return -1;
+        bool Match(string[] r) => vt < r.Length && ma < r.Length && NV(r[vt]) == NV(it.Vt) && NV(r[ma]) == NV(it.Ma);
+        if (it.Row >= 0 && it.Row < data.Count && Match(data[it.Row])) return it.Row;
+        for (var i = 0; i < data.Count; i++) if (Match(data[i])) return i;
+        return -1;
+    }
+
+    /// <summary>Danh sách Chờ xử lý, mới hạ trước, kèm Size / TL / Net lấy từ trang. Khoản không còn tìm được dòng → <c>Valid = false</c> (nên «Hủy chờ»).</summary>
+    public List<ChoRow> ChoList(Func<PageInfo, bool>? only = null)
+    {
+        Require(Perm.View);
+        var raw = ChoRaw(); if (raw.Count == 0) return new();
+        var pages = Pages(false).ToDictionary(p => p.Id);
+        var cache = new Dictionary<string, List<string[]>>();
+        var res = new List<ChoRow>();
+        foreach (var it in raw)
+        {
+            if (!pages.TryGetValue(it.PageId, out var p)) { res.Add(new ChoRow(it, "(trang đã xóa)", "", 0, 0, 0, false, -1)); continue; }
+            if (only is not null && !only(p)) continue;
+            if (!cache.TryGetValue(p.Id, out var data)) cache[p.Id] = data = LoadWithColors(p);
+            var ri = ChoFindRow(p.Columns, data, it);
+            if (ri < 0) { res.Add(new ChoRow(it, p.Name, "", 0, 0, 0, false, -1)); continue; }
+            var row = data[ri];
+            string G(Func<string, bool> f) { var c = p.Columns.FindIndex(x => f(GridFilter.Fold(x.Header).Trim())); return c >= 0 && c < row.Length ? row[c] ?? "" : ""; }
+            Num(G(h => h == "trong luong"), out var tl); Num(G(h => h == "so luong"), out var sld);
+            res.Add(new ChoRow(it, p.Name, G(h => h == "size"), tl, it.Sl * tl, sld, true, ri));
+        }
+        return res.OrderByDescending(r => r.Item.NgayHa, StringComparer.Ordinal).ThenBy(r => r.PageName, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Số lượng đang chờ theo (mã trang, dòng) — dùng tô «Chờ xử lý» ở Bảng dữ liệu. Chỉ tính khoản còn khớp với dòng.</summary>
+    public Dictionary<(string PageId, int Row), double> ChoQty(IReadOnlyDictionary<string, (IReadOnlyList<GridColumn> Cols, IReadOnlyList<string[]> Data)> pages)
+    {
+        var d = new Dictionary<(string, int), double>();
+        foreach (var it in ChoRaw())
+        {
+            if (!pages.TryGetValue(it.PageId, out var pg)) continue;
+            var ri = ChoFindRow(pg.Cols, pg.Data, it); if (ri < 0) continue;
+            d[(it.PageId, ri)] = d.GetValueOrDefault((it.PageId, ri)) + it.Sl;
+        }
+        return d;
+    }
+
+    /// <summary>«Chọn dòng xuất» → đưa dòng vào Chờ xử lý. Không đổi số liệu trang kiểm kê. Bỏ qua (ghi vào Skipped) dòng thiếu Mã hàng / Vị trí, SL ≤ 0 hoặc vượt phần chưa xuất / chưa chờ.</summary>
+    public XuatResult HaCho(IEnumerable<ChoReq> reqs, string ngay)
+    {
+        Require(Perm.Edit);
+        var all = Pages(false).ToDictionary(p => p.Id);
+        var cur = ChoRaw(); var n = 0; var skipped = new List<string>(); var detail = new List<string>();
+        foreach (var g in reqs.GroupBy(r => r.PageId))
+        {
+            if (!all.TryGetValue(g.Key, out var p)) { skipped.Add($"Trang đã bị xóa ({g.Count()} dòng)"); continue; }
+            var cols = p.Columns; var ma = XuatKk.MaCol(cols); var vt = EntryRules.VtCol(cols); var x = EntryRules.XuatQtyCol(cols);
+            var sc = cols.FindIndex(c => GridFilter.Fold(c.Header).Trim() == "so luong");
+            if (ma < 0 || vt < 0 || sc < 0) { skipped.Add($"{p.Name}: thiếu cột Vị trí / Mã hàng / Số lượng"); continue; }
+            var data = LoadWithColors(p);
+            foreach (var rq in g.GroupBy(r => r.Row).Select(z => z.First()))
+            {
+                var tag = $"{p.Name} #{rq.Row + 1}";
+                if (rq.Row < 0 || rq.Row >= data.Count) { skipped.Add(tag + ": không còn dòng này"); continue; }
+                var row = data[rq.Row];
+                if (row[ma].Trim().Length == 0) { skipped.Add(tag + ": chưa có Mã hàng"); continue; }
+                if (row[vt].Trim().Length == 0) { skipped.Add(tag + ": chưa có Vị trí"); continue; }
+                Num(row[sc], out var have); var done = x >= 0 && Num(row[x], out var dv) ? dv : 0;
+                var waiting = cur.Where(c => c.PageId == p.Id && ChoFindRow(cols, data, c) == rq.Row).Sum(c => c.Sl);
+                var avail = have - done - waiting;
+                var q = (rq.Sl ?? "").Trim().Length == 0 ? avail : Num(rq.Sl, out var qq) ? qq : -1;
+                if (q <= 0) { skipped.Add(tag + (avail <= 0 ? ": không còn số lượng để chờ" : ": số lượng không hợp lệ")); continue; }
+                if (q > avail + 1e-9) { skipped.Add($"{tag}: {FmtQ(q)} lớn hơn phần còn lại {FmtQ(avail)}"); continue; }
+                cur.Add(new ChoItem("c" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(100, 999), p.Id, rq.Row, row[vt].Trim(), row[ma].Trim(), q, ngay.Trim(), _session.Username));
+                detail.Add($"{p.Name} #{rq.Row + 1} {row[vt]} {row[ma]} chờ {FmtQ(q)}");
+                n++;
+            }
+        }
+        if (n > 0) { ChoWrite(cur); _audit.Log(_session.Username, "Nhập liệu: hạ chờ xử lý", $"{n} dòng — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : "")); }
+        return new XuatResult(n, skipped);
+    }
+
+    /// <summary>
+    /// Xác nhận ĐÃ XUẤT các khoản chờ. <c>Sl</c> ≤ 0 = xuất hết số đang chờ. Cộng dồn vào Số lượng xuất của dòng (xuất một phần rồi xuất tiếp được), ghi Ngày xuất;
+    /// phần chưa xuất ở lại Chờ xử lý. Bỏ qua khoản không còn dòng / vượt số chờ / vượt Số lượng.
+    /// </summary>
+    public XuatResult XacNhanXuat(IEnumerable<(string Id, double Sl)> picks, string ngay)
+    {
+        Require(Perm.Edit);
+        if (string.IsNullOrWhiteSpace(ngay)) throw new BusinessException("Cần nhập ngày xuất.");
+        var cur = ChoRaw(); var all = Pages(false).ToDictionary(p => p.Id);
+        var n = 0; var skipped = new List<string>(); var detail = new List<string>(); var names = new List<string>();
+        foreach (var g in picks.Select(pk => (pk, it: cur.FirstOrDefault(c => c.Id == pk.Id))).Where(z => z.it is not null).GroupBy(z => z.it!.PageId))
+        {
+            if (!all.TryGetValue(g.Key, out var p)) { skipped.Add("Trang đã bị xóa"); continue; }
+            var cols = p.Columns; var x = EntryRules.XuatQtyCol(cols); var nx = XuatKk.NgayCol(cols);
+            var sc = cols.FindIndex(c => GridFilter.Fold(c.Header).Trim() == "so luong");
+            if (x < 0 || sc < 0) { skipped.Add($"{p.Name}: thiếu cột Số lượng xuất"); continue; }
+            var data = LoadWithColors(p); var any = false;
+            foreach (var (pk, it0) in g)
+            {
+                var it = cur.First(c => c.Id == it0!.Id); var tag = $"{p.Name} {it.Vt} {it.Ma}";
+                var ri = ChoFindRow(cols, data, it);
+                if (ri < 0) { skipped.Add(tag + ": không còn dòng này — hãy «Hủy chờ»"); continue; }
+                var q = pk.Sl <= 0 ? it.Sl : pk.Sl;
+                if (q > it.Sl + 1e-9) { skipped.Add($"{tag}: SL xuất {FmtQ(q)} lớn hơn số đang chờ {FmtQ(it.Sl)}"); continue; }
+                var row = data[ri]; Num(row[sc], out var have); var done = Num(row[x], out var dv) ? dv : 0;
+                if (done + q > have + 1e-9) { skipped.Add($"{tag}: tổng SL xuất {FmtQ(done + q)} lớn hơn Số lượng {FmtQ(have)}"); continue; }
+                row[x] = FmtQ(done + q); if (nx >= 0) row[nx] = ngay.Trim();
+                cur[cur.FindIndex(c => c.Id == it.Id)] = it with { Sl = it.Sl - q };
+                detail.Add($"{tag} xuất {FmtQ(q)}{(it.Sl - q > 1e-9 ? $" (còn chờ {FmtQ(it.Sl - q)})" : "")}");
+                n++; any = true;
+            }
+            if (!any) continue;
+            Save(p, cols, data.Select(r => (IReadOnlyList<string>)r).ToList()); names.Add(p.Name);
+        }
+        if (n > 0)
+        {
+            ChoWrite(cur);
+            _audit.Log(_session.Username, "Nhập liệu: xác nhận xuất (chờ xử lý)", $"{n} khoản ({string.Join(", ", names)}) ngày {ngay.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
+        }
+        return new XuatResult(n, skipped);
+    }
+
+    /// <summary>
+    /// TRẢ VỀ KỆ một khoản chờ: chia <paramref name="dests"/> (vị trí đích + số lượng; tổng ≤ số đang chờ). Vị trí đích khác vị trí cũ → thêm dòng MỚI vào chính trang đó
+    /// (giữ mã, size, trọng lượng, lô…, Số lượng = số trả) và trừ Số lượng dòng cũ; trả về đúng vị trí cũ → chỉ bớt số chờ. Phần chưa phân bổ ở lại Chờ xử lý.
+    /// </summary>
+    public int TraVeKe(string choId, IReadOnlyList<DichTra> dests, string ngay)
+    {
+        Require(Perm.Edit);
+        var cur = ChoRaw(); var it = cur.FirstOrDefault(c => c.Id == choId) ?? throw new BusinessException("Khoản chờ không còn (đã được xử lý ở máy khác).");
+        var ds = dests.Where(d => d.Sl > 0).ToList();
+        if (ds.Count == 0) throw new BusinessException("Nhập ít nhất 1 vị trí đích kèm số lượng.");
+        if (ds.Any(d => d.Vt.Trim().Length == 0)) throw new BusinessException("Có dòng chưa nhập vị trí đích.");
+        var total = ds.Sum(d => d.Sl);
+        if (total > it.Sl + 1e-9) throw new BusinessException($"Tổng số trả {FmtQ(total)} lớn hơn số đang chờ {FmtQ(it.Sl)}.");
+        var p = Pages(false).FirstOrDefault(z => z.Id == it.PageId) ?? throw new BusinessException("Trang kiểm kê đã bị xóa.");
+        var cols = p.Columns; var data = LoadWithColors(p);
+        var ri = ChoFindRow(cols, data, it); if (ri < 0) throw new BusinessException("Không còn dòng này trong trang kiểm kê — hãy «Hủy chờ».");
+        var vt = EntryRules.VtCol(cols); var sc = cols.FindIndex(c => GridFilter.Fold(c.Header).Trim() == "so luong");
+        var x = EntryRules.XuatQtyCol(cols); var nx = XuatKk.NgayCol(cols); var gc = cols.FindIndex(c => GridFilter.Fold(c.Header).Trim() == "ghi chu");
+        if (sc < 0) throw new BusinessException("Trang thiếu cột Số lượng.");
+        var src = data[ri]; var oldVt = src[vt].Trim();
+        var moved = ds.Where(d => NV(d.Vt) != NV(oldVt)).ToList(); var movedQ = moved.Sum(d => d.Sl);
+        Num(src[sc], out var have);
+        if (moved.Count > 0)
+        {
+            var add = new List<string[]>();
+            foreach (var d in moved)
+            {
+                var nr = (string[])src.Clone();
+                for (var c = 0; c < cols.Count; c++) if (cols[c].Formula.Length > 0) nr[c] = "";
+                nr[vt] = d.Vt.Trim(); nr[sc] = FmtQ(d.Sl);
+                if (x >= 0) nr[x] = ""; if (nx >= 0) nr[nx] = "";
+                nr[^1] = "";   // màu ô của dòng cũ không chép sang
+                if (gc >= 0) nr[gc] = ($"Trả về kệ từ {oldVt} ngày {ngay}" + (src[gc].Length > 0 ? " · " + src[gc] : "")).Trim();
+                add.Add(nr);
+            }
+            src[sc] = FmtQ(have - movedQ);
+            if (gc >= 0) src[gc] = (src[gc] + (src[gc].Length > 0 ? " · " : "") + $"Trả về kệ {ngay}: {FmtQ(movedQ)} → {string.Join(", ", moved.Select(d => d.Vt.Trim()))}").Trim();
+            data.AddRange(add);
+            Save(p, cols, data.Select(r => (IReadOnlyList<string>)r).ToList());
+        }
+        cur[cur.FindIndex(c => c.Id == it.Id)] = it with { Sl = it.Sl - total };
+        ChoWrite(cur);
+        _audit.Log(_session.Username, "Nhập liệu: trả về kệ", $"{p.Name} {it.Vt} {it.Ma}: " + string.Join(", ", ds.Select(d => $"{FmtQ(d.Sl)} → {d.Vt.Trim()}")) + (it.Sl - total > 1e-9 ? $" (còn chờ {FmtQ(it.Sl - total)})" : ""));
+        return moved.Count;
+    }
+
+    /// <summary>«Hủy chờ»: hàng quay lại kệ cũ — chỉ bỏ khoản chờ, không đổi số liệu trang kiểm kê.</summary>
+    public int HuyCho(IEnumerable<string> ids)
+    {
+        Require(Perm.Edit);
+        var set = ids.ToHashSet(); var cur = ChoRaw();
+        var gone = cur.Where(c => set.Contains(c.Id)).ToList(); if (gone.Count == 0) return 0;
+        ChoWrite(cur.Where(c => !set.Contains(c.Id)));
+        _audit.Log(_session.Username, "Nhập liệu: hủy chờ xử lý", $"{gone.Count} khoản — " + string.Join("; ", gone.Take(20).Select(g => $"{g.Vt} {g.Ma} {FmtQ(g.Sl)}")));
+        return gone.Count;
+    }
+}
