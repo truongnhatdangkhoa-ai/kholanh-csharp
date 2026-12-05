@@ -728,13 +728,14 @@ public class LanTests : IDisposable
         var rows = Big(400);
         srv.Lan.Write(Db, One("S", Rows(rows)));
         cli.Lan.Read(Db, "S");
+        var patchesBefore = cli.Lan.PatchesIn;   // CI chậm: lượt hỏi đã bay trước khi đặt NoPatches có thể mang gói về → chỉ tính phần phát sinh sau đây
         var rows2 = rows.Append("moi").ToArray();
         srv.Lan.Write(Db, One("S", Rows(rows2)));
         Until(() => Local(cli, "S") == string.Join(",", rows2), "máy con (cũ) nhận cả bảng");
         cli.Lan.Read(Db, "S");
         cli.Lan.Write(Db, One("S", Rows(rows2.Append("tu-con-cu").ToArray())));
         Until(() => Local(srv, "S").EndsWith("tu-con-cu"), "máy chủ nhận bảng từ máy con cũ");
-        Assert.Equal(0, cli.Lan.PatchesIn);
+        Assert.Equal(patchesBefore, cli.Lan.PatchesIn);
     }
 
     [Fact]
@@ -748,9 +749,12 @@ public class LanTests : IDisposable
         cli.Lan.Write(Db, One("S", Rows(rows.Append("con-them").ToArray())));
         Until(() => !cli.Lan.Online, "máy con mất máy chủ");
         var srv2 = Boot(ms);
-        srv2.Lan.Write(Db, One("S", Rows(rows.Prepend("chu-them").ToArray())));
+        // máy chủ ghi NGAY khi vừa mở (có thể trùng lúc đang lên làm chủ, máy con đang gửi sổ chờ) — thay đổi này không được mất
+        var cur = JsonNode.Parse(srv2.Modules.ReadVersioned(Db, "S").Json)!.AsArray().Select(r => r!["ma"]!.ToString()).ToArray();
+        srv2.Lan.Write(Db, One("S", Rows(cur.Prepend("chu-them").ToArray())));
         Until(() => cli.Lan.Online && cli.Lan.PendingCount() == 0, "nối lại và gửi sổ chờ");
-        Until(() => Local(srv2, "S").Contains("con-them") && Local(srv2, "S").Contains("chu-them"), "gộp đủ cả hai bên (conflict=" + srv2.Lan.Conflicts().Count + ", pend=" + cli.Lan.PendingCount() + ", srv=" + Local(srv2, "S").Length + ")");
+        Until(() => Local(srv2, "S").Contains("con-them") && Local(srv2, "S").Contains("chu-them"), "gộp đủ cả hai bên (conflict=" + srv2.Lan.Conflicts().Count + ", pend=" + cli.Lan.PendingCount() + ", srvPend=" + srv2.Lan.PendingCount() + ")");
         Assert.Equal(402, JsonNode.Parse(srv2.Modules.ReadVersioned(Db, "S").Json)!.AsArray().Count);
+        Assert.Equal(0, srv2.Lan.PendingCount());
     }
 }
