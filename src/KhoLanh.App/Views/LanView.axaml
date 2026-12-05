@@ -14,7 +14,7 @@
       <TabItem Header="Máy đang nối &amp; trùng sửa">
         <!-- 1.80: cuộn được + bảng Trùng sửa cao tối thiểu 260 (trước dòng "*" trong 2 lớp tab ở màn 1366×768 gần như 0 → bị cắt, không cuộn được) -->
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8" Margin="0,8,0,8">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8" Margin="0,8,0,8">
           <!-- 1.118: máy đang nối chia 2 loại — trong mạng LAN / qua Internet (đường hầm Cloudflare) -->
           <TextBlock x:Name="LanMachinesTitle" Text="Máy nối trong mạng LAN (5 phút gần nhất)" Classes="section"/>
           <DataGrid Grid.Row="1" x:Name="MachinesGrid" IsReadOnly="True" MinHeight="120" MaxHeight="240">
@@ -40,7 +40,7 @@
             </DataGrid.Columns>
           </DataGrid>
           <DockPanel Grid.Row="4" Margin="0,8,0,0">
-            <TextBlock Text="Trùng sửa / tự gộp cần xem" Classes="section" VerticalAlignment="Center"
+            <TextBlock Text="Trùng sửa (cần chọn) và đã tự gộp" Classes="section" VerticalAlignment="Center"
                        ToolTip.Tip="Khi mất máy chủ, mỗi máy làm tiếp và ghi sổ chờ. Có máy chủ lại: chỉ một bên sửa → lấy luôn; sửa khác dòng → tự gộp; cùng sửa một dòng / nạp lại cả bảng → giữ bản máy chủ, bản máy con nằm ở đây để Quản trị chọn."/>
             <CheckBox x:Name="AllBox" Content="Hiện cả mục đã xử lý" Margin="16,0,0,0" IsCheckedChanged="OnAllChanged"/>
             <WrapPanel HorizontalAlignment="Right" ItemSpacing="6">
@@ -48,6 +48,7 @@
               <Button x:Name="KeepServerButton" Content="Giữ bản máy chủ" Click="OnKeepServer"/>
               <Button x:Name="UndoButton" Content="Hoàn tác gộp" Click="OnUndo"/>
               <Button x:Name="SeenButton" Content="Đã xem" Click="OnSeen"/>
+              <Button x:Name="SeenAllButton" Content="Đã xem tất cả mục đã tự gộp" Click="OnSeenAll"/>
             </WrapPanel>
           </DockPanel>
           <DataGrid Grid.Row="5" x:Name="ConflictsGrid" IsReadOnly="True" SelectionChanged="OnSelection" MinHeight="260" MaxHeight="560">
@@ -62,6 +63,9 @@
               <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" Width="*"/>
             </DataGrid.Columns>
           </DataGrid>
+          <Border Grid.Row="6" Classes="card">
+            <TextBlock x:Name="ExplainText" TextWrapping="Wrap" Tag="keep"/>
+          </Border>
         </Grid>
         </ScrollViewer>
       </TabItem>

@@ -19,6 +19,7 @@ public partial class LanView : UserControl, IPage
         public string At => C.At; public string Machine => C.Machine; public string Username => C.Username;
         public string ModuleLabel => C.ModuleLabel; public string Sheet => C.Sheet; public string StatusLabel => C.StatusLabel;
         public string Note => C.Note;
+        public string Explain => C.Explain;
         public string Rows => $"{C.ClientRows} / {C.ServerRows}" + (C.Status is "gop" ? $" / {C.ResultRows}" : "");
     }
 
@@ -160,6 +161,18 @@ public partial class LanView : UserControl, IPage
         KeepServerButton.IsEnabled = canAct && c!.Status == "cho";
         UndoButton.IsEnabled = canAct && c!.Status == "gop";
         SeenButton.IsEnabled = canAct && c!.Waiting;
+        SeenAllButton.IsEnabled = (!App.Services.Lan.Enabled || App.Services.Lan.Serving) && App.Services.Lan.MergedCount() > 0;
+        var lan = App.Services.Lan; int cho = lan.ConflictCount(), gop = lan.MergedCount();
+        var head = "Xung đột nghĩa là: hai máy cùng sửa một bảng lúc không nối được với nhau (hoặc một máy nạp lại cả bảng, vd nạp file Excel). "
+                 + $"Hiện có {cho} mục CẦN CHỌN và {gop} mục đã tự gộp (chỉ để xem lại, không cần xử lý).";
+        ExplainText.Text = c is null ? head : head + "\n\n▶ " + c.Explain + (c.Advice.Length > 0 ? "\n▶ Nên: " + c.Advice : "");
+    }
+
+    private async void OnSeenAll(object? sender, RoutedEventArgs e)
+    {
+        var n = App.Services.Lan.MergedCount();
+        if (!await Ui.Confirm(this, $"Đánh dấu «Đã xem» {n} mục đã tự gộp? Kết quả gộp giữ nguyên, nhưng sẽ không hoàn tác gộp được nữa.", "Trùng sửa", "Đồng ý")) return;
+        if (await Ui.Run(this, () => App.Services.Lan.MarkAllMergedSeen())) Refresh();
     }
 
     private async void Act(string action, string question)

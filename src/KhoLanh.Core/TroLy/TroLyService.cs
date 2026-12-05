@@ -297,7 +297,7 @@ public sealed partial class TroLyService
             info.HistoryRows = c.ExecuteScalar<long>("SELECT COUNT(*) FROM sheet_history");
             info.Sheets = c.ExecuteScalar<long>("SELECT COUNT(*) FROM module_sheets");
             info.SheetRows = c.ExecuteScalar<long?>("SELECT SUM(row_count) FROM module_sheets") ?? 0;
-            info.Conflicts = (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM lan_conflicts WHERE status IN ('cho','gop')");
+            info.Conflicts = (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM lan_conflicts WHERE status = 'cho'");
         }
         catch (Exception e) { info.Failed = e.Message; info.Integrity = ""; }
         try { info.FileBytes = new FileInfo(_db.FilePath).Length; } catch { }
@@ -533,7 +533,7 @@ public sealed partial class TroLyService
         var lan = _lan();
         inp.LanEnabled = lan.Enabled; inp.LanHealth = lan.Health;
         var sync = CollectSync(now); inp.LanPending = sync.Pending; inp.LanPendingAgeMin = sync.PendingAgeMin;
-        try { using var c = _db.Open(); inp.LanConflicts = (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM lan_conflicts WHERE status IN ('cho','gop')"); } catch { }
+        try { using var c = _db.Open(); inp.LanConflicts = (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM lan_conflicts WHERE status = 'cho'"); } catch { }
         inp.HasBackupToday = _backup.ListAutoBackups().Any(b => b.LastWriteTime.Date == now.Date);
         var (a, v, g) = CollectTon();
         if (a is not null) inp.Data.Add(new(a.Label, a.DataDate, a.Rows.Count, "m1"));

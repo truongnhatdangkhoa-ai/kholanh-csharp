@@ -25,7 +25,7 @@ public class RaSoat254Tests : IDisposable
             "INSERT INTO lan_conflicts(at, machine, username, db_key, sheet, status, client_data, note) VALUES(@at,'M','u','d','s',@status,'[big]','')",
             new { at = At(days), status });
         Add("maychu", 40);  // đã xử lý, quá 30 ngày → xóa
-        Add("gop", 31);     // tự gộp, hết hạn hoàn tác → xóa
+        Add("gop", 31);     // tự gộp, hết hạn hoàn tác → xóa (1.337: còn xóa sớm hơn, sau 7 ngày)
         Add("daxem", 5);    // đã xử lý, còn mới → giữ
         Add("cho", 100);    // còn chờ xử lý → giữ
         Add("cho", 200);    // chờ quá lâu (> 180 ngày) → xóa
@@ -33,6 +33,25 @@ public class RaSoat254Tests : IDisposable
         Assert.Equal(3, n);
         var left = c.Query<(string, string)>("SELECT status, at FROM lan_conflicts ORDER BY id").ToList();
         Assert.Equal(new[] { "daxem", "cho" }, left.Select(x => x.Item1));
+    }
+
+    [Fact]
+    public void Muc_da_tu_gop_khong_tinh_la_xung_dot_va_tu_don_sau_7_ngay_337()
+    {
+        Directory.CreateDirectory(_tmp);
+        var db = new Database(Path.Combine(_tmp, "k337.db")); db.Initialize();
+        var now = new DateTime(2026, 12, 1, 10, 0, 0);
+        using var c = db.Open();
+        void Add(string status, int days) => c.Execute(
+            "INSERT INTO lan_conflicts(at, machine, username, db_key, sheet, status, client_data, note) VALUES(@at,'M','u','d','s',@status,'[big]','')",
+            new { at = now.AddDays(-days).ToString("yyyy-MM-dd HH:mm:ss"), status });
+        Add("gop", 8);   // tự gộp quá 7 ngày → xóa
+        Add("gop", 2);   // còn mới → giữ
+        Add("cho", 8);   // chờ chọn → giữ
+        Assert.Equal(1, LanService.PruneConflicts(c, now));
+        Assert.Equal(2, c.ExecuteScalar<long>("SELECT COUNT(*) FROM lan_conflicts"));
+        // «chờ chọn» là mục duy nhất tính vào số đỏ
+        Assert.Equal(1, c.ExecuteScalar<long>("SELECT COUNT(*) FROM lan_conflicts WHERE status = 'cho'"));
     }
 
     [Fact]

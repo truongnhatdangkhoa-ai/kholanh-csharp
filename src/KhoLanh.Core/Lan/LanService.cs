@@ -785,8 +785,10 @@ public sealed partial class LanService : ISheetSource, IDisposable
                     var changed = !SameJson(m.Merged, cur);
                     if (changed) _store.WriteRaw(db, new Dictionary<string, string?> { [sheet] = m.Merged }, null, user);
                     var bothChanged = !SameJson(cur, bd) && !SameJson(d, bd) && !SameJson(d, cur);
-                    if (bothChanged) LogConflict(machine, user, db, sheet, "gop", bd, d, cur, m.Merged, m.Note);
-                    res = R(bothChanged ? "gop" : "ok", m.Note);
+                    // 1.337: chỉ ghi «tự gộp» khi gộp THẬT SỰ đổi bảng trên máy chủ; «máy chủ đã có sẵn các thay đổi này» không có gì để xem
+                    var logged = bothChanged && changed;
+                    if (logged) LogConflict(machine, user, db, sheet, "gop", bd, d, cur, m.Merged, m.Note);
+                    res = R(logged ? "gop" : "ok", m.Note);
                 }
                 else
                 {
@@ -824,7 +826,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
     }
 
     /// <summary>Số ngày giữ mục trùng sửa ĐÃ XỬ LÝ / đã tự gộp (hết hạn hoàn tác) và mục CHỜ xử lý.</summary>
-    public const int ConflictKeepDays = 30, ConflictPendingKeepDays = 180;
+    public const int ConflictKeepDays = 30, ConflictPendingKeepDays = 180, ConflictMergedKeepDays = 7;
 
     /// <summary>
     /// Dọn bảng lan_conflicts — mỗi mục chứa tới 4 bản ĐẦY ĐỦ của cả bảng dữ liệu (gốc / máy con / máy chủ / kết quả), trước đây không bao giờ xóa
@@ -835,7 +837,9 @@ public sealed partial class LanService : ISheetSource, IDisposable
     {
         var done = now.AddDays(-ConflictKeepDays).ToString("yyyy-MM-dd HH:mm:ss");
         var pending = now.AddDays(-ConflictPendingKeepDays).ToString("yyyy-MM-dd HH:mm:ss");
-        return c.Execute("DELETE FROM lan_conflicts WHERE (status <> 'cho' AND at < @done) OR at < @pending", new { done, pending });
+        // 1.337: «đã tự gộp» chỉ để xem lại / hoàn tác — giữ ConflictMergedKeepDays ngày rồi tự dọn (không cần ai bấm)
+        var merged = now.AddDays(-ConflictMergedKeepDays).ToString("yyyy-MM-dd HH:mm:ss");
+        return c.Execute("DELETE FROM lan_conflicts WHERE (status = 'gop' AND at < @merged) OR (status <> 'cho' AND at < @done) OR at < @pending", new { done, pending, merged });
     }
 
     /// <summary>Dọn lan_conflicts lúc mở app (máy chủ ít khi có trùng sửa mới thì vẫn được dọn).</summary>
@@ -1576,6 +1580,26 @@ public sealed partial class LanService : ISheetSource, IDisposable
         };
         public string ModuleLabel => DbKey switch { "ton-kho-an-an" => "Tồn kho An An", "ton-kho-gui" => "Tồn kho gửi", _ => DbKey };
         public bool Waiting => Status is "cho" or "gop";
+        /// <summary>1.337: «chuyện gì đã xảy ra» bằng lời đơn giản (không thuật ngữ).</summary>
+        public string Explain => Status switch
+        {
+            "gop" => $"Máy {Machine} và máy chủ cùng sửa bảng «{Sheet}» nhưng ở các dòng khác nhau, app đã tự ghép cả hai. Không mất gì, không cần làm gì.",
+            "cho" when Note.Contains("máy con nạp lại") => $"Máy {Machine} vừa nạp lại / thay cả bảng «{Sheet}» (vd nạp file Excel), trong lúc máy chủ cũng có thay đổi khác. App chưa ghi đè để khỏi mất thay đổi của máy chủ.",
+            "cho" when Note.Contains("máy chủ nạp lại") => $"Máy chủ vừa thay cả bảng «{Sheet}», trong lúc máy {Machine} cũng sửa. App giữ bản máy chủ, bản máy con để ở đây.",
+            "cho" when Note.Contains("cùng nạp") => $"Hai máy cùng nạp bảng «{Sheet}» riêng nhau nên không biết bản nào đúng. App giữ bản máy chủ, bản máy con để ở đây.",
+            "cho" => $"Máy {Machine} và máy chủ cùng sửa đúng một dòng của bảng «{Sheet}» (hoặc một bên xóa bảng). App chưa tự chọn được.",
+            "daxem" => "Đã xem, không cần làm gì.",
+            "maycon" => "Đã chọn dùng bản của máy con.", "maychu" => "Đã chọn giữ bản của máy chủ.", "hoantac" => "Đã hoàn tác gộp, về bản máy chủ.",
+            _ => "",
+        };
+        /// <summary>1.337: nên chọn gì (cho mục «chờ chọn»).</summary>
+        public string Advice => Status switch
+        {
+            "gop" => "Bấm «Đã xem» (hoặc để app tự dọn sau " + ConflictMergedKeepDays + " ngày). Chỉ bấm «Hoàn tác gộp» nếu thấy số liệu sai.",
+            "cho" when Note.Contains("máy con nạp lại") => "Khuyên chọn «Dùng bản máy con» nếu bạn chủ ý nạp file đó để thay bảng; chọn «Giữ bản máy chủ» nếu nạp nhầm. Bản cũ vẫn còn trong sao lưu.",
+            "cho" => "Khuyên chọn «Giữ bản máy chủ» (bản đang dùng chung). Nếu biết bản máy con mới đúng hơn thì chọn «Dùng bản máy con».",
+            _ => "",
+        };
     }
 
     public List<Conflict> Conflicts(bool all = false)
@@ -1683,7 +1707,25 @@ public sealed partial class LanService : ISheetSource, IDisposable
     }
 
     /// <summary>Số xung đột còn chờ chọn (đếm nhanh, không đọc dữ liệu).</summary>
-    public int ConflictCount() { try { using var c = _db.Open(); return (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM lan_conflicts WHERE status IN ('cho','gop')"); } catch { return 0; } }
+    /// <summary>1.337: CHỈ mục «chờ chọn» (cần người quyết). «Đã tự gộp» đã xong, không tính là xung đột — xem <see cref="MergedCount"/>.</summary>
+    public int ConflictCount() { try { using var c = _db.Open(); return (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM lan_conflicts WHERE status = 'cho'"); } catch { return 0; } }
+
+    /// <summary>1.337: số mục đã tự gộp xong, chưa bấm «Đã xem» (chỉ để xem lại / hoàn tác, không cần xử lý).</summary>
+    public int MergedCount() { try { using var c = _db.Open(); return (int)c.ExecuteScalar<long>("SELECT COUNT(*) FROM lan_conflicts WHERE status = 'gop'"); } catch { return 0; } }
+
+    /// <summary>1.337: đánh dấu «Đã xem» mọi mục đã tự gộp (giữ kết quả hiện tại) và bỏ các bản dữ liệu đính kèm cho nhẹ database. Trả số mục.</summary>
+    public int MarkAllMergedSeen()
+    {
+        _session.RequireAdmin();
+        lock (_dataLock)
+        {
+            using var c = _db.Open();
+            var n = c.Execute("UPDATE lan_conflicts SET status='daxem', base_data=NULL, client_data=NULL, server_data=NULL, result_data=NULL WHERE status='gop'");
+            if (n > 0) Log("Xử lý trùng sửa LAN", $"đã xem {n} mục tự gộp");
+            Raise();
+            return n;
+        }
+    }
 
     /// <summary>Trạng thái đồng bộ gọn (xem <see cref="SyncStatus"/>).</summary>
     public SyncStatus.Result SyncState()
