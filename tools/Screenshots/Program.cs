@@ -2460,30 +2460,74 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "an274")
     if (!btn.Contains("m13")) ok = false;
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (an274) — ĐẠT: " : "Xong (an274) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.302: SHOTS_ONLY=ghim302 — tài khoản ghim module ra thanh menu chính (nút riêng sau Tổng quan, rút khỏi nhóm). Thoát mã 1 nếu hỏng.
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ghim302")
+// 1.344: SHOTS_ONLY=menu344 — sắp xếp menu: nạp bố cục cũ + ghim, hộp «Sắp xếp menu…» kéo thả bằng chuột thật + menu ⋮, lưu, thanh menu tràn vào «⋯ Thêm». Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu344")
 {
     void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
     var T = typeof(KhoLanh.App.MainWindow); var ok = true;
-    var btn = (System.Collections.IDictionary)T.GetField("_buttons", bf)!.GetValue(main)!;
-    var groups = (System.Collections.IDictionary)T.GetField("_navGroups", bf)!.GetValue(main)!;
-    var pin = (List<string>)T.GetField("_pin", bf)!.GetValue(main)!;
-    Console.WriteLine($"[ghim302] trước: Kiểm kê trong nhóm = {groups.Contains("m9")}");
-    pin.Clear(); pin.Add("m9"); pin.Add("m8"); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);
-    var navPanel = main.FindControl<StackPanel>("NavPanel")!;
-    string Lbl(Control c) => string.Join(" ", c.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
-    var labels = navPanel.Children.Select(Lbl).ToList();
-    Console.WriteLine("[ghim302] thanh menu: " + string.Join(" | ", labels));
-    if (groups.Contains("m9") || groups.Contains("m8")) { Console.WriteLine("[ghim302] HỎNG: module ghim vẫn nằm trong nhóm"); ok = false; }
-    if (labels.Count < 3 || !labels[1].StartsWith("Kiểm kê") || !labels[2].StartsWith("Sơ đồ kho")) { Console.WriteLine("[ghim302] HỎNG: nút ghim không đứng sau Tổng quan theo thứ tự"); ok = false; }
-    Snap(main, "03f-menu-ghim-module");
-    main.Navigate("m9"); P(40);
-    if (!((Button)btn["m9"]!).Classes.Contains("active")) { Console.WriteLine("[ghim302] HỎNG: nút ghim không sáng khi mở"); ok = false; }
-    Snap(main, "26n-kiem-ke-nhap");
-    pin.Clear(); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(3);
-    if (!groups.Contains("m9")) { Console.WriteLine("[ghim302] HỎNG: bỏ ghim không về nhóm"); ok = false; }
-    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ghim302) — ĐẠT: " : "Xong (ghim302) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+    var bc = s.BoCuc; var me = s.Session.Username;
+    void Chk(bool c, string msg) { Console.WriteLine((c ? "[menu344] đạt: " : "[menu344] HỎNG: ") + msg); if (!c) ok = false; }
+    List<string> Heads() => main.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("navtab") && b.IsEffectivelyVisible).Select(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).Trim()).ToList();
+    void Rebuild() { T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(6); }
+    main.Navigate("lx"); P(30); bc.ResetOwn(me); Rebuild();
+    var h0 = Heads(); Console.WriteLine("[menu344] mặc định: " + string.Join(" | ", h0));
+    // 1) nạp bố cục cũ: ghim kiểu 1.302 → nút ngay sau Tổng quan
+    s.UserPrefs.Set(me, "ui_ghim_menu", "m9,m8"); Rebuild();
+    var h1 = Heads(); Console.WriteLine("[menu344] ghim cũ: " + string.Join(" | ", h1));
+    Chk(h1.Count > 2 && h1[1].StartsWith("Kiểm kê") && h1[2].StartsWith("Sơ đồ kho"), "ghim cũ nạp đúng, đứng sau Tổng quan");
+    bc.ResetOwn(me); Rebuild();
+    // 2) dữ liệu hỏng → mặc định
+    bc.SetOwn(me, KhoLanh.Core.Services.BoCuc.KMenu2, "{hỏng"); Rebuild(); Chk(Heads().SequenceEqual(h0), "dữ liệu hỏng → quay về mặc định, không lỗi"); bc.ResetOwn(me); Rebuild();
+    // 3) hộp Sắp xếp menu — mở thật
+    typeof(KhoLanh.App.MainWindow).GetMethod("OnSapXepMenu", bf)!.Invoke(main, new object?[] { main, new Avalonia.Interactivity.RoutedEventArgs() }); P(20);
+    var dlg = main.OwnedWindows.OfType<Window>().FirstOrDefault(); Chk(dlg is not null, "hộp mở được");
+    if (dlg is null) { s.Lan.Dispose(); Environment.Exit(1); return; }
+    P(10); Snap(dlg, "03g-sap-xep-menu-hop");
+    var none = Avalonia.Input.RawInputModifiers.None; var lb = Avalonia.Input.RawInputModifiers.LeftMouseButton;
+    Control? Handle(string label) => dlg.GetVisualDescendants().OfType<Border>().Where(t => t.Child is TextBlock { Text: "⠿" }).FirstOrDefault(h => h.Parent is Grid g && g.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == label));
+    Border? RowOf(string label) => Handle(label)?.GetVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Child is Grid);
+    Avalonia.Point Pt(Control c, double fx, double fy) => c.TranslatePoint(new Avalonia.Point(c.Bounds.Width * fx, c.Bounds.Height * fy), dlg)!.Value;
+    void Drag(string from, string to, double fy)
+    {
+        var hs = Handle(from); var tr = RowOf(to); if (hs is null || tr is null) { Chk(false, $"không thấy dòng «{from}» / «{to}»"); return; }
+        var a = Pt(hs, .5, .5); var z = Pt(tr, .5, fy);
+        dlg.MouseMove(a, none); dlg.MouseDown(a, Avalonia.Input.MouseButton.Left, none); P(3);
+        dlg.MouseMove(new Avalonia.Point(a.X + 5, (a.Y + z.Y) / 2), lb); P(3); dlg.MouseMove(z, lb); P(4);
+        if (from == "Phiếu xuất kho") Snap(dlg, "03h-sap-xep-menu-dang-keo");
+        dlg.MouseUp(z, Avalonia.Input.MouseButton.Left, none); P(8);
+    }
+    Drag("Phiếu xuất kho", "Tồn kho", .6);                     // thả vào giữa dòng cụm → vào cụm
+    Drag("Tồn kho gửi", "Tổng quan", .2);                      // thả nửa trên dòng nút → ra thanh chính, trước Tổng quan
+    // ⋮ → Đưa ra thanh menu chính (module trong cụm Công cụ)
+    var more = RowOf("Scan tài liệu")?.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => Convert.ToString(b.Content) == "⋮");
+    var mf = more?.Flyout as MenuFlyout; var outItem = mf?.Items.OfType<MenuItem>().FirstOrDefault(m => Convert.ToString(m.Header) == "Đưa ra thanh menu chính");
+    Chk(outItem is not null, "menu ⋮ có «Đưa ra thanh menu chính»");
+    outItem?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); P(8);
+    Snap(dlg, "03i-sap-xep-menu-sau-keo");
+    var save = dlg.GetVisualDescendants().OfType<Button>().First(b => Convert.ToString(b.Content) == "Lưu");
+    save.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(25);
+    var lay = bc.EffectiveMenu(me, s.Session.Role, (KhoLanh.Core.Services.MenuPlan.Layout)T.GetMethod("DefaultLayout", bf)!.Invoke(main, null)!);
+    var keys0 = lay.Tops.Select(t => t is KhoLanh.Core.Services.MenuPlan.ModTop m ? m.Key : "[" + ((KhoLanh.Core.Services.MenuPlan.GrpTop)t).Id + "]").ToList(); Console.WriteLine("[menu344] bố cục đã lưu: " + string.Join(" ", keys0));
+    Chk(keys0[0] == "m2" && keys0[1] == "lx", "Tồn kho gửi ra thanh chính trước Tổng quan");
+    Chk(lay.Tops.OfType<KhoLanh.Core.Services.MenuPlan.GrpTop>().First(g => g.Id == "TỒN KHO").Keys[0] == "m13", "Phiếu xuất kho vào đầu cụm Tồn kho");
+    Chk(keys0.Contains("m15") && !lay.Tops.OfType<KhoLanh.Core.Services.MenuPlan.GrpTop>().Any(g => g.Keys.Contains("m15")), "Scan tài liệu ra thanh chính");
+    Chk(KhoLanh.Core.Services.MenuPlan.AllKeys(lay).Count() == KhoLanh.Core.Services.MenuPlan.AllKeys(lay).Distinct().Count(), "không module nào trùng");
+    var h2 = Heads(); Console.WriteLine("[menu344] sau lưu: " + string.Join(" | ", h2));
+    Chk(h2[0].StartsWith("Tồn kho gửi") && h2[1].StartsWith("Tổng quan") && h2.Any(x => x.StartsWith("Scan tài liệu")), "thanh menu đổi ngay sau khi Lưu");
+    main.Navigate("m15"); P(40);
+    Chk(((Button)((System.Collections.IDictionary)T.GetField("_buttons", bf)!.GetValue(main)!)["m15"]!).Classes.Contains("active"), "nút đã chuyển sáng khi mở module");
+    Snap(main, "03j-thanh-menu-da-sap-xep");
+    // 4) thanh quá chật → nút cuối vào «⋯ Thêm»
+    var win0 = main.Width; main.Width = 900; P(30);
+    var h3 = Heads(); Console.WriteLine("[menu344] cửa sổ 900 px: " + string.Join(" | ", h3));
+    Chk(h3.Any(x => x.StartsWith("⋯")) && h3.Count < h2.Count + 1, "thanh hẹp: có «⋯ Thêm», không tràn");
+    var navScroll = main.FindControl<ScrollViewer>("NavScroll")!; var navPanel = main.FindControl<StackPanel>("NavPanel")!;
+    Chk(navPanel.Bounds.Width <= navScroll.Bounds.Width + 1, $"nút không vượt thanh ({navPanel.Bounds.Width:0}/{navScroll.Bounds.Width:0})");
+    Snap(main, "03k-thanh-menu-hep-them"); main.Width = win0; P(20);
+    // 5) đặt lại
+    bc.ResetMenu(me); Rebuild(); Chk(Heads().SequenceEqual(h0), "Đặt lại → về mặc định đủ nút");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (menu344) — ĐẠT: " : "Xong (menu344) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.285: SHOTS_ONLY=phim285 — phím tắt / điền / tìm thay / bảng màu kiểu Excel trong Nhập liệu (phím + chuột thật). Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "phim285")
