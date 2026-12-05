@@ -15,7 +15,7 @@ namespace KhoLanh.App.Views;
 /// <summary>
 /// 1.342 — tab «Tồn kiểm kê» (người dùng duyệt mẫu 05/12/2026): tồn theo NGÀY tính từ sổ lịch sử xuất (<see cref="EntryService.SoSheet"/>), không sửa số liệu nhập.
 /// Tab «Xuất kiểm kê» giữ nguyên. Dùng chung số liệu đã gộp của tab Xuất (<c>_xtAgg</c>, <c>_xtSo</c>). Cột gọn: Vị trí · Mã hàng · Size · Trọng lượng · Số lượng · SL xuất · Còn lại · Net còn lại.
-/// Tab con «Sổ xuất» xem từng lần xuất; «Đối chiếu sổ» ghi phần lệch / số xuất cũ vào sổ; «Xuất Excel» = khuôn Phiếu in vị trí theo dãy, số liệu tính đến ngày chốt.
+/// Tab con «Sổ xuất» xem từng lần xuất; «Đối chiếu sổ» ghi phần lệch / số xuất cũ vào sổ; «Xuất Excel» = đúng bảng đang hiện (1 sheet phẳng + Tóm tắt).
 /// </summary>
 public sealed partial class KiemKeView
 {
@@ -30,6 +30,7 @@ public sealed partial class KiemKeView
     private int _tnMode;                 // 0 = Tồn theo ngày · 1 = Sổ xuất
     private bool _tnBuilt, _tnSync;
     private TonKk.Result? _tnRes;
+    private List<GridColumn> _tnCols = new(); private List<string[]> _tnShown = new();
     private List<int> _tnIdx = new();    // dòng của _xtAgg hiện trong bảng tồn
 
     private Control BuildTon()
@@ -40,10 +41,11 @@ public sealed partial class KiemKeView
         foreach (var b in new[] { _tnKho, _tnKhu, _tnDay, _tnHien }) b.SelectionChanged += (_, e) => { if (!_tnSync && ReferenceEquals(e.Source, b)) Post(TonShow); };
         void Commit() { if (_tnSync) return; _tnSync = true; try { _tnDate.Text = EntryRules.NormNgay(_tnDate.Text, DateTime.Today); } finally { _tnSync = false; } TonShow(); }
         _tnDate.LostFocus += (_, _) => Commit();
+        _tnDate.TextChanged += (_, _) => { if (!_tnSync && _tnDate.Text is { Length: >= 8 } t && TonKk.ParseDay(t, out _)) Post(TonShow); };
         _tnDate.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Commit(); };
         _tnSegTon = Btn("Tồn theo ngày", () => { _tnMode = 0; TonShow(); });
         _tnSegSo = Btn("Sổ xuất", () => { _tnMode = 1; TonShow(); }, tip: "Từng lần xác nhận xuất / hoàn xuất — chỉ thêm dòng, không sửa");
-        _tnBtnXls = Btn("⤓ Xuất Excel", async () => await TonExport(), tip: "Tồn đến hết ngày đã chọn, mỗi dãy 1 sheet (khuôn Phiếu in vị trí) + sheet Tóm tắt");
+        _tnBtnXls = Btn("⤓ Xuất Excel", async () => await TonExport(), tip: "Đúng bảng đang hiện (theo ngày + bộ lọc đã chọn) + sheet Tóm tắt");
         _tnBtnDb = Btn("Đối chiếu sổ", async () => await TonDongBo(), tip: "Ghi vào sổ phần «Số lượng xuất» trên trang chưa có trong sổ (số xuất cũ, sửa tay) — đánh dấu ⚑ nạp từ dữ liệu cũ");
         _tnBtnXls.IsVisible = _export;
         _tnBtnDb.IsVisible = App.Services.Session.Can(EntryService.PermKey, Perm.Edit);
@@ -130,7 +132,7 @@ public sealed partial class KiemKeView
         }
         var res = TonKk.AsOf(cols, a.Rows, ids, _xtSo, day); _tnRes = res;
         int cMa = XuatKk.MaCol(cols), cSz = ColBy(cols, h => h == "size"), cTl = ColBy(cols, h => h == "trong luong"), cSl = ColBy(cols, h => h == "so luong"), cX = EntryRules.XuatQtyCol(cols);
-        int cCl = ColBy(cols, h => h == "so luong con lai"), cNet = ColBy(cols, h => h.StartsWith("tong net") && h.Contains("con lai"));
+        int cNg = XuatKk.NgayCol(cols), cCl = ColBy(cols, h => h == "so luong con lai"), cNet = ColBy(cols, h => h.StartsWith("tong net") && h.Contains("con lai"));
         _tnIdx = Enumerable.Range(0, res.Rows.Count).Where(i =>
         {
             if (!Loc(SoDoCore.Parse(Vt(res.Rows[i])))) return false;
@@ -139,9 +141,10 @@ public sealed partial class KiemKeView
         }).ToList();
         string G(string[] r, int c) => c >= 0 && c < r.Length ? r[c] ?? "" : "";
         var tcols = new List<GridColumn> { new("v", "Vị trí", 130) { ReadOnly = true }, new("m", "Mã hàng", 240) { ReadOnly = true }, new("z", "Size", 70) { ReadOnly = true, Center = true }, new("t", "Trọng lượng", 100, "number") { ReadOnly = true },
-            new("s", "Số lượng", 100, "number") { ReadOnly = true }, new("x", "SL xuất", 100, "number") { ReadOnly = true }, new("c", "Còn lại", 100, "number") { ReadOnly = true }, new("n", "Net còn lại (kg)", 130, "number") { ReadOnly = true } };
+            new("s", "Số lượng", 100, "number") { ReadOnly = true }, new("x", "SL xuất", 100, "number") { ReadOnly = true }, new("d", "Ngày xuất", 100) { ReadOnly = true, Center = true }, new("c", "Còn lại", 100, "number") { ReadOnly = true }, new("n", "Net còn lại (kg)", 130, "number") { ReadOnly = true } };
         var shown = _tnIdx;
-        _tnm.Load(tcols, shown.Select(i => { var r = res.Rows[i]; return new[] { G(r, vtc), G(r, cMa), G(r, cSz), G(r, cTl), G(r, cSl), G(r, cX), G(r, cCl), G(r, cNet) }; }).ToList());
+        _tnCols = tcols; _tnShown = shown.Select(i => { var r = res.Rows[i]; return new[] { G(r, vtc), G(r, cMa), G(r, cSz), G(r, cTl), G(r, cSl), G(r, cX), G(r, cNg), G(r, cCl), G(r, cNet) }; }).ToList();
+        _tnm.Load(tcols, _tnShown);
         _tng.CellBackground = (r, c) => r >= 0 && r < shown.Count && cX >= 0 && Ui.TryParseNumber(G(res.Rows[shown[r]], cX), out var v) && v > 0 ? AppTheme.Brush("#E6F0FC") : null;
         _tng.Refresh();
         _tnCap.Text = $"Tồn kiểm kê đến hết ngày {day:dd/MM/yyyy}  ·  {shown.Count:#,0} dòng  ·  {_xtPages.Count} trang kiểm kê";
@@ -175,12 +178,11 @@ public sealed partial class KiemKeView
     {
         var a = XuatCur();
         if (a is null || a.Rows.Count == 0 || _xtRange is null) { await Ui.Message(this, "Chưa có dữ liệu để xuất."); return; }
-        var day = TonDay(); var res = _tnRes ?? TonKk.AsOf(a.Columns, a.Rows, a.Origin, _xtSo, day);
+        var day = TonDay(); var res = TonKk.AsOf(a.Columns, a.Rows, a.Origin, _xtSo, day);
         var loc = string.Join(" · ", new[] { Tag(_tnKho).Length > 0 ? SoDoCore.KhoLabel(Tag(_tnKho)) : "", Tag(_tnKhu).Length > 0 ? "Khu " + Tag(_tnKhu) : "", Tag(_tnDay).Length > 0 ? "Dãy " + Tag(_tnDay) : "" }.Where(x => x.Length > 0));
         var path = await Ui.SaveFile(this, "Tồn kiểm kê theo ngày", Ui.SafeFileName($"Ton kiem ke den {day:dd.MM.yyyy}" + (loc.Length > 0 ? " " + loc.Replace(" · ", " ") : "")) + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
-        var cols = a.Columns; var ord = XuatOrder(cols); var ocols = XuatPermute(cols, ord);
-        var prow = res.Rows.Select(r => XuatPermute(r, ord).ToArray()).ToList();
+        var cols = a.Columns;
         int cX = EntryRules.XuatQtyCol(cols);
         var later = 0; double laterQ = 0;
         for (var i = 0; i < a.Rows.Count; i++)
@@ -190,7 +192,6 @@ public sealed partial class KiemKeView
             if (q0 - q1 > 1e-9) { later++; laterQ += q0 - q1; }
         }
         var choQ = _xtCho.Where(c => !TonKk.ParseDay(c.Item.NgayHa, out var d) || d.Date <= day).ToList();
-        var (fKho, fKhu, fDay) = (Tag(_tnKho), Tag(_tnKhu), Tag(_tnDay));
         var sumRows = new List<(string, string)>
         {
             ("Tồn đến hết ngày", day.ToString("dd/MM/yyyy")), ("Đợt kiểm kê", _xtRange.Chot ? $"Đã chốt bản v{_xtRange.Ver}" : $"Đang kiểm kê (từ {_xtRange.From:dd/MM/yyyy})"),
@@ -204,13 +205,9 @@ public sealed partial class KiemKeView
             ("Xuất bởi", App.Services.Session.Username + " · " + DateTime.Now.ToString("dd/MM/yyyy HH:mm")),
         };
         var extra = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)> { ("Tóm tắt", new List<GridColumn> { new("m", "Mục", 220), new("g", "Giá trị", 460) }, sumRows.Select(x => (IReadOnlyList<string>)new[] { x.Item1, x.Item2 }).ToList()) };
-        var so = App.Services.SoDo; var o = new XuatTheoSoDo.Options(false, false, false);
-        var pages = await Task.Run(() =>
-        {
-            HashSet<string> codes; try { codes = XuatTheoSoDo.FilterCodes(so.AllCodes(), fKho, fKhu, fDay); } catch { codes = new(); }
-            return XuatPhieuViTri.Build(ocols, prow, codes, o, (m, t) => { try { return so.LabelPartsKk(m, t); } catch { return ("", ""); } });
-        });
-        if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportPhieuViTri(path, pages, extra)))) Ui.Exported(this, path);
+        var tmp = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)> { ("Tồn kiểm kê", _tnCols, _tnShown.Select(r => (IReadOnlyList<string>)r).ToList()) };
+        tmp.AddRange(extra);
+        if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportSheets(path, tmp)))) Ui.Exported(this, path);
     }
 
     private static double ColSumRows(EntryService.Aggregated a, TonKk.Result res, Func<string, bool> head, bool useRes)
