@@ -116,6 +116,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
                 // 1.302: gộp Nhập liệu (mẫu Kiểm kê) vào đây — tab đầu nhập từng trang, tab 2 tổng hợp số liệu các trang để đối chiếu
                 new TabItem { Header = "Nhập kiểm kê", Content = _entry is not null ? _entry : Muted("Tài khoản chưa được phân quyền nhập số liệu kiểm kê (quyền «Nhập liệu»). Nhờ Quản trị bật ở Tài khoản › Phân quyền.") },
                 new TabItem { Header = "Xuất kiểm kê", Content = BuildXuat() },   // 1.327: sát tab Nhập kiểm kê
+                new TabItem { Header = "Tồn kiểm kê", Content = BuildTon() },   // 1.342: tồn theo ngày từ sổ lịch sử xuất
                 new TabItem { Header = "Số liệu tổng hợp", Content = BuildPages() },
                 // 1.256: tab Nguồn dữ liệu (nguồn riêng + ghép mã); bỏ Tồn kho gửi (gộp vào Nguồn), Theo vị trí, Lệnh đếm
                 new TabItem { Header = "Nguồn dữ liệu", Content = BuildNguon() },
@@ -249,13 +250,14 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         RenderTab();
     }
     /// <summary>Chỉ số tab (1.256) — dùng hằng, không viết số thẳng.</summary>
-    internal const int TNhap = 0, TXuat = 1, TSo = 2, TNguon = 3, TAn = 4, TKt = 5, TChot = 6;
+    internal const int TNhap = 0, TXuat = 1, TTon = 2, TSo = 3, TNguon = 4, TAn = 5, TKt = 6, TChot = 7;
     private void RenderTab()
     {
         switch (_tabs.SelectedIndex)
         {
             case TNhap: break;
             case TXuat: RenderXuat(); break;
+            case TTon: RenderTon(); break;
             case TNguon: RenderNguon(); break;
             case TSo: RenderPages(); break;
             case TAn: RenderAn(); break;

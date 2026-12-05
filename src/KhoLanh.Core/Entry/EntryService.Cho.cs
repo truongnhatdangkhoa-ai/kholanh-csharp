@@ -158,7 +158,9 @@ public sealed partial class EntryService
         Require(Perm.Edit);
         if (string.IsNullOrWhiteSpace(ngay)) throw new BusinessException("Cần nhập ngày xuất.");
         var cur = ChoRaw(); var all = Pages(false).ToDictionary(p => p.Id);
-        var n = 0; var skipped = new List<string>(); var detail = new List<string>(); var names = new List<string>();
+        var n = 0; var skipped = new List<string>(); var detail = new List<string>(); var names = new List<string>(); var soNew = new List<SoItem>();
+        // 1.342: ghi số xuất cũ vào sổ trước (còn Ngày xuất cũ), rồi mới cộng lần xuất này
+        SoDongBo(picks.Select(pk => cur.FirstOrDefault(c => c.Id == pk.Id)?.PageId).Where(i => i is not null).Select(i => i!).Distinct());
         foreach (var g in picks.Select(pk => (pk, it: cur.FirstOrDefault(c => c.Id == pk.Id))).Where(z => z.it is not null).GroupBy(z => z.it!.PageId))
         {
             if (!all.TryGetValue(g.Key, out var p)) { skipped.Add("Trang đã bị xóa"); continue; }
@@ -176,6 +178,7 @@ public sealed partial class EntryService
                 var row = data[ri]; Num(row[sc], out var have); var done = Num(row[x], out var dv) ? dv : 0;
                 if (done + q > have + 1e-9) { skipped.Add($"{tag}: tổng SL xuất {FmtQ(done + q)} lớn hơn Số lượng {FmtQ(have)}"); continue; }
                 row[x] = FmtQ(done + q); if (nx >= 0) row[nx] = ngay.Trim();
+                soNew.Add(NewSo(p.Id, it.Vt, it.Ma, q, ngay.Trim(), NguonXacNhan, it.Sl - q > 1e-9 ? $"xuất một phần, còn chờ {FmtQ(it.Sl - q)}" : ""));
                 cur[cur.FindIndex(c => c.Id == it.Id)] = it with { Sl = it.Sl - q };
                 detail.Add($"{tag} xuất {FmtQ(q)}{(it.Sl - q > 1e-9 ? $" (còn chờ {FmtQ(it.Sl - q)})" : "")}");
                 n++; any = true;
@@ -185,6 +188,7 @@ public sealed partial class EntryService
         }
         if (n > 0)
         {
+            SoAppend(soNew);
             ChoWrite(cur);
             _audit.Log(_session.Username, "Nhập liệu: xác nhận xuất (chờ xử lý)", $"{n} khoản ({string.Join(", ", names)}) ngày {ngay.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
         }

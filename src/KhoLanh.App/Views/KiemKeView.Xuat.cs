@@ -146,18 +146,18 @@ public sealed partial class KiemKeView
         var seq = ++_xtSeq; var r = _xtRange;
         _xtCap.Text = "Đang gộp số liệu…";
         if (_entry is { IsDirty: true }) await _entry.FlushAsync();
-        List<EntryService.Aggregated> agg; List<XuatKk.Row> xuat; List<EntryService.PageInfo> pages; List<EntryService.ChoRow> cho;
+        List<EntryService.Aggregated> agg; List<XuatKk.Row> xuat; List<EntryService.PageInfo> pages; List<EntryService.ChoRow> cho; List<EntryService.SoItem> so;
         try
         {
-            (agg, xuat, pages, cho) = await Task.Run(() =>
+            (agg, xuat, pages, cho, so) = await Task.Run(() =>
             {
                 bool Pick(EntryService.PageInfo p) => KiemKeService.IsKkPage(p) && KiemKeXuat.InRange(p, r.From, r.To.AddSeconds(1));
-                return (Ent.AggregateByTemplate(Pick), Ent.XuatList(Pick), Ent.Pages(false).Where(Pick).ToList(), Ent.ChoList(Pick));
+                return (Ent.AggregateByTemplate(Pick), Ent.XuatList(Pick), Ent.Pages(false).Where(Pick).ToList(), Ent.ChoList(Pick), Ent.SoList());
             });
         }
         catch (Exception ex) { if (seq == _xtSeq) { _xtCap.Text = ex.Message; } return; }
         if (seq != _xtSeq) return;
-        _xtAgg = agg.OrderByDescending(a => a.Rows.Count).ToList(); _xtXuat = xuat; _xtPages = pages; _xtCho = cho;
+        _xtAgg = agg.OrderByDescending(a => a.Rows.Count).ToList(); _xtXuat = xuat; _xtPages = pages; _xtCho = cho; _xtSo = so;
         _xtSync = true;
         try
         {
@@ -169,6 +169,7 @@ public sealed partial class KiemKeView
         }
         finally { _xtSync = false; }
         XuatShow();
+        TonShow();
     }
     private static string TplLabel(string id) { try { return Ent.Templates().FirstOrDefault(t => t.Id == id)?.Name ?? (id is "" or "excel" ? "Excel" : id); } catch { return id; } }
 

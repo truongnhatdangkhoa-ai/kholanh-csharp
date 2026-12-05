@@ -1,0 +1,222 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using KhoLanh.App.Controls;
+using KhoLanh.Core.Entry;
+using KhoLanh.Core.Grid;
+using KhoLanh.Core.Models;
+using KhoLanh.Core.Modules;
+using KhoLanh.Core.Services;
+using KhoLanh.Core.SoDo;
+
+namespace KhoLanh.App.Views;
+
+/// <summary>
+/// 1.342 — tab «Tồn kiểm kê» (người dùng duyệt mẫu 05/12/2026): tồn theo NGÀY tính từ sổ lịch sử xuất (<see cref="EntryService.SoSheet"/>), không sửa số liệu nhập.
+/// Tab «Xuất kiểm kê» giữ nguyên. Dùng chung số liệu đã gộp của tab Xuất (<c>_xtAgg</c>, <c>_xtSo</c>). Cột gọn: Vị trí · Mã hàng · Size · Trọng lượng · Số lượng · SL xuất · Còn lại · Net còn lại.
+/// Tab con «Sổ xuất» xem từng lần xuất; «Đối chiếu sổ» ghi phần lệch / số xuất cũ vào sổ; «Xuất Excel» = khuôn Phiếu in vị trí theo dãy, số liệu tính đến ngày chốt.
+/// </summary>
+public sealed partial class KiemKeView
+{
+    private readonly ComboBox _tnKho = new() { MinWidth = 120, VerticalAlignment = VerticalAlignment.Center }, _tnKhu = new() { MinWidth = 110, VerticalAlignment = VerticalAlignment.Center }, _tnDay = new() { MinWidth = 110, VerticalAlignment = VerticalAlignment.Center }, _tnHien = new() { MinWidth = 150, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBox _tnDate = new() { Width = 100, FontSize = 12.5, Watermark = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center };
+    private readonly GridModel _tnm = new() { ReadOnly = true };
+    private SheetGrid _tng = null!;
+    private readonly TextBlock _tnCap = new() { FontWeight = Avalonia.Media.FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _tnInfo = new() { Classes = { "muted" }, Tag = "keep", FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private Button _tnSegTon = null!, _tnSegSo = null!, _tnBtnXls = null!, _tnBtnDb = null!;
+    private List<EntryService.SoItem> _xtSo = new();
+    private int _tnMode;                 // 0 = Tồn theo ngày · 1 = Sổ xuất
+    private bool _tnBuilt, _tnSync;
+    private TonKk.Result? _tnRes;
+    private List<int> _tnIdx = new();    // dòng của _xtAgg hiện trong bảng tồn
+
+    private Control BuildTon()
+    {
+        _tng = new SheetGrid(_tnm) { SpareRows = 0 };
+        _tnDate.Text = DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        void Post(Action a) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!_tnSync) a(); });
+        foreach (var b in new[] { _tnKho, _tnKhu, _tnDay, _tnHien }) b.SelectionChanged += (_, e) => { if (!_tnSync && ReferenceEquals(e.Source, b)) Post(TonShow); };
+        void Commit() { if (_tnSync) return; _tnSync = true; try { _tnDate.Text = EntryRules.NormNgay(_tnDate.Text, DateTime.Today); } finally { _tnSync = false; } TonShow(); }
+        _tnDate.LostFocus += (_, _) => Commit();
+        _tnDate.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Commit(); };
+        _tnSegTon = Btn("Tồn theo ngày", () => { _tnMode = 0; TonShow(); });
+        _tnSegSo = Btn("Sổ xuất", () => { _tnMode = 1; TonShow(); }, tip: "Từng lần xác nhận xuất / hoàn xuất — chỉ thêm dòng, không sửa");
+        _tnBtnXls = Btn("⤓ Xuất Excel", async () => await TonExport(), tip: "Tồn đến hết ngày đã chọn, mỗi dãy 1 sheet (khuôn Phiếu in vị trí) + sheet Tóm tắt");
+        _tnBtnDb = Btn("Đối chiếu sổ", async () => await TonDongBo(), tip: "Ghi vào sổ phần «Số lượng xuất» trên trang chưa có trong sổ (số xuất cũ, sửa tay) — đánh dấu ⚑ nạp từ dữ liệu cũ");
+        _tnBtnXls.IsVisible = _export;
+        _tnBtnDb.IsVisible = App.Services.Session.Can(EntryService.PermKey, Perm.Edit);
+        var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
+        foreach (var c in new Control[] { _tnKho, _tnKhu, _tnDay, _tnSegTon, _tnSegSo, _tnHien }) bar.Children.Add(c);
+        bar.Children.Add(ToolRow.Gap());
+        bar.Children.Add(new TextBlock { Text = "Tồn đến ngày", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center });
+        bar.Children.Add(_tnDate); bar.Children.Add(_tnBtnXls); bar.Children.Add(_tnBtnDb);
+        var cap = new StackPanel { Spacing = 2, Margin = new Thickness(8, 4) }; cap.Children.Add(_tnCap); cap.Children.Add(_tnInfo);
+        var box = new DockPanel(); DockPanel.SetDock(cap, Dock.Top); box.Children.Add(cap); box.Children.Add(_tng);
+        var root = new DockPanel();
+        DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar); root.Children.Add(Framed(box));
+        return root;
+    }
+
+    private void RenderTon()
+    {
+        _tnBuilt = true;
+        if (!_xtBuilt) RenderXuat();   // nạp số liệu dùng chung (XuatReload gọi lại TonShow khi xong)
+        else TonShow();
+    }
+
+    private DateTime TonDay() => TonKk.ParseDay(_tnDate.Text, out var d) ? d.Date : DateTime.Today;
+
+    private static string TonCol(IReadOnlyList<GridColumn> cols, string[] row, Func<string, bool> f) { var c = ColBy(cols, f); return c >= 0 && c < row.Length ? row[c] ?? "" : ""; }
+
+    private void TonShow()
+    {
+        if (!_tnBuilt) return;
+        _tnSegTon.Classes.Set("primary", _tnMode == 0); _tnSegSo.Classes.Set("primary", _tnMode == 1);
+        _tnSegSo.Content = $"Sổ xuất ({_xtSo.Count})";
+        var a = XuatCur();
+        _tnBtnXls.IsEnabled = _tnMode == 0 && a is not null && a.Rows.Count > 0;
+        if (a is null)
+        {
+            _tnm.Load(new[] { new GridColumn("x", "Không có trang kiểm kê nào trong đợt này", 380) }, new List<string[]>()); _tng.Refresh();
+            _tnCap.Text = "Không có dữ liệu"; _tnInfo.Text = ""; return;
+        }
+        var cols = a.Columns;
+        var vtc = EntryRules.VtCol(cols);
+        string Vt(string[] r) => vtc >= 0 && vtc < r.Length ? r[vtc] : "";
+        var ids = a.Origin; var day = TonDay();
+        // Kho / Khu / Dãy theo dòng (tồn) hoặc theo dòng sổ
+        var pool = _tnMode == 0 ? a.Rows.Select(r => SoDoCore.Parse(Vt(r))).ToList() : _xtSo.Select(s => SoDoCore.Parse(s.Vt)).ToList();
+        var kho = Tag(_tnKho); var khu = Tag(_tnKhu); var dy = Tag(_tnDay); var hien = Tag(_tnHien);
+        _tnSync = true;
+        try
+        {
+            void Fill(ComboBox b, string all, IEnumerable<string> keys, Func<string, string> label, ref string cur)
+            {
+                var list = keys.Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
+                if (cur.Length > 0 && !list.Contains(cur)) cur = "";
+                b.Items.Clear(); b.Items.Add(new ComboBoxItem { Tag = "", Content = all });
+                foreach (var k in list) b.Items.Add(new ComboBoxItem { Tag = k, Content = label(k) });
+                b.SelectedIndex = cur.Length == 0 ? 0 : list.IndexOf(cur) + 1;
+            }
+            var ps = pool.Where(x => x is not null).Select(x => x!).ToList();
+            Fill(_tnKho, "Kho: tất cả", ps.Select(x => x.Kho), k => SoDoCore.KhoLabel(k), ref kho);
+            var inKho = ps.Where(x => kho.Length == 0 || x.Kho == kho).ToList();
+            Fill(_tnKhu, "Khu: tất cả", inKho.Select(x => x.Khu), k => k == "Z" ? "Chưa có vị trí" : "Khu " + k, ref khu);
+            var inKhu = inKho.Where(x => khu.Length == 0 || x.Khu == khu).ToList();
+            Fill(_tnDay, "Dãy: tất cả", inKhu.Select(x => SoDoCore.Two(x.D)), k => "Dãy " + k, ref dy);
+            if (_tnHien.Items.Count == 0)
+            {
+                foreach (var (k, t) in new[] { ("", "Hiện: tất cả"), ("xuat", "Chỉ dòng đã xuất"), ("con", "Chỉ còn hàng") }) _tnHien.Items.Add(new ComboBoxItem { Tag = k, Content = t });
+                _tnHien.SelectedIndex = 0;
+            }
+        }
+        finally { _tnSync = false; }
+        bool Loc(SoDoCore.VtParts? p) => p is { } q ? (kho.Length == 0 || q.Kho == kho) && (khu.Length == 0 || q.Khu == khu) && (dy.Length == 0 || SoDoCore.Two(q.D) == dy) : kho.Length == 0 && khu.Length == 0 && dy.Length == 0;
+        if (_tnMode == 1)
+        {
+            var pg = _xtPages.ToDictionary(p => p.Id, p => p.Name);
+            var list = _xtSo.Where(s => pg.ContainsKey(s.PageId) && Loc(SoDoCore.Parse(s.Vt)))
+                .OrderByDescending(s => TonKk.ParseDay(s.Ngay, out var d) ? d : DateTime.MinValue).ThenByDescending(s => s.At, StringComparer.Ordinal).ToList();
+            var sc = new List<GridColumn> { new("n", "Ngày", 100) { ReadOnly = true }, new("v", "Vị trí", 130) { ReadOnly = true }, new("m", "Mã hàng", 240) { ReadOnly = true }, new("s", "SL (+xuất / −hoàn)", 130, "number") { ReadOnly = true },
+                new("g", "Nguồn", 170) { ReadOnly = true }, new("b", "Người", 90) { ReadOnly = true }, new("t", "Trang kiểm kê", 190) { ReadOnly = true }, new("c", "Ghi chú", 300) { ReadOnly = true } };
+            _tnm.Load(sc, list.Select(s => new[] { s.Ngay, s.Vt, s.Ma, (s.Sl > 0 ? "+" : "") + FmtNum(s.Sl), EntryService.SoNguonText(s.Nguon), s.By, pg[s.PageId], s.Ghi }).ToList());
+            _tng.CellBackground = (r, c) => r >= 0 && r < list.Count && list[r].Nguon == EntryService.NguonNapCu ? AppTheme.Brush("#E6F0FC") : null;
+            _tng.Refresh(); _tnIdx = new();
+            _tnCap.Text = $"Sổ xuất  ·  {list.Count:#,0} dòng sổ  ·  chỉ thêm dòng, không sửa / xóa";
+            _tnInfo.Text = "⚑ Dòng xanh = nạp từ dữ liệu cũ (chỉ có Ngày xuất cuối). Nếu dòng đó đã xuất nhiều ngày thì toàn bộ tính vào ngày cuối nên tồn các ngày trước đó bị cao hơn thực tế.";
+            return;
+        }
+        var res = TonKk.AsOf(cols, a.Rows, ids, _xtSo, day); _tnRes = res;
+        int cMa = XuatKk.MaCol(cols), cSz = ColBy(cols, h => h == "size"), cTl = ColBy(cols, h => h == "trong luong"), cSl = ColBy(cols, h => h == "so luong"), cX = EntryRules.XuatQtyCol(cols);
+        int cCl = ColBy(cols, h => h == "so luong con lai"), cNet = ColBy(cols, h => h.StartsWith("tong net") && h.Contains("con lai"));
+        _tnIdx = Enumerable.Range(0, res.Rows.Count).Where(i =>
+        {
+            if (!Loc(SoDoCore.Parse(Vt(res.Rows[i])))) return false;
+            var r = res.Rows[i]; var xq = cX >= 0 && cX < r.Length && Ui.TryParseNumber(r[cX], out var v) ? v : 0; var cl = cCl >= 0 && Ui.TryParseNumber(r[cCl], out var w) ? w : 0;
+            return hien == "xuat" ? xq > 0 : hien == "con" ? cl > 0 : true;
+        }).ToList();
+        string G(string[] r, int c) => c >= 0 && c < r.Length ? r[c] ?? "" : "";
+        var tcols = new List<GridColumn> { new("v", "Vị trí", 130) { ReadOnly = true }, new("m", "Mã hàng", 240) { ReadOnly = true }, new("z", "Size", 70) { ReadOnly = true, Center = true }, new("t", "Trọng lượng", 100, "number") { ReadOnly = true },
+            new("s", "Số lượng", 100, "number") { ReadOnly = true }, new("x", "SL xuất", 100, "number") { ReadOnly = true }, new("c", "Còn lại", 100, "number") { ReadOnly = true }, new("n", "Net còn lại (kg)", 130, "number") { ReadOnly = true } };
+        var shown = _tnIdx;
+        _tnm.Load(tcols, shown.Select(i => { var r = res.Rows[i]; return new[] { G(r, vtc), G(r, cMa), G(r, cSz), G(r, cTl), G(r, cSl), G(r, cX), G(r, cCl), G(r, cNet) }; }).ToList());
+        _tng.CellBackground = (r, c) => r >= 0 && r < shown.Count && cX >= 0 && Ui.TryParseNumber(G(res.Rows[shown[r]], cX), out var v) && v > 0 ? AppTheme.Brush("#E6F0FC") : null;
+        _tng.Refresh();
+        _tnCap.Text = $"Tồn kiểm kê đến hết ngày {day:dd/MM/yyyy}  ·  {shown.Count:#,0} dòng  ·  {_xtPages.Count} trang kiểm kê";
+        _tnInfo.Text = res.FallbackRows > 0 ? $"⚠ {res.FallbackRows} dòng đã xuất nhưng chưa có trong sổ — tạm tính theo Ngày xuất trên trang. Bấm «Đối chiếu sổ» để ghi vào sổ." : "Tồn = Số lượng trên trang − số đã xuất đến hết ngày chọn. Hàng chờ xử lý (tạm gửi) vẫn nằm trong tồn.";
+    }
+
+    private async Task TonDongBo()
+    {
+        if (_xtPages.Count == 0) { await Ui.Message(this, "Chưa có trang kiểm kê nào trong đợt.", "Đối chiếu sổ"); return; }
+        if (_entry is { IsDirty: true } && !await _entry.FlushAsync()) return;
+        var ids = _xtPages.Select(p => p.Id).ToList();
+        List<EntryService.SoDiff> diffs;
+        try { diffs = await Task.Run(() => Ent.SoLech(ids)); }
+        catch (BusinessException ex) { await Ui.Message(this, ex.Message, "Đối chiếu sổ"); return; }
+        if (diffs.Count == 0) { await Ui.Message(this, "Sổ xuất đã khớp «Số lượng xuất» trên mọi trang kiểm kê.", "Đối chiếu sổ"); return; }
+        var more = diffs.Where(d => d.Xuat > d.So).ToList(); var less = diffs.Where(d => d.Xuat < d.So).ToList();
+        var txt = $"{diffs.Count} dòng kiểm kê lệch giữa «Số lượng xuất» trên trang và sổ xuất:\n"
+            + (more.Count > 0 ? $"• {more.Count} dòng trang xuất nhiều hơn sổ (+{FmtNum(more.Sum(d => d.Xuat - d.So))} kiện) → ghi thêm vào sổ, ngày = Ngày xuất trên trang (⚑ nạp từ dữ liệu cũ nếu sổ chưa có gì)\n" : "")
+            + (less.Count > 0 ? $"• {less.Count} dòng trang xuất ít hơn sổ (−{FmtNum(less.Sum(d => d.So - d.Xuat))} kiện) → ghi dòng âm triệt tiêu\n" : "")
+            + "\nSố liệu trên trang kiểm kê không bị đổi. Ghi vào sổ?";
+        if (!await Ui.Confirm(this, txt, "Đối chiếu sổ", "Ghi vào sổ")) return;
+        int n;
+        try { n = await Task.Run(() => Ent.SoDongBo(ids)); }
+        catch (SheetConflictException) { await Ui.Message(this, "Dữ liệu vừa đổi ở máy khác. Bấm «Tải lại» rồi thử lại.", "Đối chiếu sổ"); return; }
+        catch (BusinessException ex) { await Ui.Message(this, ex.Message, "Đối chiếu sổ"); return; }
+        await XuatReload();
+        _tnCap.Text = $"Đã ghi {n} dòng vào sổ";
+    }
+
+    private async Task TonExport()
+    {
+        var a = XuatCur();
+        if (a is null || a.Rows.Count == 0 || _xtRange is null) { await Ui.Message(this, "Chưa có dữ liệu để xuất."); return; }
+        var day = TonDay(); var res = _tnRes ?? TonKk.AsOf(a.Columns, a.Rows, a.Origin, _xtSo, day);
+        var loc = string.Join(" · ", new[] { Tag(_tnKho).Length > 0 ? SoDoCore.KhoLabel(Tag(_tnKho)) : "", Tag(_tnKhu).Length > 0 ? "Khu " + Tag(_tnKhu) : "", Tag(_tnDay).Length > 0 ? "Dãy " + Tag(_tnDay) : "" }.Where(x => x.Length > 0));
+        var path = await Ui.SaveFile(this, "Tồn kiểm kê theo ngày", Ui.SafeFileName($"Ton kiem ke den {day:dd.MM.yyyy}" + (loc.Length > 0 ? " " + loc.Replace(" · ", " ") : "")) + ".xlsx", "xlsx", "Excel");
+        if (path is null) return;
+        var cols = a.Columns; var ord = XuatOrder(cols); var ocols = XuatPermute(cols, ord);
+        var prow = res.Rows.Select(r => XuatPermute(r, ord).ToArray()).ToList();
+        int cX = EntryRules.XuatQtyCol(cols);
+        var later = 0; double laterQ = 0;
+        for (var i = 0; i < a.Rows.Count; i++)
+        {
+            var q0 = cX >= 0 && cX < a.Rows[i].Length && Ui.TryParseNumber(a.Rows[i][cX], out var v0) ? v0 : 0;
+            var q1 = cX >= 0 && cX < res.Rows[i].Length && Ui.TryParseNumber(res.Rows[i][cX], out var v1) ? v1 : 0;
+            if (q0 - q1 > 1e-9) { later++; laterQ += q0 - q1; }
+        }
+        var choQ = _xtCho.Where(c => !TonKk.ParseDay(c.Item.NgayHa, out var d) || d.Date <= day).ToList();
+        var (fKho, fKhu, fDay) = (Tag(_tnKho), Tag(_tnKhu), Tag(_tnDay));
+        var sumRows = new List<(string, string)>
+        {
+            ("Tồn đến hết ngày", day.ToString("dd/MM/yyyy")), ("Đợt kiểm kê", _xtRange.Chot ? $"Đã chốt bản v{_xtRange.Ver}" : $"Đang kiểm kê (từ {_xtRange.From:dd/MM/yyyy})"),
+            ("Phạm vi", loc.Length > 0 ? loc : "Tất cả"), ("Số trang kiểm kê", _xtPages.Count.ToString(CultureInfo.InvariantCulture)),
+            ("Tổng Số lượng (kiểm kê)", FmtNum(ColSumRows(a, res, h => h == "so luong", false))), ("Tổng SL xuất (đến hết ngày)", FmtNum(res.Xuat)), ("Tổng Còn lại", FmtNum(res.ConLai)),
+            ("Tổng Net còn lại (kg)", res.Net.ToString("#,0.00", CultureInfo.InvariantCulture)),
+            ("Đang chờ xử lý (tạm gửi)", $"{choQ.Count} khoản · {FmtNum(choQ.Sum(c => c.Item.Sl))} kiện (vẫn tính trong tồn)"),
+            ("Xuất SAU ngày chốt (không trừ)", $"{later} dòng · {FmtNum(laterQ)} kiện"),
+            ("Dòng chưa có trong sổ", res.FallbackRows > 0 ? $"{res.FallbackRows} dòng — tính theo Ngày xuất trên trang" : "không có"),
+            ("Lưu ý", "Số xuất nạp từ dữ liệu cũ (⚑) chỉ có Ngày xuất cuối; dòng xuất nhiều ngày tính toàn bộ vào ngày cuối."),
+            ("Xuất bởi", App.Services.Session.Username + " · " + DateTime.Now.ToString("dd/MM/yyyy HH:mm")),
+        };
+        var extra = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)> { ("Tóm tắt", new List<GridColumn> { new("m", "Mục", 220), new("g", "Giá trị", 460) }, sumRows.Select(x => (IReadOnlyList<string>)new[] { x.Item1, x.Item2 }).ToList()) };
+        var so = App.Services.SoDo; var o = new XuatTheoSoDo.Options(false, false, false);
+        var pages = await Task.Run(() =>
+        {
+            HashSet<string> codes; try { codes = XuatTheoSoDo.FilterCodes(so.AllCodes(), fKho, fKhu, fDay); } catch { codes = new(); }
+            return XuatPhieuViTri.Build(ocols, prow, codes, o, (m, t) => { try { return so.LabelPartsKk(m, t); } catch { return ("", ""); } });
+        });
+        if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportPhieuViTri(path, pages, extra)))) Ui.Exported(this, path);
+    }
+
+    private static double ColSumRows(EntryService.Aggregated a, TonKk.Result res, Func<string, bool> head, bool useRes)
+    {
+        var c = ColBy(a.Columns, head); if (c < 0) return 0;
+        double s = 0; foreach (var r in useRes ? res.Rows : a.Rows) if (c < r.Length && Ui.TryParseNumber(r[c], out var v)) s += v;
+        return s;
+    }
+}

@@ -4243,6 +4243,16 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                 Console.WriteLine($"[XUAT327] bảng: {xg.Model.RowCount} dòng, {marked} dòng đã xuất (khóa)");
                 if (xg.Model.RowCount == 0 || marked == 0) { Console.WriteLine("[XUAT327] LỖI: bảng trống hoặc không đánh dấu dòng đã xuất"); Environment.ExitCode = 1; }
                 Snap(main, "26l-kiem-ke-xuat");
+                {   // 1.342: tab «Tồn kiểm kê» — tồn theo ngày từ sổ xuất; ngày trước ngày xuất thì chưa trừ
+                    tc.SelectedIndex = KiemKeView.TTon; for (var i = 0; i < 40; i++) { Thread.Sleep(50); Pump(); }
+                    var tg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Where(x => x.IsEffectivelyVisible).OrderByDescending(x => x.Model.RowCount).First();
+                    Console.WriteLine($"[TON342] bảng tồn: {tg.Model.RowCount} dòng, {tg.Model.ColCount} cột; sổ: {s.Entry.SoList().Count} dòng");
+                    if (tg.Model.RowCount == 0 || tg.Model.ColCount != 8) { Console.WriteLine("[TON342] LỖI: bảng tồn trống hoặc sai số cột"); Environment.ExitCode = 1; }
+                    Snap(main, "26q-kiem-ke-ton");
+                    var sob = main.PageHost.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Sổ xuất"));
+                    if (sob is null) { Console.WriteLine("[TON342] LỖI: không có nút Sổ xuất"); Environment.ExitCode = 1; }
+                    else { sob.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); } Snap(main, "26r-kiem-ke-so-xuat"); }
+                }
             }
         }
         s.KiemKe.MoChot("demo");

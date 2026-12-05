@@ -834,6 +834,7 @@ public sealed partial class EntryService
             Save(p, p.Columns, data.Select(r => (IReadOnlyList<string>)r).ToList());
             names.Add(p.Name);
         }
+        if (n > 0) { try { SoDongBo(rows.Select(r => r.PageId).Distinct().ToList(), NguonHoan); } catch (BusinessException) { } }   // 1.342: sổ xuất triệt tiêu lần xuất gốc
         if (n > 0) _audit.Log(_session.Username, "Nhập liệu: hoàn xuất", $"{n} dòng ({string.Join(", ", names)}) — lý do: {lyDo.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
         return n;
     }
@@ -883,9 +884,10 @@ public sealed partial class EntryService
     }
 
     /// <summary>Ghi nhật ký «hoàn xuất» khi giao diện đã tự xóa ô trong trang đang mở (trang lưu theo đường lưu thường).</summary>
-    public void NoteHoanXuat(string pageName, int n, string lyDo, string detail)
+    public void NoteHoanXuat(string pageName, int n, string lyDo, string detail, string? pageId = null)
     {
         Require(Perm.Edit);
+        if (pageId is not null) SoDongBo(new[] { pageId }, NguonHoan);   // 1.342
         _audit.Log(_session.Username, "Nhập liệu: hoàn xuất", $"{n} dòng ({pageName}) — lý do: {lyDo.Trim()} — {detail}");
     }
 
