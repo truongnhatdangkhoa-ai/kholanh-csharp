@@ -68,6 +68,7 @@ public sealed partial class TroLyView : UserControl, IPage
         var tabs = new TabControl();
         var qTab = new TabItem { Header = "Hàng đợi đề xuất", Content = qPanel };
         tabs.Items.Add(new TabItem { Header = "Cảnh báo", Content = findPanel });
+        tabs.Items.Add(new TabItem { Header = "Đồng bộ", Content = new TrungTamDongBoView() });   // 1.328: Trung tâm đồng bộ (trước ở thanh menu trên cùng)
         tabs.Items.Add(new TabItem { Header = "Việc cần chú ý hôm nay", Content = new ScrollViewer { Content = chuYBox, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled } });
         tabs.Items.Add(qTab);
         tabs.Items.Add(new TabItem { Header = "Hiệu năng", Content = new HieuNangView() });   // 1.100: CPU / RAM / ổ đĩa / mạng, thao tác chậm, dung lượng dữ liệu

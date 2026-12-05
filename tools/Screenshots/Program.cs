@@ -1173,12 +1173,14 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dongbo326")
     var ok = true;
     void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P(40);
-    var lbl = hw.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Name == "LanLabel");
-    Console.WriteLine($"[dongbo326] nhãn: \"{lbl?.Text}\"");
-    if (lbl is null || string.IsNullOrEmpty(lbl.Text)) { Console.WriteLine("[dongbo326] LỖI: không có nhãn trạng thái đồng bộ"); ok = false; }
-    Snap(hw, "dongbo326-nhan-may-don");
-    var pill = hw.GetVisualDescendants().OfType<Button>().First(b => b.Name == "LanPill");
-    pill.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(30);
+    // 1.328: nhãn trạng thái + nút cập nhật KHÔNG còn ở thanh menu; Trung tâm đồng bộ = tab «Đồng bộ» của Trợ lý hệ thống.
+    if (hw.GetVisualDescendants().Any(c => c is Control { Name: "LanPill" or "CheckUpdateButton" })) { Console.WriteLine("[dongbo326] LỖI: thanh menu còn nhãn đồng bộ / nút kiểm tra cập nhật"); ok = false; }
+    hw.Navigate("troly"); P(60);
+    var tc = hw.PageHost.GetVisualDescendants().OfType<TabControl>().First(t => t.Items.OfType<TabItem>().Any(i => KhoLanh.App.Controls.Icon.TextOf(i.Header) == "Đồng bộ"));
+    tc.SelectedItem = tc.Items.OfType<TabItem>().First(i => KhoLanh.App.Controls.Icon.TextOf(i.Header) == "Đồng bộ"); P(40);
+    var tt = hw.PageHost.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Trung tâm đồng bộ");
+    Console.WriteLine($"[dongbo326] tab Đồng bộ có Trung tâm đồng bộ: {tt}");
+    if (!tt) { Console.WriteLine("[dongbo326] LỖI: tab Đồng bộ trống"); ok = false; }
     Snap(hw, "dongbo326-trung-tam");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (dongbo326) — ĐẠT: " : "Xong (dongbo326) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
