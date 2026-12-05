@@ -31,7 +31,7 @@
                 <MenuItem Header="Khởi động cùng Windows…" Click="OnBootSettings"/>
                 <MenuItem Header="Giao diện &amp; cỡ chữ…" Click="OnThemeSettings"/>
                 <MenuItem Header="Sắp xếp menu…" Click="OnSapXepMenu"/>
-                <MenuItem Header="Bố cục Tổng quan &amp; mẫu theo vai…" Click="OnBoCuc"/>
+                <MenuItem Header="Mẫu bố cục theo vai…" Click="OnBoCuc"/>
                 <MenuItem x:Name="HideModulesItem" Header="Ẩn / hiện module…" Click="OnHideModules"/>
                 <Separator/>
                 <MenuItem Header="Đăng xuất" Click="OnLogout"/>

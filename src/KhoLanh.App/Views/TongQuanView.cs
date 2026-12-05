@@ -124,19 +124,8 @@ public sealed partial class TongQuanView : UserControl, IPage
     internal static Border CoBadge(string co) => co == "tp" ? Pill("THUẬN PHƯỚC", "#F3E8FF", "#6B21A8", 10.5) : Pill("AN AN", "#E0F2FE", "#075985", 10.5);
     internal static Border StPill(string st) { var s = StStyle.GetValueOrDefault(st, StStyle["plan"]); return Pill(StLabel.GetValueOrDefault(st, st), s.Bg, s.Fg); }
 
-    /// <summary>1.329: các khối sắp xếp được của trang Tổng quan (id, tên hiện trong hộp «Sắp xếp bố cục»).</summary>
-    internal static readonly (string Id, string Label)[] CardDefs =
-    {
-        ("kpi", "Thẻ số tồn kho · container · thao tác nhanh"),
-        ("ngay", "Lịch xuất trong ngày / Việc cần làm"),
-        ("gan", "Lịch xuất gần đây / dự kiến"),
-    };
-    internal static List<string> CardOrder()
-    {
-        var all = CardDefs.Select(c => c.Id);
-        try { var s = App.Services; return BoCucList.Merge(BoCucList.ParseList(s.BoCuc.Get(s.Session.Username, s.Session.Role, BoCuc.KTq)), all); }
-        catch { return all.ToList(); }
-    }
+    /// <summary>1.346: thứ tự khối Tổng quan cố định (đã bỏ «Bố cục Tổng quan»; dữ liệu bố cục cũ bị bỏ qua).</summary>
+    internal static readonly string[] CardIds = { "kpi", "ngay", "gan" };
 
     private Control HomeTab()
     {
@@ -188,7 +177,7 @@ public sealed partial class TongQuanView : UserControl, IPage
             ["gan"] = Card(recentBox),
         };
         var root = new StackPanel { Spacing = 12 };
-        foreach (var id in CardOrder()) root.Children.Add(blocks[id]);
+        foreach (var id in CardIds) root.Children.Add(blocks[id]);
         return root;
     }
 

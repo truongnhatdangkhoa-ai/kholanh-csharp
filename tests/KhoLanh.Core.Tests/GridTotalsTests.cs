@@ -155,7 +155,7 @@ public class CellColors285Tests
     }
 
     [Fact]
-    public void Cot_Con_lai_cua_Ton_kiem_ke_duoc_cong_346()
+    public void Cot_Con_lai_cua_Ton_kiem_ke_duoc_cong_347()
     {
         Assert.True(GridTotals.DefaultSum("Còn lại"));
         Assert.True(GridTotals.DefaultSum("Net còn lại (kg)"));

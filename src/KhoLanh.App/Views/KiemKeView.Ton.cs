@@ -207,7 +207,7 @@ public sealed partial class KiemKeView
         var extra = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)> { ("Tóm tắt", new List<GridColumn> { new("m", "Mục", 220), new("g", "Giá trị", 460) }, sumRows.Select(x => (IReadOnlyList<string>)new[] { x.Item1, x.Item2 }).ToList()) };
         var tonRows = _tnShown.Select(r => (IReadOnlyList<string>)r).ToList();
         if (tonRows.Count > 0)
-        {   // 1.346: dòng Tổng cuối sheet (cộng đúng các dòng đang hiện, cùng cột với dòng Tổng trên bảng)
+        {   // 1.347: dòng Tổng cuối sheet (cộng đúng các dòng đang hiện, cùng cột với dòng Tổng trên bảng)
             var tot = new string[_tnCols.Count]; tot[0] = $"Tổng ({tonRows.Count} dòng)";
             for (var c = 0; c < _tnCols.Count; c++)
             {
