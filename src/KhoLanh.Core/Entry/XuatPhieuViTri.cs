@@ -56,6 +56,7 @@ public static class XuatPhieuViTri
             var (tag, kg) = partsOf?.Invoke(m, t) ?? ("", "");
             var tlText = kg.Length > 0 ? kg : (Cell(r, tl).Trim() is { Length: > 0 } x ? x + (TryNum(x, out _) ? " kg" : "") : "");
             var sl = Remaining(r, C, out var has);
+            if (m.Trim().Length == 0 && (!has || sl == 0)) return new Line { Code = code, Empty = true };   // 1.336: dòng chỉ có vị trí (không mã, không số lượng) = vị trí trống, không ghi «0»
             var shown = tag.Length > 0 ? tag : m;
             return new Line { Code = code, Ma = shown, Tl = tlText, Sl = sl, HasSl = has, Key = (o.GopMa ? shown : m + "|" + Cell(r, size)) + "|" + tlText };
         }

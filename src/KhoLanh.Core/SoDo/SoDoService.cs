@@ -212,6 +212,13 @@ public sealed class SoDoService
         var s = p.Tag.Length > 0 ? p.Tag + (g is { } gy ? " (" + gy.Text + ")" : "") : "";
         _labelCache[ma] = s; return s;
     }
+    /// <summary>1.336: như <see cref="LabelParts"/> nhưng mã Thành phẩm chính / tạm (<see cref="KeepFullMa"/>) KHÔNG rút gọn (Tag rỗng) — cùng luật Phiếu in vị trí (<c>KkMa</c>).</summary>
+    public (string Tag, string Kg) LabelPartsKk(string ma, string ten)
+    {
+        if (!Loaded) LoadForRead();
+        var p = LabelParts(ma, ten);
+        return KeepFullMa(ma) ? ("", p.Kg) : p;
+    }
     /// <summary>1.213: tách "NL 90 (8kg x1)" thành mã rút gọn "NL 90" + trọng lượng "8 kg" (Phiếu In vị trí: 2 cột riêng). Không có nhãn → ("", "").</summary>
     public (string Tag, string Kg) LabelParts(string ma, string ten)
     {

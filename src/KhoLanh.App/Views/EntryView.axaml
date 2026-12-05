@@ -1,41 +1,38 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:KhoLanh.App.Controls"
              x:Class="KhoLanh.App.Views.EntryView">
   <!-- 1.54: bảng nhập liệu rộng hết trang (tab 1); danh sách trang / thùng rác ở tab riêng (tab 2). Đổi trang nhanh bằng ô chọn trang trên đầu bảng. -->
   <TabControl x:Name="Tabs">
     <TabItem Header="Bảng nhập liệu">
       <DockPanel Margin="0,8,0,0">
-        <Border DockPanel.Dock="Top" Classes="card" Padding="10,8" Margin="0,0,0,8">
-          <Grid ColumnDefinitions="Auto,*">
-            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,12,0">
-              <TextBlock Text="Trang" Classes="muted" VerticalAlignment="Center"/>
-              <ComboBox x:Name="PageCombo" Width="300" PlaceholderText="(chưa có trang)" SelectionChanged="OnComboSelected"/>
-              <Button x:Name="NewButton" Content="+ Trang mới" Click="OnNew"/>
-              <Button x:Name="CloseButton" Content="✕ Đóng trang" Click="OnClosePage" ToolTip.Tip="Lưu (nếu có sửa) rồi đóng trang đang mở"/>
-              <TextBlock x:Name="SaveState" Classes="muted" FontSize="12" VerticalAlignment="Center" MinWidth="110" TextTrimming="CharacterEllipsis"/>
-            </StackPanel>
-            <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
-              <Button x:Name="SaveButton" Content="Lưu (Ctrl+S)" Classes="primary" Click="OnSave"/>
-              <Button x:Name="HoanXuatButton" Content="↩ Hoàn xuất…" Click="OnHoanXuat" IsVisible="False" ToolTip.Tip="Dòng đã xuất (Số lượng xuất &gt; 0) bị khóa. Chọn dòng mờ rồi bấm để xóa Số lượng xuất + Ngày xuất và mở khóa (có lý do, ghi nhật ký)"/>
-              <Button x:Name="ImportButton" Content="Nhập Excel…" Click="OnImport"/>
-              <Button x:Name="ExportButton" Content="Xuất Excel…" Click="OnExport"/>
-              <StackPanel Orientation="Horizontal" Spacing="2" x:Name="FormatBar">
+        <Border DockPanel.Dock="Top" Classes="card" Padding="8,5" Margin="0,0,0,6">
+          <c:ToolRow>
+            <TextBlock Text="Trang" Classes="muted" VerticalAlignment="Center"/>
+            <ComboBox x:Name="PageCombo" Width="220" PlaceholderText="(chưa có trang)" SelectionChanged="OnComboSelected"/>
+            <Button x:Name="NewButton" Content="+ Trang mới" Click="OnNew"/>
+            <Button x:Name="SaveButton" Content="Lưu (Ctrl+S)" Classes="primary" Click="OnSave"/>
+            <Button x:Name="HoanXuatButton" Content="↩ Hoàn xuất…" Click="OnHoanXuat" IsVisible="False" ToolTip.Tip="Dòng đã xuất (Số lượng xuất &gt; 0) bị khóa. Chọn dòng mờ rồi bấm để xóa Số lượng xuất + Ngày xuất và mở khóa (có lý do, ghi nhật ký)"/>
+            <StackPanel Orientation="Horizontal" Spacing="2" x:Name="FormatBar">
                 <ToggleButton x:Name="BoldBtn" Content="B" FontWeight="Bold" Padding="9,0" MinWidth="0" ToolTip.Tip="In đậm (Ctrl+B)"/>
                 <ToggleButton x:Name="ItalicBtn" Content="I" FontStyle="Italic" Padding="9,0" MinWidth="0" ToolTip.Tip="In nghiêng (Ctrl+I)"/>
                 <ToggleButton x:Name="UnderBtn" Padding="9,0" MinWidth="0" ToolTip.Tip="Gạch chân (Ctrl+U)"><TextBlock Text="U" TextDecorations="Underline"/></ToggleButton>
                 <ToggleButton x:Name="StrikeBtn" Padding="9,0" MinWidth="0" ToolTip.Tip="Gạch ngang chữ"><TextBlock Text="S" TextDecorations="Strikethrough"/></ToggleButton>
               </StackPanel>
-              <StackPanel Orientation="Horizontal" Spacing="0">
+            <StackPanel Orientation="Horizontal" Spacing="0">
                 <Button x:Name="ColorQuick" Padding="8,0" MinWidth="0"/>
                 <Button x:Name="ColorButton" Padding="3,0" MinWidth="0" ToolTip.Tip="Chọn màu nền các ô đang chọn (cũng có ở chuột phải)"/>
               </StackPanel>
-              <StackPanel Orientation="Horizontal" Spacing="0">
+            <StackPanel Orientation="Horizontal" Spacing="0">
                 <Button x:Name="TextQuick" Padding="8,0" MinWidth="0"/>
                 <Button x:Name="TextColorButton" Padding="3,0" MinWidth="0" ToolTip.Tip="Chọn màu chữ các ô đang chọn (cũng có ở chuột phải)"/>
               </StackPanel>
-              <Button x:Name="ReloadButton" Content="Tải lại" Click="OnReload"/>
-            </WrapPanel>
-          </Grid>
+            <Button x:Name="ImportButton" Content="Nhập Excel…" Click="OnImport"/>
+            <Button x:Name="ExportButton" Content="Xuất Excel…" Click="OnExport"/>
+            <Button x:Name="ReloadButton" Content="Tải lại" Click="OnReload"/>
+            <Button x:Name="CloseButton" Content="✕ Đóng trang" Click="OnClosePage" ToolTip.Tip="Lưu (nếu có sửa) rồi đóng trang đang mở"/>
+            <TextBlock x:Name="SaveState" Classes="muted" FontSize="12" VerticalAlignment="Center" MinWidth="90" TextTrimming="CharacterEllipsis"/>
+          </c:ToolRow>
         </Border>
         <Border x:Name="BottomBar" DockPanel.Dock="Bottom" Padding="8,5" Margin="0,6,0,0" MinHeight="34">
           <Grid ColumnDefinitions="*,Auto,Auto">

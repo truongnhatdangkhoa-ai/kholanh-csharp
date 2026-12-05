@@ -69,4 +69,13 @@ public class XuatTheoSoDo333Tests
         }
         finally { try { File.Delete(f); } catch { } }
     }
+
+    [Fact]
+    public void Dong_chi_co_vi_tri_khong_ma_khong_so_luong_la_vi_tri_trong_khong_ghi_0_336()
+    {
+        var cols = new GridColumn[] { new("vt", "Vị trí"), new("ma", "Mã hàng"), new("tl", "Trọng lượng"), new("sk", "Số lượng", 80, "number") };
+        var rows = new List<string[]> { new[] { "TG1.A.01.1.1", "", "", "" }, new[] { "TG1.A.01.1.2", "", "", "0" } };
+        var p = Assert.Single(XuatPhieuViTri.Build(cols, rows, Diagram(1, 2), new(false, false, true)));
+        Assert.All(p.Lines, l => { Assert.True(l.Empty); Assert.False(l.HasSl); });
+    }
 }

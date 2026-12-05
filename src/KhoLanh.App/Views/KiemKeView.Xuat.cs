@@ -479,7 +479,7 @@ public sealed partial class KiemKeView
         var pages = await Task.Run(() =>
         {
             HashSet<string> codes; try { codes = XuatTheoSoDo.FilterCodes(so.AllCodes(), fKho, fKhu, fDay); } catch { codes = new(); }
-            return XuatPhieuViTri.Build(ocols, prow, codes, o, (m, t) => { try { return so.LabelParts(m, t); } catch { return ("", ""); } });
+            return XuatPhieuViTri.Build(ocols, prow, codes, o, (m, t) => { try { return so.LabelPartsKk(m, t); } catch { return ("", ""); } });
         });
         if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportPhieuViTri(path, pages, extra)))) Ui.Exported(this, path);
     }

@@ -181,7 +181,7 @@ public partial class EntryView : UserControl, IPage
         _grid.Refresh(); _grid.Select(0, 0);
         SyncCombo();
         PageCombo.PlaceholderText = "Trang mới (chưa lưu)";
-        SaveState.Text = "Bảng trống — gõ / dán để tạo trang mới, hoặc chọn trang ở ô Trang";
+        SaveState.Text = "";
         StatusText.Text = ""; RecheckKk();
         Dispatcher.UIThread.Post(() => _grid.Focus());
     }
