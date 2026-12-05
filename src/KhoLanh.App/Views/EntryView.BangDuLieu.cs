@@ -301,22 +301,21 @@ public partial class EntryView
     {
         var a = BdlCurrent();
         if (a is null || _bdlShown.Count == 0) { await Ui.Message(this, "Chưa có dữ liệu để xuất.", "Bảng dữ liệu"); return; }
-        var lv = await Ui.Pick(this, "Tách thành từng sheet theo:", "Xuất Excel tách theo vị trí", new[] { "Mỗi Kho một sheet", "Mỗi Khu một sheet", "Mỗi Dãy một sheet" });
-        if (lv < 0) return;
+        var ask = await XuatTachDialog.Ask(this);
+        if (ask is null) return;
+        var (lv, opt) = ask.Value;
         var vt = KhoLanh.Core.KiemKe.KiemKeCore.PageCols(a.Columns.Select(c => c.Header)).GetValueOrDefault("vt", -1);
         if (vt < 0) { await Ui.Message(this, "Bảng này không có cột Vị trí nên không tách được.", "Bảng dữ liệu"); return; }
-        string Key(string[] r)
-        {
-            var p = vt < r.Length ? KhoLanh.Core.SoDo.SoDoCore.Parse(r[vt]) : null;
-            if (p is null) return "Chua co vi tri";
-            var kho = KhoLanh.Core.SoDo.SoDoCore.KhoLabel(p.Kho);
-            return lv == 0 ? kho : lv == 1 ? $"{kho} Khu {p.Khu}" : $"{kho} Khu {p.Khu} Day {KhoLanh.Core.SoDo.SoDoCore.Two(p.D)}";
-        }
-        var groups = _bdlShown.GroupBy(Key).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
         var title = BdlName(a.TemplateId); var loc = BdlLocLabel();
         var path = await Ui.SaveFile(this, "Xuất Excel tách", Ui.SafeFileName("Bang du lieu " + title + (loc.Length > 0 ? " " + loc : "") + $" tach {DateTime.Now:dd-MM-yyyy}") + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
-        var sheets = groups.Select(g => (g.Key, (IReadOnlyList<GridColumn>)a.Columns, (IReadOnlyList<IReadOnlyList<string>>)g.Select(r => (IReadOnlyList<string>)r).ToList())).ToList();
+        var cols = a.Columns; var data = _bdlShown.ToList(); var so = App.Services.SoDo;
+        var sheets = await Task.Run(() =>
+        {
+            HashSet<string> codes; try { codes = so.AllCodes(); } catch { codes = new(); }
+            return XuatTheoSoDo.Build(cols, data, lv, codes, opt, (m, t) => { try { return so.Label(m, t); } catch { return ""; } })
+                .Select(x => (x.Name, x.Columns, x.Rows)).ToList();
+        });
         if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportSheets(path, sheets)))) Ui.Exported(this, path);
     }
 }

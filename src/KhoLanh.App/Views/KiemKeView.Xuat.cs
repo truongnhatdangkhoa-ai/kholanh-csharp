@@ -455,7 +455,7 @@ public sealed partial class KiemKeView
     private string XuatFileName(string extra) =>
         Ui.SafeFileName("Xuat kiem ke " + (_xtRange is { Chot: true } r ? $"v{r.Ver}" : "CHUA CHOT") + $" {_xtRange!.From:dd.MM}-{_xtRange.To:dd.MM}" + extra) + ".xlsx";
 
-    private async Task XuatExport(int level)
+    private async Task XuatExport(int level, XuatTheoSoDo.Options? opt = null)
     {
         var a = XuatCur();
         if (a is null || _xtShown.Count == 0 || _xtRange is null) { await Ui.Message(this, "Chưa có dữ liệu để xuất."); return; }
@@ -463,25 +463,23 @@ public sealed partial class KiemKeView
         var path = await Ui.SaveFile(this, "Xuất kiểm kê", XuatFileName(loc.Length > 0 ? " " + loc.Replace(" · ", " ") : ""), "xlsx", "Excel");
         if (path is null) return;
         var sheets = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)>();
-        var vt = KiemKeCore.PageCols(a.Columns.Select(c => c.Header)).GetValueOrDefault("vt", -1);
-        string Key(string[] row)
-        {
-            var p = vt >= 0 && vt < row.Length ? SoDoCore.Parse(row[vt]) : null;
-            if (p is null) return "Chua co vi tri";
-            var kho = SoDoCore.KhoLabel(p.Kho);
-            return level == 0 ? kho : level == 1 ? $"{kho} Khu {p.Khu}" : $"{kho} Khu {p.Khu} Day {SoDoCore.Two(p.D)}";
-        }
         var ord = XuatOrder(a.Columns); var ocols = XuatPermute(a.Columns, ord);
         if (level < 0) sheets.Add(("Dòng đã xuất", ocols, _xtShown.Select(r => XuatPermute(r, ord)).ToList()));
-        else foreach (var g in _xtShown.GroupBy(Key).OrderBy(g => g.Key, StringComparer.Ordinal)) sheets.Add((g.Key, ocols, g.Select(r => XuatPermute(r, ord)).ToList()));
+        else
+        {
+            // 1.333: mỗi sheet đủ vị trí theo Sơ đồ kho (vị trí trống vẫn có dòng), tùy chọn gộp size / mã + cột Kiểm lần 2
+            var so = App.Services.SoDo; var prow = _xtShown.Select(r => XuatPermute(r, ord).ToArray()).ToList();
+            HashSet<string> codes; try { codes = so.AllCodes(); } catch { codes = new(); }
+            foreach (var x in XuatTheoSoDo.Build(ocols, prow, level, codes, opt ?? new XuatTheoSoDo.Options(false, false, false), (m, t) => { try { return so.Label(m, t); } catch { return ""; } })) sheets.Add((x.Name, x.Columns, x.Rows));
+        }
         var tt = XuatSheetTomTat(_xtShown.Count, loc); sheets.Add(("Tóm tắt đợt", tt.Cols, tt.Rows));
         var xx = XuatSheetXuat(); sheets.Add(("Đã xuất", xx.Cols, xx.Rows));
         if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportSheets(path, sheets)))) Ui.Exported(this, path);
     }
     private async Task XuatExportSplit()
     {
-        var lv = await Ui.Pick(this, "Tách thành từng sheet theo:", "Xuất kiểm kê tách theo vị trí", new[] { "Mỗi Kho một sheet", "Mỗi Khu một sheet", "Mỗi Dãy một sheet" });
-        if (lv < 0) return;
-        await XuatExport(lv);
+        var ask = await XuatTachDialog.Ask(this);
+        if (ask is null) return;
+        await XuatExport(ask.Value.Level, ask.Value.Opt);
     }
 }
