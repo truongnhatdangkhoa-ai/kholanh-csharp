@@ -153,4 +153,12 @@ public class CellColors285Tests
         Assert.Contains(("c1", "#FF8800"), KhoLanh.Core.Entry.CellColors.Parse(bg));
         Assert.Contains(("c1", "#FFEB9C"), KhoLanh.Core.Entry.CellColors.Parse("c1:y"));   // mã chữ cũ vẫn đọc được
     }
+
+    [Fact]
+    public void Cot_Con_lai_cua_Ton_kiem_ke_duoc_cong_347()
+    {
+        Assert.True(GridTotals.DefaultSum("Còn lại"));
+        Assert.True(GridTotals.DefaultSum("Net còn lại (kg)"));
+        Assert.False(GridTotals.DefaultSum("Trọng lượng"));
+    }
 }

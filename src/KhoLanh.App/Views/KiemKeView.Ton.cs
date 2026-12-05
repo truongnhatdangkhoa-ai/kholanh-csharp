@@ -205,7 +205,20 @@ public sealed partial class KiemKeView
             ("Xuất bởi", App.Services.Session.Username + " · " + DateTime.Now.ToString("dd/MM/yyyy HH:mm")),
         };
         var extra = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)> { ("Tóm tắt", new List<GridColumn> { new("m", "Mục", 220), new("g", "Giá trị", 460) }, sumRows.Select(x => (IReadOnlyList<string>)new[] { x.Item1, x.Item2 }).ToList()) };
-        var tmp = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)> { ("Tồn kiểm kê", _tnCols, _tnShown.Select(r => (IReadOnlyList<string>)r).ToList()) };
+        var tonRows = _tnShown.Select(r => (IReadOnlyList<string>)r).ToList();
+        if (tonRows.Count > 0)
+        {   // 1.347: dòng Tổng cuối sheet (cộng đúng các dòng đang hiện, cùng cột với dòng Tổng trên bảng)
+            var tot = new string[_tnCols.Count]; tot[0] = $"Tổng ({tonRows.Count} dòng)";
+            for (var c = 0; c < _tnCols.Count; c++)
+            {
+                if (!GridTotals.DefaultSum(_tnCols[c].Header)) continue;
+                double sum = 0; var any = false;
+                foreach (var r in tonRows) if (c < r.Count && double.TryParse(r[c], NumberStyles.Any, CultureInfo.InvariantCulture, out var d)) { sum += d; any = true; }
+                if (any) tot[c] = sum.ToString("0.##", CultureInfo.InvariantCulture);
+            }
+            tonRows.Add(tot.Select(x => x ?? "").ToArray());
+        }
+        var tmp = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)> { ("Tồn kiểm kê", _tnCols, tonRows) };
         tmp.AddRange(extra);
         if (await Ui.RunAsync(this, () => Task.Run(() => Ent.ExportSheets(path, tmp)))) Ui.Exported(this, path);
     }

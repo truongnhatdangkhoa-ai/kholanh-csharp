@@ -8,7 +8,7 @@ namespace KhoLanh.Core.Grid;
 /// </summary>
 public static class GridTotals
 {
-    private static readonly Regex Include = new(@"(^|[^a-z])(sl|so luong|luong|kien|thung|bao|net|tong|ton|xuat|nhap|tan|qty|quantity|amount|so cai|khoi luong|da lam phieu)([^a-z]|$)", RegexOptions.Compiled);
+    private static readonly Regex Include = new(@"(^|[^a-z])(sl|so luong|luong|kien|thung|bao|net|tong|ton|xuat|con lai|nhap|tan|qty|quantity|amount|so cai|khoi luong|da lam phieu)([^a-z]|$)", RegexOptions.Compiled);
     private static readonly Regex Exclude = new(@"kg\s*/|/\s*(don vi|dv)\b|don vi|dv\b|t\.\s*luong|^trong luong$|size|ngay|thang|nam\b|^ma\b|\bma (hang|lo|phieu)|\blo\b|han dung|ty le|ti le|%|gia\b|don gia|stt|^#$|\bid\b|so phieu|so cont|so xe|hop dong|vi tri|ghi chu|dac tinh|ten\b|khach|ky\b|thoi gian|gio\b", RegexOptions.Compiled);
 
     /// <summary>Cột có nên cộng mặc định không (theo tên cột).</summary>
