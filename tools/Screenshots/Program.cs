@@ -3787,6 +3787,31 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loitat")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (loitat): " + outDir); if (!good) Environment.Exit(1); return;
 }
+// 1.329: sắp xếp thẻ Tổng quan + menu theo tài khoản, mẫu theo vai: SHOTS_ONLY=bocuc329 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "bocuc329")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var me = App.Services.Session.Username; var role = App.Services.Session.Role; var bc = App.Services.BoCuc;
+    List<string> Heads() => main.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("navtab") && b.IsEffectivelyVisible).Select(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).Trim()).ToList();
+    int PosY(Avalonia.Visual v) => (int)v.TranslatePoint(new Avalonia.Point(0, 0), main)!.Value.Y;
+    main.Navigate("lx"); W(1200); var before = Heads(); Snap(main, "05e-bo-cuc-mac-dinh");
+    var kpi0 = main.PageHost.GetVisualDescendants().OfType<Grid>().First(g => g.ColumnDefinitions.Count == 3 && g.IsEffectivelyVisible);
+    var recent0 = main.PageHost.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => (Convert.ToString(t.Content) ?? "").StartsWith("Lịch xuất gần đây"));
+    var okDef = PosY(kpi0) < PosY(recent0);
+    bc.SetOwn(me, KhoLanh.Core.Services.BoCuc.KTq, KhoLanh.Core.Services.BoCucList.ToJson(new[] { "gan", "kpi", "ngay" }));
+    bc.SetOwn(me, KhoLanh.Core.Services.BoCuc.KMenu, KhoLanh.Core.Services.BoCucList.ToJson(new KhoLanh.Core.Services.BoCucList.MenuLayout(new() { "HỆ THỐNG", "TỒN KHO" }, new())));
+    main.RefreshBoCuc(); W(1500); Snap(main, "05f-bo-cuc-da-xep");
+    var after = Heads();
+    var kpi1 = main.PageHost.GetVisualDescendants().OfType<Grid>().First(g => g.ColumnDefinitions.Count == 3 && g.IsEffectivelyVisible);
+    var recent1 = main.PageHost.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => (Convert.ToString(t.Content) ?? "").StartsWith("Lịch xuất gần đây"));
+    var okTq = PosY(recent1) < PosY(kpi1);
+    var okMenu = before.Count == after.Count && before.Order().SequenceEqual(after.Order()) && after.IndexOf(after.First(x => x.StartsWith("Hệ thống", StringComparison.OrdinalIgnoreCase))) < after.IndexOf(after.First(x => x.StartsWith("Tồn kho", StringComparison.OrdinalIgnoreCase)));
+    Console.WriteLine($"[BOCUC] mặc định đúng thứ tự={okDef} · Tổng quan đã xếp (gần đây lên trước)={okTq} · menu đủ {after.Count}/{before.Count} mục và Hệ thống trước Tồn kho={okMenu}");
+    bc.ResetOwn(me); main.RefreshBoCuc(); W(900);
+    var okBack = Heads().SequenceEqual(before);
+    Console.WriteLine($"[BOCUC] về mặc định khôi phục đủ: {okBack}");
+    s.Lan.Dispose(); Console.WriteLine("Xong (bocuc329): " + outDir); if (!(okDef && okTq && okMenu && okBack)) Environment.Exit(1); return;
+}
 // 1.191: Tồn theo vị trí — ô đã xuất hết ở phiếu trước vẫn hiện, KHÓA, SL tồn 0, SL xuất = SL đã xuất: SHOTS_ONLY=vtkhoa (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "vtkhoa")
 {

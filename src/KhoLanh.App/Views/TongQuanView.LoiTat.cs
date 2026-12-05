@@ -44,13 +44,16 @@ public sealed partial class TongQuanView
     {
         try
         {
-            var s = App.Services.Settings.Get(LtKey);
+            // 1.329: lối tắt đi theo tài khoản sang mọi máy (UserPrefs); chưa có thì lấy bản cũ của máy (settings «home_loitat|tk») và đưa lên bảng chung
+            var user = App.Services.Session.Username;
+            var s = App.Services.UserPrefs.Get(user, "home_loitat");
+            if (s.Length == 0) { s = App.Services.Settings.Get(LtKey); if (s.Length > 0) { try { App.Services.UserPrefs.Set(user, "home_loitat", s); } catch { } } }
             if (s.Length > 0 && JsonSerializer.Deserialize<List<LoiTat>>(s) is { } l) return l.Where(x => x.Key.Length > 0).ToList();
         }
         catch { /* dữ liệu hỏng → mặc định */ }
         return LtDefault.ToList();
     }
-    private static void LtSave(List<LoiTat> l) => App.Services.Settings.Set(LtKey, JsonSerializer.Serialize(l));
+    private static void LtSave(List<LoiTat> l) { var j = JsonSerializer.Serialize(l); App.Services.Settings.Set(LtKey, j); try { App.Services.UserPrefs.Set(App.Services.Session.Username, "home_loitat", j); } catch { } }
 
     private Control QuickCard()
     {

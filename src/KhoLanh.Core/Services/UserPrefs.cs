@@ -41,6 +41,14 @@ public sealed class UserPrefs
         return old;
     }
 
+    /// <summary>1.329: các khóa của tài khoản bắt đầu bằng <paramref name="prefix"/> (chỉ bảng chung) với giá trị khác rỗng.</summary>
+    public List<(string Key, string Value)> Entries(string user, string prefix)
+    {
+        user = Norm(user);
+        try { return Rows().Where(r => Str(r["tk"]) == user && Str(r["khoa"]).StartsWith(prefix, StringComparison.Ordinal) && Str(r["giaTri"]).Length > 0).Select(r => (Str(r["khoa"]), Str(r["giaTri"]))).ToList(); }
+        catch { return new(); }
+    }
+
     /// <summary>Ghi giá trị (rỗng cũng ghi: «đã xóa hết» khác với «chưa từng đặt») + bản sao trên máy.</summary>
     public void Set(string user, string key, string value)
     {

@@ -546,7 +546,7 @@ public partial class MainWindow : Window
         var pinned = _pin.Where(k => byKey.TryGetValue(k, out var pi) && Shown(pi)).Select(k => byKey[k]).ToList();
         var pinSet = pinned.Select(i => i.Key).ToHashSet();
         var first = true;
-        foreach (var (group, items) in _menu)
+        foreach (var (group, items) in OrderedMenu())
         {
             if (!first && pinned.Count > 0) { foreach (var pi in pinned) AddSingle(pi, true); pinned.Clear(); }
             first = false;
