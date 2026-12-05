@@ -65,7 +65,7 @@ public sealed partial class KiemKeView
         BuildChoUi(canEntry);
         bar.Children.Add(_xtSegDone); bar.Children.Add(_xtSegCho);
         bar.Children.Add(ToolRow.Gap());
-        bar.Children.Add(_xtBtnPick); bar.Children.Add(_xtBtnXn); bar.Children.Add(_xtBtnTra); bar.Children.Add(_xtBtnHuy); bar.Children.Add(_xtBtnHoan); bar.Children.Add(_xtBtnSplit); bar.Children.Add(_xtBtnExport);
+        bar.Children.Add(_xtBtnPick); bar.Children.Add(_xtBtnXn); bar.Children.Add(_xtBtnTra); bar.Children.Add(_xtBtnChoXls); bar.Children.Add(_xtBtnHuy); bar.Children.Add(_xtBtnHoan); bar.Children.Add(_xtBtnSplit); bar.Children.Add(_xtBtnExport);
         var gridBox = new DockPanel();
         var cap = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(8, 4) };
         cap.Children.Add(_xtCap); cap.Children.Add(Muted("Bấm đúp dòng để mở trang nguồn."));
