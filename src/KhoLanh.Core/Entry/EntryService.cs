@@ -581,6 +581,15 @@ public sealed class EntryService
         _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{sheets.Count} sheet ({string.Join(", ", sheets.Select(x => x.Name))}) → {path}");
     }
 
+    /// <summary>1.334: xuất tách theo mẫu Phiếu in vị trí (mỗi dãy 1 sheet, Số lượng = còn lại) + các bảng phụ (nếu có).</summary>
+    public void ExportPhieuViTri(string path, IReadOnlyList<XuatPhieuViTri.Page> pages, IReadOnlyList<(string Name, IReadOnlyList<GridColumn> Columns, IReadOnlyList<IReadOnlyList<string>> Rows)>? extra = null)
+    {
+        Require(Perm.Export);
+        if (pages.Count == 0) throw new BusinessException("Không có vị trí nào để xuất.");
+        XuatPhieuViTri.Write(path, pages, wb => { if (extra is not null) foreach (var s in extra) WriteSheet(wb, s.Name, s.Columns, s.Rows); });
+        _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{pages.Count} sheet phiếu in vị trí → {path}");
+    }
+
     /// <summary>1.248: xuất nhiều trang vào 1 file Excel — mỗi trang 1 sheet (tên trang; trùng tên thì thêm số).</summary>
     public void ExportPages(string path, IReadOnlyList<PageInfo> pages)
     {

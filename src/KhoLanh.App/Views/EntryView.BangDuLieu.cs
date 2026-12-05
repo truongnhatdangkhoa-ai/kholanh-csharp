@@ -310,12 +310,12 @@ public partial class EntryView
         var path = await Ui.SaveFile(this, "Xuất Excel tách", Ui.SafeFileName("Bang du lieu " + title + (loc.Length > 0 ? " " + loc : "") + $" tach {DateTime.Now:dd-MM-yyyy}") + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
         var cols = a.Columns; var data = _bdlShown.ToList(); var so = App.Services.SoDo;
+        string fKho = (_bdlKho.SelectedItem as ComboBoxItem)?.Tag as string ?? "", fKhu = (_bdlKhu.SelectedItem as ComboBoxItem)?.Tag as string ?? "", fDay = (_bdlDay.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         var sheets = await Task.Run(() =>
         {
-            HashSet<string> codes; try { codes = so.AllCodes(); } catch { codes = new(); }
-            return XuatTheoSoDo.Build(cols, data, lv, codes, opt, (m, t) => { try { return so.Label(m, t); } catch { return ""; } })
-                .Select(x => (x.Name, x.Columns, x.Rows)).ToList();
+            HashSet<string> codes; try { codes = XuatTheoSoDo.FilterCodes(so.AllCodes(), fKho, fKhu, fDay); } catch { codes = new(); }
+            return XuatPhieuViTri.Build(cols, data, codes, opt, (m, t) => { try { return so.LabelParts(m, t); } catch { return ("", ""); } });
         });
-        if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportSheets(path, sheets)))) Ui.Exported(this, path);
+        if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportPhieuViTri(path, sheets)))) Ui.Exported(this, path);
     }
 }
