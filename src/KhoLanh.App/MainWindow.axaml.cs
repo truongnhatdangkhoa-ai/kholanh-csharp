@@ -72,7 +72,7 @@ public partial class MainWindow : Window
             body.Children.Add(new TextBlock { Text = GroupLabel(group), FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 8, 0, 0) });
             foreach (var it in list)
             {
-                var cb = new CheckBox { Content = it.Label, IsChecked = !_hid.Contains(it.Key) };
+                var cb = new CheckBox { Content = LabelOf(it), IsChecked = !_hid.Contains(it.Key) };
                 boxes.Add((it, cb)); body.Children.Add(cb);
             }
         }
@@ -94,59 +94,6 @@ public partial class MainWindow : Window
     }
 
     // 1.302: mỗi tài khoản tự GHIM module ra thanh menu chính (nút riêng, không phải mở nhóm) — như Tổng quan › Thao tác nhanh
-    private List<string> _pin = new();
-    private const string PinKey = "ui_ghim_menu";   // 1.325: như HideKey
-    private void LoadPinned()
-    {
-        _pin = new();
-        try { foreach (var k in App.Services.UserPrefs.Get(App.Services.Session.Username, PinKey).Split(',', StringSplitOptions.RemoveEmptyEntries)) if (k.Trim() is { Length: > 0 } x && x != "lx" && !_pin.Contains(x)) _pin.Add(x); } catch { }
-    }
-    private async void OnPinModules(object? sender, RoutedEventArgs e)
-    {
-        var all = _menu.SelectMany(g => g.items).Where(i => Shown(i) && i.Key != "lx").ToList();
-        if (all.Count == 0) { await Ui.Message(this, "Tài khoản này chưa có module nào để ghim.", "Ghim module lên thanh menu"); return; }
-        var order = _pin.Select(k => all.FirstOrDefault(i => i.Key == k)).OfType<NavItem>().Concat(all.Where(i => !_pin.Contains(i.Key))).ToList();
-        var on = new HashSet<string>(_pin);
-        var body = new StackPanel { Spacing = 2 };
-        void Paint()
-        {
-            body.Children.Clear();
-            for (var idx = 0; idx < order.Count; idx++)
-            {
-                var it = order[idx]; var i = idx;
-                var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
-                var cb = new CheckBox { Content = it.Label + "  ·  " + GroupLabel(_menu.First(m => m.items.Contains(it)).group), IsChecked = on.Contains(it.Key) };
-                cb.IsCheckedChanged += (_, _) => { if (cb.IsChecked == true) on.Add(it.Key); else on.Remove(it.Key); };
-                g.Children.Add(cb);
-                Button Mv(string icon, int d, string tip)
-                {
-                    var b = new Button { Content = Controls.Icon.Make(icon, 13), Padding = new Avalonia.Thickness(6, 2), IsEnabled = i + d >= 0 && i + d < order.Count, Margin = new Avalonia.Thickness(4, 0, 0, 0) };
-                    ToolTip.SetTip(b, tip);
-                    b.Click += (_, _) => { (order[i], order[i + d]) = (order[i + d], order[i]); Paint(); };
-                    return b;
-                }
-                var up = Mv("chevron-up", -1, "Đưa lên trước"); Grid.SetColumn(up, 1); g.Children.Add(up);
-                var dn = Mv("chevron-down", 1, "Đưa xuống sau"); Grid.SetColumn(dn, 2); g.Children.Add(dn);
-                body.Children.Add(g);
-            }
-        }
-        Paint();
-        var note = new TextBlock { Text = "Tích module muốn có nút riêng trên thanh menu chính (bấm là mở ngay, không phải mở nhóm). Thứ tự nút theo thứ tự trong danh sách — dùng mũi tên để đổi chỗ. Đi theo tài khoản này sang mọi máy.", Classes = { "muted" }, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Avalonia.Thickness(0, 0, 0, 6) };
-        var none = new Button { Content = "Bỏ ghim tất cả" }; none.Click += (_, _) => { on.Clear(); Paint(); };
-        var ok = new Button { Content = "Lưu", Classes = { "primary" }, IsDefault = true }; var cancel = new Button { Content = "Đóng", IsCancel = true };
-        var root = new DockPanel { LastChildFill = true };
-        var bar = Ui.Buttons(cancel, ok); DockPanel.SetDock(bar, Dock.Bottom); root.Children.Add(bar);
-        var top = new StackPanel(); top.Children.Add(note); top.Children.Add(none); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-        root.Children.Add(new ScrollViewer { MaxHeight = 460, Content = body, Margin = new Avalonia.Thickness(0, 6, 0, 0) });
-        var w = Ui.Dialog("Ghim module lên thanh menu", root, 460); var saved = false;
-        ok.Click += (_, _) => { saved = true; w.Close(); }; cancel.Click += (_, _) => w.Close();
-        await Ui.Show(this, w);
-        if (!saved) return;
-        _pin = order.Where(i => on.Contains(i.Key)).Select(i => i.Key).ToList();
-        try { App.Services.UserPrefs.Set(App.Services.Session.Username, PinKey, string.Join(",", _pin)); } catch { }
-        BuildNav();
-    }
-
     private readonly List<(string group, NavItem[] items)> _menu;
     private readonly Dictionary<string, Button> _buttons = new();
     private string _current = "";
@@ -259,7 +206,8 @@ public partial class MainWindow : Window
         };
         // Menu ngang 2 tầng (1.54): tầng 2 = nhóm (nhóm 1 mục bấm mở luôn, nhóm nhiều mục thả xuống chỉ có tên module) + số việc cần xử lý.
         // Module mới: thêm NavItem vào nhóm (hoặc nhóm mới) + biểu tượng trong NavIcons, thêm mục quyền trong Perm.Items.
-        LoadHidden(); HideModulesItem.IsVisible = CanHideModules; LoadPinned();
+        LoadHidden(); HideModulesItem.IsVisible = CanHideModules;
+        NavScroll.SizeChanged += (_, e) => { if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5) RelayoutNav(); };
         BuildNav();
         HelpButton.Content = Controls.Icon.Make("info", 17);
         SearchButton.Content = Controls.Icon.Make("search", 16);   // 1.161: Tìm nhanh (Alt + H / Ctrl + K)
@@ -538,64 +486,6 @@ public partial class MainWindow : Window
         return new Border { Classes = { "navbadge" }, IsVisible = false, Child = t };
     }
 
-    private void BuildNav()
-    {
-        NavPanel.Children.Clear(); _buttons.Clear(); _navGroups.Clear(); _badges.Clear(); _menuItems.Clear();
-        // 1.302: module đã ghim → nút riêng ngay sau Tổng quan, rút khỏi nhóm
-        var byKey = _menu.SelectMany(g => g.items).GroupBy(i => i.Key).ToDictionary(g => g.Key, g => g.First());
-        var pinned = _pin.Where(k => byKey.TryGetValue(k, out var pi) && Shown(pi)).Select(k => byKey[k]).ToList();
-        var pinSet = pinned.Select(i => i.Key).ToHashSet();
-        var first = true;
-        foreach (var (group, items) in OrderedMenu())
-        {
-            if (!first && pinned.Count > 0) { foreach (var pi in pinned) AddSingle(pi, true); pinned.Clear(); }
-            first = false;
-            var visible = items.Where(i => Shown(i) && !pinSet.Contains(i.Key)).ToList();
-            if (visible.Count == 0) continue;
-            var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 5 };
-            var cnt = CountBadge(out var cntText);
-            if (visible.Count == 1) { AddSingle(visible[0], false); continue; }
-            row.Children.Add(new TextBlock { Text = GroupLabel(group), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
-            row.Children.Add(cnt);
-            row.Children.Add(Controls.Icon.Make("chevron-down", 12));
-            var head = new Button { Classes = { "navtab" }, Content = row };
-            var g = new NavGroup { Head = head, Count = cntText, CountBox = cnt, Keys = visible.Select(i => i.Key).ToList() };
-            var fl = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-            foreach (var item in visible)
-            {
-                var ib = CountBadge(out var it);
-                var ig = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), MinWidth = 210 };
-                ig.Children.Add(Controls.Icon.Make(NavIcons.GetValueOrDefault(item.Key, "doc"), 16));
-                ig.Children.Add(new TextBlock { Text = item.Label, Margin = new Avalonia.Thickness(10, 0, 12, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }.Also(t => Grid.SetColumn(t, 1)));
-                Grid.SetColumn(ib, 2); ig.Children.Add(ib);
-                var mi = new MenuItem { Header = ig, Classes = { "navitem" } };
-                mi.Click += (_, _) => Navigate(item.Key);
-                fl.Items.Add(mi);
-                _menuItems[item.Key] = mi; _badges[item.Key] = (it, ib);
-                _buttons[item.Key] = head; _navGroups[item.Key] = g;
-            }
-            head.Flyout = fl;
-            NavPanel.Children.Add(head);
-        }
-        foreach (var pi in pinned) AddSingle(pi, true);
-        if (_current.Length > 0 && _buttons.TryGetValue(_current, out var cur)) cur.Classes.Add("active");
-        foreach (var (k, n) in _badgeN.ToList()) SetBadge(k, n);
-    }
-
-    /// <summary>Nút 1 module trên thanh menu (nhóm chỉ có 1 mục, hoặc module tài khoản đã ghim — 1.302).</summary>
-    private void AddSingle(NavItem item, bool pinned)
-    {
-        var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 5 };
-        var cnt = CountBadge(out var cntText);
-        row.Children.Add(new TextBlock { Text = item.Label, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
-        row.Children.Add(cnt);
-        var b = new Button { Classes = { "navtab" }, Content = row };
-        if (pinned) ToolTip.SetTip(b, "Đã ghim lên thanh menu (tài khoản › Ghim module lên thanh menu…)");
-        b.Click += (_, _) => Navigate(item.Key);
-        _buttons[item.Key] = b; _badges[item.Key] = (cntText, cnt);
-        NavPanel.Children.Add(b);
-    }
-
     // ------------------------------------------------------------------ số "Cần xử lý" Danh mục mã hàng (1.72)
 
     private readonly Avalonia.Threading.DispatcherTimer _dmTimer = new() { Interval = TimeSpan.FromSeconds(60) };
@@ -637,6 +527,7 @@ public partial class MainWindow : Window
             var sum = g.Keys.Sum(k => _badgeN.GetValueOrDefault(k));
             g.Count.Text = sum > 99 ? "99+" : sum.ToString(); g.CountBox.IsVisible = sum > 0;
         }
+        SyncMoreBadge();
     }
 
     private static string GroupLabel(string group) =>
@@ -718,7 +609,7 @@ public partial class MainWindow : Window
         else PageHost.Content = page;
         if (toNhap && page is KiemKeView kvn) kvn.ShowNhap();
         // 1.62: bỏ dòng mô tả cạnh tiêu đề ở mọi module (gọn) — mô tả chuyển vào nút ⓘ Hướng dẫn
-        if (page is IPage p) { PageTitle.Text = p.Title; PageSubtitle.Text = ""; }
+        if (page is IPage p) { PageTitle.Text = _layout.Labels.TryGetValue(key, out var customTitle) ? customTitle : p.Title; PageSubtitle.Text = ""; }   // 1.344: tên module do người dùng đặt
         foreach (var b in _buttons.Values) b.Classes.Remove("active");
         if (_buttons.TryGetValue(key, out var act)) act.Classes.Add("active");
         foreach (var (k, mi) in _menuItems) mi.Classes.Set("current", k == key);
@@ -1114,7 +1005,7 @@ public partial class MainWindow : Window
     public Views.TimNhanhWindow OpenSearch(string text = "")
     {
         if (_search is { } open) { open.Activate(); return open; }
-        var mods = _menu.SelectMany(m => m.items.Where(Allowed).Select(i => new Views.TimNhanhWindow.ModuleLink(i.Key, i.Label, GroupLabel(m.group)))).ToList();
+        var mods = _menu.SelectMany(m => m.items.Where(Allowed).Select(i => new Views.TimNhanhWindow.ModuleLink(i.Key, LabelOf(i), GroupOfKey(i.Key, m.group)))).ToList();
         var w = _search = new Views.TimNhanhWindow(mods, Navigate, text, (k, c) => Show(k, c));
         w.Closed += (_, _) => _search = null;
         Ui.ApplyZoom(w);

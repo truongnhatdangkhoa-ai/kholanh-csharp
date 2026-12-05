@@ -10,7 +10,7 @@
     <Border DockPanel.Dock="Top" Background="{DynamicResource NavBg}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="10,0,8,0" Height="44">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <Image x:Name="LogoImage" Source="/Assets/logo.png" Width="26" Height="26" VerticalAlignment="Center" Margin="0,0,8,0"/>
-        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="NavScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
           <StackPanel x:Name="NavPanel" Orientation="Horizontal"/>
         </ScrollViewer>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2" Margin="8,0,0,0">
@@ -30,8 +30,8 @@
                 <MenuItem Header="Đổi mật khẩu" Click="OnChangePassword"/>
                 <MenuItem Header="Khởi động cùng Windows…" Click="OnBootSettings"/>
                 <MenuItem Header="Giao diện &amp; cỡ chữ…" Click="OnThemeSettings"/>
-                <MenuItem Header="Ghim module lên thanh menu…" Click="OnPinModules"/>
-                <MenuItem Header="Sắp xếp bố cục…" Click="OnBoCuc"/>
+                <MenuItem Header="Sắp xếp menu…" Click="OnSapXepMenu"/>
+                <MenuItem Header="Bố cục Tổng quan &amp; mẫu theo vai…" Click="OnBoCuc"/>
                 <MenuItem x:Name="HideModulesItem" Header="Ẩn / hiện module…" Click="OnHideModules"/>
                 <Separator/>
                 <MenuItem Header="Đăng xuất" Click="OnLogout"/>

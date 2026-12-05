@@ -96,7 +96,7 @@ public static class BoCucList
 /// </summary>
 public sealed class BoCuc
 {
-    public const string KTq = "bocuc.tq", KMenu = "bocuc.menu", KCot = "bocuc.cot:", KMau = "bocuc.mau", MauSheet = "MauBoCuc";
+    public const string KTq = "bocuc.tq", KMenu = "bocuc.menu", KMenu2 = "bocuc.menu2", PinKey = "ui_ghim_menu", KCot = "bocuc.cot:", KMau = "bocuc.mau", MauSheet = "MauBoCuc";
     private readonly UserPrefs _prefs; private readonly Func<ISheetSource> _src;
     public BoCuc(UserPrefs prefs, Func<ISheetSource> src) { _prefs = prefs; _src = src; }
 
@@ -154,6 +154,45 @@ public sealed class BoCuc
         return mine.Count;
     }
 
-    /// <summary>«Về mặc định của mẫu»: xóa mọi bố cục riêng của tài khoản (không đụng việc gán mẫu).</summary>
-    public void ResetOwn(string user) { foreach (var (k, _) in _prefs.Entries(user, "bocuc.")) if (k != KMau) _prefs.Set(user, k, ""); }
+    /// <summary>«Về mặc định của mẫu»: xóa mọi bố cục riêng của tài khoản (không đụng việc gán mẫu), kể cả module đã ghim kiểu cũ.</summary>
+    public void ResetOwn(string user) { foreach (var (k, _) in _prefs.Entries(user, "bocuc.")) if (k != KMau) _prefs.Set(user, k, ""); ClearPins(user); }
+    private void ClearPins(string user) { try { if (_prefs.Get(user, PinKey).Length > 0) _prefs.Set(user, PinKey, ""); } catch { } }
+
+    // ---- 1.344: menu đầy đủ (thanh chính + cụm + đổi tên)
+    /// <summary>Bố cục menu hiệu lực: của tôi (mới) → của tôi (kiểu cũ 1.329 + ghim) → mẫu (mới) → mẫu (cũ) → mặc định. Nguồn nào hỏng thì bỏ qua; KHÔNG BAO GIỜ ném lỗi, luôn đủ mọi module đúng 1 lần.</summary>
+    public MenuPlan.Layout EffectiveMenu(string user, string role, MenuPlan.Layout def)
+    {
+        try
+        {
+            var cand = new List<Func<MenuPlan.Layout?>>
+            {
+                () => MenuPlan.Parse(Own(user, KMenu2)),
+                () =>
+                {
+                    var pins = _prefs.Get(user, PinKey).Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+                    if (Own(user, KMenu).Length == 0 && pins.Count == 0) return null;
+                    return MenuPlan.FromLegacy(def, BoCucList.ParseMenu(Get(user, role, KMenu)), pins);
+                },
+                () => MenuPlan.Parse(MauValue(MauOf(user, role), KMenu2)),
+                () => { var v = MauValue(MauOf(user, role), KMenu); return v.Length == 0 ? null : MenuPlan.FromLegacy(def, BoCucList.ParseMenu(v), Array.Empty<string>()); },
+            };
+            foreach (var c in cand) { MenuPlan.Layout? l = null; try { l = c(); } catch { } if (l is not null) return MenuPlan.Resolve(def, l); }
+        }
+        catch { }
+        return def.Clone();
+    }
+    /// <summary>Lưu bố cục menu riêng (thay hẳn bản kiểu 1.329 + ghim của tài khoản — không còn 2 nguồn chồng nhau).</summary>
+    public void SaveMenu(string user, MenuPlan.Layout l)
+    {
+        SetOwn(user, KMenu2, MenuPlan.ToJson(l));
+        if (Own(user, KMenu).Length > 0) SetOwn(user, KMenu, "");
+        ClearPins(user);
+    }
+    /// <summary>Chỉ bỏ bố cục MENU riêng (Tổng quan / cột bảng giữ nguyên) → quay về mẫu của vai / mặc định.</summary>
+    public void ResetMenu(string user)
+    {
+        if (Own(user, KMenu2).Length > 0) SetOwn(user, KMenu2, "");
+        if (Own(user, KMenu).Length > 0) SetOwn(user, KMenu, "");
+        ClearPins(user);
+    }
 }
