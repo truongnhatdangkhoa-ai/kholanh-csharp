@@ -60,7 +60,7 @@ public sealed class TrungTamDongBoView : UserControl
             var cf = lan.ConflictCount();
             var go = new Button { Content = "Xử lý →", Classes = { "ghost" } };
             go.Click += (_, _) => MainWindow.Of(this)?.Navigate("lan");
-            _panel.Children.Add(Row("Xung đột", cf == 0 ? "Không có." : Roles.IsAdmin(sv.Session.Role) ? $"{cf} mục chờ chọn bản đúng." : $"{cf} mục — đã báo Quản trị xử lý.", cf == 0 ? "ok" : "bad", cf > 0 && Roles.IsAdmin(sv.Session.Role) ? go : null));
+            _panel.Children.Add(Row("Xung đột", cf == 0 ? (lan.MergedCount() > 0 ? $"Không có mục cần chọn ({lan.MergedCount()} mục đã tự gộp xong, chỉ để xem lại)." : "Không có.") : Roles.IsAdmin(sv.Session.Role) ? $"{cf} mục cần chọn bản đúng (2 máy cùng sửa hoặc nạp lại cả bảng) — mở xem có gợi ý." : $"{cf} mục — đã báo Quản trị xử lý.", cf == 0 ? "ok" : "bad", cf > 0 && Roles.IsAdmin(sv.Session.Role) ? go : null));
         }
         try
         {
