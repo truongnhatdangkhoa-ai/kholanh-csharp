@@ -728,13 +728,14 @@ public class LanTests : IDisposable
         var rows = Big(400);
         srv.Lan.Write(Db, One("S", Rows(rows)));
         cli.Lan.Read(Db, "S");
+        var patchesBefore = cli.Lan.PatchesIn;   // CI chậm: lượt hỏi đã bay trước khi đặt NoPatches có thể mang gói về → chỉ tính phần phát sinh sau đây
         var rows2 = rows.Append("moi").ToArray();
         srv.Lan.Write(Db, One("S", Rows(rows2)));
         Until(() => Local(cli, "S") == string.Join(",", rows2), "máy con (cũ) nhận cả bảng");
         cli.Lan.Read(Db, "S");
         cli.Lan.Write(Db, One("S", Rows(rows2.Append("tu-con-cu").ToArray())));
         Until(() => Local(srv, "S").EndsWith("tu-con-cu"), "máy chủ nhận bảng từ máy con cũ");
-        Assert.Equal(0, cli.Lan.PatchesIn);
+        Assert.Equal(patchesBefore, cli.Lan.PatchesIn);
     }
 
     [Fact]
