@@ -67,7 +67,7 @@ public sealed partial class KiemKeView
             new("t", "Trang kiểm kê", 190), new("vt", "Vị trí kệ cũ", 140), new("ma", "Mã hàng", 240), new("sz", "Size", 80) { Center = true },
             new("sl", "SL chờ (kiện)", 110, "number"), new("net", "Net (kg)", 100, "number"), new("ng", "Ngày xuất", 100), new("cho", "Chờ", 110), new("ghi", "Ghi chú", 260),
         };
-        foreach (var c in cols) c.ReadOnly = c.Key != "ghi" && c.Key != "sl";
+        foreach (var c in cols) c.ReadOnly = c.Key != "ghi" && c.Key != "sl" && c.Key != "ng";
         _chLoading = true;
         _chm.Load(cols, _chShown.Select(r => new[]
         {
@@ -96,6 +96,12 @@ public sealed partial class KiemKeView
                     var got = Ent.SetChoSl(cur.Item.Id, nq);
                     cur = cur with { Item = cur.Item with { Sl = got }, Net = got * cur.Tl }; _chShown[i] = cur; any = true; redo = true;
                 }
+                catch (Exception ex) { _ = Ui.Message(this, ex.Message); redo = true; }
+            }
+            var ng = (_chm.Row(i)[6] ?? "").Trim();
+            if (ng != cur.Item.NgayHa)
+            {
+                try { var got = Ent.SetChoNgay(cur.Item.Id, ng); cur = cur with { Item = cur.Item with { NgayHa = got } }; _chShown[i] = cur; any = true; redo = true; }
                 catch (Exception ex) { _ = Ui.Message(this, ex.Message); redo = true; }
             }
             var v = (_chm.Row(i)[gc] ?? "").Trim();

@@ -84,6 +84,22 @@ public class ChoXuLy339Tests : IDisposable
     }
 
     [Fact]
+    public void Sua_ngay_xuat_khoan_cho_truoc_khi_xac_nhan_356()
+    {
+        var e = _s.Entry;
+        var p = Page("T", ("TG1.A.01.1.1", Ma1, "50"));
+        e.HaCho(new[] { new EntryService.ChoReq(p.Id, 0, "") }, "05/12/2026");
+        var id = e.ChoList().Single().Item.Id;
+        Assert.Equal("03/12/2026", e.SetChoNgay(id, " 3/12/2026 "));
+        Assert.Equal("03/12/2026", e.ChoList().Single().Item.NgayHa);
+        Assert.Throws<BusinessException>(() => e.SetChoNgay(id, "abc"));
+        Assert.Throws<BusinessException>(() => e.SetChoNgay(id, DateTime.Today.AddDays(2).ToString("dd/MM/yyyy")));
+        Assert.Equal("03/12/2026", e.ChoList().Single().Item.NgayHa);
+        Assert.Equal(1, e.XacNhanXuatTheoNgayChon(new[] { (id, 50d) }).Rows);
+        Assert.Equal("03/12/2026", Cell(p, 0, "Ngày xuất"));
+    }
+
+    [Fact]
     public void Ghi_chu_khoan_cho_luu_rieng_khong_doi_so_lieu_va_xuat_excel_340()
     {
         var e = _s.Entry;
