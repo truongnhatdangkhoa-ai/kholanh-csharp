@@ -182,7 +182,7 @@ public static class DcxEngine
         ["ngay"] = "Ngày", ["ma"] = "Mã hàng", ["ten"] = "Tên hàng", ["sl"] = "Số lượng", ["net"] = "Net (kg)", ["tl"] = "Trọng lượng", ["size"] = "Loại size", ["ghichu"] = "Ghi chú",
     };
     private static string[] Names(string f) => Field.First(x => x.Key == f).Names;
-    private static object? At(List<object?[]> aoa, int r, int j) => r < aoa.Count && aoa[r] is { } row && j >= 0 && j < row.Length ? row[j] : null;
+    private static object? At(List<object?[]> aoa, int r, int j) => r >= 0 && r < aoa.Count && aoa[r] is { } row && j >= 0 && j < row.Length ? row[j] : null;
 
     private sealed record Hdr(int R, Dictionary<string, List<int>> Hit, int N);
     private static Hdr? FindHeader(List<object?[]> aoa)
@@ -204,16 +204,16 @@ public static class DcxEngine
     }
     public static List<HeaderCol> HeaderList(List<object?[]> aoa, int r)
     {
-        var hr = r < aoa.Count ? aoa[r] ?? Array.Empty<object?>() : Array.Empty<object?>();
+        var hr = r >= 0 && r < aoa.Count ? aoa[r] ?? Array.Empty<object?>() : Array.Empty<object?>();
         var outL = new List<HeaderCol>();
         var maxC = hr.Length;
-        for (var i = r + 1; i < Math.Min(aoa.Count, r + 81); i++) maxC = Math.Max(maxC, (aoa[i] ?? Array.Empty<object?>()).Length);
+        for (var i = Math.Max(0, r + 1); i < Math.Min(aoa.Count, r + 81); i++) maxC = Math.Max(maxC, (aoa[i] ?? Array.Empty<object?>()).Length);
         for (var j = 0; j < maxC; j++)
         {
             var name = Str(j < hr.Length ? hr[j] : null).Trim();
             if (name.Length > 0) { outL.Add(new HeaderCol(j, name)); continue; }
             int n = 0, num = 0;
-            for (var i = r + 1; i < Math.Min(aoa.Count, r + 81); i++) { var v = At(aoa, i, j); if (IsBlank(v)) continue; n++; if (v is double d && d != 0) num++; }
+            for (var i = Math.Max(0, r + 1); i < Math.Min(aoa.Count, r + 81); i++) { var v = At(aoa, i, j); if (IsBlank(v)) continue; n++; if (v is double d && d != 0) num++; }
             if (n >= 3 && num >= 1) outL.Add(new HeaderCol(j, "(không có tiêu đề)", true, num * 2 >= n));
             else if (n >= 3) outL.Add(new HeaderCol(j, "(không có tiêu đề)", true, false));
         }
@@ -247,11 +247,14 @@ public static class DcxEngine
     public static ParseResult ParseSheet(List<object?[]> aoa, ParseOptions? opt = null)
     {
         opt ??= new ParseOptions();
-        Hdr? hdr = opt.HeaderRow is int hr0 ? new Hdr(hr0, new(), 0) : FindHeader(aoa);
+        // dòng tiêu đề đã nhớ / đã chọn mà nằm ngoài bảng (sheet trống, ngắn hơn trước, chọn -1) → coi như chưa có, tìm lại
+        Hdr? hdr = opt.HeaderRow is int hr0 && hr0 >= 0 && hr0 < aoa.Count ? new Hdr(hr0, new(), 0) : FindHeader(aoa);
         if (hdr is null)
-            return new ParseResult { Need = new NeedMap { Reason = "Không tìm thấy dòng tiêu đề (cần có các cột: Ngày, Mã hàng, Số lượng, Net).", HeaderRow = null, Fields = Required.ToList() } };
+            return new ParseResult { Need = new NeedMap { Reason = aoa.Count == 0 || aoa.All(r => r is null || r.All(IsBlank))
+                ? "Sheet này không có dữ liệu — hãy chọn sheet khác."
+                : "Không tìm thấy dòng tiêu đề (cần có các cột: Ngày, Mã hàng, Số lượng, Net).", HeaderRow = null, Fields = Required.ToList() } };
         var headers = HeaderList(aoa, hdr.R);
-        var hrow = hdr.R < aoa.Count ? aoa[hdr.R] ?? Array.Empty<object?>() : Array.Empty<object?>();
+        var hrow = hdr.R >= 0 && hdr.R < aoa.Count ? aoa[hdr.R] ?? Array.Empty<object?>() : Array.Empty<object?>();
         List<int> NamedCols(string f) { var ns = Names(f); var l = new List<int>(); for (var j = 0; j < hrow.Length; j++) if (ns.Contains(Strip(hrow[j]))) l.Add(j); return l; }
         var map = new Dictionary<string, int>();
         var missing = new List<string>();

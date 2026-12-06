@@ -20,7 +20,8 @@ internal static class Program
         };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
-            if (App.DataFolder.Length > 0) KhoLanh.Core.TroLy.TroLyService.LogUnhandled(App.DataFolder, e.Exception, "Tác vụ nền lỗi");
+            // 1.354: tác vụ nền gặp lỗi mạng thuần (máy không có mạng: «No such host is known») không phải lỗi phần mềm → không ghi loi.log
+            if (App.DataFolder.Length > 0 && !KhoLanh.Core.TroLy.TroLyService.IsNetworkOnly(e.Exception)) KhoLanh.Core.TroLy.TroLyService.LogUnhandled(App.DataFolder, e.Exception, "Tác vụ nền lỗi");
             e.SetObserved();
         };
         // 1.71: văn hóa vi-VN nhưng SỐ theo 1 kiểu duy nhất 1,500.00 (dấu phẩy ngăn nghìn, dấu chấm thập phân) — người dùng chốt.

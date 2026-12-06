@@ -751,7 +751,9 @@ public sealed partial class DoiChieuView : UserControl, IPage
                 var cb = new ComboBox { ItemsSource = opts, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
                 body.Children.Add(new TextBlock { Text = "Dòng tiêu đề (dòng có tên các cột):", FontWeight = FontWeight.SemiBold });
                 body.Children.Add(cb);
-                ok.Click += (_, _) => { HeaderRow = cb.SelectedIndex; Close(); };
+                ok.Click += (_, _) => { if (cb.SelectedIndex < 0) return; HeaderRow = cb.SelectedIndex; Close(); };
+                ok.IsEnabled = opts.Count > 0;
+                if (opts.Count == 0) body.Children.Add(new TextBlock { Text = "Sheet này không có dữ liệu — hãy chọn sheet khác.", Foreground = AppTheme.Brush("#B42318") });
             }
             else
             {
