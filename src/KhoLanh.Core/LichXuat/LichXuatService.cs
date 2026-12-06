@@ -1243,7 +1243,19 @@ public sealed partial class LichXuatService
                 await Task.Delay(TimeSpan.FromSeconds(75), cts.Token);   // 1.287: không dồn với các việc nền khác lúc mới mở
                 while (!cts.IsCancellationRequested)
                 {
-                    try { KhoLanh.Core.TroLy.Perf.Scope? pm = KhoLanh.Core.TroLy.Perf.Measure("Nền: quét email lịch xuất"); try { var r = await ScanCoreAsync(cts.Token); EmailScanned?.Invoke(r); } finally { pm.Dispose(); } }
+                    try
+                    {
+                        KhoLanh.Core.TroLy.Perf.Scope? pm = KhoLanh.Core.TroLy.Perf.Measure("Nền: quét email lịch xuất");
+                        try
+                        {
+                            // 1.351: quét nền cũng có hạn chót như quét tay (trước không có → có lượt treo 250 giây, giữ khóa quét làm quét khi tạo phiếu phải chờ)
+                            using var one = CancellationTokenSource.CreateLinkedTokenSource(cts.Token); one.CancelAfter(ScanTimeout);
+                            try { var r = await ScanCoreAsync(one.Token); EmailScanned?.Invoke(r); }
+                            finally { if (Mail is ImapMailSource im && im.LastTiming.Length > 0) pm.Detail = KhoLanh.Core.TroLy.Perf.TimingMark + im.LastTiming; }
+                        }
+                        finally { pm.Dispose(); }
+                    }
+                    catch (OperationCanceledException) when (!cts.IsCancellationRequested) { EmailError?.Invoke($"Quét email quá {ScanTimeout.TotalMinutes:0} phút chưa xong — bỏ lượt này, thử lại lượt sau."); }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception e) { EmailError?.Invoke(e.Message); }
                     await Task.Delay(TimeSpan.FromMinutes(Math.Max(2, MailCfg().IntervalMin)), cts.Token);

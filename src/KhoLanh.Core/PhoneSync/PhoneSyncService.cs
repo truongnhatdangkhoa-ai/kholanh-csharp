@@ -661,7 +661,7 @@ public sealed partial class PhoneSyncService
         _metaCache = meta.ToDictionary(kv => kv.Key, kv => kv.Value?.DeepClone()); _metaAt = Now();
         timing.Add($"ghi meta {swp.Elapsed.TotalSeconds:0.0}s");
         Status = status;
-        _perf.Detail += (skipUnchanged ? " · định kỳ" : "") + $" · bỏ qua {res.Skipped} bảng không đổi · " + string.Join(", ", timing);
+        _perf.Detail += (skipUnchanged ? " · định kỳ" : "") + KhoLanh.Core.TroLy.Perf.TimingMark + $"bỏ qua {res.Skipped} bảng không đổi, " + string.Join(", ", timing);
         _s.Audit.Log(_s.Session.Username, "Đồng bộ điện thoại: Đẩy lên", string.Join(", ", res.Rows.Select(kv => $"{kv.Key} {kv.Value} dòng")) + (res.Errors.Count > 0 ? " · lỗi: " + string.Join("; ", res.Errors) : ""));
         return res;
     }

@@ -84,9 +84,16 @@ public static class Perf
         return res;
     }
 
-    public sealed record Group(string Op, string Detail, int Count, long MaxMs, long AvgMs, DateTime Last);
-    /// <summary>Gộp theo thao tác + chi tiết, chậm nhất trước.</summary>
+    /// <summary>1.351: chi tiết = phần ổn định (trước <see cref="TimingMark"/>) + thời gian từng giai đoạn của lần đó (sau dấu) — báo cáo gộp theo phần ổn định, giai đoạn của lần chậm nhất hiện kèm.</summary>
+    public const string TimingMark = " ⏱ ";
+    public sealed record Group(string Op, string Detail, int Count, long MaxMs, long AvgMs, DateTime Last, string Worst = "");
+    /// <summary>Gộp theo thao tác + chi tiết ổn định, chậm nhất trước.</summary>
     public static List<Group> Summary(IEnumerable<Entry> list) =>
-        list.GroupBy(e => (e.Op, e.Detail)).Select(g => new Group(g.Key.Op, g.Key.Detail, g.Count(), g.Max(x => x.Ms), (long)g.Average(x => x.Ms), g.Max(x => x.At)))
-            .OrderByDescending(g => g.MaxMs).ToList();
+        list.GroupBy(e => (e.Op, Detail: Stable(e.Detail))).Select(g =>
+        {
+            var worst = g.OrderByDescending(x => x.Ms).First();
+            var i = worst.Detail.IndexOf(TimingMark, StringComparison.Ordinal);
+            return new Group(g.Key.Op, g.Key.Detail, g.Count(), g.Max(x => x.Ms), (long)g.Average(x => x.Ms), g.Max(x => x.At), i >= 0 ? worst.Detail[(i + TimingMark.Length)..] : "");
+        }).OrderByDescending(g => g.MaxMs).ToList();
+    private static string Stable(string d) { var i = d.IndexOf(TimingMark, StringComparison.Ordinal); return i >= 0 ? d[..i] : d; }
 }
