@@ -69,6 +69,12 @@ public class NapFileHoiQuy359Tests : IDisposable
         var rows = KiemKeService.ReadKeToanFile(F(KeToan));
         Assert.True(rows.Count >= 80, "ít dòng: " + rows.Count);
         Assert.All(rows, r => Assert.True(r.Ma.Length > 0));
+        // KIỆN, GÓI = số lượng · NET = trọng lượng 1 kiện / gói · SLKG = tổng kg (= NET × số kiện)
+        var a = rows.First(r => r.Sl == "90");
+        Assert.Equal("0.75", a.Tl); Assert.Equal("67.5", a.Net);
+        var set = KiemKeCore.MakeKeToan(rows);
+        Assert.Equal(67.5, set.Map[KiemKeCore.NormKey(a.Ma)].Kg);
+        Assert.Equal(90, set.Map[KiemKeCore.NormKey(a.Ma)].Kien);
         var (book, names) = KhoLanh.Core.CuoiKy.CkService.ReadExcel(F(KeToan));
         foreach (var n in new[] { "Nhap lieu", "NXT", "DMVT" }) Assert.Contains(n, names);
         Assert.True(book["Nhap lieu"].Count >= 90);
