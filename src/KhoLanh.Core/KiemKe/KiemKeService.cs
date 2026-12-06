@@ -109,12 +109,21 @@ public sealed class KiemKeService
     /// <summary>Trang Nhập liệu dạng kiểm kê (dùng làm số liệu kiểm kê) — cũng là danh sách trang ở Kiểm kê › Nhập kiểm kê (1.302).</summary>
     public static bool IsKkPage(EntryService.PageInfo p) => p.Template is not ("nhap-kho" or "xuat-kho" or "trong") && IsKiemKe(p.Columns.Select(c => c.Header));
 
+    /// <summary>1.349: Đối chiếu lấy số CÒN LẠI theo «Tồn kiểm kê» (<see cref="TonKk.AsOf"/>: Số lượng − sổ xuất đến hết <paramref name="day"/>) — chỉ trang có cột «Số lượng còn lại»; trang khác giữ nguyên.</summary>
+    public static List<string[]> TonRows(EntryService.PageInfo p, List<string[]> rows, IReadOnlyList<EntryService.SoItem> so, DateTime day)
+    {
+        if (!p.Columns.Any(c => KiemKeCore.Hk(c.Header) is "soluongconlai" or "slconlai" or "sokienconlai")) return rows;
+        try { return TonKk.AsOf(p.Columns, rows, rows.Select((_, i) => (p.Id, i)).ToList(), so, day).Rows; } catch { return rows; }
+    }
+
     public void Load()
     {
         RequireView();
         // trang Nhập liệu dạng kiểm kê
+        var soXuat = new List<EntryService.SoItem>(); try { soXuat = _entry.SoList(); } catch { /* không đọc được sổ xuất → dùng số trên trang */ }
+        var tonNgay = DateTime.Today;
         Pages = _entry.PagesForRead().Where(IsKkPage)
-            .Select(p => new Page { Id = p.Id, Name = p.Name, Template = p.Template, UpdatedAt = p.UpdatedAt, Ngay = NgayOf(p.Name, p.CreatedAt), Columns = p.Columns.Select(c => c.Header).ToList(), Rows = _entry.LoadForRead(p), Gop = p.Columns.FindIndex(c => c.Key == EntryService.GopKey) })
+            .Select(p => new Page { Id = p.Id, Name = p.Name, Template = p.Template, UpdatedAt = p.UpdatedAt, Ngay = NgayOf(p.Name, p.CreatedAt), Columns = p.Columns.Select(c => c.Header).ToList(), Rows = TonRows(p, _entry.LoadForRead(p), soXuat, tonNgay), Gop = p.Columns.FindIndex(c => c.Key == EntryService.GopKey) })
             .OrderByDescending(p => p.Ngay, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList();
         var st = Read(Db, SheetState); var sj = st.Count > 0 && st[0] is JsonObject so ? JsonOf(S(so["data"])) as JsonObject : null;
         Chosen = (sj?["pages"] as JsonArray ?? new JsonArray()).Select(S).Where(x => x.Length > 0).ToHashSet();
