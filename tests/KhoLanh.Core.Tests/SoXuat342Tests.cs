@@ -77,3 +77,41 @@ public class SoXuat342Tests : IDisposable
         Assert.Equal(("7", "43"), Ton("06/12/2026")); Assert.Equal(("", "50"), Ton("05/12/2026"));
     }
 }
+
+/// <summary>1.349: Đối chiếu kiểm kê lấy số CÒN LẠI theo Tồn kiểm kê (sổ xuất đến hôm nay).</summary>
+public class DoiChieuTonKk349Tests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-dc349-" + Guid.NewGuid().ToString("N"));
+    private readonly AppServices _s;
+    public DoiChieuTonKk349Tests()
+    {
+        Directory.CreateDirectory(_dir);
+        _s = new AppServices(Path.Combine(_dir, "kho.db"));
+        _s.Auth.CreateFirstAdmin("admin", "Quản trị", "matkhau1");
+        _s.Auth.Login("admin", "matkhau1");
+    }
+    public void Dispose() { SqliteConnection.ClearAllPools(); try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Doi_chieu_theo_ton_kiem_ke_hoan_xuat_va_xuat_ngay_sau_khong_tru_349()
+    {
+        var e = _s.Entry; var p = e.Create("T", e.Templates().First(x => x.Id == "kiem-ke"));
+        int C(string h) => p.Columns.FindIndex(c => c.Header == h);
+        var n = p.Columns.Count;
+        string[] Row(string vt, string ma, string sl) { var a = new string[n + 1]; Array.Fill(a, ""); a[C("Vị trí")] = vt; a[C("Mã hàng")] = ma; a[C("Số lượng")] = sl; return a; }
+        p = e.Save(p, p.Columns, new List<string[]> { Row("TG1.A.01.1.1", "VRHLBTNXECR003140IME1", "50"), Row("TG1.A.01.1.2", "VRHLBTNXXXR002630IME1", "40") });
+        var hqua = DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy"); var mai = DateTime.Today.AddDays(1).ToString("dd/MM/yyyy");
+        e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 0, "20"), new EntryService.XuatItem(p.Id, 1, "15") }, hqua);
+        e.SoDongBo();
+        var kk = _s.KiemKe; kk.Load(); kk.SetChosen(new[] { p.Id }, false);
+        Assert.Equal(30 + 25, kk.Lines.Sum(l => l.Kien));
+        e.HoanXuat(new[] { (p.Id, 0) }, "nhập nhầm");                                          // dòng 1: hoàn → tồn đủ 50
+        kk.Load();
+        Assert.Equal(50 + 25, kk.Lines.Sum(l => l.Kien));
+        var s0 = e.SoList().Sum(x => x.Sl);
+        // xuất ghi ngày MAI (sổ) → hôm nay chưa trừ
+        e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 0, "10") }, mai); e.SoDongBo();
+        kk.Load();
+        Assert.Equal(50 + 25, kk.Lines.Sum(l => l.Kien));
+    }
+}
