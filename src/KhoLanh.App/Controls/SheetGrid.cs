@@ -1587,6 +1587,7 @@ public sealed class SheetGrid : UserControl
         for (var v = rg.R1; v <= rg.R2 && v < VCount; v++)
         {
             var m = ToModel(v);
+            if (TotalsRowFilter is not null && !TotalsRowFilter(m)) continue;   // 1.355: dòng đã xuất hết không cộng vào tổng bôi đen
             for (var c = rg.C1; c <= rg.C2 && c < Model.ColCount; c++)
             {
                 if (Model.Columns[c].Width < 4) continue;

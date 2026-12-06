@@ -99,6 +99,7 @@ public partial class EntryView
         _bdlModel.RowFrozen = BdlXuatRow;   // 1.327: dòng đã xuất khóa
         _bdlModel.Changed += () => BdlRefreshState();
         _bdlGrid = new SheetGrid(_bdlModel);
+        _bdlGrid.TotalsRowFilter = r => !(r >= 0 && r < _bdlModel.RowCount && XuatKk.Het(_bdlModel.Columns, c => _bdlModel.Get(r, c)));   // 1.355
         _bdlGrid.DoubleTapped += (_, _) => BdlOpenSource();
         _bdlGrid.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter && !e.Handled) { e.Handled = true; BdlOpenSource(); } };
         _bdlGrid.CellForeground = (r, c) => BdlXuatRow(r) ? XuatFg : null;

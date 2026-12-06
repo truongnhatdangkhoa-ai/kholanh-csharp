@@ -91,6 +91,7 @@ public partial class EntryView : UserControl, IPage
         InitializeComponent();
         _grid = new SheetGrid(_model) { IsVisible = false, RowChecks = false };   // 1.94: bảng Nhập liệu không cần ô tích
         _grid.Display = FormatCell;
+        if (kkOnly) _grid.TotalsRowFilter = r => !(r >= 0 && r < _model.RowCount && XuatKk.Het(_model.Columns, c => _model.Get(r, c)));   // 1.355: dòng đã xuất hết không cộng vào Tổng
         _grid.Suggest = SuggestFor;
         _grid.SuggestionPicked += OnSuggestionPicked;
         _grid.CellBackground = CellBg;
