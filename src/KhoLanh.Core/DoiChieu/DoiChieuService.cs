@@ -301,7 +301,7 @@ public sealed class DoiChieuService
     /// <summary>Người dùng chọn cột / dòng tiêu đề cho một file / sheet (hộp "Chọn cột").</summary>
     public void AnswerNeed(Need need, Dictionary<string, int> map, int? headerRow)
     {
-        if (need.Map.HeaderRow is null) { if (headerRow is null) throw new BusinessException("Hãy chọn dòng tiêu đề."); St.Hdr[need.Key] = headerRow.Value; }
+        if (need.Map.HeaderRow is null) { if (headerRow is null) throw new BusinessException("Hãy chọn dòng tiêu đề."); if (headerRow.Value < 0 || headerRow.Value >= need.Aoa.Count) throw new BusinessException("Sheet này không có dòng nào để chọn làm tiêu đề — hãy chọn sheet khác."); St.Hdr[need.Key] = headerRow.Value; }
         else
         {
             if (need.Map.Fields.Any(f => !map.ContainsKey(f))) throw new BusinessException("Còn cột chưa chọn.");

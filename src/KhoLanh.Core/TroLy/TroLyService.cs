@@ -571,6 +571,15 @@ public sealed partial class TroLyService
     // ------------------------------------------------------------------ ghi lỗi chưa bắt
 
     /// <summary>Ghi lỗi chưa được bắt (UnhandledException / UnobservedTaskException) vào logs/loi.log theo cùng dạng Ui.Describe.</summary>
+    /// <summary>Lỗi chỉ do mạng (mất mạng / DNS / từ chối kết nối / hết hạn) trong tác vụ nền không ai chờ: không phải lỗi phần mềm, không ghi loi.log.</summary>
+    public static bool IsNetworkOnly(Exception e) => e switch
+    {
+        AggregateException a => a.InnerExceptions.Count > 0 && a.InnerExceptions.All(IsNetworkOnly),
+        System.Net.Sockets.SocketException or System.Net.Http.HttpRequestException or TimeoutException or TaskCanceledException or OperationCanceledException => true,
+        System.IO.IOException io => io.InnerException is not null && IsNetworkOnly(io.InnerException),
+        _ => false,
+    };
+
     public static void LogUnhandled(string dataDir, Exception e, string where)
     {
         try { AppendErrorLog(dataDir, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} bản {UpdateService.Current} [{where}]\n{e}\n\n"); }
