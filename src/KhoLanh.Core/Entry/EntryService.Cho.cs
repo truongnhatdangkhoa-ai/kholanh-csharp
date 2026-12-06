@@ -280,6 +280,31 @@ public sealed partial class EntryService
         cur[i] = cur[i] with { Ghi = ghi }; ChoWrite(cur);
     }
 
+    /// <summary>1.354: sửa SỐ LƯỢNG CHỜ của một khoản trước khi «Xác nhận xuất». Phải &gt; 0 (muốn bỏ hẳn thì «Hủy chờ») và không vượt phần còn lại của dòng
+    /// (Số lượng − SL xuất − các khoản chờ khác cùng dòng). Giảm số chờ: phần chênh ở NGUYÊN kệ cũ (trang kiểm kê vốn không đổi khi hạ chờ) — an toàn, không phát sinh dòng mới.
+    /// Trả số chờ mới.</summary>
+    public double SetChoSl(string id, double sl)
+    {
+        Require(Perm.Edit);
+        var cur = ChoRaw(); var i = cur.FindIndex(c => c.Id == id);
+        if (i < 0) throw new BusinessException("Khoản chờ không còn (đã xác nhận / hủy).");
+        if (!(sl > 0)) throw new BusinessException("Số lượng chờ phải lớn hơn 0 (muốn bỏ hẳn thì bấm «Hủy chờ»).");
+        sl = Math.Round(sl, 4);
+        var it = cur[i];
+        if (Math.Abs(it.Sl - sl) < 1e-9) return sl;
+        var p = Pages(false).FirstOrDefault(x => x.Id == it.PageId) ?? throw new BusinessException("Trang kiểm kê đã bị xóa — hãy «Hủy chờ».");
+        var cols = p.Columns; var data = LoadWithColors(p);
+        var ri = ChoFindRow(cols, data, it); if (ri < 0) throw new BusinessException("Không còn dòng này ở trang kiểm kê — hãy «Hủy chờ».");
+        var sc = cols.FindIndex(c => GridFilter.Fold(c.Header).Trim() == "so luong"); var x = EntryRules.XuatQtyCol(cols);
+        Num(data[ri][sc], out var have); var done = x >= 0 && Num(data[ri][x], out var dv) ? dv : 0;
+        var others = cur.Where(c => c.Id != id && c.PageId == p.Id && ChoFindRow(cols, data, c) == ri).Sum(c => c.Sl);
+        var max = have - done - others;
+        if (sl > max + 1e-9) throw new BusinessException($"Số lượng chờ {FmtQ(sl)} lớn hơn phần còn lại của dòng ({FmtQ(Math.Max(0, max))}).");
+        cur[i] = it with { Sl = sl }; ChoWrite(cur);
+        _audit.Log(_session.Username, "Nhập liệu: sửa số lượng chờ", $"{p.Name} {it.Vt} {it.Ma}: {FmtQ(it.Sl)} → {FmtQ(sl)}");
+        return sl;
+    }
+
     /// <summary>Xuất Excel danh sách chờ theo khuôn phiếu xuất của Tồn theo vị trí (tiêu đề «… : dd/MM/yyyy», Times New Roman, kẻ khung, dòng Tổng).</summary>
     public void ExportCho(string path, IReadOnlyList<ChoRow> rows, DateTime day)
     {
