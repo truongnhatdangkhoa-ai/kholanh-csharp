@@ -555,7 +555,7 @@ public static class TroLyChecks
         {
             var sev = g.MaxMs >= 10_000 || g.Count >= 5 ? "vang" : "xanh";
             res.Add(Mk("cham", sev, g.Op, $"Thao tác chậm: {g.Op}" + (g.Detail.Length > 0 ? " · " + Short(g.Detail, 60) : ""),
-                $"{g.Count} lần trong 7 ngày · chậm nhất {g.MaxMs / 1000.0:0.0} giây · trung bình {g.AvgMs / 1000.0:0.0} giây · lần cuối {g.Last:dd/MM/yyyy HH:mm}",
+                $"{g.Count} lần trong 7 ngày · chậm nhất {g.MaxMs / 1000.0:0.0} giây · trung bình {g.AvgMs / 1000.0:0.0} giây · lần cuối {g.Last:dd/MM/yyyy HH:mm}" + (g.Worst.Length > 0 ? $" · lần chậm nhất mất ở: {g.Worst}" : ""),
                 null, Hash("cham|" + g.Op + "|" + g.Detail)));
         }
         return res;

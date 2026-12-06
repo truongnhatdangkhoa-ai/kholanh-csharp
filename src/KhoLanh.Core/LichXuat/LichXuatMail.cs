@@ -53,6 +53,8 @@ public sealed class ImapMailSource : IMailSource
     public Action<string>? Progress { get; set; }
     /// <summary>Số liệu lần đọc gần nhất: thư mục, số thư tìm thấy, số thư thuộc chuỗi có LSX trên tiêu đề (đã tải nội dung).</summary>
     public (string Folder, int Found, int Downloaded) LastStats { get; private set; }
+    /// <summary>1.351: thời gian từng giai đoạn của lượt đọc gần nhất (kết nối / tìm / tiêu đề / tải thư mới) — ghi vào logs/cham.log để biết bước nào chậm.</summary>
+    public string LastTiming { get; private set; } = "";
 
     private async Task<ImapClient> ConnectAsync(MailConfig cfg, CancellationToken ct)
     {
@@ -137,20 +139,26 @@ public sealed class ImapMailSource : IMailSource
 
     public async Task<List<LichXuatEmail.Msg>> FetchAsync(MailConfig cfg, CancellationToken ct = default)
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew(); var tm = new List<string>();
+        string Lap(string n) { var t = $"{n} {sw.Elapsed.TotalSeconds:0.0}s"; sw.Restart(); return t; }
+        LastTiming = "";
         using var c = await ConnectAsync(cfg, ct);
+        tm.Add(Lap("kết nối"));
         var (folder, _) = await FolderAsync(c, cfg, ct);
         await folder.OpenAsync(FolderAccess.ReadOnly, ct);
         Progress?.Invoke("Đang tìm thư lịch xuất trong «" + folder.FullName + "»…");
         // 1.124: Gmail tự lọc thư lịch xuất / thông tin xe trong số ngày cài (trước: mọi thư 37 ngày rồi app tự lọc → 815 thư, quá 3 phút)
         var found = await folder.SearchAsync(QueryFor(c, cfg), ct);
+        tm.Add(Lap("tìm"));
         var uids = found.OrderByDescending(u => u.Id).Take(MaxMsgs).ToList();
         var res = new List<LichXuatEmail.Msg>();
         LastStats = (folder.FullName, found.Count, 0);
-        if (uids.Count == 0) { await c.DisconnectAsync(true, ct); return res; }
+        if (uids.Count == 0) { await c.DisconnectAsync(true, ct); LastTiming = string.Join(", ", tm); return res; }
         var items = MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.InternalDate;
         if (c.Capabilities.HasFlag(ImapCapabilities.GMailExt1)) items |= MessageSummaryItems.GMailThreadId | MessageSummaryItems.GMailMessageId;
         Progress?.Invoke($"Đang đọc tiêu đề {uids.Count} thư…");
         var sums = await folder.FetchAsync(uids, items, ct);
+        tm.Add(Lap($"tiêu đề {uids.Count} thư"));
         // chỉ chuỗi có LSX trên tiêu đề
         var keepThreads = sums.Where(s => System.Text.RegularExpressions.Regex.IsMatch(s.Envelope?.Subject ?? "", @"\d{2}\.\d{2}\.\d{2,3}"))
             .Select(s => ThreadOf(s)).ToHashSet();
@@ -165,6 +173,7 @@ public sealed class ImapMailSource : IMailSource
             var withBody = await folder.FetchAsync(fresh.Select(s => s.UniqueId).ToList(), items | MessageSummaryItems.BodyStructure, ct);
             fresh = withBody.ToList();
         }
+        tm.Add(Lap("lọc + cấu trúc"));
         var keepFrom = DateTime.Today.AddDays(-Math.Max(cfg.Days, 1) - 45);
         var k = 0;
         foreach (var s in fresh)
@@ -182,7 +191,9 @@ public sealed class ImapMailSource : IMailSource
         MailCache.Save(CachePath, cache, keepFrom);
         LastStats = (folder.FullName, found.Count, want.Count);
         LastFresh = fresh.Count;
+        tm.Add(Lap($"tải {fresh.Count} thư mới"));
         await c.DisconnectAsync(true, ct);
+        LastTiming = string.Join(", ", tm);
         return res;
     }
 
