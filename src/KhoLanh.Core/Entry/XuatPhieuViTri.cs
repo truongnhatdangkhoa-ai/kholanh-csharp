@@ -126,6 +126,7 @@ public static class XuatPhieuViTri
                 s0 = e0 + 1;
             }
             var last = Math.Max(3, r - 1);
+            for (var q = 0; q < pg.Lines.Count; q++) if (SoDoCore.TangShade(pg.Lines[q].Code)) ws.Range(4 + q, 1, 4 + q, nc).Style.Fill.BackgroundColor = XLColor.FromHtml(SoDoCore.TangShadeHex);   // 1.348
             var tbl = ws.Range(3, 1, last, nc);
             tbl.Style.Border.OutsideBorder = XLBorderStyleValues.Thin; tbl.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
             ws.Range(4, 3, last, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;

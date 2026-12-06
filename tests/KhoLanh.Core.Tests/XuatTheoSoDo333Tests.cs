@@ -1,3 +1,4 @@
+using KhoLanh.Core.SoDo;
 using KhoLanh.Core.Entry;
 using KhoLanh.Core.Grid;
 using Xunit;
@@ -66,6 +67,25 @@ public class XuatTheoSoDo333Tests
             Assert.StartsWith("PHIẾU IN VỊ TRÍ", ws.Cell(1, 1).GetString());
             Assert.Equal("Kiểm kê", ws.Cell(3, 6).GetString());
             Assert.Equal(40, ws.Cell(4, 4).GetDouble()); Assert.Equal(40, ws.Cell(4, 5).GetDouble());
+        }
+        finally { try { File.Delete(f); } catch { } }
+    }
+
+    [Fact]
+    public void To_nen_nhat_xen_ke_theo_tang_ca_o_trong_348()
+    {
+        Assert.False(SoDoCore.TangShade("TG2.G.06.3.1")); Assert.True(SoDoCore.TangShade("TG2.G.06.4.1")); Assert.True(SoDoCore.TangShade("TG2.G.06.2.4")); Assert.False(SoDoCore.TangShade("abc"));
+        var cols = new GridColumn[] { new("vt", "Vị trí"), new("ma", "Mã hàng"), new("sk", "Số lượng", 80, "number") };
+        var rows = new List<string[]> { new[] { "TG1.A.01.2.1", "MA1", "5" }, new[] { "TG1.A.01.2.1", "MA2", "6" }, new[] { "TG1.A.01.3.1", "MA3", "7" } };
+        var pages = XuatPhieuViTri.Build(cols, rows, Diagram(1, 4), new(false, false, false));
+        var f = Path.Combine(Path.GetTempPath(), "pvt348_" + Guid.NewGuid().ToString("N") + ".xlsx");
+        try
+        {
+            XuatPhieuViTri.Write(f, pages);
+            using var wb = new ClosedXML.Excel.XLWorkbook(f); var ws = wb.Worksheet(1);
+            var shaded = Enumerable.Range(4, pages[0].Lines.Count).Select(r => (code: ws.Cell(r, 1).GetString(), on: ws.Cell(r, 3).Style.Fill.BackgroundColor.Color.ToArgb() == System.Drawing.ColorTranslator.FromHtml(SoDoCore.TangShadeHex).ToArgb() && ws.Cell(r, 3).Style.Fill.PatternType == ClosedXML.Excel.XLFillPatternValues.Solid)).ToList();
+            Assert.All(shaded, t => Assert.Equal(SoDoCore.TangShade(t.code), t.on));
+            Assert.Contains(shaded, t => t.on); Assert.Contains(shaded, t => !t.on);
         }
         finally { try { File.Delete(f); } catch { } }
     }
