@@ -109,6 +109,12 @@ public static class CkMovement
         {
             var hits = Enumerable.Range(0, vars.Count).Where(i => vars[i].Any(names.Contains)).ToList();
             if (hits.Count == 0) { if (K.Required.Contains(field)) res.Missing.Add(field); continue; }
+            // Form nhập liệu kế toán: có cả «NET» (trọng lượng 1 kiện) lẫn «SLKG» (tổng kg) → khối lượng là SLKG.
+            if (field == "sl" && hits.Count > 1)
+            {
+                var tong = hits.Where(i => vars[i].Any(x => x is "slkg" or "sl kg" or "tong kg")).ToList();
+                if (tong.Count == 1) hits = tong;
+            }
             if (hits.Count == 1) { res.Mapping[field] = hits[0]; continue; }
             var pref = K.Prefer.GetValueOrDefault(field) ?? names; var done = false;
             foreach (var p in pref)
