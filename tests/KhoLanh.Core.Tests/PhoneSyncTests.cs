@@ -316,13 +316,14 @@ public class PhoneSyncTests : IDisposable
     [Fact]
     public async Task Yeu_cau_lich_xuat_tu_dien_thoai_va_luu_tru_phieu()
     {
+        var Future = DateTime.Today.AddDays(30).ToString("yyyy-MM-dd");   // ngày đã qua tự chuyển «Đã xuất» (1.211) nên không dùng ngày cố định
         var ps = Svc();
         var lx = _s.LichXuat;
         var old = lx.Add(new KhoLanh.Core.LichXuat.LichXuatService.Input { Ngay = "2026-12-02", Lsx = "26.12.050" });
         _fake.Tabs["LichXuat_YeuCau"] = (PhoneSyncService.LxYcHeaders.ToList(), new());
         _fake.Row("LichXuat_YeuCau", ("id", "Y1"), ("hanhDong", "add"), ("loai", "xuat"), ("ngay", "2026-12-01"), ("lsx", "26.12.001 + 26.12.002"), ("trangThaiLich", "plan"));
         _fake.Row("LichXuat_YeuCau", ("id", "Y2"), ("hanhDong", "add"), ("loai", "nhap"), ("ngay", "2026-12-03"), ("lsx", "Xe GC Thuận Phước"));
-        _fake.Row("LichXuat_YeuCau", ("id", "Y3"), ("hanhDong", "move"), ("targetId", old.Id), ("ngay", "2026-12-05"), ("trangThaiLich", "wait"));
+        _fake.Row("LichXuat_YeuCau", ("id", "Y3"), ("hanhDong", "move"), ("targetId", old.Id), ("ngay", Future), ("trangThaiLich", "wait"));
         _fake.Row("LichXuat_YeuCau", ("id", "Y4"), ("hanhDong", "add"), ("ngay", "1/12"), ("lsx", "26.12.009"));
         _fake.Row("LichXuat_YeuCau", ("id", "Y5"), ("hanhDong", "add"), ("ngay", "2026-12-09"), ("lsx", "26.12.010"), ("trangThai", "Đã xử lý"));
         var r = await ps.PullLichXuatRequestsAsync();
@@ -333,7 +334,7 @@ public class PhoneSyncTests : IDisposable
         var dec1 = lx.Rows.Where(x => x.Ngay == "2026-12-01").ToList();
         Assert.Equal(2, dec1.Count); Assert.Equal(dec1[0].Cont, dec1[1].Cont); Assert.NotEqual("", dec1[0].Cont);   // 2 LSX chung cont
         var moved = lx.Rows.Single(x => x.Id == old.Id);
-        Assert.Equal("2026-12-05", moved.Ngay); Assert.Equal("wait", moved.TrangThai);
+        Assert.Equal(Future, moved.Ngay); Assert.Equal("wait", moved.TrangThai);
         Assert.Contains(_s.Modules.ReadSheet("lichxuat", "LichXuatCont").OfType<JsonObject>(), o => o["loai"]?.ToString() == "nhap" && o["lsx"]?.ToString() == "Xe GC Thuận Phước");
         Assert.True(_fake.Tabs.ContainsKey("LichXuat_Cont"));                       // đã đẩy lại bảng lịch trước khi đánh dấu
         // gọi lại: không xử lý lặp
