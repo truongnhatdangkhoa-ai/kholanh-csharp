@@ -65,7 +65,7 @@ public sealed partial class KiemKeView
         var cols = new List<GridColumn>
         {
             new("t", "Trang kiểm kê", 190), new("vt", "Vị trí kệ cũ", 140), new("ma", "Mã hàng", 240), new("sz", "Size", 80) { Center = true },
-            new("sl", "SL chờ (kiện)", 110, "number"), new("net", "Net (kg)", 100, "number"), new("ng", "Ngày hạ", 100), new("cho", "Chờ", 110), new("ghi", "Ghi chú", 260),
+            new("sl", "SL chờ (kiện)", 110, "number"), new("net", "Net (kg)", 100, "number"), new("ng", "Ngày xuất", 100), new("cho", "Chờ", 110), new("ghi", "Ghi chú", 260),
         };
         foreach (var c in cols) c.ReadOnly = c.Key != "ghi";
         _chLoading = true;
@@ -151,7 +151,8 @@ public sealed partial class KiemKeView
         double X(int r) => Ui.TryParseNumber(m.Get(r, 3), out var v) ? v : 0;
         var grid = new SheetGrid(m) { SpareRows = 0, ShowTotals = true, EmptyText = null };
         grid.Display = (r, c, t) => c == 4 && r >= 0 && r < sel.Count ? Q(Math.Max(0, sel[r].Item.Sl - X(r))) : t;
-        var ngay = new TextBox { Width = 110, Text = Today };
+        // 1.353: ngày xuất đã chọn ở «Chọn dòng xuất» — hộp này KHÔNG cho sửa lại ngày (muốn đổi: Hủy chờ rồi chọn lại)
+        var ngayTxt = string.Join(", ", sel.Select(r => r.Item.NgayHa).Distinct());
         var info = new TextBlock { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var go = new Button { Content = "✓ Xác nhận xuất", Classes = { "primary" }, MinWidth = 160, HorizontalContentAlignment = HorizontalAlignment.Center };
         void Info()
@@ -163,7 +164,7 @@ public sealed partial class KiemKeView
         }
         m.Changed += Info; Info();
         var top = new ToolRow { Margin = new Thickness(0, 0, 0, 8) };
-        top.Children.Add(new TextBlock { Text = "Ngày xuất", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }); top.Children.Add(ngay);
+        top.Children.Add(new TextBlock { Text = "Ngày xuất: " + ngayTxt, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         top.Children.Add(Muted("Gõ số thực xuất (nhỏ hơn số chờ thì phần còn lại tiếp tục ở Chờ xử lý). Không trừ Tồn kho An An."));
         var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(go, Dock.Right); foot.Children.Add(go); foot.Children.Add(info);
@@ -173,7 +174,6 @@ public sealed partial class KiemKeView
         string? error = null; EntryService.XuatResult? res = null;
         go.Click += async (_, _) =>
         {
-            if (!TryDt(ngay.Text, out var d)) { await Ui.Message(w, "Ngày xuất dạng dd/MM/yyyy.", "Xác nhận xuất"); return; }
             var items = new List<(string, double)>();
             for (var r = 0; r < sel.Count; r++)
             {
@@ -182,7 +182,7 @@ public sealed partial class KiemKeView
                 items.Add((sel[r].Item.Id, x));
             }
             go.IsEnabled = false;
-            try { res = await Task.Run(() => Ent.XacNhanXuat(items, d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))); w.Close(); }
+            try { res = await Task.Run(() => Ent.XacNhanXuatTheoNgayChon(items)); w.Close(); }
             catch (SheetConflictException) { error = "Có trang vừa bị máy khác sửa. Bấm «Tải lại» rồi thử lại."; w.Close(); }
             catch (BusinessException ex) { await Ui.Message(w, ex.Message, "Xác nhận xuất"); go.IsEnabled = true; }
         };

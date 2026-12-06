@@ -153,6 +153,20 @@ public sealed partial class EntryService
     /// Xác nhận ĐÃ XUẤT các khoản chờ. <c>Sl</c> ≤ 0 = xuất hết số đang chờ. Cộng dồn vào Số lượng xuất của dòng (xuất một phần rồi xuất tiếp được), ghi Ngày xuất;
     /// phần chưa xuất ở lại Chờ xử lý. Bỏ qua khoản không còn dòng / vượt số chờ / vượt Số lượng.
     /// </summary>
+    /// <summary>1.353: xác nhận xuất theo ĐÚNG ngày xuất đã chọn lúc «Chọn dòng xuất» (<see cref="ChoItem.NgayHa"/>); gom từng ngày một lần.
+    /// Ngày xuất không sửa được ở bước này — muốn đổi: Hủy chờ rồi chọn lại.</summary>
+    public XuatResult XacNhanXuatTheoNgayChon(IEnumerable<(string Id, double Sl)> picks)
+    {
+        var byId = ChoRaw().ToDictionary(c => c.Id, c => c.NgayHa);
+        XuatResult? all = null;
+        foreach (var g in picks.GroupBy(p => byId.TryGetValue(p.Id, out var n) && n.Length > 0 ? n : DateTime.Today.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)))
+        {
+            var r = XacNhanXuat(g.ToList(), g.Key);
+            all = all is null ? r : new XuatResult(all.Rows + r.Rows, all.Skipped.Concat(r.Skipped).ToList());
+        }
+        return all ?? new XuatResult(0, new List<string>());
+    }
+
     public XuatResult XacNhanXuat(IEnumerable<(string Id, double Sl)> picks, string ngay)
     {
         Require(Perm.Edit);
