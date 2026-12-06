@@ -89,7 +89,7 @@ public sealed class KiemKeService
     public List<Stock> Stock { get; private set; } = new();
     private Dictionary<string, string> _tenMap = new();
 
-    public sealed class Chot { public string Id = "", Kind = "", At = "", By = "", LyDo = ""; public int Ver, NMa, NChenh, KtLech; public double KgChenh; }
+    public sealed class Chot { public string Id = "", Kind = "", At = "", By = "", LyDo = "", TonNgay = ""; public int Ver, NMa, NChenh, KtLech; public double KgChenh; }
     public Chot? CurrentChot { get { Chot? cur = null; foreach (var c in Chots.OrderBy(c => c.At, StringComparer.Ordinal)) cur = c.Kind == "chot" ? c : null; return cur; } }
     public bool Locked => CurrentChot is not null;
 
@@ -109,12 +109,34 @@ public sealed class KiemKeService
     /// <summary>Trang Nhập liệu dạng kiểm kê (dùng làm số liệu kiểm kê) — cũng là danh sách trang ở Kiểm kê › Nhập kiểm kê (1.302).</summary>
     public static bool IsKkPage(EntryService.PageInfo p) => p.Template is not ("nhap-kho" or "xuat-kho" or "trong") && IsKiemKe(p.Columns.Select(c => c.Header));
 
+    /// <summary>1.349: Đối chiếu lấy số CÒN LẠI theo «Tồn kiểm kê» (<see cref="TonKk.AsOf"/>: Số lượng − sổ xuất đến hết <paramref name="day"/>) — chỉ trang có cột «Số lượng còn lại»; trang khác giữ nguyên.</summary>
+    public static List<string[]> TonRows(EntryService.PageInfo p, List<string[]> rows, IReadOnlyList<EntryService.SoItem> so, DateTime day)
+    {
+        if (!p.Columns.Any(c => KiemKeCore.Hk(c.Header) is "soluongconlai" or "slconlai" or "sokienconlai")) return rows;
+        try { return TonKk.AsOf(p.Columns, rows, rows.Select((_, i) => (p.Id, i)).ToList(), so, day).Rows; } catch { return rows; }
+    }
+
+    // 1.350: Đối chiếu luôn lấy TẤT CẢ trang kiểm kê, số CÒN LẠI tính đến hết «Tồn đến ngày» (mặc định hôm nay).
+    private DateTime? _tonNgay; private List<EntryService.SoItem> _soXuat = new();
+    private Dictionary<string, (EntryService.PageInfo Info, List<string[]> Rows)> _raw = new();
+    public DateTime TonNgay => _tonNgay ?? DateTime.Today;
+    /// <summary>Đặt ngày tồn để đối chiếu (null = hôm nay); tính lại số còn lại của mọi trang từ dữ liệu gốc + sổ xuất, không ghi gì vào dữ liệu.</summary>
+    public void SetTonNgay(DateTime? day)
+    {
+        RequireOpen();
+        _tonNgay = day?.Date == DateTime.Today ? null : day?.Date;
+        foreach (var pg in Pages) if (_raw.TryGetValue(pg.Id, out var r)) pg.Rows = TonRows(r.Info, r.Rows, _soXuat, TonNgay);
+        Recompute();
+    }
+
     public void Load()
     {
         RequireView();
         // trang Nhập liệu dạng kiểm kê
+        _soXuat = new List<EntryService.SoItem>(); try { _soXuat = _entry.SoList(); } catch { /* không đọc được sổ xuất → dùng số trên trang */ }
+        _raw = new();
         Pages = _entry.PagesForRead().Where(IsKkPage)
-            .Select(p => new Page { Id = p.Id, Name = p.Name, Template = p.Template, UpdatedAt = p.UpdatedAt, Ngay = NgayOf(p.Name, p.CreatedAt), Columns = p.Columns.Select(c => c.Header).ToList(), Rows = _entry.LoadForRead(p), Gop = p.Columns.FindIndex(c => c.Key == EntryService.GopKey) })
+            .Select(p => { var raw = _entry.LoadForRead(p); _raw[p.Id] = (p, raw); return new Page { Id = p.Id, Name = p.Name, Template = p.Template, UpdatedAt = p.UpdatedAt, Ngay = NgayOf(p.Name, p.CreatedAt), Columns = p.Columns.Select(c => c.Header).ToList(), Rows = TonRows(p, raw, _soXuat, TonNgay), Gop = p.Columns.FindIndex(c => c.Key == EntryService.GopKey) }; })
             .OrderByDescending(p => p.Ngay, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList();
         var st = Read(Db, SheetState); var sj = st.Count > 0 && st[0] is JsonObject so ? JsonOf(S(so["data"])) as JsonObject : null;
         Chosen = (sj?["pages"] as JsonArray ?? new JsonArray()).Select(S).Where(x => x.Length > 0).ToHashSet();
@@ -142,7 +164,7 @@ public sealed class KiemKeService
         Chots = Read(Db, SheetChot).OfType<JsonObject>().Select(o => new Chot
         {
             Id = S(o["id"]), Kind = S(o["kind"]), At = S(o["at"]), By = S(o["by"]), LyDo = S(o["lyDo"]), Ver = (int)Num0(o["ver"]), NMa = (int)Num0(o["nMa"]),
-            NChenh = (int)Num0(o["nChenh"]), KgChenh = Num0(o["kgChenh"]), KtLech = (int)Num0(o["ktLech"]),
+            NChenh = (int)Num0(o["nChenh"]), KgChenh = Num0(o["kgChenh"]), KtLech = (int)Num0(o["ktLech"]), TonNgay = S(o["tonNgay"]),
         }).Where(c => c.Kind.Length > 0).ToList();
         // tên hàng từ Tổng hợp › Danh sách mã hàng (Ghi chú = tên)
         _tenMap = new();
@@ -179,7 +201,7 @@ public sealed class KiemKeService
     /// <summary>Tính lại toàn bộ từ dữ liệu đã đọc (đổi trang chọn, lần đếm mới nhất, nguồn tồn…).</summary>
     public void Recompute()
     {
-        var chosen = Pages.Where(p => Chosen.Contains(p.Id)).ToList();
+        var chosen = Pages.ToList();   // 1.350: luôn mọi trang
         Ex = ExtractRows(chosen, ChotDate);
         Recounts = FindRecount(Ex.Rows);
         if (LatestOnly) { Lines = KiemKeCore.LatestOnly(Ex.Rows, out var d); Dropped = d; } else { Lines = Ex.Rows; Dropped = new(); }
@@ -208,6 +230,14 @@ public sealed class KiemKeService
     }
     private void RequireOpen() { if (Locked) throw new BusinessException($"Kỳ kiểm kê đã chốt (bản v{CurrentChot!.Ver}) — hủy chốt trước khi đổi số liệu dùng để đối chiếu."); }
 
+    /// <summary>1.350: chỉ còn tùy chọn «chỉ lấy lần đếm mới nhất» (trang luôn lấy tất cả).</summary>
+    public void SetLatestOnly(bool latestOnly)
+    {
+        RequireEdit(); RequireOpen();
+        if (LatestOnly == latestOnly) return;
+        LatestOnly = latestOnly; SaveState(); Recompute();
+        Log("đổi cách lấy lần đếm", latestOnly ? "chỉ lấy lần đếm mới nhất" : "lấy mọi lần đếm");
+    }
     public void SetChosen(IEnumerable<string> ids, bool latestOnly)
     {
         RequireEdit(); RequireOpen();
@@ -338,7 +368,7 @@ public sealed class KiemKeService
     {
         var o = new List<Check>
         {
-            new(Lines.Count > 0 ? $"Có số liệu kiểm kê ({Chosen.Count} trang, {Lines.Count:#,0} dòng)" : "Chưa chọn trang kiểm kê nào", Lines.Count > 0 ? "ok" : "block"),
+            new(Lines.Count > 0 ? $"Có số liệu kiểm kê ({Pages.Count} trang, {Lines.Count:#,0} dòng)" : "Chưa có trang kiểm kê nào", Lines.Count > 0 ? "ok" : "block"),
             new(Stock.Count > 0 ? "Tồn kho An An: " + SnapInfo : "Chưa nạp file Tồn kho An An (tab Nguồn dữ liệu)", Stock.Count > 0 ? "ok" : "block"),
             new(Kt.Map.Count > 0 ? $"Có số Kế toán ({Kt.Map.Count:#,0} mã)" : "Chưa có số Kế toán (không bắt buộc)", Kt.Map.Count > 0 ? "ok" : "warn"),
             ChoGhep(),
@@ -360,7 +390,7 @@ public sealed class KiemKeService
         if (lyDo.Trim().Length == 0) throw new BusinessException("Nhập lý do chốt.");
         if (Lines.Count == 0) throw new BusinessException("Chưa có số liệu kiểm kê để chốt.");
         var ver = Chots.Select(c => c.Ver).DefaultIfEmpty(0).Max() + 1;
-        var c = new Chot { Id = "c" + ver, Kind = "chot", Ver = ver, At = Iso(), By = UserName, LyDo = lyDo.Trim(), NMa = T.Rows.Count, NChenh = Summary.Open, KgChenh = Summary.KgLech, KtLech = Summary.KtLech };
+        var c = new Chot { Id = "c" + ver, Kind = "chot", Ver = ver, At = Iso(), By = UserName, LyDo = lyDo.Trim(), NMa = T.Rows.Count, NChenh = Summary.Open, KgChenh = Summary.KgLech, KtLech = Summary.KtLech, TonNgay = TonNgay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
         var ban = Read(Db, SheetChotBan);
         var i = 0;
         foreach (var r in T.Rows)
@@ -381,7 +411,7 @@ public sealed class KiemKeService
         catch (BusinessException) { /* không có quyền xem Nhập liệu → chốt không kèm danh sách */ }
         _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetChot] = hist, [SheetChotBan] = ban, [SheetChotXuat] = cx });
         Chots.Add(c);
-        Log("chốt kỳ kiểm kê", $"v{ver}, {c.NMa} mã, còn {c.NChenh} mã lệch — lý do: {c.LyDo}");
+        Log("chốt kỳ kiểm kê", $"v{ver}, tồn đến {TonNgay:dd/MM/yyyy}, {c.NMa} mã, còn {c.NChenh} mã lệch — lý do: {c.LyDo}");
         return c;
     }
     public void MoChot(string lyDo)
@@ -397,7 +427,7 @@ public sealed class KiemKeService
     }
     private static JsonObject ChotJson(Chot c) => new()
     {
-        ["id"] = c.Id, ["kind"] = c.Kind, ["ver"] = c.Ver, ["at"] = c.At, ["by"] = c.By, ["lyDo"] = c.LyDo, ["nMa"] = c.NMa, ["nChenh"] = c.NChenh, ["kgChenh"] = c.KgChenh, ["ktLech"] = c.KtLech,
+        ["id"] = c.Id, ["kind"] = c.Kind, ["ver"] = c.Ver, ["at"] = c.At, ["by"] = c.By, ["lyDo"] = c.LyDo, ["nMa"] = c.NMa, ["nChenh"] = c.NChenh, ["kgChenh"] = c.KgChenh, ["ktLech"] = c.KtLech, ["tonNgay"] = c.TonNgay,
     };
     public sealed record BanRow(string Ma, string Ten, double KkKien, double KkKg, double? TonKien, double? TonKg, double? KtKg, string Status, string KtStatus);
     public sealed record ChotXuatRow(string Trang, int Dong, string Vt, string Ma, string Sl, string Ngay);
@@ -453,11 +483,11 @@ public sealed class KiemKeService
                 a.AddRange(new object?[] { r.TonKien, r.DKien, r.KkKg, r.TonKg, r.DKg, r.Status, r.Nn?.Label, string.Join("; ", r.Notes) });
                 return a.ToArray();
             }),
-            $"ĐỐI CHIẾU KIỂM KÊ — TỒN KHO AN AN · {src}" + (hasMv ? $" · số kiểm kê đã quy về ngày chốt {ChotDate}" : "") + $" · xuất {DateTime.Now:dd/MM/yyyy HH:mm}");
+            $"ĐỐI CHIẾU KIỂM KÊ — TỒN KHO AN AN · {src} · tồn kiểm kê đến hết {TonNgay:dd/MM/yyyy}" + (hasMv ? $" · số kiểm kê đã quy về ngày chốt {ChotDate}" : "") + $" · xuất {DateTime.Now:dd/MM/yyyy HH:mm}");
         if (T.HasKT)
             Table(wb.AddWorksheet("Doi chieu ke toan"), 3, new[] { "Mã hàng", "Tên hàng", "Kiểm kê (kg)", "Kho gửi (kg)", "Tổng (kg)", "Kế toán (Net kg)", "Tổng − Kế toán (kg)", "Kết quả", "Ghi chú" },
                 T.Rows.Where(r => r.KtStatus.Length > 0 || r.KtKg is not null).Select(r => new object?[] { r.Ma, r.Ten, r.ChotKg, r.GuiKg, r.TongKg, r.KtKg, r.TongKt, r.KtStatus, string.Join("; ", r.Notes) }),
-                $"ĐỐI CHIẾU KIỂM KÊ — KẾ TOÁN · {KtInfo}" + (GuiOn ? " · Tổng = kiểm kê + tồn kho gửi" : ""));
+                $"ĐỐI CHIẾU KIỂM KÊ — KẾ TOÁN · {KtInfo} · tồn kiểm kê đến hết {TonNgay:dd/MM/yyyy}" + (GuiOn ? " · Tổng = kiểm kê + tồn kho gửi" : ""));
         if (GuiOn && Gui.Detail.Count > 0)
             Table(wb.AddWorksheet("Kho gui"), 3, new[] { "Mã kho gửi", "Mã 21 ký tự", "Cách đổi", "Tên hàng", "Số lô", "Size", "Số kiện", "Trọng lượng (kg)", "Ghi chú" },
                 Gui.Detail.Select(x => new object?[] { x.MaGui, x.Ma.Length == 21 ? x.Ma : "", x.Via == "tay" ? "Bảng chuyển đổi" : x.Via == "auto" ? "Tự động · " + x.Rule : "Không đổi được", x.Ten, x.Lo, x.Size, x.Kien, x.Kg, x.Why }),
@@ -467,7 +497,7 @@ public sealed class KiemKeService
                 Adj.List.Select(x => new object?[] { x.M.Ngay.Length > 0 ? x.M.Ngay : x.M.NgayRaw, x.M.Type == "x" ? "Xuất" : "Nhập", x.M.Ma, x.M.Vt, x.M.Kien, x.M.Page, x.M.Dong, x.Label, x.Note.Trim() }),
                 $"PHÁT SINH NHẬP / XUẤT SAU NGÀY ĐẾM · ngày chốt {(PhatSinh.IsoOk(ChotDate) ? ChotDate : "(chưa đặt)")}");
         Table(wb.AddWorksheet("Chi tiet kiem ke"), 3, new[] { "Ngày", "Trang", "Dòng", "Vị trí", "Mã hàng", "Tên hàng", "Hợp đồng", "Lô", "Số kiện", "Kg" },
-            Lines.Select(x => new object?[] { x.Ngay, x.Page, x.Row, x.Vt, x.Ma, x.Ten, x.Hd, x.Lo, x.Kien, x.Kg }), $"CHI TIẾT SỐ LIỆU KIỂM KÊ · {Chosen.Count} trang");
+            Lines.Select(x => new object?[] { x.Ngay, x.Page, x.Row, x.Vt, x.Ma, x.Ten, x.Hd, x.Lo, x.Kien, x.Kg }), $"CHI TIẾT SỐ LIỆU KIỂM KÊ · {Pages.Count} trang · tồn đến hết {TonNgay:dd/MM/yyyy}");
         if (Vt is not null)
             Table(wb.AddWorksheet("Theo vi tri"), 3, new[] { "Vị trí", "Kết quả", "Mã hàng", "Lô", "Sổ sách (kiện)", "Kiểm kê (kiện)", "Chênh", "Ghi chú" },
                 Vt.Cells.Values.Where(c => c.St is VtLech or VtThua or VtChua).OrderBy(c => c.P.Code, StringComparer.Ordinal)

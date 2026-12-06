@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using KhoLanh.App.Controls;
+using KhoLanh.Core.Entry;
 using KhoLanh.Core.Grid;
 using KhoLanh.Core.KiemKe;
 using KhoLanh.Core.Modules;
@@ -42,15 +43,12 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     internal readonly TabControl _tabs;
 
     // ---------- tab Số liệu kiểm kê
-    private readonly StackPanel _pageList = new() { Spacing = 2 };
     private readonly CheckBox _latest = new() { Content = "Chỉ lấy lần đếm mới nhất", FontSize = 12.5 };
     private readonly TextBlock _pageInfo = new() { FontSize = 12.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Tag = "keep" };
-    private readonly Button _pageBtn = new() { Content = "Trang ▾", VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _exInfo = new() { Spacing = 4 };
     private readonly CheckBox _gop = new() { Content = "Gộp theo mã", FontSize = 12.5, IsChecked = true };
     private readonly GridModel _xm = new() { ReadOnly = true };
     private readonly SheetGrid _xg;
-    private readonly HashSet<string> _pick = new();
 
     // ---------- tab Đối chiếu An An
     private readonly TextBlock _srcInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -203,7 +201,6 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         try { await Task.Run(Svc.Load); }
         catch (Exception ex) { _status.Text = ""; await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return; }
         _status.Text = "";
-        _pick.Clear(); foreach (var id in Svc.Chosen) _pick.Add(id);
         _ktDirty = false;
         _loading = true;
         _latest.IsChecked = Svc.LatestOnly;
@@ -233,8 +230,9 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
 
     private void RenderAll()
     {
+        SyncTonNgay();
         var s = Svc.Summary;
-        _info.Text = $"{Svc.Chosen.Count} trang kiểm kê · {Svc.Lines.Count:#,0} dòng · "
+        _info.Text = $"{Svc.Pages.Count} trang kiểm kê · {Svc.Lines.Count:#,0} dòng · "
             + (Svc.Stock.Count == 0 ? "chưa nạp Tồn kho An An" : $"Tồn kho An An: {Svc.StockFile} (ngày {Svc.StockDate})")
             + (Svc.Kt.Map.Count > 0 ? $" · Kế toán {Svc.Kt.Map.Count:#,0} mã" : "")
             + (s.Total > 0 ? $" · {s.Open} mã lệch" : "");
@@ -243,7 +241,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         if (cur is not null)
         {
             var p = new WrapPanel { ItemSpacing = 8 };
-            p.Children.Add(Label($"🔒 Kỳ kiểm kê đã chốt — bản v{cur.Ver} lúc {KiemKeService.AtText(cur.At)} ({cur.By}). Lý do: {cur.LyDo}. Không đổi được trang chọn, số kế toán, nguồn tồn cho tới khi hủy chốt.", fg: AppTheme.Brush("#7A5200")));
+            p.Children.Add(Label($"🔒 Kỳ kiểm kê đã chốt — bản v{cur.Ver} lúc {KiemKeService.AtText(cur.At)} ({cur.By}). Lý do: {cur.LyDo}. Không đổi được ngày tồn, số kế toán, nguồn tồn cho tới khi hủy chốt.", fg: AppTheme.Brush("#7A5200")));
             if (_edit) p.Children.Add(Btn("Hủy chốt…", async () => await MoChot()));
             _lockBar.Child = p;
         }
@@ -311,24 +309,11 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     // (Flyout có ô tích + Chọn tất cả / Bỏ chọn), bảng số liệu rộng hết trang — trước cột trái 380 px.
     private Control BuildPages()
     {
-        var all = Btn("Chọn tất cả", () => { foreach (var p in Svc.Pages) _pick.Add(p.Id); RenderPageList(); });
-        var none = Btn("Bỏ chọn", () => { _pick.Clear(); RenderPageList(); });
-        var fbtn = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }; fbtn.Children.Add(all); fbtn.Children.Add(none);
-        var fbody = new DockPanel { Width = 360 };
-        var fhead = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };
-        fhead.Children.Add(Label("Trang kiểm kê dùng làm số liệu tổng hợp", true, 13));
-        fhead.Children.Add(fbtn);
-        DockPanel.SetDock(fhead, Dock.Top); fbody.Children.Add(fhead);
-        fbody.Children.Add(new ScrollViewer { Content = _pageList, MaxHeight = 380, Padding = new Thickness(2, 0, 8, 0) });
-        var fly = new Flyout { Placement = Avalonia.Controls.PlacementMode.BottomEdgeAlignedLeft, Content = fbody };
-        _pageBtn.Flyout = fly;
-        ToolTip.SetTip(_pageBtn, "Chọn các trang của kỳ kiểm kê này rồi bấm Áp dụng. Trang mẫu Kiểm kê (hoặc mẫu riêng có cột Mã hàng + Số thùng / Số kiện / Net).");
         ToolTip.SetTip(_latest, "Cùng vị trí · mã · lô đếm ở 2 ngày thì chỉ lấy lần đếm mới nhất");
-        _latest.IsCheckedChanged += (_, _) => { if (!_loading) PageInfo(); };
+        _latest.IsCheckedChanged += async (_, _) => { if (_loading || !_edit) return; var v = _latest.IsChecked == true; if (v == Svc.LatestOnly) return; if (!await Act(() => Svc.SetLatestOnly(v), "Đã đổi cách lấy lần đếm")) { _loading = true; _latest.IsChecked = Svc.LatestOnly; _loading = false; } };
 
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
-        bar.Children.Add(ToolRow.Pin(_pageBtn));
-        if (_edit) bar.Children.Add(ToolRow.Pin(Btn("✔ Áp dụng", async () => { var ids = _pick.ToList(); var latest = _latest.IsChecked == true; await Act(() => Svc.SetChosen(ids, latest), "Đã cập nhật số liệu kiểm kê"); }, primary: true)));
+        bar.Children.Add(ToolRow.Pin(TonNgayBox()));
         bar.Children.Add(ToolRow.Pin(_gop)); bar.Children.Add(ToolRow.Pin(_latest));
         bar.Children.Add(ToolRow.Gap()); bar.Children.Add(ToolRow.Pin(_pageInfo));
         _gop.IsCheckedChanged += (_, _) => { if (!_loading) RenderLines(); };
@@ -336,30 +321,33 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         var root = new DockPanel(); DockPanel.SetDock(rhead, Dock.Top); root.Children.Add(rhead); root.Children.Add(Framed(_xg));
         return root;
     }
-    private void RenderPages() { RenderPageList(); RenderLines(); }
-    private void RenderPageList()
+    private void RenderPages() { SyncTonNgay(); RenderLines(); }
+    // 1.350: ô «Tồn đến ngày» dùng chung (Số liệu tổng hợp · Đối chiếu An An · Đối chiếu kế toán · Chốt kỳ); số CÒN LẠI tính đến hết ngày này (TonKk.AsOf), mặc định hôm nay
+    private readonly List<TextBox> _ngayBoxes = new();
+    private Control TonNgayBox()
     {
-        _pageList.Children.Clear();
-        if (Svc.Pages.Count == 0) _pageList.Children.Add(Muted("Chưa có trang kiểm kê nào. Nhập ở tab “Nhập kiểm kê” (hoặc tạo từ Sơ đồ kho › Phiếu In vị trí › Chuyển sang Nhập liệu)."));
-        foreach (var p in Svc.Pages)
+        var tb = new TextBox { Width = 100, FontSize = 12.5, Watermark = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center, Text = Svc.TonNgay.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) };
+        ToolTip.SetTip(tb, "Số còn lại của các trang kiểm kê tính đến hết ngày này (Số lượng − số đã xuất đến ngày đó). Mặc định hôm nay; chỉ để đối chiếu, không đổi dữ liệu trang.");
+        _ngayBoxes.Add(tb);
+        async Task Commit()
         {
-            var n = p.Rows.Count(r => r.Any(c => !string.IsNullOrWhiteSpace(c)));
-            var cb = new CheckBox { IsChecked = _pick.Contains(p.Id), IsEnabled = _edit && !Svc.Locked, FontSize = 12.5 };
-            var t = new StackPanel(); t.Children.Add(new TextBlock { Text = p.Name, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
-            t.Children.Add(Muted($"{(p.Ngay.Length > 0 ? DateTime.ParseExact(p.Ngay, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString("dd/MM/yyyy") : "—")} · {n} dòng" + (Svc.Chosen.Contains(p.Id) ? " · đang dùng" : "")));
-            cb.Content = t;
-            cb.IsCheckedChanged += (_, _) => { if (cb.IsChecked == true) _pick.Add(p.Id); else _pick.Remove(p.Id); PageInfo(); };
-            _pageList.Children.Add(cb);
+            if (_loading) return;
+            var txt = EntryRules.NormNgay(tb.Text, DateTime.Today);
+            if (!TonKk.ParseDay(txt, out var d)) { SyncTonNgay(); return; }
+            if (d.Date == Svc.TonNgay.Date) { SyncTonNgay(); return; }
+            if (!await Act(() => Svc.SetTonNgay(d), "Đã đổi ngày tồn đối chiếu")) SyncTonNgay(); else SyncTonNgay();
         }
-        PageInfo();
+        tb.LostFocus += async (_, _) => await Commit();
+        tb.KeyDown += async (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) await Commit(); };
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        p.Children.Add(new TextBlock { Text = "Tồn đến ngày:", FontSize = 12, VerticalAlignment = VerticalAlignment.Center }); p.Children.Add(tb);
+        return p;
     }
-    private void PageInfo()
+    private void SyncTonNgay()
     {
-        var changed = !_pick.SetEquals(Svc.Chosen) || (_latest.IsChecked == true) != Svc.LatestOnly;
-        _pageBtn.Content = $"Trang: {_pick.Count}/{Svc.Pages.Count} đã chọn ▾";
-        _pageInfo.Text = changed ? "Đã đổi trang / cách lấy số — chưa áp dụng" : "";
-        _pageInfo.IsVisible = changed;
-        _pageInfo.Foreground = changed ? Warn : null;
+        var t = Svc.TonNgay.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        foreach (var b in _ngayBoxes) { b.Text = t; b.IsEnabled = _edit && !Svc.Locked; }
+        _pageInfo.Text = ""; _pageInfo.IsVisible = false;
     }
     private void RenderLines()
     {
@@ -401,6 +389,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         srcRow.Children.Add(Btn("Nguồn: Tồn kho An An ›", () => { _nSrc = KiemKeService.NguonAn; _tabs.SelectedIndex = TNguon; }, tip: "Nạp / đổi file tồn An An và ghép mã ở tab Nguồn dữ liệu"));
         _chot.LostFocus += async (_, _) => { var v = (_chot.Text ?? "").Trim(); if (_loading || v == Svc.ChotDate || !_edit) return; if (!await Act(() => Svc.SetChotDate(v), "Đã đặt ngày chốt tồn")) { _loading = true; _chot.Text = Svc.ChotDate; _loading = false; } };
         srcRow.Children.Add(new TextBlock { Text = "Ngày chốt tồn:", FontSize = 12, VerticalAlignment = VerticalAlignment.Center }); srcRow.Children.Add(_chot);
+        srcRow.Children.Add(TonNgayBox());
         srcRow.Children.Add(_srcInfo);
         var bar = new ToolRow { Margin = new Thickness(0, 2, 0, 6) };
         Combo(_flt, Flts.Select(f => f.Text));
@@ -438,7 +427,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private void RenderTodo()
     {
         _todo.Children.Clear(); var s = Svc.Summary;
-        if (Svc.Lines.Count == 0) { _todo.Children.Add(Label("📝 Chưa có số liệu kiểm kê — chọn trang ở tab “Số liệu tổng hợp”.", fg: Warn)); _todo.Children.Add(Btn("Mở Số liệu tổng hợp", () => _tabs.SelectedIndex = TSo)); }
+        if (Svc.Lines.Count == 0) { _todo.Children.Add(Label("📝 Chưa có số liệu kiểm kê — nhập kiểm kê ở tab “Nhập kiểm kê”.", fg: Warn)); _todo.Children.Add(Btn("Mở Số liệu tổng hợp", () => _tabs.SelectedIndex = TSo)); }
         if (Svc.Stock.Count == 0) _todo.Children.Add(Label("📦 Chưa có Tồn kho An An — nạp file ở module Tồn kho An An.", fg: Warn));
         if (s.Auto > 0 && _edit && !Svc.Locked)
             _todo.Children.Add(Btn($"🪄 Sửa {s.Auto} mã kiểm kê gõ sai theo mã An An", async () => await FixAll(), tip: "Cặp mã chỉ khác 1–2 ký tự và cùng số kg — đổi mã ở trang Nhập liệu nguồn"));
@@ -565,6 +554,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private Control BuildKt()
     {
         var rh = new WrapPanel { ItemSpacing = 8, Margin = new Thickness(0, 0, 0, 6) };
+        rh.Children.Add(TonNgayBox());
         rh.Children.Add(_ktOnlyLech);
         _ktOnlyLech.IsCheckedChanged += (_, _) => { if (!_loading) RenderKtResult(); };
         var right = new DockPanel(); DockPanel.SetDock(rh, Dock.Top); right.Children.Add(rh); right.Children.Add(Framed(_krg));
@@ -624,11 +614,12 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     {
         var left = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 12, 0) };
         left.Children.Add(Label("Kiểm tra trước khi chốt", true, 14));
+        left.Children.Add(TonNgayBox());
         left.Children.Add(_ready);
         var b = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
         if (_edit) { b.Children.Add(_bChot); b.Children.Add(_bMo); }
         left.Children.Add(b);
-        left.Children.Add(Muted("Chốt lưu lại bảng đối chiếu hiện tại (số kiểm kê, tồn, kế toán theo mã) thành một bản có số phiên bản, kèm lý do. Khi đã chốt, không đổi được trang chọn, số kế toán và nguồn tồn cho tới khi hủy chốt (cũng phải ghi lý do)."));
+        left.Children.Add(Muted("Chốt lưu lại bảng đối chiếu hiện tại (số kiểm kê, tồn, kế toán theo mã) thành một bản có số phiên bản, kèm lý do. Chốt lấy số theo «Tồn đến ngày» đang chọn (ghi trong lịch sử). Khi đã chốt, không đổi được ngày tồn, số kế toán và nguồn tồn cho tới khi hủy chốt (cũng phải ghi lý do)."));
         var right = new DockPanel();
         var rh = new StackPanel { Margin = new Thickness(0, 8, 0, 6) }; rh.Children.Add(Label("Lịch sử chốt", true, 14));
         DockPanel.SetDock(rh, Dock.Top); right.Children.Add(rh);
