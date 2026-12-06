@@ -308,7 +308,7 @@ public sealed class KiemKeService
     /// <summary>Đọc file Excel kế toán: tìm dòng tiêu đề có “Mã hàng”, lấy Tên hàng, Trọng lượng, Số lượng, Net (hoặc cột kg).</summary>
     public static List<KtRow> ReadKeToanFile(string path)
     {
-        using var wb = new XLWorkbook(path);
+        using var wb = TonKho.WorkbookIo.OpenXlsx(path);
         foreach (var ws in wb.Worksheets)
         {
             var used = ws.RangeUsed(); if (used is null) continue;
@@ -577,9 +577,10 @@ public sealed class KiemKeService
     {
         var book = TonKho.SheetText.Read(path);
         if (book.SheetNames.Count == 0) throw new BusinessException("File không có sheet nào.");
+        using var h = TonKhoGui.GuiRaw.Open(path);   // 1.359: mở một lần cho mọi sheet
         foreach (var sh in book.SheetNames)
         {
-            var raw = TonKhoGui.GuiRaw.ReadRaw(path, sh, book);
+            var raw = TonKhoGui.GuiRaw.ReadRaw(path, sh, book, h);
             if (ReadGuiRaw(raw) is { Count: > 0 } rows) return (rows, TonKho.DataDate.Guess(Path.GetFileName(path)));
         }
         throw new BusinessException("Không thấy bảng tồn kho gửi theo mẫu (cần cột Mã hàng / Tên hàng / Số lô / Size / Số kiện / Trọng lượng).");

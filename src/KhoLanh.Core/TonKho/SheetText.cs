@@ -38,7 +38,7 @@ public static partial class SheetText
 
     public static Book ReadClosedXml(string path)
     {
-        using var wb = new XLWorkbook(path);
+        using var wb = WorkbookIo.OpenXlsx(path);
         var book = new Book();
         foreach (var ws in wb.Worksheets)
         {

@@ -14,6 +14,7 @@ public static partial class SheetText
 {
     private const string NsMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string NsRel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private const string NsRelStrict = "http://purl.oclc.org/ooxml/officeDocument/relationships";   // 1.359: xlsx dạng "Strict Open XML" dùng không gian tên khác
 
     /// <param name="rawNumbers">true: ô số ghi số gốc (dạng "R", không theo định dạng ô) — cho nơi cần số chính xác (Tồn theo vị trí).</param>
     /// <param name="fromA1">true: bảng bắt đầu từ ô A1 (dòng / cột đúng số thứ tự của Excel), không cắt theo vùng có dữ liệu.</param>
@@ -36,9 +37,11 @@ public static partial class SheetText
             while (r.Read())
                 if (r.NodeType == XmlNodeType.Element && r.LocalName == "sheet")
                 {
-                    var name = r.GetAttribute("name") ?? ""; var rid = r.GetAttribute("id", NsRel) ?? "";
+                    var name = r.GetAttribute("name") ?? ""; var rid = r.GetAttribute("id", NsRel) ?? r.GetAttribute("id", NsRelStrict) ?? RelIdAny(r);
                     if (rels.TryGetValue(rid, out var p)) sheets.Add((name, NormPath(p)));
                 }
+
+        if (sheets.Count == 0) throw new InvalidDataException("Không đọc được danh sách sheet (dạng file lạ) — chuyển sang bộ đọc dự phòng.");   // 1.359: trước đây ra 0 sheet mà không báo lỗi
 
         var shared = ReadShared(E("xl/sharedStrings.xml"));
         var (xfFmt, custom) = ReadStyles(E("xl/styles.xml"));
@@ -51,6 +54,14 @@ public static partial class SheetText
             book.Sheets[name] = entry is null ? new List<string[]>() : ReadSheetFast(entry, shared, xfFmt, custom, rawNumbers, fromA1);
         }
         return book;
+    }
+
+    /// <summary>Thuộc tính «id» có tiền tố bất kỳ (r:id…) — khi không gian tên quan hệ lạ.</summary>
+    private static string RelIdAny(XmlReader r)
+    {
+        if (!r.HasAttributes) return "";
+        for (var i = 0; i < r.AttributeCount; i++) { r.MoveToAttribute(i); if (r.LocalName == "id" && r.Prefix.Length > 0) { var v = r.Value; r.MoveToElement(); return v; } }
+        r.MoveToElement(); return "";
     }
 
     private static string NormPath(string p)

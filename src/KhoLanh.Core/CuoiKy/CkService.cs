@@ -234,7 +234,7 @@ public sealed class CkService
             foreach (var n in b.SheetNames) { names.Add(n); book[n] = b.Sheets[n].Select(r => (IReadOnlyList<object?>)r.Select(c => (object?)c).ToList()).ToList(); }
             return (book, names);
         }
-        using var wb = new XLWorkbook(path);
+        using var wb = KhoLanh.Core.TonKho.WorkbookIo.OpenXlsx(path);
         foreach (var ws in wb.Worksheets)
         {
             names.Add(ws.Name); var rows = new List<IReadOnlyList<object?>>();
