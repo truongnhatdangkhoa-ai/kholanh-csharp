@@ -67,7 +67,7 @@ public sealed partial class KiemKeView
             new("t", "Trang kiểm kê", 190), new("vt", "Vị trí kệ cũ", 140), new("ma", "Mã hàng", 240), new("sz", "Size", 80) { Center = true },
             new("sl", "SL chờ (kiện)", 110, "number"), new("net", "Net (kg)", 100, "number"), new("ng", "Ngày xuất", 100), new("cho", "Chờ", 110), new("ghi", "Ghi chú", 260),
         };
-        foreach (var c in cols) c.ReadOnly = c.Key != "ghi";
+        foreach (var c in cols) c.ReadOnly = c.Key != "ghi" && c.Key != "sl";
         _chLoading = true;
         _chm.Load(cols, _chShown.Select(r => new[]
         {
@@ -83,15 +83,28 @@ public sealed partial class KiemKeView
     private void ChoGhiChanged()
     {
         if (_chLoading || _chm.RowCount != _chShown.Count) return;
-        var gc = _chm.Columns.Count - 1; var any = false;
+        var gc = _chm.Columns.Count - 1; var sc = 4; var any = false; var redo = false;
         for (var i = 0; i < _chShown.Count; i++)
         {
+            var cur = _chShown[i];
+            var q = (_chm.Row(i)[sc] ?? "").Trim();
+            if (q != Q(cur.Item.Sl))
+            {
+                try
+                {
+                    if (!double.TryParse(q.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var nq)) throw new Exception("Số lượng chờ không hợp lệ.");
+                    var got = Ent.SetChoSl(cur.Item.Id, nq);
+                    cur = cur with { Item = cur.Item with { Sl = got }, Net = got * cur.Tl }; _chShown[i] = cur; any = true; redo = true;
+                }
+                catch (Exception ex) { _ = Ui.Message(this, ex.Message); redo = true; }
+            }
             var v = (_chm.Row(i)[gc] ?? "").Trim();
-            if (v == _chShown[i].Item.Ghi) continue;
-            try { Ent.SetChoGhi(_chShown[i].Item.Id, v); _chShown[i] = _chShown[i] with { Item = _chShown[i].Item with { Ghi = v } }; any = true; }
+            if (v == cur.Item.Ghi) continue;
+            try { Ent.SetChoGhi(cur.Item.Id, v); _chShown[i] = _chShown[i] with { Item = _chShown[i].Item with { Ghi = v } }; any = true; }
             catch (Exception ex) { _ = Ui.Message(this, ex.Message); }
         }
-        if (any) { var map = _chShown.ToDictionary(r => r.Item.Id, r => r.Item.Ghi); _xtCho = _xtCho.Select(r => map.TryGetValue(r.Item.Id, out var g) ? r with { Item = r.Item with { Ghi = g } } : r).ToList(); }
+        if (any) { var map = _chShown.ToDictionary(r => r.Item.Id); _xtCho = _xtCho.Select(r => map.TryGetValue(r.Item.Id, out var g) ? r with { Item = g.Item, Net = g.Net } : r).ToList(); }
+        if (redo) Avalonia.Threading.Dispatcher.UIThread.Post(() => ChoShow());
     }
 
     private async Task ChoExport()
