@@ -321,6 +321,7 @@ public sealed partial class KiemKeView
         var kho = new ComboBox { MinWidth = 110 }; var khu = new ComboBox { MinWidth = 100 }; var day = new ComboBox { MinWidth = 100 };
         var info = new TextBlock { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var go = new Button { Content = "Đưa vào Chờ xử lý", Classes = { "primary" }, MinWidth = 190, HorizontalContentAlignment = HorizontalAlignment.Center };
+        var ngayX = new TextBox { Width = 110, Text = DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) };   // 1.353: ngày xuất chọn ngay lúc chọn dòng
         var sync = false;
         void Harvest() { for (var r = 0; r < shown.Count && r < m.RowCount; r++) { var v = m.Get(r, 4).Trim(); if (v.Length > 0) sx[shown[r]] = v; else sx.Remove(shown[r]); } }
         void Info()
@@ -368,6 +369,7 @@ public sealed partial class KiemKeView
         Rebuild(true);
         var top = new ToolRow { Margin = new Thickness(0, 0, 0, 8) };
         top.Children.Add(kho); top.Children.Add(khu); top.Children.Add(day);
+        top.Children.Add(new TextBlock { Text = "Ngày xuất", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }); top.Children.Add(ngayX);
         var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(go, Dock.Right); foot.Children.Add(go);
         foot.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { info, Muted("Dòng mờ đã xuất / đã chờ hết — không chọn được. Tích ô đầu dòng = hạ hết, hoặc gõ số kiện. Dòng vào tab «Chờ xử lý», CHƯA trừ vào kiểm kê.") } });
@@ -386,10 +388,11 @@ public sealed partial class KiemKeView
         go.Click += async (_, _) =>
         {
             Harvest();
+            if (!TryDt(ngayX.Text, out var dX)) { await Ui.Message(w, "Ngày xuất dạng dd/MM/yyyy.", "Chọn dòng xuất"); return; }
             var items = sx.Where(kv => !done[kv.Key] && Ui.TryParseNumber(kv.Value, out var v) && v > 0 && kv.Key < a.Origin.Count && a.Origin[kv.Key].PageId.Length > 0)
                 .Select(kv => new EntryService.ChoReq(a.Origin[kv.Key].PageId, a.Origin[kv.Key].Row, kv.Value)).ToList();
             go.IsEnabled = false;
-            try { res = await Task.Run(() => Ent.HaCho(items, DateTime.Now.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))); w.Close(); }
+            try { res = await Task.Run(() => Ent.HaCho(items, dX.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))); w.Close(); }
             catch (SheetConflictException) { error = "Có trang vừa bị máy khác sửa. Mở lại «Chọn dòng xuất» rồi thử lại."; w.Close(); }
             catch (BusinessException ex) { await Ui.Message(w, ex.Message, "Chọn dòng xuất"); go.IsEnabled = true; }
         };
@@ -472,7 +475,7 @@ public sealed partial class KiemKeView
         var extra = new List<(string, IReadOnlyList<GridColumn>, IReadOnlyList<IReadOnlyList<string>>)> { ("Tóm tắt đợt", tt.Cols, tt.Rows), ("Đã xuất", xx.Cols, xx.Rows) };
         if (_chShown.Count > 0)   // 1.339: hàng đã hạ khỏi kệ, chưa xuất
         {
-            var cc = new List<GridColumn> { new("t", "Trang kiểm kê", 190), new("v", "Vị trí kệ cũ", 130), new("m", "Mã hàng", 230), new("z", "Size", 70), new("s", "SL chờ (kiện)", 100), new("n", "Net (kg)", 100), new("g", "Ngày hạ", 100), new("d", "Số ngày chờ", 90) };
+            var cc = new List<GridColumn> { new("t", "Trang kiểm kê", 190), new("v", "Vị trí kệ cũ", 130), new("m", "Mã hàng", 230), new("z", "Size", 70), new("s", "SL chờ (kiện)", 100), new("n", "Net (kg)", 100), new("g", "Ngày xuất", 100), new("d", "Số ngày chờ", 90) };
             extra.Add(("Hàng chờ xử lý", cc, _chShown.Select(r => (IReadOnlyList<string>)new[] { r.PageName, r.Item.Vt, r.Item.Ma, r.Size, FmtNum(r.Item.Sl), r.Valid ? r.Net.ToString("0.##", CultureInfo.InvariantCulture) : "", r.Item.NgayHa, ChoDays(r.Item.NgayHa).ToString(CultureInfo.InvariantCulture) }).ToList()));
         }
         if (level < 0)
