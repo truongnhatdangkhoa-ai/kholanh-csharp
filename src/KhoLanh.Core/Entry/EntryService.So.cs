@@ -86,7 +86,7 @@ public sealed partial class EntryService
     /// ngày = Ngày xuất mới nhất của dòng (trống → hôm nay); trang xuất ít hơn sổ → ghi dòng âm triệt tiêu từ lần xuất MỚI nhất lùi về (nguồn <paramref name="nguonGiam"/>).
     /// Trả số dòng sổ đã ghi.
     /// </summary>
-    public int SoDongBo(IEnumerable<string>? pageIds = null, string nguonGiam = NguonDieuChinh)
+    public int SoDongBo(IEnumerable<string>? pageIds = null, string nguonGiam = NguonDieuChinh, IReadOnlyList<(string PageId, string Vt, string Ma, string Ngay)>? uuTien = null)
     {
         Require(Perm.Edit);
         var diffs = SoLech(pageIds); if (diffs.Count == 0) return 0;
@@ -101,8 +101,10 @@ public sealed partial class EntryService
             else
             {
                 var need = -delta;
+                // 1.349: hoàn xuất một dòng trong nhiều dòng cùng vị trí + mã → trừ vào đúng NGÀY xuất của dòng đó trước, rồi mới lùi từ lần mới nhất
+                var pref = (uuTien ?? new List<(string PageId, string Vt, string Ma, string Ngay)>()).Where(u => SoKey(u.PageId, u.Vt, u.Ma) == SoKey(d.PageId, d.Vt, d.Ma)).Select(u => u.Ngay.Trim()).ToHashSet();
                 foreach (var grp in mine.GroupBy(s => s.Ngay).Select(g => (Ngay: g.Key, Sum: g.Sum(s => s.Sl))).Where(g => g.Sum > 1e-9)
-                    .OrderByDescending(g => TonKk.ParseDay(g.Ngay, out var dt) ? dt : DateTime.MinValue))
+                    .OrderByDescending(g => pref.Contains(g.Ngay.Trim())).ThenByDescending(g => TonKk.ParseDay(g.Ngay, out var dt) ? dt : DateTime.MinValue))
                 {
                     if (need <= 1e-9) break;
                     var q = Math.Min(need, grp.Sum); need -= q;

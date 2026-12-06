@@ -167,7 +167,9 @@ public sealed partial class EntryService
             var cols = p.Columns; var x = EntryRules.XuatQtyCol(cols); var nx = XuatKk.NgayCol(cols);
             var sc = cols.FindIndex(c => GridFilter.Fold(c.Header).Trim() == "so luong");
             if (x < 0 || sc < 0) { skipped.Add($"{p.Name}: thiếu cột Số lượng xuất"); continue; }
-            var data = LoadWithColors(p); var any = false;
+            var data = LoadWithColors(p); var any = false; var before = data.Select(r => (string[])r.Clone()).ToList(); var splits = new List<int>();
+            // 1.349: gom theo dòng, xử lý từ dòng dưới lên để chèn dòng «còn lại» không làm lệch chỉ số các dòng chưa xử lý
+            var byRow = new List<(int Ri, string Tag, ChoItem It, double Q)>();
             foreach (var (pk, it0) in g)
             {
                 var it = cur.First(c => c.Id == it0!.Id); var tag = $"{p.Name} {it.Vt} {it.Ma}";
@@ -175,14 +177,28 @@ public sealed partial class EntryService
                 if (ri < 0) { skipped.Add(tag + ": không còn dòng này — hãy «Hủy chờ»"); continue; }
                 var q = pk.Sl <= 0 ? it.Sl : pk.Sl;
                 if (q > it.Sl + 1e-9) { skipped.Add($"{tag}: SL xuất {FmtQ(q)} lớn hơn số đang chờ {FmtQ(it.Sl)}"); continue; }
-                var row = data[ri]; Num(row[sc], out var have); var done = Num(row[x], out var dv) ? dv : 0;
-                if (done + q > have + 1e-9) { skipped.Add($"{tag}: tổng SL xuất {FmtQ(done + q)} lớn hơn Số lượng {FmtQ(have)}"); continue; }
-                row[x] = FmtQ(done + q); if (nx >= 0) row[nx] = ngay.Trim();
-                soNew.Add(NewSo(p.Id, it.Vt, it.Ma, q, ngay.Trim(), NguonXacNhan, it.Sl - q > 1e-9 ? $"xuất một phần, còn chờ {FmtQ(it.Sl - q)}" : ""));
-                cur[cur.FindIndex(c => c.Id == it.Id)] = it with { Sl = it.Sl - q };
-                detail.Add($"{tag} xuất {FmtQ(q)}{(it.Sl - q > 1e-9 ? $" (còn chờ {FmtQ(it.Sl - q)})" : "")}");
-                n++; any = true;
+                byRow.Add((ri, tag, it, q));
             }
+            foreach (var rg in byRow.GroupBy(z => z.Ri).OrderByDescending(z => z.Key))
+            {
+                var ri = rg.Key; var row = data[ri]; Num(row[sc], out var have); var done = Num(row[x], out var dv) ? dv : 0;
+                var okList = new List<(string Tag, ChoItem It, double Q)>(); var acc = 0.0;
+                foreach (var z in rg)
+                {
+                    if (done + acc + z.Q > have + 1e-9) { skipped.Add($"{z.Tag}: tổng SL xuất {FmtQ(done + acc + z.Q)} lớn hơn Số lượng {FmtQ(have)}"); continue; }
+                    acc += z.Q; okList.Add((z.Tag, z.It, z.Q));
+                }
+                if (okList.Count == 0) continue;
+                var split = ApplyXuatTach(cols, data, ri, acc, ngay); if (split) splits.Add(ri);
+                foreach (var (tag, it, q) in okList)
+                {
+                    soNew.Add(NewSo(p.Id, it.Vt, it.Ma, q, ngay.Trim(), NguonXacNhan, it.Sl - q > 1e-9 ? $"xuất một phần, còn chờ {FmtQ(it.Sl - q)}" : ""));
+                    cur[cur.FindIndex(c => c.Id == it.Id)] = it with { Sl = it.Sl - q };
+                    detail.Add($"{tag} xuất {FmtQ(q)}{(it.Sl - q > 1e-9 ? $" (còn chờ {FmtQ(it.Sl - q)})" : "")}{(split ? " — tách dòng còn lại" : "")}");
+                    n++; any = true;
+                }
+            }
+            RehintCho(cur, p.Id, cols, before, splits);
             if (!any) continue;
             Save(p, cols, data.Select(r => (IReadOnlyList<string>)r).ToList()); names.Add(p.Name);
         }

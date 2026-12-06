@@ -33,7 +33,10 @@ public class SoXuat342Tests : IDisposable
         var a = _s.Entry.AggregateByTemplate(KiemKeService.IsKkPage).Single();
         var r = TonKk.AsOf(a.Columns, a.Rows, a.Origin, _s.Entry.SoList(), DateTime.ParseExact(day, "dd/MM/yyyy", null));
         var x = EntryRules.XuatQtyCol(a.Columns); var c = a.Columns.FindIndex(z => z.Header == "Số lượng còn lại");
-        return (r.Rows[0][x], r.Rows[0][c]);
+        // 1.349: xuất một phần tách dòng → cộng mọi dòng cùng mã (Ma1)
+        var m = EntryRules.XuatQtyCol(a.Columns) >= 0 ? XuatKk.MaCol(a.Columns) : 0; var mine = r.Rows.Where(z => z[m] == Ma1).ToList();
+        double S(int col) => mine.Sum(z => double.TryParse(z[col], out var v) ? v : 0);
+        return (S(x) > 0 ? S(x).ToString("0.##") : "", S(c).ToString("0.##"));
     }
 
     [Fact]
@@ -45,7 +48,7 @@ public class SoXuat342Tests : IDisposable
         Assert.Equal(("20", "30"), Ton("03/12/2026"));                                         // chưa nạp: tạm tính theo Ngày xuất trên trang
         Assert.Equal(("", "50"), Ton("01/12/2026"));
         Assert.Single(e.SoLech());
-        e.HaCho(new[] { new EntryService.ChoReq(p.Id, 0, "10") }, "03/12/2026");
+        e.HaCho(new[] { new EntryService.ChoReq(p.Id, 1, "10") }, "03/12/2026");   // 1.349: xuất 20 đã tách → phần còn lại là dòng 2
         e.XacNhanXuat(new[] { (e.ChoList().Single().Item.Id, 0.0) }, "04/12/2026");
         var so = e.SoList().OrderBy(x => x.Ngay).ToList();
         Assert.Equal(2, so.Count);
@@ -65,7 +68,7 @@ public class SoXuat342Tests : IDisposable
         var id = e.ChoList().Single().Item.Id;
         e.XacNhanXuat(new[] { (id, 20.0) }, "03/12/2026"); e.XacNhanXuat(new[] { (id, 0.0) }, "05/12/2026");
         Assert.Equal(("20", "30"), Ton("04/12/2026")); Assert.Equal(("50", "0"), Ton("05/12/2026"));
-        e.HoanXuat(new[] { (p.Id, 0) }, "nhập nhầm");
+        e.HoanXuat(new[] { (p.Id, 0), (p.Id, 1) }, "nhập nhầm");   // 1.349: lần xuất 20 đã tách → hoàn cả 2 dòng đã xuất
         Assert.Equal(0, e.SoList().Sum(x => x.Sl));
         Assert.Contains(e.SoList(), x => x.Nguon == EntryService.NguonHoan && x.Sl < 0);
         Assert.Equal(("", "50"), Ton("05/12/2026")); Assert.Equal(("", "50"), Ton("03/12/2026"));

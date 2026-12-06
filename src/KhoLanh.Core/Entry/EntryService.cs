@@ -816,7 +816,7 @@ public sealed partial class EntryService
         Require(Perm.Edit);
         if (string.IsNullOrWhiteSpace(lyDo)) throw new BusinessException("Cần nhập lý do hoàn xuất.");
         var all = Pages(false).ToDictionary(p => p.Id);
-        var n = 0; var names = new List<string>(); var detail = new List<string>();
+        var n = 0; var names = new List<string>(); var detail = new List<string>(); var uu = new List<(string PageId, string Vt, string Ma, string Ngay)>();
         foreach (var g in rows.GroupBy(r => r.PageId))
         {
             if (!all.TryGetValue(g.Key, out var p)) continue;
@@ -827,6 +827,7 @@ public sealed partial class EntryService
             {
                 if (ri < 0 || ri >= data.Count || !XuatKk.IsXuat(cols, data[ri])) continue;
                 detail.Add($"{p.Name} #{ri + 1} {(vt >= 0 ? data[ri][vt] : "")} {(ma >= 0 ? data[ri][ma] : "")} SL xuất {data[ri][x]}".Replace("  ", " ").Trim());
+                if (vt >= 0 && ma >= 0) uu.Add((p.Id, data[ri][vt], data[ri][ma], nx >= 0 ? data[ri][nx] : ""));
                 data[ri][x] = ""; if (nx >= 0) data[ri][nx] = "";
                 n++; any = true;
             }
@@ -834,7 +835,7 @@ public sealed partial class EntryService
             Save(p, p.Columns, data.Select(r => (IReadOnlyList<string>)r).ToList());
             names.Add(p.Name);
         }
-        if (n > 0) { try { SoDongBo(rows.Select(r => r.PageId).Distinct().ToList(), NguonHoan); } catch (BusinessException) { } }   // 1.342: sổ xuất triệt tiêu lần xuất gốc
+        if (n > 0) { try { SoDongBo(rows.Select(r => r.PageId).Distinct().ToList(), NguonHoan, uu); } catch (BusinessException) { } }   // 1.342: sổ xuất triệt tiêu lần xuất gốc
         if (n > 0) _audit.Log(_session.Username, "Nhập liệu: hoàn xuất", $"{n} dòng ({string.Join(", ", names)}) — lý do: {lyDo.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
         return n;
     }
@@ -859,8 +860,8 @@ public sealed partial class EntryService
             var cols = p.Columns; var x = EntryRules.XuatQtyCol(cols); var nx = XuatKk.NgayCol(cols); var ma = XuatKk.MaCol(cols); var vt = EntryRules.VtCol(cols);
             var sc = cols.FindIndex(c => GridFilter.Fold(c.Header).Trim() == "so luong");
             if (x < 0 || ma < 0) { skipped.Add($"{p.Name}: thiếu cột Số lượng xuất / Mã hàng"); continue; }
-            var data = LoadWithColors(p); var any = false;
-            foreach (var it in g.GroupBy(i => i.Row).Select(z => z.First()))
+            var data = LoadWithColors(p); var any = false; var before = data.Select(r => (string[])r.Clone()).ToList(); var splitAt = new List<int>();
+            foreach (var it in g.GroupBy(i => i.Row).Select(z => z.First()).OrderByDescending(i => i.Row))   // từ dưới lên: chèn dòng «còn lại» không làm lệch dòng chưa xử lý
             {
                 var ri = it.Row; var tag = $"{p.Name} #{ri + 1}";
                 if (ri < 0 || ri >= data.Count) { skipped.Add(tag + ": không còn dòng này"); continue; }
@@ -871,11 +872,14 @@ public sealed partial class EntryService
                 if (sl.Length == 0 && sc >= 0) sl = row[sc].Trim();
                 if (!double.TryParse(sl.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var q) || q <= 0) { skipped.Add(tag + ": SL xuất không hợp lệ"); continue; }
                 if (sc >= 0 && double.TryParse(row[sc].Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var have) && q > have) { skipped.Add($"{tag}: SL xuất {sl} lớn hơn Số lượng {row[sc]}"); continue; }
-                row[x] = sl; if (nx >= 0) row[nx] = ngay.Trim();
-                detail.Add($"{p.Name} #{ri + 1} {(vt >= 0 ? row[vt] : "")} {row[ma]} SL xuất {sl}".Replace("  ", " ").Trim());
+                var tach = false;
+                if (sc >= 0) { tach = ApplyXuatTach(cols, data, ri, q, ngay); if (tach) splitAt.Add(ri); }   // 1.349: xuất một phần → tách dòng còn lại
+                else { row[x] = sl; if (nx >= 0) row[nx] = ngay.Trim(); }
+                detail.Add($"{p.Name} #{ri + 1} {(vt >= 0 ? row[vt] : "")} {row[ma]} SL xuất {sl}{(tach ? " — tách dòng còn lại" : "")}".Replace("  ", " ").Trim());
                 n++; any = true;
             }
             if (!any) continue;
+            if (splitAt.Count > 0) { var chos = ChoRaw(); RehintCho(chos, p.Id, cols, before, splitAt); ChoWrite(chos); }
             Save(p, p.Columns, data.Select(r => (IReadOnlyList<string>)r).ToList());
             names.Add(p.Name);
         }
@@ -884,10 +888,10 @@ public sealed partial class EntryService
     }
 
     /// <summary>Ghi nhật ký «hoàn xuất» khi giao diện đã tự xóa ô trong trang đang mở (trang lưu theo đường lưu thường).</summary>
-    public void NoteHoanXuat(string pageName, int n, string lyDo, string detail, string? pageId = null)
+    public void NoteHoanXuat(string pageName, int n, string lyDo, string detail, string? pageId = null, IReadOnlyList<(string PageId, string Vt, string Ma, string Ngay)>? uuTien = null)
     {
         Require(Perm.Edit);
-        if (pageId is not null) SoDongBo(new[] { pageId }, NguonHoan);   // 1.342
+        if (pageId is not null) SoDongBo(new[] { pageId }, NguonHoan, uuTien);   // 1.342
         _audit.Log(_session.Username, "Nhập liệu: hoàn xuất", $"{n} dòng ({pageName}) — lý do: {lyDo.Trim()} — {detail}");
     }
 
