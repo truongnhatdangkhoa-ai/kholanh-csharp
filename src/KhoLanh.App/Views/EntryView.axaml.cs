@@ -1203,15 +1203,20 @@ public partial class EntryView : UserControl, IPage
 
     private readonly MenuItem _miDm = new() { Header = "Thêm vào danh mục mã hàng" };
     private readonly MenuItem _miMap = new() { Header = "Xem kết quả trên sơ đồ kho" };
+    private readonly MenuItem _miTach = new() { Header = "⇲ Tách phần còn lại" };
+    private readonly MenuItem _miGop = new() { Header = "⇱ Gộp lại" };
     private Separator? _miSep;
 
     private void BuildExtraMenu()
     {
         _miDm.Click += async (_, _) => await AddToDanhMuc();
         _miMap.Click += async (_, _) => await ShowOnMap();
-        _miSep = _grid.AddMenuItems(_miDm, _miMap);
+        _miTach.Click += (_, _) => OnTachConLai(null, new RoutedEventArgs());
+        _miGop.Click += (_, _) => OnGopTach(null, new RoutedEventArgs());
+        _miSep = _grid.AddMenuItems(_miDm, _miMap, _miTach, _miGop);
         _grid.MenuOpening += () =>
         {
+            _miTach.IsVisible = _miGop.IsVisible = TachButton.IsVisible;
             var codes = UnknownCodes();
             _miDm.IsVisible = codes.Count > 0 && CanEditDm;
             // chữ mục menu giữ ngắn (Avalonia không nới cột chữ của menu khi đổi chữ lúc mở) — mã cụ thể ở chú thích
@@ -1227,7 +1232,7 @@ public partial class EntryView : UserControl, IPage
                 _miMap.Header = code.Length > 0 ? "Xem vị trí trên sơ đồ kho" : "Xem kết quả trên sơ đồ kho";
                 ToolTip.SetTip(_miMap, (code.Length > 0 ? $"Mở Sơ đồ kho, chọn ô {code}" : "Mở Sơ đồ kho") + " — tô từng ô theo kết quả kiểm kê của trang này (khớp / lệch / thiếu / thừa / chưa đếm).");
             }
-            if (_miSep is not null) _miSep.IsVisible = _miDm.IsVisible || _miMap.IsVisible;
+            if (_miSep is not null) _miSep.IsVisible = _miDm.IsVisible || _miMap.IsVisible || _miTach.IsVisible;
         };
     }
 
