@@ -114,4 +114,22 @@ public class DoiChieuTonKk349Tests : IDisposable
         kk.Load();
         Assert.Equal(50 + 25, kk.Lines.Sum(l => l.Kien));
     }
+
+    [Fact]
+    public void Luon_lay_tat_ca_trang_va_doi_chieu_theo_ngay_ton_chon_350()
+    {
+        var e = _s.Entry; var p = e.Create("T", e.Templates().First(x => x.Id == "kiem-ke"));
+        int C(string h) => p.Columns.FindIndex(c => c.Header == h);
+        var n = p.Columns.Count;
+        string[] Row(string vt, string ma, string sl) { var a = new string[n + 1]; Array.Fill(a, ""); a[C("Vị trí")] = vt; a[C("Mã hàng")] = ma; a[C("Số lượng")] = sl; return a; }
+        p = e.Save(p, p.Columns, new List<string[]> { Row("TG1.A.01.1.1", "VRHLBTNXECR003140IME1", "50") });
+        var hqua = DateTime.Today.AddDays(-1); var mai = DateTime.Today.AddDays(1);
+        e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 0, "20") }, mai.ToString("dd/MM/yyyy")); e.SoDongBo();
+        var kk = _s.KiemKe; kk.Load();                              // không chọn trang → vẫn lấy tất cả
+        Assert.Equal(50, kk.Lines.Sum(l => l.Kien));
+        kk.SetTonNgay(mai); Assert.Equal(30, kk.Lines.Sum(l => l.Kien));
+        kk.SetTonNgay(hqua); Assert.Equal(50, kk.Lines.Sum(l => l.Kien));
+        kk.SetTonNgay(null); Assert.Equal(DateTime.Today, kk.TonNgay); Assert.Equal(50, kk.Lines.Sum(l => l.Kien));
+        kk.SetTonNgay(mai); kk.Load(); Assert.Equal(30, kk.Lines.Sum(l => l.Kien));   // đổi ngày giữ qua lần tải lại
+    }
 }
