@@ -220,7 +220,7 @@ public sealed class SoKhoService
     /// <summary>Đọc file Excel (dòng tiêu đề có "Mã hàng") → các dòng sổ (chưa lưu). Thiếu cột Loại thì dùng <paramref name="loaiMacDinh"/>.</summary>
     public static List<SkLine> ReadExcel(string path, string loaiMacDinh)
     {
-        using var wb = new XLWorkbook(path);
+        using var wb = KhoLanh.Core.TonKho.WorkbookIo.OpenXlsx(path);
         var ws = wb.Worksheets.First(); var used = ws.RangeUsed(); if (used is null) return new();
         var r0 = used.FirstRow().RowNumber(); var rN = used.LastRow().RowNumber(); var cN = used.LastColumn().ColumnNumber();
         int head = -1; var map = new Dictionary<int, string>();

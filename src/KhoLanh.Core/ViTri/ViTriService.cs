@@ -528,7 +528,7 @@ public sealed partial class ViTriService
     public FileData ReadFileClosedXml(string path)
     {
         XLWorkbook wb;
-        try { wb = new XLWorkbook(new MemoryStream(File.ReadAllBytes(path))); }
+        try { wb = KhoLanh.Core.TonKho.WorkbookIo.OpenXlsx(path); }
         catch (Exception e) { throw new BusinessException($"Không đọc được file vị trí (cần file Excel .xlsx).\n\n{e.Message}"); }
         using (wb)
         {

@@ -85,17 +85,19 @@ public sealed class GuiService
         if (book.SheetNames.Count == 0) throw new BusinessException("File không có sheet nào.");
         var name = System.IO.Path.GetFileName(path);
         var pv = new NapPreview { Path = path, FileName = name, Size = bytes.LongLength, Sha = NapExcel.Sha256(bytes), Book = book };
-        FillPreview(pv, sheet ?? book.SheetNames[0], path);
+        using var h = GuiRaw.Open(path);   // 1.359: mở workbook một lần cho mọi sheet
+        FillPreview(pv, sheet ?? book.SheetNames[0], path, h);
         if (sheet is null && pv.Extracted is null)   // sheet đầu không khớp mẫu → thử các sheet còn lại, lấy sheet đầu tiên khớp
-            foreach (var other in book.SheetNames.Skip(1)) { var t = new NapPreview { Path = path, FileName = name, Size = pv.Size, Sha = pv.Sha, Book = book }; FillPreview(t, other, path); if (t.Extracted is not null) return t; }
+            foreach (var other in book.SheetNames.Skip(1)) { var t = new NapPreview { Path = path, FileName = name, Size = pv.Size, Sha = pv.Sha, Book = book }; FillPreview(t, other, path, h); if (t.Extracted is not null) return t; }
         return pv;
     }
 
     /// <summary>Đọc sheet (giá trị gốc: số / ngày / chữ) và kiểm tra.</summary>
-    public void FillPreview(NapPreview pv, string sheet, string? path = null)
+    public void FillPreview(NapPreview pv, string sheet, string? path = null, GuiRaw.Handle? shared = null)
     {
         pv.Sheet = sheet;
-        pv.Raw = GuiRaw.ReadRaw(path ?? pv.Path, sheet, pv.Book);
+        var fb = new List<string>();
+        pv.Raw = GuiRaw.ReadRaw(path ?? pv.Path, sheet, pv.Book, shared, fb.Add);
         pv.Extracted = GuiData.Extract(pv.Raw);
         var text = pv.Raw.Select(r => r.Select(c => c is double d ? JsText.JsStr(d) : Convert.ToString(c, CultureInfo.InvariantCulture) ?? "").ToArray()).ToList();
         pv.RawDacTinh = pv.Extracted is null ? GuiData.ExtractDacTinhRaw(text) : new();
@@ -109,6 +111,7 @@ public sealed class GuiService
         var active = Slips.Count(IsActive);
         if (active > 0) pv.Check.Infos.Add($"{active} phiếu xuất đang trừ tồn theo số liệu cũ sẽ bị KHÓA (chỉ còn xem / xuất Excel / xóa), không trừ vào số liệu mới.");
         if (pv.DataDate.Length == 0) pv.Check.Warns.Add("Chưa có “Ngày số liệu” cho file này — nhập ở ô Ngày số liệu để báo cáo / điện thoại hiện đúng ngày.");
+        foreach (var w in fb.Distinct()) pv.Check.Warns.Add(w);   // 1.359: rơi về bảng chữ thì báo, không im lặng
         pv.Check.Infos.Add("Thay thế toàn bộ menu “Dữ Liệu”; mọi tab khác cập nhật theo.");
         var log = NapExcel.ReadLog(_src(), GuiStore.Db);
         var (same, day) = NapExcel.FindDuplicate(log, pv.Sha, pv.DataDate);
