@@ -36,6 +36,7 @@ public sealed partial class KiemKeView
     private Control BuildTon()
     {
         _tng = new SheetGrid(_tnm) { SpareRows = 0 };
+        _tng.TotalsRowFilter = r => !(_tnMode == 0 && r >= 0 && r < _tnm.RowCount && XuatKk.Het(_tnm.Columns, c => _tnm.Get(r, c)));   // 1.355
         _tnDate.Text = DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         void Post(Action a) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!_tnSync) a(); });
         foreach (var b in new[] { _tnKho, _tnKhu, _tnDay, _tnHien }) b.SelectionChanged += (_, e) => { if (!_tnSync && ReferenceEquals(e.Source, b)) Post(TonShow); };
@@ -196,7 +197,7 @@ public sealed partial class KiemKeView
         {
             ("Tồn đến hết ngày", day.ToString("dd/MM/yyyy")), ("Đợt kiểm kê", _xtRange.Chot ? $"Đã chốt bản v{_xtRange.Ver}" : $"Đang kiểm kê (từ {_xtRange.From:dd/MM/yyyy})"),
             ("Phạm vi", loc.Length > 0 ? loc : "Tất cả"), ("Số trang kiểm kê", _xtPages.Count.ToString(CultureInfo.InvariantCulture)),
-            ("Tổng Số lượng (kiểm kê)", FmtNum(ColSumRows(a, res, h => h == "so luong", false))), ("Tổng SL xuất (đến hết ngày)", FmtNum(res.Xuat)), ("Tổng Còn lại", FmtNum(res.ConLai)),
+            ("Tổng Số lượng (kiểm kê, không tính dòng đã xuất hết)", FmtNum(ColSumRows(a, res, h => h == "so luong", false))), ("Tổng SL xuất (đến hết ngày)", FmtNum(res.Xuat)), ("Tổng Còn lại", FmtNum(res.ConLai)),
             ("Tổng Net còn lại (kg)", res.Net.ToString("#,0.00", CultureInfo.InvariantCulture)),
             ("Đang chờ xử lý (tạm gửi)", $"{choQ.Count} khoản · {FmtNum(choQ.Sum(c => c.Item.Sl))} kiện (vẫn tính trong tồn)"),
             ("Xuất SAU ngày chốt (không trừ)", $"{later} dòng · {FmtNum(laterQ)} kiện"),
@@ -213,7 +214,7 @@ public sealed partial class KiemKeView
             {
                 if (!GridTotals.DefaultSum(_tnCols[c].Header)) continue;
                 double sum = 0; var any = false;
-                foreach (var r in tonRows) if (c < r.Count && double.TryParse(r[c], NumberStyles.Any, CultureInfo.InvariantCulture, out var d)) { sum += d; any = true; }
+                foreach (var r in tonRows) if (!XuatKk.Het(_tnCols, r) && c < r.Count && double.TryParse(r[c], NumberStyles.Any, CultureInfo.InvariantCulture, out var d)) { sum += d; any = true; }
                 if (any) tot[c] = sum.ToString("0.##", CultureInfo.InvariantCulture);
             }
             tonRows.Add(tot.Select(x => x ?? "").ToArray());
@@ -226,7 +227,7 @@ public sealed partial class KiemKeView
     private static double ColSumRows(EntryService.Aggregated a, TonKk.Result res, Func<string, bool> head, bool useRes)
     {
         var c = ColBy(a.Columns, head); if (c < 0) return 0;
-        double s = 0; foreach (var r in useRes ? res.Rows : a.Rows) if (c < r.Length && Ui.TryParseNumber(r[c], out var v)) s += v;
+        double s = 0; foreach (var r in useRes ? res.Rows : a.Rows) if (!XuatKk.Het(a.Columns, r) && c < r.Length && Ui.TryParseNumber(r[c], out var v)) s += v;
         return s;
     }
 }
