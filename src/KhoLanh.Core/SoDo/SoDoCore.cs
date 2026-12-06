@@ -127,6 +127,11 @@ public static class SoDoCore
     // ------------------------------------------------------------------ tên vị trí
 
     public sealed record VtParts(string Kho, string Khu, int D, int T, int K, bool Z, string Code);
+    /// <summary>1.348: màu nền RẤT NHẠT tô xen kẽ theo tầng ở Excel / bản in (tầng chẵn tô, tầng lẻ để trắng) — in đen trắng vẫn thấy ranh giới từng tầng.</summary>
+    public const string TangShadeHex = "#EDEDED";
+    /// <summary>Tầng chẵn của mã vị trí (TG2.G.06.<b>4</b>.1) thì tô nền; mã sai dạng → không tô.</summary>
+    public static bool TangShade(string? code) => Parse(code) is { T: var t } && t % 2 == 0;
+
     public static VtParts? Parse(string? vt)
     {
         var m = ReVt.Match((vt ?? "").Trim()); if (!m.Success) return null;

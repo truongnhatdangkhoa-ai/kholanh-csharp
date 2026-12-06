@@ -593,6 +593,7 @@ public sealed class SoDoService
                     s0 = e0 + 1;
                 }
             var last = Math.Max(3, r - 1);
+            if (!pg.Tang) for (var q = 0; q < lines.Count; q++) if (SoDoCore.TangShade(lines[q].Code)) ws.Range(4 + q, 1, 4 + q, nc).Style.Fill.BackgroundColor = XLColor.FromHtml(SoDoCore.TangShadeHex);   // 1.348
             var tbl = ws.Range(3, 1, last, nc);
             tbl.Style.Border.OutsideBorder = XLBorderStyleValues.Thin; tbl.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
             ws.Range(4, 3, last, hasTot ? 5 : 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
