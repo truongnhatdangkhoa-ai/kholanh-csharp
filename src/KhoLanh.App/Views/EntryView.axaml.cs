@@ -801,7 +801,7 @@ public partial class EntryView : UserControl, IPage
         list.Add(new GridColumn(EntryService.ColorKey, "", 0) { ReadOnly = true });
         _xX = -2;
         _model.Load(list, rows);
-        HoanXuatButton.IsVisible = Svc.CanEdit && EntryRules.XuatQtyCol(list) >= 0 && XuatKk.MaCol(list) >= 0;
+        HoanXuatButton.IsVisible = TachButton.IsVisible = GopButton.IsVisible = Svc.CanEdit && EntryRules.XuatQtyCol(list) >= 0 && XuatKk.MaCol(list) >= 0;
     }
 
     /// <summary>Cột của trang (không gồm cột ẩn màu ô).</summary>

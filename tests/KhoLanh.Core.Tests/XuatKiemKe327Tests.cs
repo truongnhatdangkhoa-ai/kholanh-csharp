@@ -83,12 +83,13 @@ public class XuatKiemKe327Tests : IDisposable
         int C(string h) => pg.Columns.FindIndex(c => c.Header == h);
         var d = e.LoadWithColors(pg);
         Assert.Equal(("10", "05/12/2026", "0"), (d[0][C("Số lượng xuất")], d[0][C("Ngày xuất")], d[0][C("Số lượng còn lại")]));
-        Assert.Equal(("4", "2"), (d[1][C("Số lượng xuất")], d[1][C("Số lượng còn lại")]));
+        Assert.Equal(("4", "0"), (d[1][C("Số lượng xuất")], d[1][C("Số lượng còn lại")]));   // 1.349: xuất một phần → dòng 1 giữ phần đã xuất,
+        Assert.Equal(("", "2"), (d[2][C("Số lượng xuất")], d[2][C("Số lượng còn lại")]));       //        dòng 2 = phần còn lại (mở)
         Assert.Equal(3, e.XuatList(KiemKeService.IsKkPage).Count);   // 2 vừa xuất + 1 có sẵn
         Assert.Equal(0, e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 0, "") }, "05/12/2026").Rows);   // xuất lại: khóa
         Assert.Equal(0, e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 1, "") }, "05/12/2026").Rows);
         Assert.Contains(_s.Audit.Recent(50), x => x.Action.Contains("xuất kiểm kê") && x.Detail.Contains("05/12/2026"));
-        var big = e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 3, "") }, "05/12/2026");
+        var big = e.XuatDong(new[] { new EntryService.XuatItem(p.Id, 4, "") }, "05/12/2026");   // dòng không mã (đã dịch xuống 1)
         Assert.Equal(0, big.Rows);
         Assert.Equal(2, e.HoanXuat(new[] { (p.Id, 0), (p.Id, 1) }, "nhầm"));   // Hoàn xuất vẫn dùng được
     }

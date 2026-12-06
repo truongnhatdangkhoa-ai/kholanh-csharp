@@ -43,12 +43,13 @@ public class ChoXuLy339Tests : IDisposable
         var id = l[0].Item.Id;
         var x1 = e.XacNhanXuat(new[] { (id, 20.0) }, "06/12/2026");
         Assert.Equal(1, x1.Rows);
-        Assert.Equal(("20", "06/12/2026", "30"), (Cell(p, 0, "Số lượng xuất"), Cell(p, 0, "Ngày xuất"), Cell(p, 0, "Số lượng còn lại")));
+        Assert.Equal(("20", "06/12/2026", "0"), (Cell(p, 0, "Số lượng xuất"), Cell(p, 0, "Ngày xuất"), Cell(p, 0, "Số lượng còn lại")));   // 1.349: dòng 1 = phần đã xuất, dòng 2 = còn lại
+        Assert.Equal(("30", ""), (Cell(p, 1, "Số lượng"), Cell(p, 1, "Số lượng xuất")));
         Assert.Equal(30, e.ChoList().Single().Item.Sl);                      // 30 còn chờ
         var x2 = e.XacNhanXuat(new[] { (id, 40.0) }, "07/12/2026");         // vượt số chờ
         Assert.Equal(0, x2.Rows); Assert.Single(x2.Skipped);
         Assert.Equal(1, e.XacNhanXuat(new[] { (id, 0.0) }, "07/12/2026").Rows);   // hết
-        Assert.Equal("50", Cell(p, 0, "Số lượng xuất")); Assert.Empty(e.ChoList());
+        Assert.Equal("30", Cell(p, 1, "Số lượng xuất")); Assert.Empty(e.ChoList());
         Assert.Contains(_s.Audit.Recent(50), a => a.Action.Contains("xác nhận xuất"));
     }
 
