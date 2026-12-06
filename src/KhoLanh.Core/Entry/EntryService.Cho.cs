@@ -280,6 +280,21 @@ public sealed partial class EntryService
         cur[i] = cur[i] with { Ghi = ghi }; ChoWrite(cur);
     }
 
+    /// <summary>1.356: sửa NGÀY XUẤT của khoản chờ (dd/MM/yyyy, không ở tương lai) trước khi «Xác nhận xuất»; «Xác nhận xuất» dùng đúng ngày này. Trả ngày đã chuẩn hóa.</summary>
+    public string SetChoNgay(string id, string ngay)
+    {
+        Require(Perm.Edit);
+        var cur = ChoRaw(); var i = cur.FindIndex(c => c.Id == id);
+        if (i < 0) throw new BusinessException("Khoản chờ không còn (đã xác nhận / hủy).");
+        if (!DateTime.TryParseExact((ngay ?? "").Trim(), new[] { "dd/MM/yyyy", "d/M/yyyy" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d))
+            throw new BusinessException("Ngày xuất phải đúng dạng dd/MM/yyyy.");
+        if (d.Date > DateTime.Today) throw new BusinessException("Ngày xuất không được ở tương lai.");
+        var s = d.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        if (cur[i].NgayHa == s) return s;
+        cur[i] = cur[i] with { NgayHa = s }; ChoWrite(cur);
+        return s;
+    }
+
     /// <summary>1.354: sửa SỐ LƯỢNG CHỜ của một khoản trước khi «Xác nhận xuất». Phải &gt; 0 (muốn bỏ hẳn thì «Hủy chờ») và không vượt phần còn lại của dòng
     /// (Số lượng − SL xuất − các khoản chờ khác cùng dòng). Giảm số chờ: phần chênh ở NGUYÊN kệ cũ (trang kiểm kê vốn không đổi khi hạ chờ) — an toàn, không phát sinh dòng mới.
     /// Trả số chờ mới.</summary>
