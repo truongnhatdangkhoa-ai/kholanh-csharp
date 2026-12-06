@@ -32,8 +32,29 @@ public sealed partial class EntryService
     public List<ChoItem> ChoRaw()
     {
         Require(Perm.View);
-        return ReadArr(ChoSheet).OfType<JsonObject>().Select(o => new ChoItem(S(o["id"]), S(o["page"]), int.TryParse(S(o["row"]), out var r) ? r : -1, S(o["vt"]), S(o["ma"]),
-            Num(S(o["sl"]), out var q) ? q : 0, S(o["ngay"]), S(o["by"]), S(o["ghi"]))).Where(x => x.Id.Length > 0 && x.Sl > 0).ToList();
+        return UniqueIds(ReadArr(ChoSheet).OfType<JsonObject>().Select(o => new ChoItem(S(o["id"]), S(o["page"]), int.TryParse(S(o["row"]), out var r) ? r : -1, S(o["vt"]), S(o["ma"]),
+            Num(S(o["sl"]), out var q) ? q : 0, S(o["ngay"]), S(o["by"]), S(o["ghi"]))).Where(x => x.Id.Length > 0 && x.Sl > 0).ToList());
+    }
+
+    /// <summary>1.358: Id khoản chờ cũ có thể trùng (tạo cùng giây, ngẫu nhiên 100–999 trùng nhau) → đổi bản thứ 2 trở đi thành «id-2», «id-3»… (cố định theo thứ tự, ghi lại ở lần lưu kế).</summary>
+    internal static List<ChoItem> UniqueIds(List<ChoItem> l)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < l.Count; i++)
+        {
+            var id = l[i].Id;
+            if (seen.Add(id)) continue;
+            var k = 2; string n; while (!seen.Add(n = id + "-" + k)) k++;
+            l[i] = l[i] with { Id = n };
+        }
+        return l;
+    }
+
+    private static string NewChoId(IEnumerable<ChoItem> cur)
+    {
+        var used = cur.Select(c => c.Id).ToHashSet(StringComparer.Ordinal); string id;
+        do id = "c" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(100, 999); while (used.Contains(id));
+        return id;
     }
 
     private void ChoWrite(IEnumerable<ChoItem> items)
@@ -44,8 +65,8 @@ public sealed partial class EntryService
         _src().Write(Db, new Dictionary<string, JsonArray?> { [ChoSheet] = arr });
     }
 
-    internal List<ChoItem> ChoForRead() => ReadArr(ChoSheet).OfType<JsonObject>().Select(o => new ChoItem(S(o["id"]), S(o["page"]), int.TryParse(S(o["row"]), out var r) ? r : -1, S(o["vt"]), S(o["ma"]),
-        Num(S(o["sl"]), out var q) ? q : 0, S(o["ngay"]), S(o["by"]), S(o["ghi"]))).Where(x => x.Id.Length > 0 && x.Sl > 0).ToList();
+    internal List<ChoItem> ChoForRead() => UniqueIds(ReadArr(ChoSheet).OfType<JsonObject>().Select(o => new ChoItem(S(o["id"]), S(o["page"]), int.TryParse(S(o["row"]), out var r) ? r : -1, S(o["vt"]), S(o["ma"]),
+        Num(S(o["sl"]), out var q) ? q : 0, S(o["ngay"]), S(o["by"]), S(o["ghi"]))).Where(x => x.Id.Length > 0 && x.Sl > 0).ToList());
 
     /// <summary>Bỏ phần hàng đang chờ xử lý khỏi số liệu một trang (kệ cũ coi như đã trống): trừ vào Số lượng dòng, hết thì bỏ dòng. Dùng cho Sơ đồ kho › kết quả kiểm kê.</summary>
     public static List<string[]> ChoApply(IReadOnlyList<GridColumn> cols, List<string[]> rows, IEnumerable<ChoItem> items)
@@ -140,7 +161,7 @@ public sealed partial class EntryService
                 var q = (rq.Sl ?? "").Trim().Length == 0 ? avail : Num(rq.Sl, out var qq) ? qq : -1;
                 if (q <= 0) { skipped.Add(tag + (avail <= 0 ? ": không còn số lượng để chờ" : ": số lượng không hợp lệ")); continue; }
                 if (q > avail + 1e-9) { skipped.Add($"{tag}: {FmtQ(q)} lớn hơn phần còn lại {FmtQ(avail)}"); continue; }
-                cur.Add(new ChoItem("c" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(100, 999), p.Id, rq.Row, row[vt].Trim(), row[ma].Trim(), q, ngay.Trim(), _session.Username));
+                cur.Add(new ChoItem(NewChoId(cur), p.Id, rq.Row, row[vt].Trim(), row[ma].Trim(), q, ngay.Trim(), _session.Username));
                 detail.Add($"{p.Name} #{rq.Row + 1} {row[vt]} {row[ma]} chờ {FmtQ(q)}");
                 n++;
             }
@@ -157,7 +178,7 @@ public sealed partial class EntryService
     /// Ngày xuất không sửa được ở bước này — muốn đổi: Hủy chờ rồi chọn lại.</summary>
     public XuatResult XacNhanXuatTheoNgayChon(IEnumerable<(string Id, double Sl)> picks)
     {
-        var byId = ChoRaw().ToDictionary(c => c.Id, c => c.NgayHa);
+        var byId = ChoRaw().GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First().NgayHa);
         XuatResult? all = null;
         foreach (var g in picks.GroupBy(p => byId.TryGetValue(p.Id, out var n) && n.Length > 0 ? n : DateTime.Today.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)))
         {

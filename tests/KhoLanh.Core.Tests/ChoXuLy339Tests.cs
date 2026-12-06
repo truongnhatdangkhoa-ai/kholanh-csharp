@@ -84,6 +84,27 @@ public class ChoXuLy339Tests : IDisposable
     }
 
     [Fact]
+    public void Id_khoan_cho_trung_nhau_duoc_tu_sua_va_sua_dung_dong_358()
+    {
+        var e = _s.Entry;
+        var p = Page("T", ("TG1.A.01.1.1", Ma1, "50"), ("TG1.A.01.1.2", Ma2, "6"));
+        e.HaCho(new[] { new EntryService.ChoReq(p.Id, 0, ""), new EntryService.ChoReq(p.Id, 1, "") }, "05/12/2026");
+        Assert.Equal(2, e.ChoList().Select(x => x.Item.Id).Distinct().Count());   // tạo mới không trùng
+        // dữ liệu cũ: 2 khoản trùng Id (tạo cùng giây)
+        var arr = new System.Text.Json.Nodes.JsonArray();
+        foreach (var c in e.ChoRaw()) arr.Add(new System.Text.Json.Nodes.JsonObject { ["id"] = "c261206155020523", ["page"] = c.PageId, ["row"] = c.Row.ToString(), ["vt"] = c.Vt, ["ma"] = c.Ma, ["sl"] = c.Sl.ToString(), ["ngay"] = c.NgayHa, ["by"] = c.By, ["ghi"] = "" });
+        _s.Lan.Write("nhap-lieu", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { [EntryService.ChoSheet] = arr });
+        var l = e.ChoList();
+        Assert.Equal(2, l.Select(x => x.Item.Id).Distinct().Count());
+        var second = l.Single(x => x.Item.Row == 1).Item.Id;
+        e.SetChoGhi(second, "chỉ dòng 2");
+        var l2 = e.ChoList();
+        Assert.Equal("chỉ dòng 2", l2.Single(x => x.Item.Row == 1).Item.Ghi);
+        Assert.Equal("", l2.Single(x => x.Item.Row == 0).Item.Ghi);
+        Assert.Equal(1, e.XacNhanXuatTheoNgayChon(new[] { (second, 6d) }).Rows);   // không ném lỗi trùng khóa
+    }
+
+    [Fact]
     public void Sua_ngay_xuat_khoan_cho_truoc_khi_xac_nhan_356()
     {
         var e = _s.Entry;

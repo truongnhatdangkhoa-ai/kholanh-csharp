@@ -109,7 +109,7 @@ public sealed partial class KiemKeView
             try { Ent.SetChoGhi(cur.Item.Id, v); _chShown[i] = _chShown[i] with { Item = _chShown[i].Item with { Ghi = v } }; any = true; }
             catch (Exception ex) { _ = Ui.Message(this, ex.Message); }
         }
-        if (any) { var map = _chShown.ToDictionary(r => r.Item.Id); _xtCho = _xtCho.Select(r => map.TryGetValue(r.Item.Id, out var g) ? r with { Item = g.Item, Net = g.Net } : r).ToList(); }
+        if (any) { var map = _chShown.GroupBy(r => r.Item.Id).ToDictionary(g => g.Key, g => g.First()); _xtCho = _xtCho.Select(r => map.TryGetValue(r.Item.Id, out var g) ? r with { Item = g.Item, Net = g.Net } : r).ToList(); }
         if (redo) Avalonia.Threading.Dispatcher.UIThread.Post(() => ChoShow());
     }
 
