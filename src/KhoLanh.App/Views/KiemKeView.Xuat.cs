@@ -314,6 +314,7 @@ public sealed partial class KiemKeView
         var m = new GridModel();
         var mcols = new List<GridColumn> { new("vt", "Vị trí", 130) { ReadOnly = true }, new("ma", "Mã hàng", 240) { ReadOnly = true }, new("sl", "Số lượng", 90, "number") { ReadOnly = true }, new("net", "Net(kg)", 90, "number") { ReadOnly = true }, new("sx", "SL hạ chờ", 100, "number") };
         var grid = new SheetGrid(m) { SpareRows = 0, CheckCol = 4, ShowTotals = true };
+        grid.TotalsRowFilter = r => !(r >= 0 && r < shown.Count && done[shown[r]]);   // 1.355: Tổng chỉ cộng dòng còn hạ được
         grid.CheckFill = r => r >= 0 && r < shown.Count ? FmtNum(Math.Max(0, Avail(shown[r]))) : "";
         grid.RowLocked = r => r >= 0 && r < shown.Count && done[shown[r]];
         grid.CellForeground = (r, c) => r >= 0 && r < shown.Count && done[shown[r]] ? AppTheme.Brush("#9AA5B1") : null;
