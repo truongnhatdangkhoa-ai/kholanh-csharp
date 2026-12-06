@@ -152,7 +152,7 @@ public class KiemKeTests : IDisposable
         _s.Entry.Create("Trang khác", EntryService.BuiltIn.First(t => t.Id == "trong"));
         Kk.Load();
         Assert.Single(Kk.Pages);                       // trang mẫu Nhập kho không tính là trang kiểm kê
-        Assert.Empty(Kk.Lines);
+        Assert.Equal(3, Kk.Lines.Count);                // 1.350: luôn lấy tất cả trang, không cần chọn
         Kk.SetChosen(new[] { p1.Id }, latestOnly: false);
         Assert.Equal(3, Kk.Lines.Count);
         Assert.Equal((1, 1, 1, 1), (Kk.Summary.Khop, Kk.Summary.Thua, Kk.Summary.ChiKK, Kk.Summary.ChuaKK));
