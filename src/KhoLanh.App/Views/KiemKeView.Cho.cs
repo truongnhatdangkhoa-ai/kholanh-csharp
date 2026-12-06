@@ -140,6 +140,7 @@ public sealed partial class KiemKeView
     private void ChoOpenSource()
     {
         var r = _chg.Row; if (r < 0 || r >= _chShown.Count || !_chShown[r].Valid) return;
+        if (_chg.Col >= 0 && _chg.Col < _chm.ColCount && !_chm.Columns[_chg.Col].ReadOnly) return;   // 1.357: nhấn đúp ô sửa được (SL chờ / Ngày xuất / Ghi chú) = mở ô sửa, KHÔNG nhảy sang trang nguồn
         OpenEntry(_chShown[r].Item.PageId, _chShown[r].RowNow);
     }
 

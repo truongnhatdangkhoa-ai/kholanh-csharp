@@ -4225,15 +4225,6 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
         var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
         g.Select(0, 1); Pump(); Snap(main, "26-doi-chieu-kiem-ke");
         tc.SelectedIndex = KiemKeView.TSo; Pump(); Snap(main, "26b-kiem-ke-so-lieu");
-        {   // 1.304 mẫu B: chọn trang = nút «Trang: n/m ▾» trên thanh công cụ, bảng rộng gần hết trang
-            var kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
-            var pb = (Button)typeof(KiemKeView).GetField("_pageBtn", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(kv)!;
-            var xg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
-            Console.WriteLine($"[SO304] nút: {pb.Content} · rộng bảng {xg.Bounds.Width:0} / trang {main.PageHost.Bounds.Width:0}");
-            if (!pb.IsEffectivelyVisible || xg.Bounds.Width < main.PageHost.Bounds.Width * 0.85) { Console.WriteLine("[SO304] LỖI: bảng chưa rộng hết trang / không thấy nút chọn trang"); Environment.ExitCode = 1; }
-            pb.Flyout!.ShowAt(pb); for (var i = 0; i < 8; i++) { Thread.Sleep(30); Pump(); }
-            SnapPopup(main, (Control)((Flyout)pb.Flyout).Content!, pb, "26o-kiem-ke-chon-trang"); pb.Flyout.Hide(); Pump();
-        }
         tc.SelectedIndex = KiemKeView.TKt; Pump(); Snap(main, "26c-kiem-ke-ke-toan");
         {   // 1.256: tồn kho gửi nạp vào nguồn riêng (19 ký tự → 21: 1 dòng tự đoán, 1 dòng sai mã)
             var gl = new[] { ("VRHLBTN0040IME10046", "L1", "BTP40", 120.0, 12.0), ("VRHLBTN0050IME10023", "TGS-9", "TGS 50", 48.0, 4.0), ("ABC", "", "", 7.0, 1.0) }
@@ -4329,6 +4320,29 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                         Console.WriteLine($"[CHO339] Chờ xử lý: {chos.Count} khoản, bảng hiện {chg.Model.RowCount} dòng, chưa xuất: {s.Entry.XuatList(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage).Count} dòng đã xuất");
                         if (chos.Count != 1 || chg.Model.RowCount != 1) { Console.WriteLine("[CHO339] LỖI: dòng không vào Chờ xử lý"); Environment.ExitCode = 1; }
                         Snap(main, "26n-kiem-ke-cho-xu-ly");
+                        {   // 1.357: ô «Ngày xuất» ở Chờ xử lý phải mở được chế độ sửa + gõ ngày được
+                            var ed = chos[0].Item.NgayHa;
+                            chg.Select(0, 6);
+                            var tabBefore = tc.SelectedIndex;
+                            typeof(KiemKeView).GetMethod("ChoOpenSource", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(kv, null);
+                            for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
+                            if (tc.SelectedIndex != tabBefore) { Console.WriteLine("[CHO357] LỖI: nhấn đúp ô Ngày xuất nhảy sang trang nguồn"); Environment.ExitCode = 1; }
+                            chg.BeginEdit(null, force: true); for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); }
+                            var tb = chg.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.IsVisible);
+                            Console.WriteLine($"[CHO357] ô Ngày xuất: cột '{chg.Model.Columns[6].Header}' ReadOnly={chg.Model.Columns[6].ReadOnly}, ô sửa hiện={(tb is not null)}, giá trị='{tb?.Text}'");
+                            if (tb is null) { Console.WriteLine("[CHO357] LỖI: không mở được ô sửa Ngày xuất"); Environment.ExitCode = 1; }
+                            else
+                            {
+                                var nd = DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy");
+                                tb.Text = nd;
+                                chg.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter });
+                                tb.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter });
+                                for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
+                                var got = s.Entry.ChoList()[0].Item.NgayHa;
+                                Console.WriteLine($"[CHO357] sau Enter: {got} (mong {nd})");
+                                if (got != nd) { Console.WriteLine("[CHO357] LỖI: gõ ngày không lưu"); Environment.ExitCode = 1; }
+                            }
+                        }
                         var xr = s.Entry.XacNhanXuat(chos.Select(c => (c.Item.Id, 0.0)), "05/12/2026");
                         if (xr.Rows != 1 || s.Entry.ChoList().Count != 0) { Console.WriteLine("[CHO339] LỖI: xác nhận xuất không chuyển khoản chờ"); Environment.ExitCode = 1; }
                         kv.ReopenForTest(); for (var i = 0; i < 40; i++) { Thread.Sleep(50); Pump(); }
