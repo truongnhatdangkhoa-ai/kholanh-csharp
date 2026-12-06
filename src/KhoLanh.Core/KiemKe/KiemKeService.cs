@@ -319,7 +319,12 @@ public sealed class KiemKeService
                 var cMa = heads.FindIndex(x => x is "mahang" or "mahh" or "mavattu" or "ma");
                 if (cMa < 0) continue;
                 int F(params string[] ks) { foreach (var k in ks) { var i = heads.FindIndex(x => x == k); if (i >= 0) return i; } foreach (var k in ks) { var i = heads.FindIndex(x => x.StartsWith(k, StringComparison.Ordinal)); if (i >= 0) return i; } return -1; }
-                int cTen = F("tenhang", "ten"), cTl = F("trongluong", "tl"), cSl = F("soluong", "sokien", "sl"), cNet = F("net", "netkg", "kg", "tongkg", "khoiluong");
+                int cTen = F("tenhang", "ten"), cTl = F("trongluong", "tl"), cSl = F("soluong", "sokien", "kiengoi", "sl"), cNet = F("net", "netkg", "kg", "tongkg", "khoiluong");
+                // Mẫu «Form nhập liệu» của kế toán: KIỆN, GÓI = số lượng · NET = trọng lượng 1 kiện / gói · SLKG = tổng kg (= NET × số kiện).
+                // Có cột SLKG / Tổng kg riêng thì «Net» của file là trọng lượng đơn vị, không phải tổng kg.
+                var cTong = F("slkg", "tongkg");
+                if (cTong >= 0 && cTong != cSl) { if (cTl < 0 && cNet >= 0 && cNet != cTong) cTl = cNet; cNet = cTong; }
+                if (cSl >= 0 && cSl == cTong) cSl = F("kiengoi", "sokien", "soluong");
                 if (cNet < 0 && cSl < 0) continue;
                 var o = new List<KtRow>();
                 string G(int r, int c) => c < 0 ? "" : ws.Cell(r, c + 1).GetFormattedString().Trim();
