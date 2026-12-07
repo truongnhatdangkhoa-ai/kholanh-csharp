@@ -324,6 +324,7 @@ public sealed partial class KiemKeView
         var go = new Button { Content = "Đưa vào Chờ xử lý", Classes = { "primary" }, MinWidth = 190, HorizontalContentAlignment = HorizontalAlignment.Center };
         var ngayX = new TextBox { Width = 110, Text = DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) };   // 1.353: ngày xuất chọn ngay lúc chọn dòng
         var sync = false;
+        var anDa = new CheckBox { Content = "Ẩn vị trí đã xuất", VerticalAlignment = VerticalAlignment.Center };
         void Harvest() { for (var r = 0; r < shown.Count && r < m.RowCount; r++) { var v = m.Get(r, 4).Trim(); if (v.Length > 0) sx[shown[r]] = v; else sx.Remove(shown[r]); } }
         void Info()
         {
@@ -359,18 +360,19 @@ public sealed partial class KiemKeView
                 }
             }
             finally { sync = false; }
-            shown = Enumerable.Range(0, a.Rows.Count).Where(i => parts[i] is { } p ? (kk.Length == 0 || p.Kho == kk) && (ku.Length == 0 || p.Khu == ku) && (dd.Length == 0 || SoDoCore.Two(p.D) == dd) : kk.Length == 0 && ku.Length == 0 && dd.Length == 0).ToList();
+            shown = Enumerable.Range(0, a.Rows.Count).Where(i => parts[i] is { } p ? (kk.Length == 0 || p.Kho == kk) && (ku.Length == 0 || p.Khu == ku) && (dd.Length == 0 || SoDoCore.Two(p.D) == dd) : kk.Length == 0 && ku.Length == 0 && dd.Length == 0).Where(i => anDa.IsChecked != true || !done[i]).ToList();
             m.Load(mcols.Select(c => c.Clone()).ToList(), shown.Select(i => new[] { G(a.Rows[i], cVt), G(a.Rows[i], cMa), G(a.Rows[i], cSl), G(a.Rows[i], cNet), done[i] ? (i < a.Cho.Count && a.Cho[i] > 0 ? "chờ " + FmtNum(a.Cho[i]) : G(a.Rows[i], EntryRules.XuatQtyCol(cols))) : sx.GetValueOrDefault(i, "") }).ToArray().ToList());
             grid.Refresh(); Info();
         }
         kho.SelectionChanged += (_, e) => { if (!sync && ReferenceEquals(e.Source, kho)) Avalonia.Threading.Dispatcher.UIThread.Post(() => Rebuild(true)); };
         khu.SelectionChanged += (_, e) => { if (!sync && ReferenceEquals(e.Source, khu)) Avalonia.Threading.Dispatcher.UIThread.Post(() => Rebuild(true)); };
         day.SelectionChanged += (_, e) => { if (!sync && ReferenceEquals(e.Source, day)) Avalonia.Threading.Dispatcher.UIThread.Post(() => Rebuild(false)); };
+        anDa.IsCheckedChanged += (_, _) => { if (!sync) Rebuild(false); };
         m.Changed += () => Info();
         Rebuild(true);
         var top = new ToolRow { Margin = new Thickness(0, 0, 0, 8) };
         top.Children.Add(kho); top.Children.Add(khu); top.Children.Add(day);
-        top.Children.Add(new TextBlock { Text = "Ngày xuất", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }); top.Children.Add(ngayX);
+        top.Children.Add(new TextBlock { Text = "Ngày xuất", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }); top.Children.Add(ngayX); top.Children.Add(anDa);
         var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(go, Dock.Right); foot.Children.Add(go);
         foot.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { info, Muted("Dòng mờ đã xuất / đã chờ hết — không chọn được. Tích ô đầu dòng = hạ hết, hoặc gõ số kiện. Dòng vào tab «Chờ xử lý», CHƯA trừ vào kiểm kê.") } });

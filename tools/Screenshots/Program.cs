@@ -4358,14 +4358,14 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                         Snap(main, "26n-kiem-ke-cho-xu-ly");
                         {   // 1.357: ô «Ngày xuất» ở Chờ xử lý phải mở được chế độ sửa + gõ ngày được
                             var ed = chos[0].Item.NgayHa;
-                            chg.Select(0, 6);
+                            chg.Select(0, 5);
                             var tabBefore = tc.SelectedIndex;
                             typeof(KiemKeView).GetMethod("ChoOpenSource", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(kv, null);
                             for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
                             if (tc.SelectedIndex != tabBefore) { Console.WriteLine("[CHO357] LỖI: nhấn đúp ô Ngày xuất nhảy sang trang nguồn"); Environment.ExitCode = 1; }
                             chg.BeginEdit(null, force: true); for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); }
                             var tb = chg.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.IsVisible);
-                            Console.WriteLine($"[CHO357] ô Ngày xuất: cột '{chg.Model.Columns[6].Header}' ReadOnly={chg.Model.Columns[6].ReadOnly}, ô sửa hiện={(tb is not null)}, giá trị='{tb?.Text}'");
+                            Console.WriteLine($"[CHO357] ô Ngày xuất: cột '{chg.Model.Columns[5].Header}' ReadOnly={chg.Model.Columns[5].ReadOnly}, ô sửa hiện={(tb is not null)}, giá trị='{tb?.Text}'");
                             if (tb is null) { Console.WriteLine("[CHO357] LỖI: không mở được ô sửa Ngày xuất"); Environment.ExitCode = 1; }
                             else
                             {

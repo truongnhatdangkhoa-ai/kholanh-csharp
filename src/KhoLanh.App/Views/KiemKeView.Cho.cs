@@ -64,15 +64,15 @@ public sealed partial class KiemKeView
         _chShown = _xtCho.Where(Keep).ToList();
         var cols = new List<GridColumn>
         {
-            new("t", "Trang kiểm kê", 190), new("vt", "Vị trí kệ cũ", 140), new("ma", "Mã hàng", 240), new("sz", "Size", 80) { Center = true },
-            new("sl", "SL chờ (kiện)", 110, "number"), new("net", "Net (kg)", 100, "number"), new("ng", "Ngày xuất", 100), new("cho", "Chờ", 110), new("ghi", "Ghi chú", 260),
+            new("vt", "Vị trí kệ cũ", 140), new("ma", "Mã hàng", 240), new("sz", "Size", 80) { Center = true },
+            new("sl", "SL chờ (kiện)", 110, "number"), new("net", "Net (kg)", 100, "number"), new("ng", "Ngày xuất", 100), new("cho", "Chờ", 110), new("ghi", "Ghi chú", 260), new("t", "Trang kiểm kê", 190),
         };
         foreach (var c in cols) c.ReadOnly = c.Key != "ghi" && c.Key != "sl" && c.Key != "ng";
         _chLoading = true;
         _chm.Load(cols, _chShown.Select(r => new[]
         {
-            r.PageName, r.Item.Vt, r.Item.Ma, r.Size, Q(r.Item.Sl), r.Valid ? Kg(r.Net) : "", r.Item.NgayHa,
-            !r.Valid ? "⚠ không còn dòng" : ChoDays(r.Item.NgayHa) is var n && n <= 0 ? "hôm nay" : n + " ngày", r.Item.Ghi,
+            r.Item.Vt, r.Item.Ma, r.Size, Q(r.Item.Sl), r.Valid ? Kg(r.Net) : "", r.Item.NgayHa,
+            !r.Valid ? "⚠ không còn dòng" : ChoDays(r.Item.NgayHa) is var n && n <= 0 ? "hôm nay" : n + " ngày", r.Item.Ghi, r.PageName,
         }).ToList());
         _chLoading = false;
         _chg.Refresh();
@@ -83,7 +83,7 @@ public sealed partial class KiemKeView
     private void ChoGhiChanged()
     {
         if (_chLoading || _chm.RowCount != _chShown.Count) return;
-        var gc = _chm.Columns.Count - 1; var sc = 4; var any = false; var redo = false;
+        var gc = 7; var sc = 3; var any = false; var redo = false;
         for (var i = 0; i < _chShown.Count; i++)
         {
             var cur = _chShown[i];
@@ -98,7 +98,7 @@ public sealed partial class KiemKeView
                 }
                 catch (Exception ex) { _ = Ui.Message(this, ex.Message); redo = true; }
             }
-            var ng = (_chm.Row(i)[6] ?? "").Trim();
+            var ng = (_chm.Row(i)[5] ?? "").Trim();
             if (ng != cur.Item.NgayHa)
             {
                 try { var got = Ent.SetChoNgay(cur.Item.Id, ng); cur = cur with { Item = cur.Item with { NgayHa = got } }; _chShown[i] = cur; any = true; redo = true; }
