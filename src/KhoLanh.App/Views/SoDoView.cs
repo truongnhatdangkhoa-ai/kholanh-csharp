@@ -794,7 +794,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
     private void QcFill(bool goiY, bool all = false)
     {
         var cells = new List<(int, int, string)>();
-        var range = all ? Enumerable.Range(0, _qRows.Count).Where(r => !HasQc(Svc.QcOf(_qRows[r].Ma))) : _qg.SelectedRows.Where(r => r < _qRows.Count);
+        var range = all ? Enumerable.Range(0, _qRows.Count).Where(r => !HasQc(Svc.QcOf(_qRows[r].Ma))) : _qg.PickedRows.Where(r => r < _qRows.Count);
         var n = 0;
         foreach (var r in range)
         {
@@ -1095,7 +1095,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
     private void KkDelRows()
     {
         if (_k is null || _kRows.Count == 0) return;
-        var picked = _kg.SelectedRows.Where(r => r < _kRows.Count).ToList();
+        var picked = _kg.PickedRows.Where(r => r < _kRows.Count).ToList();
         var lines = picked.Select(r => _kRows[r]).ToList();
         _k.Snap();
         foreach (var (pi, l) in lines) _k.Pages[pi].Rows.Remove(l);

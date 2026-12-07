@@ -772,7 +772,7 @@ public sealed class RaDongView : UserControl, IPage
     private (List<RaDongService.Saved> rows, List<string> days) SavedSelection()
     {
         var rows = new List<RaDongService.Saved>(); var days = new List<string>();
-        foreach (var r in _sGrid.SelectedRows)
+        foreach (var r in _sGrid.PickedRows)
         {
             if (r >= _sRowItem.Count) continue;
             if (_sRowItem[r] is { } it) rows.Add(it);

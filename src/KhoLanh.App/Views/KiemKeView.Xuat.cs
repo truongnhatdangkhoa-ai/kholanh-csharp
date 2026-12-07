@@ -485,7 +485,7 @@ public sealed partial class KiemKeView
     /// <summary>1.331: «Hoàn xuất» các dòng đang chọn ở bảng xuất (bắt buộc lý do, ghi nhật ký).</summary>
     private async Task XuatHoan()
     {
-        var sel = _xtg.SelectedRows.Where(r => r < _xtOrigin.Count && _xtOrigin[r].PageId.Length > 0).Distinct().ToList();
+        var sel = _xtg.PickedRows.Where(r => r < _xtOrigin.Count && _xtOrigin[r].PageId.Length > 0).Distinct().ToList();
         if (sel.Count == 0) { await Ui.Message(this, "Chọn (bôi đen) các dòng cần hoàn xuất rồi bấm «Hoàn xuất».", "Hoàn xuất"); return; }
         var why = await Ui.Prompt(this, $"Hoàn xuất {sel.Count} dòng: xóa Số lượng xuất và Ngày xuất ở trang nguồn, dòng được mở khóa.\nNhập lý do (ghi vào nhật ký):", "Hoàn xuất");
         if (why is null) return;
