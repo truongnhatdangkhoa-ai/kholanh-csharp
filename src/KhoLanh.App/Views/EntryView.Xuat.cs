@@ -29,6 +29,7 @@ public partial class EntryView
     private void InitXuat()
     {
         _model.RowFrozen = XuatRow;
+        _model.FrozenExemptCol = c => c >= 0 && c == XuatKk.NhapCol(PageCols);   // 1.366: Ngày nhập vẫn sửa được ở dòng đã xuất
         _grid.RowMarkTip = r => XuatRow(r) ? "Đã xuất" + (_xN >= 0 && _model.Get(r, _xN).Trim().Length > 0 ? " ngày " + _model.Get(r, _xN).Trim() : "") + " — dòng khóa, bấm «Hoàn xuất» để sửa" : null;
     }
 

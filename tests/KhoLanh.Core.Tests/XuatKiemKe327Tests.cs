@@ -95,6 +95,20 @@ public class XuatKiemKe327Tests : IDisposable
     }
 
     [Fact]
+    public void Dong_da_xuat_van_sua_duoc_cot_Ngay_nhap_366()
+    {
+        var m = new GridModel();
+        m.Load(new[] { new GridColumn("a", "Mã hàng", 50), new GridColumn("b", "Số lượng xuất", 50), new GridColumn("n", "Ngày nhập", 50) },
+            new List<string[]> { new[] { "Y", "5", "07/12/2026" } });
+        m.RowFrozen = r => r < m.RowCount && m.Get(r, 1).Length > 0;
+        m.FrozenExemptCol = c => c == 2;
+        m.SetCells(new[] { (0, 2, "05/12/2026") });
+        Assert.Equal("05/12/2026", m.Get(0, 2));
+        m.SetCells(new[] { (0, 1, "9"), (0, 0, "Z") });
+        Assert.Equal("5", m.Get(0, 1)); Assert.Equal("Y", m.Get(0, 0));   // ô khác vẫn khóa
+    }
+
+    [Fact]
     public void Luoi_dong_bang_khoa_dong_nhung_cho_o_tu_dien_cung_lan_go()
     {
         var m = new GridModel();

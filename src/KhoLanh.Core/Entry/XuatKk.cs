@@ -19,6 +19,11 @@ public static class XuatKk
         for (var i = 0; i < cols.Count; i++) if (GridFilter.Fold(cols[i].Header).Trim().StartsWith("ngay xuat")) return i;
         return -1;
     }
+    public static int NhapCol(IReadOnlyList<GridColumn> cols)
+    {
+        for (var i = 0; i < cols.Count; i++) if (GridFilter.Fold(cols[i].Header).Trim() == "ngay nhap") return i;
+        return -1;
+    }
     public static bool Positive(string? t) =>
         double.TryParse((t ?? "").Trim().Replace(",", "").Replace(" ", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && d > 0;
 
