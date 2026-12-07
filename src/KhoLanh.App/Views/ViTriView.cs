@@ -1127,21 +1127,30 @@ public sealed partial class ViTriView : UserControl, IPage
         if (Svc.LastRecon is { } rc) _filePanel.Children.Add(new Border { Classes = { "card" }, Child = ReconView(rc) });
     }
 
-    private async Task ImportFile()
+    private bool _cotLai;   // 1.364: người dùng vừa nhận cột → đọc lại cùng file
+
+    private async Task ImportFile(string? known = null)
     {
-        var path = await Ui.OpenFile(this, "Chọn file Tồn kho theo vị trí", "xlsx", "Excel");
+        var path = known ?? await Ui.OpenFile(this, "Chọn file Tồn kho theo vị trí", "xlsx", "Excel");
         if (path is null) return;
-        if (!await Ui.ConfirmChangedFile(this, "vitri", path)) return;   // 1.72: đúng file đã nạp, chưa đổi → hỏi trước
+        if (known is null && !await Ui.ConfirmChangedFile(this, "vitri", path)) return;   // 1.72: đúng file đã nạp, chưa đổi → hỏi trước
         FileData? f = null;
         _status.Text = "Đang đọc file…";
         try { var (done, rd) = await Ui.Busy(this, $"Đang đọc file “{System.IO.Path.GetFileName(path)}”…", () => { var x = Svc.ReadFile(path); x.Sha = KhoLanh.Core.TonKho.NapExcel.Sha256(System.IO.File.ReadAllBytes(path)); return x; }, cancellable: true, op: "Đọc file Excel", detail: "Tồn theo vị trí", rows: x => x.Rows.Count); if (!done) { _status.Text = "Đã hủy đọc file."; return; } f = rd; }
+        catch (KhoLanh.Core.TonKho.CotThieuException ct)
+        {
+            _status.Text = "";
+            await Ui.Message(this, ct.Message, "Không đọc được file");
+            if (await CotNapBox.Ask(Ui.Owner(this)!, "Nhận cột cho file tồn theo vị trí", ViTriService.Db, ct.Headers, KhoLanh.Core.TonKho.MauFile.BatBuocViTri)) await ImportFile(path);
+            return;
+        }
         catch (Exception ex) { _status.Text = ""; await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex), "Không đọc được file"); return; }
         _status.Text = "";
         var today = Svc.Slips.Count(s => s.Deducted && IsToday(s));
         var text = $"Nạp {f!.Rows.Count:#,0} dòng từ “{f.FileName}” (sheet {f.Sheet}) thay cho số liệu hiện tại?" +
                    (today > 0 ? $"\n\n{today} phiếu HÔM NAY đang trừ sẽ được trừ lại vào file mới (ô file đã giảm đúng thì bỏ qua)." : "") +
                    (_editing is not null || _draft.Count > 0 ? "\n\nPhiếu đang soạn / đang sửa sẽ bị bỏ." : "");
-        if (!await ConfirmImport(f, text)) return;
+        if (!await ConfirmImport(f, text)) { if (_cotLai) { _cotLai = false; await ImportFile(path); } return; }
         ImportResult? r = null;
         _editing = null; _draft.Clear();
         try { var (_, rr) = await Ui.Busy(this, $"Đang nạp {f.Rows.Count:#,0} dòng…", () => Svc.Import(f), op: "Nạp file Excel", detail: "Tồn theo vị trí"); r = rr; }
@@ -1164,11 +1173,13 @@ public sealed partial class ViTriView : UserControl, IPage
         var body = new StackPanel { Spacing = 10 };
         body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 13.5 });
         if (MauFileBox.Build(truoc, mau) is { } mb) body.Children.Add(mb);
+        Window? dlg = null;
+        if (CotNapBox.Build(ViTriService.Db, f.Headers, KhoLanh.Core.TonKho.MauFile.BatBuocViTri, () => { _cotLai = true; dlg?.Close(); }) is { } cb) body.Children.Add(cb);
         var ok = false;
         var cancel = new Button { Content = "Đóng", IsCancel = true };
         var go = new Button { Content = loi ? "Vẫn nạp" : "Nạp", Classes = { "primary" }, IsDefault = !loi };
         body.Children.Add(Ui.Buttons(cancel, go));
-        var w = Ui.Dialog("Nạp file vị trí", new ScrollViewer { Content = body, MaxHeight = 600 }, 600);
+        var w = Ui.Dialog("Nạp file vị trí", new ScrollViewer { Content = body, MaxHeight = 600 }, 600); dlg = w;
         cancel.Click += (_, _) => w.Close();
         go.Click += async (_, _) =>
         {

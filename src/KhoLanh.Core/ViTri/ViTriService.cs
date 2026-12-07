@@ -470,6 +470,7 @@ public sealed partial class ViTriService
     public FileData ReadFile(string path)
     {
         RequireEdit();
+        _alias = KhoLanh.Core.TonKho.CotNap.Doc(_src(), Db);   // 1.364: tên cột người dùng đã nhận là cột chuẩn
         using var _perf = KhoLanh.Core.TroLy.Perf.Measure("Đọc file Excel", "Tồn theo vị trí (chi tiết)");
         // 1.73 (N4): đọc nhanh thẳng gói xlsx; file lạ / lỗi → cách cũ (ClosedXML)
         if (Path.GetExtension(path).ToLowerInvariant() is ".xlsx" or ".xlsm")
@@ -482,8 +483,10 @@ public sealed partial class ViTriService
     }
 
     /// <summary>Cùng luật với <see cref="ReadFileClosedXml"/> nhưng trên bảng chữ đã đọc (số gốc, bắt đầu từ A1).</summary>
+    private Dictionary<string, List<string>> _alias = new();
     public FileData ReadFileFrom(KhoLanh.Core.TonKho.SheetText.Book book, string path)
     {
+        KhoLanh.Core.TonKho.CotNap.Ap(book, _alias, KhoLanh.Core.TonKho.MauFile.BatBuocViTri);
         (string sheet, List<string[]> t, int r, Dictionary<string, int> map, int score)? best = null;
         foreach (var name in book.SheetNames)
         {
@@ -504,7 +507,8 @@ public sealed partial class ViTriService
         if (best is not { score: 4 } b)
         {
             var miss = Required.Where(x => best is null || !best.Value.map.ContainsKey(x.F)).Select(x => x.Label);
-            throw new BusinessException($"File “{Path.GetFileName(path)}” không giống báo cáo “Tồn kho theo vị trí”.\n\nKhông tìm thấy cột: {string.Join(", ", miss)}.\nCần tối thiểu các cột: Mã hàng, Vị trí, SL Tồn, T.Lượng.");
+            throw new KhoLanh.Core.TonKho.CotThieuException($"File “{Path.GetFileName(path)}” không giống báo cáo “Tồn kho theo vị trí”.\n\nKhông tìm thấy cột: {string.Join(", ", miss)}.\nCần tối thiểu các cột: Mã hàng, Vị trí, SL Tồn, T.Lượng.",
+                best is null ? new List<string>() : best.Value.t[best.Value.r - 1].Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToList());
         }
         var outp = new FileData { FileName = Path.GetFileName(path), Sheet = b.sheet, HeaderRow = b.r };
         outp.Headers = b.t[b.r - 1].Where(x => !string.IsNullOrEmpty(x)).Select(x => x.Trim()).ToList();   // 1.73: mẫu file (MauFile), như CellsUsed
