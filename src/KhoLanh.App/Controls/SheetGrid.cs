@@ -842,13 +842,13 @@ public sealed class SheetGrid : UserControl
             case Key.Space when ctrl && !shift: { var v = VSel; Extra.Clear(); SelectRangeV(new CellRange(0, v.C1, Math.Max(0, VCount - 1), v.C2)); } break;                       // 1.285: Ctrl + Space = chọn cả cột
             case Key.Space when shift && !ctrl: { var v = VSel; Extra.Clear(); SelectRangeV(new CellRange(v.R1, 0, v.R2, Math.Max(0, Model.ColCount - 1))); } break;      // 1.285: Shift + Space = chọn cả dòng
             case Key.OemSemicolon when ctrl: PutNow(shift); break;                                                                                                       // 1.285: Ctrl + ; = ngày hôm nay, Ctrl + Shift + ; = giờ hiện tại
-            case Key.OemMinus or Key.Subtract when ctrl: if (!Model.ReadOnly) DeleteSelectedRows(); break;                                                               // 1.285: Ctrl + "-" = xóa dòng (đối ứng Ctrl + "+")
+            case Key.OemMinus or Key.Subtract when ctrl: if (!Model.ReadOnly) DeleteSelectedRows(); break;                                                               // 1.285: Ctrl + "-" = xóa dòng
             case Key.F when ctrl: OpenFind(false); break;                                                                                                                // 1.285: Ctrl + F tìm
             case Key.H when ctrl: OpenFind(true); break;                                                                                                                 // 1.285: Ctrl + H tìm và thay thế
             case Key.V when ctrl && shift: await PasteAsync(); break;                                                                                                    // 1.285: Ctrl + Shift + V = dán chỉ giá trị
             case Key.Space when SpaceTicks && !ctrl: ToggleRows(SelModelRows().Where(m => m < Model.RowCount).ToList()); break;
             case Key.Delete when e.KeyModifiers.HasFlag(KeyModifiers.Alt): if (!Model.ReadOnly) DeleteSelectedRows(); break;   // 1.247: Alt + Delete = xóa dòng đang chọn
-            case Key.OemPlus or Key.Add when ctrl: InsertAt(true); break;                                                   // 1.247: Ctrl + "+" = chèn dòng phía dưới
+            case Key.OemPlus or Key.Add when e.KeyModifiers.HasFlag(KeyModifiers.Alt) && !ctrl: InsertAt(true); break;                                                   // 1.367: Alt + "+" (cả phím + bàn số) = chèn dòng phía dưới
             case Key.Delete: ClearSelection(); break;
             case Key.Back: BeginEdit(""); break;
             case Key.A when ctrl: Extra.Clear(); VA = 0; AnchorCol = 0; VR = Math.Max(0, VCount - 1); Col = Model.ColCount - 1; Redraw(); SelectionChanged?.Invoke(); break;
@@ -1361,7 +1361,7 @@ public sealed class SheetGrid : UserControl
                 Item("Tìm và thay thế…", () => OpenFind(true), "Ctrl+H"),
                 new Separator(),
                 Item("Chèn dòng phía trên", () => InsertAt(false)),
-                Item("Chèn dòng phía dưới", () => InsertAt(true), "Ctrl+Add"),
+                Item("Chèn dòng phía dưới", () => InsertAt(true), "Alt++"),
                 Item("Xóa dòng đang chọn", DeleteSelectedRows, "Alt+Delete"),
                 Item("Xóa nội dung", ClearSelection, "Delete"),
                 new Separator(),
