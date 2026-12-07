@@ -203,7 +203,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
             Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
         };
         var head = new StackPanel();
-        head.Children.Add(bar); head.Children.Add(_summary); head.Children.Add(act); head.Children.Add(hint);
+        head.Children.Add(bar); head.Children.Add(_summary); head.Children.Add(_colsBar); head.Children.Add(act); head.Children.Add(hint);
         var dock = new DockPanel();
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(_note, Dock.Bottom);
         dock.Children.Add(head); dock.Children.Add(_note);
@@ -212,6 +212,59 @@ public sealed partial class DoiChieuView : UserControl, IPage
     }
 
     private DoiChieuService.Pair P => Svc.PairOf(_pid);
+    private readonly StackPanel _colsBar = new() { Spacing = 4, Margin = new Thickness(0, 0, 0, 6) };
+
+    // ---- 1.362: cột đã nhận (Kho / Xưởng) + đề xuất khi file đổi tên cột + Sửa cột
+    private static string FieldName(string f) => DcxEngine.Label.GetValueOrDefault(f, f);
+    private static Border Pill(string text, string kind, string? tip = null)
+    {
+        var b = new Border { Classes = { "pill", kind }, Child = new TextBlock { Text = text, FontSize = 12 } };
+        if (tip is not null) ToolTip.SetTip(b, tip);
+        return b;
+    }
+    private void RenderColsBar()
+    {
+        _colsBar.Children.Clear();
+        var p = P;
+        foreach (var (who, side) in new[] { ("Kho", p.Kho), ("Xưởng", p.Xuong) })
+        {
+            if (side is null || side.Cols.Count == 0) continue;
+            var row = new WrapPanel { ItemSpacing = 6, LineSpacing = 4 };
+            row.Children.Add(Label($"Cột đã nhận — {who} · {side.Sheet}:", true));
+            string[] show = { "ngay", "ma", "sl", "net" };
+            foreach (var c in side.Cols.Where(c => show.Contains(c.Field)))
+            {
+                var kind = c.Level == 0 ? "ok" : c.Level == 1 ? "warn" : "bad";
+                var tip = (c.Samples.Count > 0 ? "Mẫu: " + string.Join(" · ", c.Samples) + "\n" : "") + c.Check;
+                row.Children.Add(Pill($"{FieldName(c.Field)} = {DcxXlsx.ColName(c.J + 1)} “{c.Name}”" + (c.Level > 0 ? " ⚠" : ""), kind, tip));
+            }
+            var net = side.Cols.FirstOrDefault(c => c.Field == "net");
+            if (net is { Check.Length: > 0 }) row.Children.Add(Pill(net.Check, net.Level == 0 ? "ok" : net.Level == 1 ? "warn" : "bad"));
+            foreach (var c in side.Cols.Where(c => c.Level > 0 && c.Field != "net")) row.Children.Add(Pill(FieldName(c.Field) + ": " + c.Check, c.Level == 1 ? "warn" : "bad"));
+            var s = side;
+            row.Children.Add(Btn("Sửa cột…", async () => await EditCols(s), tip: "Chọn lại cột Ngày / Mã hàng / Số lượng / Net của file này, kèm kiểm tra bằng dữ liệu thật"));
+            _colsBar.Children.Add(row);
+            if (side.Props.Count > 0)
+            {
+                var box = new StackPanel { Spacing = 4 };
+                box.Children.Add(Label($"⚠ File {who} vừa đổi tên cột — app đã đoán theo dữ liệu, bạn xác nhận giúp:", true));
+                foreach (var pr in side.Props)
+                    box.Children.Add(Label($"• {FieldName(pr.Field)}: “{pr.OldName}” → “{pr.NewName}” (cột {DcxXlsx.ColName(pr.J + 1)}) — {pr.Reason}" + (pr.Sure ? " · chắc chắn" : " · nên xem lại")));
+                var bt = new WrapPanel { ItemSpacing = 6 };
+                bt.Children.Add(Btn("Đồng ý", async () => await Act(() => { Svc.ConfirmProps(s.Key); return $"Đã nhớ tên cột mới của file {who}."; }), primary: true));
+                bt.Children.Add(Btn("Chọn cột khác…", async () => await EditCols(s)));
+                box.Children.Add(bt);
+                _colsBar.Children.Add(Card(box, "#FFF2D6"));
+            }
+        }
+    }
+    private async Task EditCols(DoiChieuService.SideData side)
+    {
+        var dlg = new ColsDialog(Svc, side);
+        await Ui.Show(this, dlg);
+        if (dlg.Reset) await Act(() => { Svc.ResetCols(side); return "Đã bỏ cột chọn tay — app tự nhận lại."; });
+        else if (dlg.Map is not null) await Act(() => { Svc.SaveCols(side, dlg.Map, null); return "Đã lưu cột đã chọn (nhớ theo tên cột)."; });
+    }
 
     private void RenderCompare()
     {
@@ -234,6 +287,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
                 $"  |  Kho {N(s.KSl)} · {Kg(s.KNet)} kg — Xưởng {N(s.XSl)} · {Kg(s.XNet)} kg — Δ {SgnN(s.DSl)} · {SgnKg(s.DNet)} kg" +
                 (r.NNhanh > 0 ? $"  |  {r.NNhanh} mục BTP / NL so nhanh theo Size + kg/thùng" : "");
         }
+        RenderColsBar();
         _loading = true;
         var keep = _day.SelectedItem as string;
         var days = new List<string> { "Toàn file" };
@@ -731,6 +785,70 @@ public sealed partial class DoiChieuView : UserControl, IPage
     // =====================================================================================
     // Hộp thoại
     // =====================================================================================
+
+    /// <summary>1.362: hộp "Sửa cột" — mỗi trường 1 ô chọn cột + giá trị mẫu + kiểm tra bằng dữ liệu thật.</summary>
+    private sealed class ColsDialog : Window
+    {
+        public Dictionary<string, int>? Map; public bool Reset;
+        public ColsDialog(DoiChieuService svc, DoiChieuService.SideData side)
+        {
+            Title = "Sửa cột — " + side.File + " · sheet “" + side.Sheet + "”"; Width = 920; SizeToContent = SizeToContent.Height; CanResize = false;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false; Background = AppTheme.Card;
+            var heads = side.Res.Headers.Where(h => !h.Blank).ToList();
+            var fields = new[] { "ngay", "ma", "sl", "net", "tl", "size", "ghichu", "ten" };
+            var grid = new Grid { RowSpacing = 6, ColumnSpacing = 10 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition(150, GridUnitType.Pixel)); grid.ColumnDefinitions.Add(new ColumnDefinition(270, GridUnitType.Pixel));
+            grid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star)); grid.ColumnDefinitions.Add(new ColumnDefinition(260, GridUnitType.Pixel));
+            var boxes = new Dictionary<string, ComboBox>(); var samples = new Dictionary<string, TextBlock>(); var checks = new Dictionary<string, ContentControl>();
+            var err = new TextBlock { Foreground = AppTheme.Danger, TextWrapping = TextWrapping.Wrap };
+            bool busy = true;
+            Dictionary<string, int> Current() => boxes.Where(kv => kv.Value.SelectedIndex > 0).ToDictionary(kv => kv.Key, kv => heads[kv.Value.SelectedIndex - 1].J);
+            void Refresh()
+            {
+                if (busy) return;
+                var (res, cols) = svc.PreviewCols(side, Current(), null);
+                err.Text = res.Ok ? "" : (res.Need?.Reason ?? "Chưa đọc được.");
+                foreach (var f in fields)
+                {
+                    var c = cols.FirstOrDefault(x => x.Field == f);
+                    samples[f].Text = c is null ? "" : string.Join(" · ", c.Samples);
+                    checks[f].Content = c is null ? null : Pill(c.Check.Length > 0 ? c.Check : "Đã nhận", c.Level == 0 ? "ok" : c.Level == 1 ? "warn" : "bad");
+                    if (c is not null && boxes[f].SelectedIndex <= 0) { /* tự nhận: chỉ hiện kết quả */ }
+                }
+            }
+            for (var i = 0; i < fields.Length; i++)
+            {
+                var f = fields[i]; var req = DcxEngine.Required.Contains(f);
+                var items = new List<string> { req ? "(chọn cột)" : "(tự nhận)" };
+                items.AddRange(heads.Select(h => $"{DcxXlsx.ColName(h.J + 1)} — {h.Name}"));
+                var cb = new ComboBox { ItemsSource = items, HorizontalAlignment = HorizontalAlignment.Stretch };
+                boxes[f] = cb; samples[f] = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }; checks[f] = new ContentControl();
+                var lab = new TextBlock { Text = DcxEngine.Label.GetValueOrDefault(f, f), FontWeight = req ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
+                grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                Grid.SetRow(lab, i); Grid.SetRow(cb, i); Grid.SetColumn(cb, 1); Grid.SetRow(samples[f], i); Grid.SetColumn(samples[f], 2); Grid.SetRow(checks[f], i); Grid.SetColumn(checks[f], 3);
+                grid.Children.Add(lab); grid.Children.Add(cb); grid.Children.Add(samples[f]); grid.Children.Add(checks[f]);
+                var cur = side.Res.Map.TryGetValue(f, out var j) ? heads.FindIndex(h => h.J == j) : -1;
+                cb.SelectedIndex = cur >= 0 && (req || svc.St.Maps.GetValueOrDefault(side.Key)?.ContainsKey(f) == true) ? cur + 1 : 0;
+                if (cb.SelectedIndex == 0 && !req && cur >= 0) cb.SelectedIndex = 0;
+                cb.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, cb)) Refresh(); };
+            }
+            busy = false; Refresh();
+            var ok = new Button { Content = "Lưu & đọc lại", IsDefault = true, Classes = { "primary" } };
+            var no = new Button { Content = "Đóng", IsCancel = true }; no.Click += (_, _) => Close();
+            var reset = new Button { Content = "Bỏ cột chọn tay (tự nhận lại)" }; reset.Click += (_, _) => { Reset = true; Close(); };
+            ok.Click += (_, _) =>
+            {
+                if (DcxEngine.Required.Any(f => boxes[f].SelectedIndex <= 0)) { err.Text = "Còn cột bắt buộc chưa chọn (Ngày, Mã hàng, Số lượng, Net)."; return; }
+                var m = Current();
+                if (m.Values.Distinct().Count() < m.Count) { err.Text = "Hai trường đang chọn cùng 1 cột — hãy chọn lại."; return; }
+                Map = m; Close();
+            };
+            var body = new StackPanel { Spacing = 8 };
+            body.Children.Add(new TextBlock { Text = "Chọn cột của file ứng với từng trường. “Tự nhận” = app tự dò theo tên cột. Lựa chọn được nhớ theo TÊN cột nên file chèn thêm cột vẫn đúng; file đổi tên cột thì app sẽ đề xuất lại.", TextWrapping = TextWrapping.Wrap, Classes = { "muted" } });
+            body.Children.Add(grid); body.Children.Add(err); body.Children.Add(Ui.Buttons(reset, no, ok));
+            Content = new Border { Padding = new Thickness(22, 18), Child = body };
+        }
+    }
 
     private sealed class MapDialog : Window
     {

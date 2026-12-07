@@ -181,11 +181,15 @@ public static class DcxEngine
     {
         ["ngay"] = "Ngày", ["ma"] = "Mã hàng", ["ten"] = "Tên hàng", ["sl"] = "Số lượng", ["net"] = "Net (kg)", ["tl"] = "Trọng lượng", ["size"] = "Loại size", ["ghichu"] = "Ghi chú",
     };
-    private static string[] Names(string f) => Field.First(x => x.Key == f).Names;
+    public static string[] Names(string f, Dictionary<string, List<string>>? al = null)
+    {
+        var n = Field.First(x => x.Key == f).Names;
+        return al is not null && al.TryGetValue(f, out var extra) && extra.Count > 0 ? n.Concat(extra).ToArray() : n;
+    }
     private static object? At(List<object?[]> aoa, int r, int j) => r >= 0 && r < aoa.Count && aoa[r] is { } row && j >= 0 && j < row.Length ? row[j] : null;
 
     private sealed record Hdr(int R, Dictionary<string, List<int>> Hit, int N);
-    private static Hdr? FindHeader(List<object?[]> aoa)
+    private static Hdr? FindHeader(List<object?[]> aoa, Dictionary<string, List<string>>? al = null)
     {
         Hdr? best = null;
         for (var r = 0; r < Math.Min(aoa.Count, 30); r++)
@@ -195,7 +199,7 @@ public static class DcxEngine
             for (var j = 0; j < row.Length; j++)
             {
                 var t = Strip(row[j]); if (t.Length == 0) continue;
-                foreach (var (k, names) in Field) if (names.Contains(t)) { if (!hit.TryGetValue(k, out var l)) hit[k] = l = new(); l.Add(j); }
+                foreach (var (k, _) in Field) if (Names(k, al).Contains(t)) { if (!hit.TryGetValue(k, out var l)) hit[k] = l = new(); l.Add(j); }
             }
             var n = Required.Count(hit.ContainsKey);
             if (n >= 3 && (best is null || n > best.N)) best = new Hdr(r, hit, n);
@@ -242,20 +246,22 @@ public static class DcxEngine
         public Dictionary<string, int>? Map;
         public int? HeaderRow;
         public bool DateFromTotals;
+        /// <summary>Tên gọi khác của cột (đã chuẩn hóa bằng Strip) do người dùng xác nhận.</summary>
+        public Dictionary<string, List<string>>? Aliases;
     }
 
     public static ParseResult ParseSheet(List<object?[]> aoa, ParseOptions? opt = null)
     {
         opt ??= new ParseOptions();
         // dòng tiêu đề đã nhớ / đã chọn mà nằm ngoài bảng (sheet trống, ngắn hơn trước, chọn -1) → coi như chưa có, tìm lại
-        Hdr? hdr = opt.HeaderRow is int hr0 && hr0 >= 0 && hr0 < aoa.Count ? new Hdr(hr0, new(), 0) : FindHeader(aoa);
+        Hdr? hdr = opt.HeaderRow is int hr0 && hr0 >= 0 && hr0 < aoa.Count ? new Hdr(hr0, new(), 0) : FindHeader(aoa, opt.Aliases);
         if (hdr is null)
             return new ParseResult { Need = new NeedMap { Reason = aoa.Count == 0 || aoa.All(r => r is null || r.All(IsBlank))
                 ? "Sheet này không có dữ liệu — hãy chọn sheet khác."
                 : "Không tìm thấy dòng tiêu đề (cần có các cột: Ngày, Mã hàng, Số lượng, Net).", HeaderRow = null, Fields = Required.ToList() } };
         var headers = HeaderList(aoa, hdr.R);
         var hrow = hdr.R >= 0 && hdr.R < aoa.Count ? aoa[hdr.R] ?? Array.Empty<object?>() : Array.Empty<object?>();
-        List<int> NamedCols(string f) { var ns = Names(f); var l = new List<int>(); for (var j = 0; j < hrow.Length; j++) if (ns.Contains(Strip(hrow[j]))) l.Add(j); return l; }
+        List<int> NamedCols(string f) { var ns = Names(f, opt.Aliases); var l = new List<int>(); for (var j = 0; j < hrow.Length; j++) if (ns.Contains(Strip(hrow[j]))) l.Add(j); return l; }
         var map = new Dictionary<string, int>();
         var missing = new List<string>();
         var choices = new Dictionary<string, List<int>>();
@@ -276,8 +282,8 @@ public static class DcxEngine
             var uniq = cands.Distinct().ToList();
             var totalOf = map.TryGetValue("sl", out var slc) && uniq.Count > 1 ? FindTotalNet(aoa, hdr.R, uniq, slc) : null;
             missing.Remove("net");
-            if (totalOf is int to) map["net"] = to;
-            else if (givenNet is int gv) map["net"] = gv;
+            if (givenNet is int gv) map["net"] = gv;   // cột người dùng đã chọn / đã xác nhận luôn thắng việc app tự đoán
+            else if (totalOf is int to) map["net"] = to;
             else if (uniq.Count == 1) map["net"] = uniq[0];
             else { missing.Add("net"); choices["net"] = uniq; }
         }

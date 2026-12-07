@@ -47,6 +47,11 @@ public sealed class DoiChieuService
         public Dictionary<string, Dictionary<string, int>> Maps { get; set; } = new();
         public Dictionary<string, Dictionary<string, string>> Sigs { get; set; } = new();
         public Dictionary<string, int> Hdr { get; set; } = new();
+        /// <summary>1.362: cột app đã tự nhận lần đọc gần nhất (chỉ số + tên) — để nhận ra file đổi tên / đổi chỗ cột.</summary>
+        public Dictionary<string, Dictionary<string, int>> AutoMaps { get; set; } = new();
+        public Dictionary<string, Dictionary<string, string>> AutoSigs { get; set; } = new();
+        /// <summary>1.362: tên gọi khác của cột (đã Strip) người dùng đã xác nhận, theo trường.</summary>
+        public Dictionary<string, List<string>> Aliases { get; set; } = new();
         public Dictionary<string, string> XuongSheet { get; set; } = new();
         public Dictionary<string, string> KhoSheet { get; set; } = new();
         public List<ManualEdit> Edits { get; set; } = new();
@@ -63,6 +68,11 @@ public sealed class DoiChieuService
     {
         public string File = "", Sheet = "", LoadedAt = "";
         public ParseResult Res = new();
+        /// <summary>1.362: khóa ánh xạ cột ("kho1" / "kho2" / "x:sheet"), bảng gốc, cột đã nhận (+ kiểm tra) và đề xuất khi file đổi tên cột.</summary>
+        public string Key = "";
+        public List<object?[]> Aoa = new();
+        public List<DcxCols.ColInfo> Cols = new();
+        public List<DcxCols.Proposal> Props = new();
     }
     public sealed class Pair
     {
@@ -267,32 +277,60 @@ public sealed class DoiChieuService
     {
         var res = ParseWith(SlotOf(p.Id), p.KhoAoa.GetValueOrDefault(sheet) ?? new(), KN(p.Id) + " — " + file);
         if (res is null) return;
-        p.Kho = new SideData { File = file, Sheet = sheet, LoadedAt = NowTxt(), Res = res };
+        p.Kho = MakeSide(SlotOf(p.Id), p.KhoAoa.GetValueOrDefault(sheet) ?? new(), file, sheet, res);
     }
     private void LoadXuong(Pair p)
     {
         if (Xuong is null || p.XuongSheet.Length == 0) return;
         var res = ParseWith("x:" + p.XuongSheet, Xuong.Aoa.GetValueOrDefault(p.XuongSheet) ?? new(), $"Xưởng — sheet “{p.XuongSheet}”");
-        p.Xuong = res is null ? null : new SideData { File = Xuong.File, Sheet = p.XuongSheet, LoadedAt = NowTxt(), Res = res };
+        p.Xuong = res is null ? null : MakeSide("x:" + p.XuongSheet, Xuong.Aoa.GetValueOrDefault(p.XuongSheet) ?? new(), Xuong.File, p.XuongSheet, res);
     }
 
-    // ánh xạ cột đã chọn chỉ dùng lại khi tiêu đề của các cột đó vẫn y như lúc chọn
-    private Dictionary<string, int>? ValidMap(string key, List<object?[]> aoa)
+    // ------------------------------------------------------------------ ánh xạ cột (1.362: theo TÊN cột, tự nhận lại khi đổi tên / đổi chỗ)
+
+    /// <summary>Đề xuất chờ người dùng xác nhận (file đổi tên cột), theo khóa ánh xạ.</summary>
+    public Dictionary<string, List<DcxCols.Proposal>> Props { get; } = new();
+    private ParseOptions Opts(Dictionary<string, int>? map, int? hr, string key) =>
+        new() { Map = map, HeaderRow = hr, DateFromTotals = key.StartsWith('x'), Aliases = St.Aliases.Count > 0 ? St.Aliases : null };
+    private SideData MakeSide(string key, List<object?[]> aoa, string file, string sheet, ParseResult res) =>
+        new() { File = file, Sheet = sheet, LoadedAt = NowTxt(), Res = res, Key = key, Aoa = aoa, Cols = DcxCols.Analyze(aoa, res), Props = Props.GetValueOrDefault(key) ?? new() };
+
+    /// <summary>Ánh xạ dùng cho lần đọc này: cột người dùng đã chọn (theo tên) hoặc cột app đã nhận lần trước — dò lại nếu file đổi tên / chỗ.</summary>
+    private Dictionary<string, int>? MapFor(string key, List<object?[]> aoa)
     {
-        if (!St.Maps.TryGetValue(key, out var m)) return null;
-        var h0 = ParseSheet(aoa, new ParseOptions { HeaderRow = St.Hdr.TryGetValue(key, out var hr) ? hr : null });
-        var heads = h0.Ok ? h0.Headers : h0.Need?.Headers ?? new();
-        var sig = St.Sigs.GetValueOrDefault(key);
-        var ok = sig is not null && m.All(kv => sig.TryGetValue(kv.Key, out var nm) && (heads.FirstOrDefault(h => h.J == kv.Value)?.Name ?? "") == nm);
-        if (!ok) { St.Maps.Remove(key); St.Sigs.Remove(key); return null; }
-        return m;
+        Props.Remove(key);
+        var hr0 = St.Hdr.TryGetValue(key, out var hr) ? hr : (int?)null;
+        Dictionary<string, int>? oldMap; Dictionary<string, string>? oldSig; var explicitMap = St.Maps.TryGetValue(key, out oldMap) && St.Sigs.TryGetValue(key, out oldSig);
+        oldSig = null;
+        if (explicitMap) oldSig = St.Sigs[key];
+        else if (St.AutoMaps.TryGetValue(key, out oldMap) && St.AutoSigs.TryGetValue(key, out oldSig)) { }
+        else return null;
+        var h0 = ParseSheet(aoa, new ParseOptions { HeaderRow = hr0, Aliases = St.Aliases.Count > 0 ? St.Aliases : null });
+        var hrow = h0.Ok ? h0.HeaderRow : h0.Need?.HeaderRow;
+        if (hrow is null) return null;
+        var rs = DcxCols.Resolve(aoa, hrow.Value, oldMap!, oldSig!, St.Aliases);
+        if (rs.Proposals.Count > 0) Props[key] = rs.Proposals;
+        if (!explicitMap && !rs.Changed) return null;      // không có gì đổi → tự nhận như thường
+        return rs.Map.Count > 0 ? rs.Map : null;
     }
-    private ParseResult ParseKey(string key, List<object?[]> aoa) =>
-        ParseSheet(aoa, new ParseOptions { Map = ValidMap(key, aoa), HeaderRow = St.Hdr.TryGetValue(key, out var hr) ? hr : null, DateFromTotals = key.StartsWith('x') });
+    private ParseResult ParseKey(string key, List<object?[]> aoa)
+    {
+        var res = ParseSheet(aoa, Opts(MapFor(key, aoa), St.Hdr.TryGetValue(key, out var hr) ? hr : null, key));
+        if (res.Ok && !Props.ContainsKey(key) && !St.Maps.ContainsKey(key)) RememberAuto(key, res);
+        return res;
+    }
+    private void RememberAuto(string key, ParseResult res)
+    {
+        var names = res.Map.ToDictionary(kv => kv.Key, kv => res.Headers.FirstOrDefault(h => h.J == kv.Value)?.Name ?? "");
+        if (St.AutoMaps.TryGetValue(key, out var m) && St.AutoSigs.TryGetValue(key, out var n)
+            && m.Count == res.Map.Count && m.All(kv => res.Map.TryGetValue(kv.Key, out var j) && j == kv.Value) && n.All(kv => names.GetValueOrDefault(kv.Key) == kv.Value)) return;
+        St.AutoMaps[key] = new(res.Map); St.AutoSigs[key] = names;
+        try { Persist(); } catch { /* chỉ là bộ nhớ đệm của lần đọc */ }
+    }
     private ParseResult? ParseWith(string key, List<object?[]> aoa, string label)
     {
         var res = ParseKey(key, aoa);
-        if (res.Ok && res.Rows.Count == 0 && res.Errors.Count > 0 && St.Maps.ContainsKey(key)) { St.Maps.Remove(key); St.Sigs.Remove(key); res = ParseKey(key, aoa); }
+        if (res.Ok && res.Rows.Count == 0 && res.Errors.Count > 0 && (St.Maps.ContainsKey(key) || St.AutoMaps.ContainsKey(key))) { St.Maps.Remove(key); St.Sigs.Remove(key); St.AutoMaps.Remove(key); St.AutoSigs.Remove(key); res = ParseKey(key, aoa); }
         if (res.Ok) { Needs.RemoveAll(n => n.Key == key); return res; }
         Needs.RemoveAll(n => n.Key == key);
         Needs.Add(new Need(key, label, res.Need!, aoa));
@@ -315,6 +353,52 @@ public sealed class DoiChieuService
         ReloadKey(need.Key);
     }
     public void SkipNeed(Need need) => Needs.Remove(need);
+
+    // ------------------------------------------------------------------ 1.362: xem / sửa / xác nhận cột đã nhận
+
+    /// <summary>Xác nhận đề xuất khi file đổi tên cột (cả file nhớ tên mới làm "tên gọi khác" của trường).</summary>
+    public void ConfirmProps(string key)
+    {
+        if (!Props.TryGetValue(key, out var props) || props.Count == 0) return;
+        var explicitMap = St.Maps.ContainsKey(key);
+        var maps = explicitMap ? St.Maps : St.AutoMaps; var sigs = explicitMap ? St.Sigs : St.AutoSigs;
+        var m = maps.GetValueOrDefault(key) ?? new(); var sg = sigs.GetValueOrDefault(key) ?? new();
+        foreach (var pr in props)
+        {
+            m[pr.Field] = pr.J; sg[pr.Field] = pr.NewName;
+            var k = Strip(pr.NewName); var al = St.Aliases.GetValueOrDefault(pr.Field) ?? new();
+            if (k.Length > 0 && !Names(pr.Field).Contains(k) && !al.Contains(k)) al.Add(k);
+            St.Aliases[pr.Field] = al;
+        }
+        maps[key] = m; sigs[key] = sg; Props.Remove(key);
+        Persist(); ReloadKey(key);
+    }
+    /// <summary>Đọc thử với ánh xạ cột đang chọn trong hộp "Sửa cột" (chưa lưu) — để hiện giá trị mẫu + kiểm tra.</summary>
+    public (ParseResult Res, List<DcxCols.ColInfo> Cols) PreviewCols(SideData side, Dictionary<string, int> map, int? headerRow)
+    {
+        var res = ParseSheet(side.Aoa, Opts(map, headerRow ?? (St.Hdr.TryGetValue(side.Key, out var h) ? h : null), side.Key));
+        return (res, DcxCols.Analyze(side.Aoa, res));
+    }
+    /// <summary>Lưu cột người dùng chọn ở hộp "Sửa cột" (đầy đủ các trường đã chọn), lưu theo TÊN cột.</summary>
+    public void SaveCols(SideData side, Dictionary<string, int> map, int? headerRow)
+    {
+        RequireView();
+        var key = side.Key;
+        var (res, _) = PreviewCols(side, map, headerRow);
+        if (!res.Ok) throw new BusinessException("Cột đã chọn chưa đủ để đọc: " + (res.Need?.Reason ?? "thiếu cột"));
+        if (map.Values.Distinct().Count() < map.Count) throw new BusinessException("Hai trường đang chọn cùng 1 cột — hãy chọn lại.");
+        var names = map.ToDictionary(kv => kv.Key, kv => res.Headers.FirstOrDefault(x => x.J == kv.Value)?.Name ?? "");
+        if (headerRow is int hr) St.Hdr[key] = hr;
+        St.Maps[key] = new(map); St.Sigs[key] = names; St.AutoMaps.Remove(key); St.AutoSigs.Remove(key); Props.Remove(key);
+        Persist(); ReloadKey(key);
+    }
+    /// <summary>Bỏ cột đã chọn tay → app tự nhận lại từ đầu.</summary>
+    public void ResetCols(SideData side)
+    {
+        var key = side.Key;
+        St.Maps.Remove(key); St.Sigs.Remove(key); St.AutoMaps.Remove(key); St.AutoSigs.Remove(key); St.Hdr.Remove(key); Props.Remove(key);
+        Persist(); ReloadKey(key);
+    }
     private void ReloadKey(string key)
     {
         if (key.StartsWith("x:")) { var sh = key[2..]; foreach (var p in Pairs) if (p.XuongSheet == sh) LoadXuong(p); }

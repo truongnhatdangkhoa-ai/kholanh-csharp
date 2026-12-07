@@ -4144,6 +4144,22 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
         tc.SelectedIndex = 1; Snap(main, "23b-doi-chieu-lien-ket");
         tc.SelectedIndex = 2; Snap(main, "23c-doi-chieu-lich-su");
         tc.SelectedIndex = 0;
+        // 1.362: file Xưởng đổi tên cột Net → «TỔNG KG»: app đề xuất, người dùng xác nhận
+        {
+            var xp = Path.Combine(data, "xuong.xlsx");
+            using (var wb = new ClosedXML.Excel.XLWorkbook(xp)) { foreach (var w in wb.Worksheets) w.Cell(1, 4).Value = "TỔNG KG"; wb.SaveAs(xp); }
+            s.DoiChieu.LinkFile("xuong", xp);
+            var dcv0 = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DoiChieuView>().First();
+            typeof(KhoLanh.App.Views.DoiChieuView).GetMethod("RenderCompare", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(dcv0, null);
+            for (var i = 0; i < 4; i++) { Thread.Sleep(30); Pump(); }
+            Snap(main, "23d-doi-chieu-doi-ten-cot");
+            if (!s.DoiChieu.Props.Values.Any(v => v.Any(x => x.Field == "net"))) { Console.WriteLine("[COT362] LỖI: không đề xuất khi đổi tên cột"); Environment.ExitCode = 1; }
+            s.DoiChieu.ConfirmProps(s.DoiChieu.Props.Keys.First());
+            typeof(KhoLanh.App.Views.DoiChieuView).GetMethod("RenderCompare", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(dcv0, null);
+            for (var i = 0; i < 4; i++) { Thread.Sleep(30); Pump(); }
+            Snap(main, "23e-doi-chieu-da-nho-ten-cot");
+            if (s.DoiChieu.Props.Count > 0) { Console.WriteLine("[COT362] LỖI: còn hỏi sau khi xác nhận"); Environment.ExitCode = 1; }
+        }
     }
     if (key == "m7")
     {
