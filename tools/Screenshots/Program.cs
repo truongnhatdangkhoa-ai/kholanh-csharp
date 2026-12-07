@@ -2023,6 +2023,34 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v293")
     if (!okc) { Console.WriteLine("[v293] HỎNG"); Environment.Exit(1); }
     Environment.Exit(0);
 }
+// 1.368: SHOTS_ONLY=menu368 — menu chuột phải gọn như Excel: Lọc theo ô, Ẩn / Hiện dòng + cột, Độ rộng cột, dán chuyển vị. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu368")
+{
+    var gm = new KhoLanh.Core.Grid.GridModel();
+    gm.Load(new[] { new KhoLanh.Core.Grid.GridColumn { Header = "A", Width = 100 }, new KhoLanh.Core.Grid.GridColumn { Header = "B", Width = 100 }, new KhoLanh.Core.Grid.GridColumn { Header = "C", Width = 100 } },
+        Enumerable.Range(0, 30).Select(r => new[] { "a" + (r % 3), "b" + r, "c" + r }));
+    var gr = new KhoLanh.App.Controls.SheetGrid(gm);
+    var okm = true;
+    void Chk(string t, bool v) { Console.WriteLine($"[menu368] {t}: {(v ? "đạt" : "HỎNG")}"); okm &= v; }
+    gr.Select(1, 0); gr.FilterByCellValue();
+    Chk("lọc theo ô a1 → 10 dòng", gr.ShownRows.Count == 10 && gr.ShownRows.All(r => r % 3 == 1));
+    gr.ClearFilters();
+    gr.Select(2, 0); gr.Select(4, 0, extend: true); gr.HideSelection();
+    Chk("ẩn dòng 2–4 → 27 dòng", gr.ShownRows.Count == 27 && !gr.ShownRows.Contains(3));
+    gr.UnhideAll();
+    Chk("hiện lại → 30 dòng", gr.ShownRows.Count == 30 && !gr.IsFiltered);
+    gr.Select(0, 1); gr.Select(29, 1, extend: true); gr.HideSelection();
+    Chk("ẩn cột B", gm.Columns[1].Width == 0 && gr.ShownRows.Count == 30);
+    gr.UnhideAll();
+    Chk("hiện cột B lại 100", Math.Abs(gm.Columns[1].Width - 100) < 0.5);
+    Chk("chuyển vị 2×3 → 3×2", KhoLanh.App.Controls.SheetGrid.TransposeTsv("1\t2\t3\n4\t5\t6") == "1\t4\n2\t5\n3\t6");
+    var surf = (Avalonia.Controls.Control)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_surface", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(gr)!;
+    var heads = surf.ContextMenu!.Items.OfType<Avalonia.Controls.MenuItem>().Select(i => i.Header as string ?? "").ToList();
+    Console.WriteLine("[menu368] " + string.Join(" | ", heads));
+    Chk("menu có Cắt, Dán đặc biệt, Lọc, Ẩn, Hiện, Khác và không ghi phím tắt", new[] { "Cắt", "Dán đặc biệt", "Lọc", "Ẩn", "Hiện", "Khác" }.All(heads.Contains) && surf.ContextMenu!.Items.OfType<Avalonia.Controls.MenuItem>().All(i => i.InputGesture is null));
+    if (!okm) { Console.WriteLine("[menu368] HỎNG"); Environment.Exit(1); }
+    Environment.Exit(0);
+}
 // 1.307: SHOTS_ONLY=keodien307 — Nhập kiểm kê: kéo ô vuông góc cột Vị trí xuống DÒNG TRỐNG (chuột thật) → điền tăng dần. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "keodien307")
 {

@@ -441,9 +441,12 @@ public sealed class SheetGrid : UserControl
         var keepRow = Row; var keepAnchor = AnchorRow;
         var act = FilterByIndex();
         var cf = ColorByIndex();
-        _filterOn = act.Count > 0 || cf.Count > 0;
+        if (_hiddenRows.Count > 0 && (_hiddenLoads != Model.Loads || _hiddenRowCount != Model.RowCount)) _hiddenRows.Clear();   // 1.368: dữ liệu đổi → chỉ số dòng ẩn không còn đúng
+        var hid = _hiddenRows.Count > 0;
+        _filterOn = act.Count > 0 || cf.Count > 0 || hid;
         _map = act.Count == 0 ? null : GridFilter.Rows(Model.RowCount, CellText, act);
         if (cf.Count > 0) _map = (_map ?? (IEnumerable<int>)Enumerable.Range(0, Model.UsedRows())).Where(r => RowPassColor(r, cf)).ToList();
+        if (hid) _map = (_map ?? (IEnumerable<int>)Enumerable.Range(0, Model.UsedRows())).Where(r => !_hiddenRows.Contains(r)).ToList();
         _inv = null;
         var sc = SortCol;
         if (sc >= 0)
@@ -1275,10 +1278,10 @@ public sealed class SheetGrid : UserControl
         await cb.SetTextAsync(head + CopyTextOf(new CellRange(0, 0, Math.Max(0, (_map is null ? Model.UsedRows() : VCount) - 1), Model.ColCount - 1)));
     }
 
-    public async Task PasteAsync()
+    public async Task PasteAsync(bool transpose = false)
     {
         if (Model.ReadOnly) return;
-        try { await PasteCore(); } finally { ReportHardLock(); }
+        try { await PasteCore(transpose); } finally { ReportHardLock(); }
     }
 
     /// <summary>1.285: dán khi đang chọn nhiều vùng rời nhau — 1 giá trị → điền vào MỌI ô của mọi vùng; nhiều ô → dán vào góc trên trái của từng vùng.</summary>
@@ -1306,11 +1309,23 @@ public sealed class SheetGrid : UserControl
     /// <summary>1.117: lần sửa vừa rồi chạm ô / dòng khóa cứng (<see cref="GridModel.CellLocked"/>) → báo qua <see cref="SoftLockHit"/>.</summary>
     private void ReportHardLock() { if (Model.LockedHit) { Model.LockedHit = false; SoftLockHit?.Invoke(); } }
 
-    private async Task PasteCore()
+    /// <summary>1.368: dán chuyển vị — dòng ↔ cột của khối chữ trên bảng nhớ tạm.</summary>
+    internal static string TransposeTsv(string text)
+    {
+        var d = GridModel.ParseTsv(text);
+        if (d.Count == 0) return text;
+        var w = d.Max(r => r.Count);
+        var lines = new List<string>();
+        for (var c = 0; c < w; c++) lines.Add(string.Join("\t", d.Select(r => c < r.Count ? r[c] : "")));
+        return string.Join("\n", lines);
+    }
+
+    private async Task PasteCore(bool transpose = false)
     {
         if (TopLevel.GetTopLevel(this)?.Clipboard is not { } cb) return;
         var text = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(cb);
         if (string.IsNullOrEmpty(text)) return;
+        if (transpose) text = TransposeTsv(text);
         if (Extra.Count > 0) { PasteMulti(text); return; }
         if (_map is null) { SelectRange(Model.Paste(Selection, text)); return; }
         // đang lọc: dán lần lượt vào các dòng đang hiện (không đè dòng bị ẩn)
@@ -1341,49 +1356,48 @@ public sealed class SheetGrid : UserControl
         return sep;
     }
 
+    // 1.368: menu chuột phải gọn như Excel (không ghi phím tắt — phím vẫn dùng): Cắt · Chép · Dán · Dán đặc biệt ▸ | Chèn · Xóa | Lọc ▸ · Sắp xếp ▸ |
+    // [mục riêng của View] | Độ rộng cột · Ẩn · Hiện | (dòng đã tích) | Khác ▸ (Điền, Tìm, Cộng cột, Co giãn, Cửa sổ lớn, Chọn tất cả).
+    private Separator? _sepBeforeCols;
+    private bool _menuHasHidden => _hiddenRows.Count > 0 || _hiddenCols.Count > 0;
+
     private void BuildContextMenu()
     {
-        MenuItem Item(string header, Action a, string? gesture = null)
+        MenuItem Item(string header, Action a)
         {
             var m = new MenuItem { Header = header };
-            if (gesture is not null) m.InputGesture = KeyGesture.Parse(gesture);
             m.Click += (_, _) => a();
             return m;
         }
-        var menu = new ContextMenu
+        MenuItem Sub(string header, params Control[] items)
         {
-            Items =
-            {
-                Item("Cắt", async () => { await CopyAsync(); ClearSelection(); }, "Ctrl+X"),
-                Item("Chép", async () => await CopyAsync(), "Ctrl+C"),
-                Item("Dán", async () => await PasteAsync(), "Ctrl+V"),
-                Item("Tìm…", () => OpenFind(false), "Ctrl+F"),
-                Item("Tìm và thay thế…", () => OpenFind(true), "Ctrl+H"),
-                new Separator(),
-                Item("Chèn dòng phía trên", () => InsertAt(false)),
-                Item("Chèn dòng phía dưới", () => InsertAt(true), "Alt++"),
-                Item("Xóa dòng đang chọn", DeleteSelectedRows, "Alt+Delete"),
-                Item("Xóa nội dung", ClearSelection, "Delete"),
-                new Separator(),
-                Item("Điền xuống", FillDownSelection, "Ctrl+D"),
-                Item("Điền sang phải", FillRightSelection, "Ctrl+R"),
-                Item("Hoàn tác", () => Model.Undo(), "Ctrl+Z"),
-                Item("Làm lại", () => Model.Redo(), "Ctrl+Y"),
-            },
-        };
-        var big = Item("Mở bảng ra cửa sổ lớn", async () => await OpenLarge(), "F11");
-        var selAll = Item("Chọn tất cả", () => SelectRangeV(new CellRange(0, 0, Math.Max(0, VCount - 1), Math.Max(0, Model.ColCount - 1))), "Ctrl+A");
-        // 1.69: giữ thẳng các vạch ngăn (trước đây tìm theo vị trí menu.Items[1] / [2] / [6] — vị trí [2] là mục "Lọc cột này…" chứ không phải
-        // vạch ngăn → InvalidCastException "Specified cast is not valid" mỗi lần chuột phải ở bảng có lọc, vd Tồn kho gửi › Gộp đặc tính).
-        var sepBig = new Separator(); var sepFilter = new Separator(); var sepSum = new Separator();
-        menu.Items.Insert(0, big); menu.Items.Insert(1, sepBig);
-        menu.Items.Add(new Separator()); menu.Items.Add(selAll);
-        var sepSort = new Separator();
+            var m = new MenuItem { Header = header };
+            foreach (var i in items) m.Items.Add(i);
+            return m;
+        }
+        var menu = new ContextMenu();
+        var cut = Item("Cắt", async () => { await CopyAsync(); ClearSelection(); });
+        var copy = Item("Chép", async () => await CopyAsync());
+        var paste = Item("Dán", async () => await PasteAsync());
+        var pasteSp = Sub("Dán đặc biệt",
+            Item("Chỉ giá trị", async () => await PasteAsync()),
+            Item("Chuyển vị (dòng ↔ cột)", async () => await PasteAsync(transpose: true)));
+        var insUp = Item("Chèn dòng phía trên", () => InsertAt(false));
+        var insDown = Item("Chèn dòng phía dưới", () => InsertAt(true));
+        var delRows = Item("Xóa dòng", DeleteSelectedRows);
+        var clear = Item("Xóa nội dung", ClearSelection);
+        var fMenu = Item("Lọc cột này…", () => OpenFilterMenu(Col));
+        var fCell = Item("Lọc theo giá trị của ô đang chọn", FilterByCellValue);
+        var fClear = Item("Bỏ mọi bộ lọc", ClearFilters);
+        var mFilter = Sub("Lọc", fMenu, fCell, fClear);
         var sAz = Item("Sắp xếp A → Z", () => SetSort(Col, false));
         var sZa = Item("Sắp xếp Z → A", () => SetSort(Col, true));
         var sNo = Item("Bỏ sắp xếp", ClearSort);
-        var fit = Item("Co giãn cột vừa dữ liệu", () => { var v = VSel; for (var c = v.C1; c <= v.C2; c++) AutoFitColumn(c); });
-        menu.Items.Add(sepSort); menu.Items.Add(sAz); menu.Items.Add(sZa); menu.Items.Add(sNo); menu.Items.Add(fit);
+        var mSort = Sub("Sắp xếp", sAz, sZa, sNo);
+        var sepCols = new Separator(); _sepBeforeCols = sepCols;
+        var colW = Item("Độ rộng cột…", async () => await SetColumnWidthAsync());
+        var hide = Item("Ẩn", HideSelection);
+        var unhide = Item("Hiện", UnhideAll);
         // 1.93: thao tác với dòng đã tích (ô tích chọn dòng)
         var sepTick = new Separator();
         var tDel = Item("Xóa dòng đã tích", () => { var rows = CheckedRows.OrderByDescending(m => m).ToList(); SetChecked(rows, false); var keep = VR; var top = TopRow; var col = VSel.C1; var offX = OffsetX; foreach (var m in rows) Model.DeleteRows(m, m); KeepPlace(keep, col, top, offX); });
@@ -1393,29 +1407,110 @@ public sealed class SheetGrid : UserControl
             await cb.SetTextAsync(string.Concat(CheckedRows.Select(m => Model.CopyText(new CellRange(m, 0, m, Model.ColCount - 1)))));
         });
         var tClear = Item("Bỏ tích tất cả", () => SetChecked(CheckedRows, false));
-        menu.Items.Add(sepTick); menu.Items.Add(tCopy); menu.Items.Add(tDel); menu.Items.Add(tClear);
-        var fMenu = Item("Lọc cột này…", () => OpenFilterMenu(Col), "Alt+Down");
-        var fClear = Item("Bỏ mọi bộ lọc", ClearFilters);
-        menu.Items.Insert(2, fMenu); menu.Items.Insert(3, fClear); menu.Items.Insert(4, sepFilter);
         var sumItem = new MenuItem { ToggleType = MenuItemToggleType.CheckBox };
         sumItem.Click += (_, _) => { if (Col >= 0 && Col < Model.ColCount) { ToggleSum(Model.Columns[Col].Header); } };
-        menu.Items.Insert(5, sumItem); menu.Items.Insert(6, sepSum);
+        var fit = Item("Co giãn cột vừa dữ liệu", () => { var v = VSel; for (var c = v.C1; c <= v.C2; c++) AutoFitColumn(c); });
+        var big = Item("Mở bảng ra cửa sổ lớn", async () => await OpenLarge());
+        var selAll = Item("Chọn tất cả", () => SelectRangeV(new CellRange(0, 0, Math.Max(0, VCount - 1), Math.Max(0, Model.ColCount - 1))));
+        var mMore = Sub("Khác",
+            Item("Điền xuống", FillDownSelection), Item("Điền sang phải", FillRightSelection),
+            new Separator(),
+            Item("Tìm…", () => OpenFind(false)), Item("Tìm và thay thế…", () => OpenFind(true)),
+            new Separator(),
+            sumItem, fit, big, selAll);
+        foreach (var i in new Control[] { cut, copy, paste, pasteSp, new Separator(), insUp, insDown, delRows, clear, new Separator(), mFilter, mSort,
+                     sepCols, colW, hide, unhide, sepTick, tCopy, tDel, tClear, new Separator(), mMore })
+            menu.Items.Add(i);
         menu.Opening += (_, _) =>
         {
-            big.IsVisible = sepBig.IsVisible = CanEnlarge;
-            sepSort.IsVisible = sAz.IsVisible = sZa.IsVisible = Sortable && Col >= 0 && Col < Model.ColCount; sNo.IsVisible = Sortable && _sortKey is not null;
+            var ro = Model.ReadOnly;
+            cut.IsEnabled = !ro; paste.IsEnabled = !ro; pasteSp.IsEnabled = !ro; clear.IsEnabled = !ro;
+            big.IsVisible = CanEnlarge;
+            var okCol = Col >= 0 && Col < Model.ColCount;
+            mSort.IsVisible = Sortable && okCol; sNo.IsVisible = Sortable && _sortKey is not null;
             var nt = TickMode ? CheckedRows.Count : 0;
             sepTick.IsVisible = tCopy.IsVisible = tClear.IsVisible = nt > 0; tDel.IsVisible = nt > 0 && !Model.ReadOnly;
             tCopy.Header = $"Chép {nt:N0} dòng đã tích"; tDel.Header = $"Xóa {nt:N0} dòng đã tích";
-            fMenu.IsVisible = fClear.IsVisible = sepFilter.IsVisible = _filterable;
+            mFilter.IsVisible = _filterable;
+            fCell.IsEnabled = okCol && Row >= 0 && Row < Model.RowCount;
             fClear.IsEnabled = _filterOn;
             fClear.Header = !_filterOn || _map is null ? "Bỏ mọi bộ lọc" : $"Bỏ mọi bộ lọc (đang hiện {_map.Count:N0} / {Model.RowCount:N0} dòng)";
-            var okc = ShowTotals && Col >= 0 && Col < Model.ColCount;
-            sumItem.IsVisible = sepSum.IsVisible = okc;
+            unhide.IsEnabled = _menuHasHidden;
+            var okc = ShowTotals && okCol;
+            sumItem.IsVisible = okc;
             if (okc) { sumItem.Header = $"Cộng cột “{Model.Columns[Col].Header}” ở dòng Tổng"; sumItem.IsChecked = SumCol(Col); }
             try { MenuOpening?.Invoke(); } catch { /* mục riêng của View lỗi thì vẫn mở menu chung */ }
         };
         _surface.ContextMenu = menu;
+    }
+
+    // ------------------------------------------------------------------ 1.368: lọc theo ô · ẩn / hiện · độ rộng cột · dán chuyển vị
+    private readonly HashSet<int> _hiddenRows = new();          // dòng dữ liệu đang ẩn (như Excel: chỉ ẩn khi xem, không đổi dữ liệu)
+    private readonly Dictionary<int, double> _hiddenCols = new(); // cột đang ẩn → bề rộng cũ
+    private int _hiddenLoads = -1, _hiddenRowCount = -1;
+
+    /// <summary>Lọc cột đang đứng chỉ giữ các dòng có đúng giá trị của ô đang chọn.</summary>
+    public void FilterByCellValue()
+    {
+        if (Col < 0 || Col >= Model.ColCount || Row < 0 || Row >= Model.RowCount) return;
+        SetFilter(Col, allowed: new HashSet<string> { CellText(Row, Col) }, setAllowed: true);
+    }
+
+    /// <summary>Ẩn các dòng / cột đang chọn (chọn nguyên dòng → ẩn dòng; chọn nguyên cột → ẩn cột; chọn ô → ẩn dòng).</summary>
+    public void HideSelection()
+    {
+        if (_editing) Commit(0, 0);
+        var s = VSel;
+        var wholeCols = Extra.Count == 0 && s.R1 <= 0 && s.R2 >= Math.Max(0, VCount - 1) && VCount > 0 && s.Cols < Model.ColCount;
+        if (wholeCols)
+        {
+            var cols = Enumerable.Range(s.C1, s.Cols).Where(c => c >= 0 && c < Model.ColCount && Model.Columns[c].Width > 0).ToList();
+            var visible = Enumerable.Range(0, Model.ColCount).Count(c => Model.Columns[c].Width > 0);
+            if (cols.Count == 0 || cols.Count >= visible) return;   // luôn chừa lại ít nhất 1 cột
+            EnsureHiddenScope();
+            foreach (var c in cols) { _hiddenCols[c] = Model.Columns[c].Width; Model.Columns[c].Width = 0; }
+            var next = Enumerable.Range(s.C2 + 1, Math.Max(0, Model.ColCount - s.C2 - 1)).Concat(Enumerable.Range(0, s.C1).Reverse()).FirstOrDefault(c => Model.Columns[c].Width > 0);
+            Select(Row, next);
+            UpdateScroll(); Redraw();
+            return;
+        }
+        var rows = SelectedRows.Where(r => r < Model.UsedRows()).ToList();
+        if (rows.Count == 0) return;
+        var keepTop = TopRow;
+        EnsureHiddenScope();
+        foreach (var r in rows) _hiddenRows.Add(r);
+        _hiddenRowCount = Model.RowCount;
+        ApplyFilter();
+        TopRow = Math.Min(keepTop, Math.Max(0, TotalRows - 1)); Redraw();
+    }
+
+    /// <summary>Hiện lại mọi dòng / cột đã ẩn.</summary>
+    public void UnhideAll()
+    {
+        var cols = _hiddenCols.Count > 0;
+        foreach (var (c, w) in _hiddenCols) if (c < Model.ColCount) Model.Columns[c].Width = w;
+        _hiddenCols.Clear();
+        var rows = _hiddenRows.Count > 0;
+        _hiddenRows.Clear();
+        if (rows) ApplyFilter(); else if (cols) { UpdateScroll(); Redraw(); }
+    }
+
+    /// <summary>Dữ liệu nạp lại / đổi số dòng thì chỉ số dòng cũ không còn đúng → bỏ ẩn (chỉ số cột còn đúng khi cột không đổi).</summary>
+    private void EnsureHiddenScope()
+    {
+        if (_hiddenLoads != Model.Loads) { _hiddenRows.Clear(); _hiddenCols.Clear(); _hiddenLoads = Model.Loads; }
+    }
+
+    private async Task SetColumnWidthAsync()
+    {
+        var cols = AllSel().SelectMany(r => Enumerable.Range(r.C1, r.Cols)).Where(c => c >= 0 && c < Model.ColCount && Model.Columns[c].Width > 0).Distinct().ToList();
+        if (cols.Count == 0) return;
+        var cur = (int)Math.Round(Model.Columns[cols[0]].Width);
+        var text = await Ui.Prompt(this, "Độ rộng cột (điểm ảnh, 30 – 720):", "Độ rộng cột", cur.ToString());
+        if (text is null || !double.TryParse(text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w)) return;
+        w = Math.Clamp(Math.Round(w), 30, 720);
+        foreach (var c in cols) { Model.Columns[c].Width = w; _manualCols.Add(FKey(Model.Columns[c], c)); }
+        UpdateScroll(); Redraw();
     }
 
     // ------------------------------------------------------------------ Tìm / Thay thế (1.285 — Ctrl + F / Ctrl + H)
