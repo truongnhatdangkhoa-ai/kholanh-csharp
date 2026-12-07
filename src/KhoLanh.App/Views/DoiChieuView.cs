@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -44,7 +45,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
     private readonly ComboBox _day = new() { MinWidth = 150 }, _filter = new() { MinWidth = 150 };
     private readonly TextBox _q = new() { Watermark = "Tìm mã / tên hàng…", Width = 200 };
     private readonly CheckBox _hideZero = new() { Content = "Ẩn dòng 0", FontSize = 12.5 };
-    private readonly TextBlock _summary = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+    private readonly TextBlock _summary = new() { FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 4) };
     private readonly TextBlock _note = new() { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly GridModel _gm = new();
     private readonly SheetGrid _grid;
@@ -100,11 +101,27 @@ public sealed partial class DoiChieuView : UserControl, IPage
 
     private static Button Btn(string text, Action click, bool primary = false, bool danger = false, string? tip = null)
     {
-        var b = new Button { Content = text, Padding = new Thickness(10, 4), FontSize = 12.5 };
+        var b = new Button { Content = text, Padding = new Thickness(10, 2), FontSize = 12.5 };
         if (primary) b.Classes.Add("primary");
         if (danger) b.Classes.Add("danger");
         if (tip is not null) ToolTip.SetTip(b, tip);
         b.Click += (_, _) => click();
+        return b;
+    }
+    /// <summary>Nút sổ xuống gọn: mục "-" = vạch ngăn, mục nguy hiểm chữ đỏ.</summary>
+    private static Button Menu(string text, (string Text, Func<Task>? Run, bool Danger)[] items)
+    {
+        var b = new Button { Content = text + " ▾", Padding = new Thickness(10, 2), FontSize = 12.5 };
+        var fl = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        foreach (var (t, run, danger) in items)
+        {
+            if (t == "-") { fl.Items.Add(new Separator()); continue; }
+            var mi = new MenuItem { Header = t, FontSize = 12.5 };
+            if (danger) mi.Foreground = AppTheme.Brush("#B42318");
+            var r = run; mi.Click += async (_, _) => { if (r is not null) await r(); };
+            fl.Items.Add(mi);
+        }
+        b.Flyout = fl;
         return b;
     }
     private static TextBlock Label(string t, bool bold = false, double size = 12.5) => new() { Text = t, FontSize = size, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -182,20 +199,24 @@ public sealed partial class DoiChieuView : UserControl, IPage
         _q.TextChanged += (_, _) => { if (!_loading) RenderGrid(); };
         _hideZero.IsCheckedChanged += (_, _) => { if (_loading) return; Svc.St.HideZero = _hideZero.IsChecked == true; try { Svc.Persist(); } catch { } RenderGrid(); };
 
-        var act = new ToolRow { Margin = new Thickness(0, 0, 0, 6) };
+        // 1.372: 1 hàng nút gọn — lọc bên trái; bên phải: «Sửa file Kho ▾», «⋯ ▾», nút chính
+        bar.Children.Add(ToolRow.Gap());
         if (_edit)
         {
-            act.Children.Add(Btn("⇄ Chuyển sang file kia", async () => await MoveSelected(), primary: true,
-                tip: "Chuyển số lượng Kho của các dòng đã chọn sang file Kho còn lại (dòng có gợi ý “⇄” chuyển đúng số gợi ý)."));
-            act.Children.Add(Btn("＋ Thêm dòng vào file Kho…", async () => await AddRow()));
-            act.Children.Add(Btn("✎ Sửa mã / ngày…", async () => await Retag()));
-            act.Children.Add(Btn("🗑 Xóa khỏi file Kho", async () => await DeleteSelected(), danger: true));
-            act.Children.Add(Btn("🔠 Thêm cột Size…", async () => await AddSizeCol(), tip: "Thêm cột Size (theo từ điển Mã hóa sản phẩm) vào file Kho để in chứng từ"));
-            act.Children.Add(Btn("Cập nhật tên hàng…", async () => await UpdateNames(), tip: "Ghi tên hàng chuẩn (tra theo mã: Danh sách mã hàng, rồi Mã hóa sản phẩm) vào cột Tên hàng của file Kho đã liên kết"));
-            act.Children.Add(Btn("↶ Hoàn tác lần ghi cuối", async () => await UndoLast()));
+            bar.Children.Add(Menu("✎ Sửa file Kho", new (string, Func<Task>?, bool)[]
+            {
+                ("＋ Thêm dòng vào file Kho…", AddRow, false), ("✎ Sửa mã / ngày…", Retag, false), ("🔠 Thêm cột Size…", AddSizeCol, false),
+                ("Cập nhật tên hàng…", UpdateNames, false), ("-", null, false), ("🗑 Xóa khỏi file Kho", DeleteSelected, true),
+            }));
         }
-        act.Children.Add(Btn("⟳ Đọc lại file", async () => await Act(() => { Svc.SyncLinks(true); return "Đã đọc lại các file đã liên kết."; })));
-        if (Svc.CanExport) act.Children.Add(Btn("Xuất Excel kết quả…", async () => await Export()));
+        var more = new List<(string, Func<Task>?, bool)>();
+        if (_edit) more.Add(("↶ Hoàn tác lần ghi cuối", UndoLast, false));
+        more.Add(("⟳ Đọc lại file", async () => { await Act(() => { Svc.SyncLinks(true); return "Đã đọc lại các file đã liên kết."; }); }, false));
+        if (Svc.CanExport) more.Add(("Xuất Excel kết quả…", Export, false));
+        bar.Children.Add(Menu("⋯", more.ToArray()));
+        if (_edit)
+            bar.Children.Add(Btn("⇄ Chuyển sang file kia", async () => await MoveSelected(), primary: true,
+                tip: "Chuyển số lượng Kho của các dòng đã tích (hoặc bôi đen) sang file Kho còn lại (dòng có gợi ý “⇄” chuyển đúng số gợi ý)."));
 
         var hint = new TextBlock
         {
@@ -203,7 +224,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
             Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
         };
         var head = new StackPanel();
-        head.Children.Add(bar); head.Children.Add(_summary); head.Children.Add(act); head.Children.Add(hint);
+        head.Children.Add(bar); head.Children.Add(_summary); head.Children.Add(hint);
         var dock = new DockPanel();
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(_note, Dock.Bottom);
         dock.Children.Add(head); dock.Children.Add(_note);
@@ -402,7 +423,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
     private List<Item> SelectedItems()
     {
         var l = new List<Item>();
-        foreach (var r in _grid.SelectedRows) if (r < _rowItem.Count && _rowItem[r] is { } it && !l.Contains(it)) l.Add(it);
+        foreach (var r in _grid.PickedRows) if (r < _rowItem.Count && _rowItem[r] is { } it && !l.Contains(it)) l.Add(it);
         return l;
     }
 
