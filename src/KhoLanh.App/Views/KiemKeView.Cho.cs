@@ -130,6 +130,7 @@ public sealed partial class KiemKeView
         _xtSegDone.Content = $"Đã xuất ({_xtShown.Count})"; _xtSegCho.Content = $"⏳ Chờ xử lý ({_xtCho.Count})";
         _xtSegDone.Classes.Set("primary", !cho); _xtSegCho.Classes.Set("primary", cho);
         _xtBtnHoan.IsVisible = _xtCanEntry && !cho;
+        XuatEditState();
         _xtBtnExport.IsVisible = _xtBtnSplit.IsVisible = _export && !cho;
         _xtBtnXn.IsVisible = _xtBtnTra.IsVisible = _xtBtnHuy.IsVisible = _xtCanEntry && cho;
         _xtBtnChoXls.IsVisible = cho;

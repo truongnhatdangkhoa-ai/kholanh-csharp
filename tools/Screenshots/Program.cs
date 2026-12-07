@@ -4445,6 +4445,27 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                         if (!ok) { Console.WriteLine("[XUAT332] LỖI: 3 cột chưa nằm liền trước Lô"); Environment.ExitCode = 1; }
                     }
                     Snap(main, "26n-kiem-ke-sau-khi-xuat");
+                    {   // 1.370: «Cho phép sửa» ở tab Đã xuất — SL xuất / Ngày xuất sửa được, ô đã sửa tô xanh, nút Lưu hiện; bỏ tích khi chưa lưu = về bảng gốc
+                        var ck = main.PageHost.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault(c => c.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(c.Content) == "Cho phép sửa");
+                        if (ck is null) { Console.WriteLine("[SUA370] LỖI: không thấy ô tích «Cho phép sửa» ở tab Đã xuất"); Environment.ExitCode = 1; }
+                        else
+                        {
+                            ck.IsChecked = true; for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
+                            var xg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(g => g.IsEffectivelyVisible && g.Model.Columns.Any(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim() == "so luong xuat"));
+                            var cs = xg.Model.Columns.ToList().FindIndex(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim() == "so luong xuat");
+                            var cn = xg.Model.Columns.ToList().FindIndex(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim() == "ngay xuat");
+                            Console.WriteLine($"[SUA370] sau khi tích: SL xuất ReadOnly={xg.Model.Columns[cs].ReadOnly}, Ngày xuất ReadOnly={xg.Model.Columns[cn].ReadOnly}, Vị trí ReadOnly={xg.Model.Columns[0].ReadOnly}");
+                            if (xg.Model.Columns[cs].ReadOnly || xg.Model.Columns[cn].ReadOnly || !xg.Model.Columns[0].ReadOnly) { Console.WriteLine("[SUA370] LỖI: chỉ SL xuất / Ngày xuất được sửa"); Environment.ExitCode = 1; }
+                            var old = xg.Model.Get(0, cs); var nv = double.TryParse(old, out var ov) && ov > 1 ? (ov - 1).ToString() : old;
+                            xg.Model.SetCells(new[] { (0, cs, nv) }); for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
+                            var luu = main.PageHost.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Lưu"));
+                            Console.WriteLine($"[SUA370] sửa {old} → {nv}: nút Lưu = {(luu is null ? "(không có)" : KhoLanh.App.Controls.Icon.TextOf(luu.Content))}");
+                            if (nv != old && luu is null) { Console.WriteLine("[SUA370] LỖI: sửa ô mà nút Lưu không hiện"); Environment.ExitCode = 1; }
+                            Snap(main, "26p-da-xuat-cho-phep-sua");
+                            xg.Model.SetCells(new[] { (0, cs, old) }); for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
+                            ck.IsChecked = false; for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
+                        }
+                    }
                 }
             }
         }
