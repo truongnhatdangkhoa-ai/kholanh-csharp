@@ -167,7 +167,7 @@ public sealed partial class KiemKeView
         if (_entry is { IsDirty: true }) await _entry.FlushAsync();
         var m = new GridModel();
         var cols = new List<GridColumn> { new("vt", "Vị trí", 140) { ReadOnly = true }, new("ma", "Mã hàng", 250) { ReadOnly = true }, new("cho", "Đang chờ", 90, "number") { ReadOnly = true }, new("x", "Thực xuất lần này", 130, "number"), new("con", "Còn chờ sau xác nhận", 150, "number") { ReadOnly = true }, new("net", "Net xuất (kg)", 110, "number") { ReadOnly = true } };
-        // 1.368: ô «Thực xuất» để TRỐNG (trước mặc định = hết số chờ, dễ xuất nhầm); nút «Hết» / «½» / «Xóa» / «cùng một số» điền nhanh
+        // 1.369: ô «Thực xuất» để TRỐNG (trước mặc định = hết số chờ, dễ xuất nhầm); nút «Hết» / «½» / «Xóa» / «cùng một số» điền nhanh
         m.Load(cols, sel.Select(r => new[] { r.Item.Vt, r.Item.Ma, Q(r.Item.Sl), "", "", "" }).ToList());
         double X(int r) => Ui.TryParseNumber(m.Get(r, 3), out var v) ? v : 0;
         var grid = new SheetGrid(m) { SpareRows = 0, ShowTotals = true, EmptyText = null };
