@@ -95,7 +95,9 @@ public static class DcxXlsx
                 foreach (var e in za.Entries)
                 {
                     using var s = e.Open(); using var ms = new MemoryStream(); s.CopyTo(ms);
-                    z.Order.Add(e.FullName); z.Files[e.FullName] = ms.ToArray();
+                    var nm = e.FullName.Replace('\\', '/').TrimStart('/');   // 1.361: một số phần mềm ghi tên mục với dấu «\»
+                    if (z.Files.ContainsKey(nm)) continue;
+                    z.Order.Add(nm); z.Files[nm] = ms.ToArray();
                 }
             }
             catch (InvalidDataException) { throw new InvalidDataException("File không phải Excel .xlsx (hoặc file bị hỏng)."); }
@@ -137,18 +139,25 @@ public static class DcxXlsx
         if (!zip.Has("xl/workbook.xml")) throw new InvalidDataException("File Excel hỏng: không có xl/workbook.xml.");
         var wbXml = zip.Text("xl/workbook.xml"); var relXml = zip.Has("xl/_rels/workbook.xml.rels") ? zip.Text("xl/_rels/workbook.xml.rels") : "";
         var list = new List<SheetRef>();
-        foreach (Match m in Regex.Matches(wbXml, @"<(?:\w+:)?sheet\b([^>]*?)/>"))
+        foreach (Match m in Regex.Matches(wbXml, @"<(?:\w+:)?sheet\b([^>]*?)/?>"))
         {
-            var a = m.Groups[1].Value; var n = Regex.Match(a, @"\sname=""([^""]*)"""); var r = Regex.Match(a, @"\sr:id=""([^""]*)""");
+            var a = m.Groups[1].Value; var n = Regex.Match(a, @"\sname=""([^""]*)"""); var r = Regex.Match(a, @"\s(?:\w+:)?id=""([^""]*)""");
             if (!n.Success || !r.Success) continue;
             var rel = Regex.Match(relXml, @"<Relationship\b[^>]*?\sId=""" + Regex.Escape(r.Groups[1].Value) + @"""[^>]*?/>");
             var tg = rel.Success ? Regex.Match(rel.Value, @"\sTarget=""([^""]*)""") : Match.Empty;
             if (!tg.Success) continue;
-            var path = tg.Groups[1].Value.StartsWith('/') ? tg.Groups[1].Value[1..] : "xl/" + tg.Groups[1].Value;
+            var path = NormPath(tg.Groups[1].Value.StartsWith('/') ? tg.Groups[1].Value[1..] : "xl/" + tg.Groups[1].Value);
             list.Add(new SheetRef(Xunesc(n.Groups[1].Value), path));
         }
         if (list.Count == 0) throw new InvalidDataException("File Excel không có sheet.");
         return list;
+    }
+    /// <summary>Gọn «../» và «./» trong đường dẫn đích của quan hệ (vd «../xl/worksheets/sheet1.xml»).</summary>
+    private static string NormPath(string p)
+    {
+        var o = new List<string>();
+        foreach (var x in p.Replace('\\', '/').Split('/')) { if (x == "." || x.Length == 0) continue; if (x == "..") { if (o.Count > 0) o.RemoveAt(o.Count - 1); } else o.Add(x); }
+        return string.Join('/', o);
     }
     private static List<string> SharedStrings(Zip zip)
     {
@@ -225,7 +234,7 @@ public static class DcxXlsx
                 var ca = cm.Groups[1].Value; var refm = Regex.Match(ca, @"\sr=""([A-Z]+)(\d+)""");
                 var col = refm.Success ? ColIdx(refm.Groups[1].Value) : ci + 1; ci = col;
                 var t = Regex.Match(ca, @"\st=""([^""]*)""").Groups[1].Value; var inner = cm.Groups[2].Value;
-                var vm = Regex.Match(inner, @"<v>([\s\S]*?)</v>");
+                var vm = Regex.Match(inner, @"<v\b[^>]*>([\s\S]*?)</v>");
                 object? v = null;
                 switch (t)
                 {
