@@ -203,7 +203,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
             Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
         };
         var head = new StackPanel();
-        head.Children.Add(bar); head.Children.Add(_summary); head.Children.Add(_colsBar); head.Children.Add(act); head.Children.Add(hint);
+        head.Children.Add(bar); head.Children.Add(_summary); head.Children.Add(act); head.Children.Add(hint);
         var dock = new DockPanel();
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(_note, Dock.Bottom);
         dock.Children.Add(head); dock.Children.Add(_note);
@@ -287,7 +287,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
                 $"  |  Kho {N(s.KSl)} · {Kg(s.KNet)} kg — Xưởng {N(s.XSl)} · {Kg(s.XNet)} kg — Δ {SgnN(s.DSl)} · {SgnKg(s.DNet)} kg" +
                 (r.NNhanh > 0 ? $"  |  {r.NNhanh} mục BTP / NL so nhanh theo Size + kg/thùng" : "");
         }
-        RenderColsBar();
+        if (new[] { p.Kho, p.Xuong }.Any(x => x is { Props.Count: > 0 })) _summary.Text += "  ⚠ File đổi tên cột — xác nhận ở tab “Liên kết file”.";
         _loading = true;
         var keep = _day.SelectedItem as string;
         var days = new List<string> { "Toàn file" };
@@ -594,6 +594,18 @@ public sealed partial class DoiChieuView : UserControl, IPage
         }
         foreach (var slot in new[] { "kho1", "kho2", "xuong" }) _linkPanel.Children.Add(LinkCard(slot));
 
+        RenderColsBar();      // 1.371: «Cột đã nhận» + «Sửa cột…» nằm ở tab này
+        if (_colsBar.Children.Count > 0)
+        {
+            var cc = new StackPanel { Spacing = 6 };
+            cc.Children.Add(Label("Cột đã nhận (file đang xem ở tab Đối chiếu)", true, 13.5));
+            cc.Children.Add(Label("Cột không có tiêu đề (vd cột E của file Xưởng) vẫn chọn được ở «Sửa cột…» — app nhớ theo chữ cái cột."));
+            _colsBar.Margin = new Thickness(0);
+            (_colsBar.Parent as Panel)?.Children.Remove(_colsBar);
+            cc.Children.Add(_colsBar);
+            _linkPanel.Children.Add(Card(cc));
+        }
+
         var bk = new StackPanel { Spacing = 6 };
         bk.Children.Add(Label("Sao lưu trước khi ghi", true, 13.5));
         bk.Children.Add(Label($"Mỗi ngày, lần ghi đầu tiên vào mỗi file Kho được sao lưu 1 bản (giữ {DoiChieuService.KeepDays} ngày) tại: {Svc.BackupDir}"));
@@ -794,7 +806,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
         {
             Title = "Sửa cột — " + side.File + " · sheet “" + side.Sheet + "”"; Width = 920; SizeToContent = SizeToContent.Height; CanResize = false;
             WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false; Background = AppTheme.Card;
-            var heads = side.Res.Headers.Where(h => !h.Blank).ToList();
+            var heads = side.Res.Headers.ToList();   // 1.371: gồm cả cột không có tiêu đề
             var fields = new[] { "ngay", "ma", "sl", "net", "tl", "size", "ghichu", "ten" };
             var grid = new Grid { RowSpacing = 6, ColumnSpacing = 10 };
             grid.ColumnDefinitions.Add(new ColumnDefinition(150, GridUnitType.Pixel)); grid.ColumnDefinitions.Add(new ColumnDefinition(270, GridUnitType.Pixel));
