@@ -4407,6 +4407,28 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                                 if (got != nd) { Console.WriteLine("[CHO357] LỖI: gõ ngày không lưu"); Environment.ExitCode = 1; }
                             }
                         }
+                        {   // 1.368: hộp «Xác nhận xuất» — ô Thực xuất trống, nút ½ / Hết / Xóa
+                            chg.SetChecked(new[] { 0 }, true); for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); }
+                            var xn = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Xác nhận xuất"));
+                            xn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 30; i++) { Thread.Sleep(50); Pump(); }
+                            var dlg = kv.ChoDialog;
+                            if (dlg is null) { Console.WriteLine("[CHO368] LỖI: không mở hộp Xác nhận xuất"); Environment.ExitCode = 1; }
+                            else
+                            {
+                                var dg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+                                string Cl(string t) => KhoLanh.App.Controls.Icon.TextOf(dlg.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith(t)).Content);
+                                void Click(string t) { dlg.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith(t)).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); } }
+                                var sl = chos[0].Item.Sl;
+                                var v0 = dg.Model.Get(0, 3);
+                                Snap(dlg, "26o-xac-nhan-xuat-trong");
+                                Click("½"); var v1 = dg.Model.Get(0, 3); Snap(dlg, "26o2-xac-nhan-xuat-mot-nua");
+                                Click("Hết"); var v2 = dg.Model.Get(0, 3);
+                                Click("Xóa"); var v3 = dg.Model.Get(0, 3);
+                                Console.WriteLine($"[CHO368] chờ {sl}: ban đầu '{v0}', ½ '{v1}', Hết '{v2}', Xóa '{v3}'");
+                                if (v0 != "" || v1 != Math.Ceiling(sl / 2).ToString() || v2 != sl.ToString() || v3 != "") { Console.WriteLine("[CHO368] LỖI: nút điền nhanh sai"); Environment.ExitCode = 1; }
+                                dlg.Close(); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
+                            }
+                        }
                         var xr = s.Entry.XacNhanXuat(chos.Select(c => (c.Item.Id, 0.0)), "05/12/2026");
                         if (xr.Rows != 1 || s.Entry.ChoList().Count != 0) { Console.WriteLine("[CHO339] LỖI: xác nhận xuất không chuyển khoản chờ"); Environment.ExitCode = 1; }
                         kv.ReopenForTest(); for (var i = 0; i < 40; i++) { Thread.Sleep(50); Pump(); }
