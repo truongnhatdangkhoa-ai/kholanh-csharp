@@ -435,7 +435,7 @@ public sealed class LuuTruView : UserControl, IPage
 
     private List<LtRec> SelectedRecs()
     {
-        var list = _g.SelectedRows.Where(i => i < _rows.Count).Select(i => _rows[i]).ToList();
+        var list = _g.PickedRows.Where(i => i < _rows.Count).Select(i => _rows[i]).ToList();
         if (list.Count == 0 && _cur is not null) list.Add(_cur);
         return list;
     }

@@ -35,7 +35,7 @@ public partial class EntryView
 
     private async void OnBdlHoanXuat(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        var sel = _bdlGrid.SelectedRows.Where(r => BdlXuatRow(r) && r < _bdlOrigin.Count && _bdlOrigin[r].PageId.Length > 0).Distinct().ToList();
+        var sel = _bdlGrid.PickedRows.Where(r => BdlXuatRow(r) && r < _bdlOrigin.Count && _bdlOrigin[r].PageId.Length > 0).Distinct().ToList();
         if (sel.Count == 0) { await Ui.Message(this, "Chọn (bôi đen) các dòng đã xuất (dòng mờ) rồi bấm «Hoàn xuất».", "Hoàn xuất"); return; }
         var why = await Ui.Prompt(this, $"Hoàn xuất {sel.Count} dòng: xóa Số lượng xuất và Ngày xuất ở trang nguồn, dòng được mở khóa.\nNhập lý do (ghi vào nhật ký):", "Hoàn xuất");
         if (why is null) return;
