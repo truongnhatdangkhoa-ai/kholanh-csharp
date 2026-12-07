@@ -33,7 +33,10 @@ public sealed partial class KiemKeView
     private readonly TextBlock _xtBannerText = new() { FontWeight = FontWeight.SemiBold, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel _xtSide = new() { Spacing = 5, Margin = new Thickness(10, 8) };
     private readonly TextBlock _xtCap = new() { FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
-    private Button _xtBtnExport = null!, _xtBtnSplit = null!, _xtBtnPick = null!, _xtBtnHoan = null!;
+    private Button _xtBtnExport = null!, _xtBtnSplit = null!, _xtBtnPick = null!, _xtBtnHoan = null!, _xtBtnLuu = null!;
+    private CheckBox _xtEdit = null!;                                  // 1.370: «Cho phép sửa» SL xuất / Ngày xuất ở tab Đã xuất
+    private List<string[]> _xtBase = new();                            // bản gốc từng dòng đang hiện (cột theo thứ tự hiển thị) — so để biết ô nào đã sửa
+    private int _xtColSl = -1, _xtColNgay = -1;                        // chỉ số cột SL xuất / Ngày xuất trong bảng đang hiện
     private List<EntryService.Aggregated> _xtAgg = new();
     private List<XuatKk.Row> _xtXuat = new();
     private List<EntryService.PageInfo> _xtPages = new();
@@ -47,7 +50,7 @@ public sealed partial class KiemKeView
     {
         _xtg = new SheetGrid(_xtm) { SpareRows = 0 };
         _xtg.RowMarkTip = r => r >= 0 && r < _xtShown.Count ? "Dòng đã xuất — khóa (chọn dòng › «Hoàn xuất» để mở)" : null;
-        _xtg.DoubleTapped += (_, _) => XuatOpenSource();
+        _xtg.DoubleTapped += (_, _) => { if (_xtg.Col >= 0 && _xtg.Col < _xtm.ColCount && !_xtm.Columns[_xtg.Col].ReadOnly) return; XuatOpenSource(); };   // 1.357: ô sửa được thì nhấn đúp = mở ô sửa
         void Post(Action a) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!_xtSync) a(); });
         _xtDot.SelectionChanged += (_, e) => { if (!_xtSync && ReferenceEquals(e.Source, _xtDot)) Post(() => { XuatPickRange(); _ = XuatReload(); }); };
         foreach (var t in new[] { _xtFrom, _xtTo }) t.LostFocus += (_, _) => { if (!_xtSync) XuatRangeEdited(); };
@@ -59,13 +62,20 @@ public sealed partial class KiemKeView
         _xtBtnPick = Btn("➕ Chọn dòng xuất…", async () => await XuatPick(), tip: "Mở Bảng dữ liệu để tích dòng hạ khỏi kệ — dòng vào tab «Chờ xử lý» (chưa trừ vào kiểm kê)");
         _xtBtnHoan = Btn("↩ Hoàn xuất…", async () => await XuatHoan(), danger: true, tip: "Chọn (bôi đen) các dòng rồi bấm — xóa SL xuất + Ngày xuất, bắt buộc nhập lý do");
         _xtBtnPick.IsVisible = _xtBtnHoan.IsVisible = canEntry;
+        _xtEdit = new CheckBox { Content = "Cho phép sửa", VerticalAlignment = VerticalAlignment.Center, IsVisible = canEntry };
+        ToolTip.SetTip(_xtEdit, "Tích để sửa thẳng «Số lượng xuất» và «Ngày xuất» của dòng đã xuất (không cần Hoàn xuất rồi xuất lại). Ô đã sửa tô xanh; bấm «Lưu» và nhập lý do.");
+        _xtEdit.IsCheckedChanged += (_, _) => { if (!_xtSync) XuatEditState(); };
+        _xtBtnLuu = Btn("Lưu", async () => await XuatLuuSua(), tip: "Ghi các ô đã sửa về trang kiểm kê nguồn (bắt buộc lý do, ghi nhật ký + sổ xuất)");
+        _xtBtnLuu.Classes.Add("primary"); _xtBtnLuu.IsVisible = false;
+        _xtg.CellBackground = (r, c) => XuatCellDirty(r, c) ? AppTheme.Brush(XuatVuot(r) ? "#FDE8E6" : "#DCEAFB") : null;
+        _xtm.Changed += () => { if (!_xtSync) XuatEditState(); };
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
         TextBlock L(string t) => new() { Text = t, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center };
         foreach (var c in new Control[] { _xtTpl, _xtKho, _xtKhu, _xtDay }) bar.Children.Add(c);
         BuildChoUi(canEntry);
         bar.Children.Add(_xtSegDone); bar.Children.Add(_xtSegCho);
         bar.Children.Add(ToolRow.Gap());
-        bar.Children.Add(_xtBtnPick); bar.Children.Add(_xtBtnXn); bar.Children.Add(_xtBtnTra); bar.Children.Add(_xtBtnChoXls); bar.Children.Add(_xtBtnHuy); bar.Children.Add(_xtBtnHoan); bar.Children.Add(_xtBtnSplit); bar.Children.Add(_xtBtnExport);
+        bar.Children.Add(_xtEdit); bar.Children.Add(_xtBtnLuu); bar.Children.Add(_xtBtnPick); bar.Children.Add(_xtBtnXn); bar.Children.Add(_xtBtnTra); bar.Children.Add(_xtBtnChoXls); bar.Children.Add(_xtBtnHuy); bar.Children.Add(_xtBtnHoan); bar.Children.Add(_xtBtnSplit); bar.Children.Add(_xtBtnExport);
         var gridBox = new DockPanel();
         var cap = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(8, 4) };
         cap.Children.Add(_xtCap); cap.Children.Add(Muted("Bấm đúp dòng để mở trang nguồn."));
@@ -220,7 +230,14 @@ public sealed partial class KiemKeView
         _xtOrigin = idx.Select(i => i < a.Origin.Count ? a.Origin[i] : ("", 0)).ToList();
         var ord = XuatOrder(a.Columns);
         var cols = ord.Select(i => { var x = a.Columns[i].Clone(); x.ReadOnly = true; if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
-        _xtm.Load(cols, _xtShown.Select(row => ord.Select(i => i < row.Length ? row[i] : "").ToArray()).ToList());
+        _xtColSl = Array.IndexOf(ord, EntryRules.XuatQtyCol(a.Columns)); _xtColNgay = Array.IndexOf(ord, XuatKk.NgayCol(a.Columns));
+        var canEdit = _xtEdit.IsChecked == true && _xtRange is { Chot: false } && _xtColSl >= 0 && _xtColNgay >= 0;
+        if (canEdit) { cols[_xtColSl].ReadOnly = false; cols[_xtColNgay].ReadOnly = false; }
+        _xtm.ReadOnly = !canEdit;
+        _xtSync = true;
+        try { _xtm.Load(cols, _xtShown.Select(row => ord.Select(i => i < row.Length ? row[i] : "").ToArray()).ToList()); }
+        finally { _xtSync = false; }
+        _xtBase = Enumerable.Range(0, _xtm.RowCount).Select(r => Enumerable.Range(0, _xtm.ColCount).Select(c => _xtm.Get(r, c) ?? "").ToArray()).ToList();
         _xtg.Refresh();
         var nx = _xtShown.Count(row => XuatKk.IsXuat(a.Columns, row));
         _xtCap.Text = _xtCapDone = $"Bảng dữ liệu xuất  ·  {_xtShown.Count:#,0} dòng đã xuất  ·  {_xtPages.Count} trang kiểm kê";
@@ -228,9 +245,65 @@ public sealed partial class KiemKeView
         var open = r is { Chot: false };
         _xtBtnPick.IsEnabled = open && a.Rows.Count > nx; _xtBtnHoan.IsEnabled = open && _xtShown.Count > 0;
         XuatSide(a, nx);
+        XuatEditState();
         ChoShow();
     }
     private List<(string PageId, int Row)> _xtOrigin = new();
+
+    /// <summary>1.370: ô đã sửa so với bản gốc (chỉ cột SL xuất / Ngày xuất).</summary>
+    private List<int> XuatDirtyRows()
+    {
+        var l = new List<int>();
+        if (_xtColSl < 0 || _xtColNgay < 0 || _xtm.RowCount != _xtBase.Count) return l;
+        for (var r = 0; r < _xtBase.Count; r++)
+            if ((_xtm.Get(r, _xtColSl) ?? "") != _xtBase[r][_xtColSl] || (_xtm.Get(r, _xtColNgay) ?? "") != _xtBase[r][_xtColNgay]) l.Add(r);
+        return l;
+    }
+    /// <summary>SL xuất đang sửa lớn hơn Số lượng của dòng (sẽ bị từ chối khi lưu) → ô tô đỏ nhạt.</summary>
+    private bool XuatVuot(int r)
+    {
+        var c = _xtm.Columns.ToList().FindIndex(x => KhoLanh.Core.Grid.GridFilter.Fold(x.Header).Trim() == "so luong");
+        return c >= 0 && r >= 0 && r < _xtm.RowCount && Ui.TryParseNumber(_xtm.Get(r, _xtColSl) ?? "", out var q) && Ui.TryParseNumber(_xtm.Get(r, c) ?? "", out var have) && q > have + 1e-9;
+    }
+    private bool XuatCellDirty(int r, int c) => (c == _xtColSl || c == _xtColNgay) && c >= 0 && r >= 0 && r < _xtBase.Count && r < _xtm.RowCount && c < _xtBase[r].Length && (_xtm.Get(r, c) ?? "") != _xtBase[r][c];
+
+    /// <summary>1.370: bật / tắt ô tích + nút Lưu; đang có ô sửa dở thì khóa bộ lọc / đổi tab để khỏi mất.</summary>
+    private void XuatEditState()
+    {
+        if (_xtEdit is null || _xtBtnLuu is null) return;
+        var n = XuatDirtyRows().Count; var open = _xtRange is { Chot: false };
+        _xtEdit.IsEnabled = open && _xtMode == 0 && n == 0; _xtEdit.IsVisible = _xtCanEntry && _xtMode == 0;
+        if (!open && _xtEdit.IsChecked == true) { _xtSync = true; try { _xtEdit.IsChecked = false; } finally { _xtSync = false; } }
+        _xtBtnLuu.IsVisible = _xtEdit.IsChecked == true && n > 0 && _xtMode == 0;
+        if (n > 0) _xtBtnLuu.Content = $"Lưu ({n} dòng)";
+        foreach (var b in new[] { _xtTpl, _xtKho, _xtKhu, _xtDay }) b.IsEnabled = n == 0;
+        _xtBtnHoan.IsEnabled = n == 0 && open && _xtShown.Count > 0;
+        _xtg.Refresh();
+        if (_xtEditModeApplied != (_xtEdit.IsChecked == true)) { _xtEditModeApplied = _xtEdit.IsChecked == true; XuatShow(); }
+    }
+    private bool _xtEditModeApplied;
+
+    private async Task XuatLuuSua()
+    {
+        var rows = XuatDirtyRows();
+        if (rows.Count == 0) return;
+        if (_xtm.RowCount != _xtBase.Count) { await Ui.Message(this, "Bảng này không thêm / xóa dòng được. Bấm «Tải lại» để bỏ thay đổi.", "Sửa số xuất"); return; }
+        var edits = rows.Where(r => r < _xtOrigin.Count && _xtOrigin[r].PageId.Length > 0)
+            .Select(r => new EntryService.XuatEdit(_xtOrigin[r].PageId, _xtOrigin[r].Row, _xtBase[r][_xtColSl], _xtBase[r][_xtColNgay], _xtm.Get(r, _xtColSl) ?? "", _xtm.Get(r, _xtColNgay) ?? "")).ToList();
+        var why = await Ui.Prompt(this, $"Sửa số xuất / ngày xuất của {edits.Count} dòng về trang kiểm kê nguồn.\nSổ xuất và Tồn kiểm kê theo ngày tự điều chỉnh theo.\nNhập lý do (ghi vào nhật ký):", "Sửa số xuất");
+        if (why is null) return;
+        if (why.Trim().Length == 0) { await Ui.Message(this, "Cần nhập lý do sửa số xuất.", "Sửa số xuất"); return; }
+        if (_entry is { IsDirty: true } && !await _entry.FlushAsync()) return;
+        EntryService.SuaXuatResult res;
+        try { res = await Task.Run(() => Ent.SuaXuat(edits, why)); }
+        catch (SheetConflictException) { await Ui.Message(this, "Có trang vừa bị máy khác sửa. Bấm «Tải lại» rồi sửa lại.", "Sửa số xuất"); return; }
+        catch (BusinessException ex) { await Ui.Message(this, ex.Message, "Sửa số xuất"); return; }
+        var msg = $"Đã sửa {res.Rows} dòng ({string.Join(", ", res.Pages)}).";
+        if (res.Conflicts.Count > 0) msg += $"\n\nKhông ghi được {res.Conflicts.Count} dòng:\n" + string.Join("\n", res.Conflicts.Take(15)) + (res.Conflicts.Count > 15 ? "\n…" : "");
+        await Ui.Message(this, msg, "Sửa số xuất");
+        _entry?.ReopenCurrent();
+        await LoadAsync();
+    }
 
     /// <summary>Thứ tự cột hiển thị / xuất Excel: «Số lượng xuất», «Số lượng còn lại», «Tổng Net(kg) còn lại» nằm ngay trước cột «Lô» (chỉ đổi chỗ, giá trị giữ nguyên).</summary>
     internal static int[] XuatOrder(IReadOnlyList<GridColumn> cols)
