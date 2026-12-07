@@ -151,8 +151,7 @@ public static class XuatKiem
     {
         try
         {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var wb = new XLWorkbook(fs);
+            using var wb = KhoLanh.Core.TonKho.WorkbookIo.OpenXlsx(path);   // 1.361: cổng mở file chung
             var res = new Dictionary<string, List<object?[]>>();
             foreach (var ws in wb.Worksheets)
             {
