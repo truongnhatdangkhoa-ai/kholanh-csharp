@@ -122,13 +122,15 @@ public sealed class GridModel
     /// </summary>
     public Func<int, int, bool>? CellLocked { get; set; }
     public bool IsLocked(int r, int c) => r >= 0 && r < _rows.Count && c >= 0 && c < Columns.Count
-        && ((CellLocked is { } f && f(r, c)) || (RowFrozen is { } fr && !(_thawed?.Contains(r) ?? false) && fr(r)));
+        && ((CellLocked is { } f && f(r, c)) || (RowFrozen is { } fr && !(FrozenExemptCol?.Invoke(c) ?? false) && !(_thawed?.Contains(r) ?? false) && fr(r)));
     public bool RowLocked(int r) => (CellLocked is not null || RowFrozen is not null) && Enumerable.Range(0, Columns.Count).Any(c => IsLocked(r, c));
     /// <summary>
     /// 1.327: dòng ĐÓNG BĂNG (vd dòng đã xuất ở Kiểm kê): mọi ô khóa cứng, không xóa được. Khác <see cref="CellLocked"/>: dòng vừa được sửa trong CHÍNH lần ghi này
     /// (<c>_thawed</c>) thì các ô tự điền kèm theo (Ngày xuất, Số lượng còn lại…) vẫn được ghi — không thì gõ Số lượng xuất xong dòng khóa ngay và Derive bị chặn.
     /// </summary>
     public Func<int, bool>? RowFrozen { get; set; }
+    /// <summary>1.366: cột vẫn sửa được dù dòng đóng băng (vd «Ngày nhập» ở dòng đã xuất).</summary>
+    public Func<int, bool>? FrozenExemptCol { get; set; }
     private HashSet<int>? _thawed;
     /// <summary>Lần sửa gần nhất có chạm ô / dòng khóa (để màn hình nhắc) — màn hình tự đặt lại false.</summary>
     public bool LockedHit { get; set; }
