@@ -124,6 +124,9 @@ public static class DcxCols
         }
     }
 
+    /// <summary>Tên cột "không có tiêu đề" (trống hoặc nhãn của app).</summary>
+    public static bool NoTitle(string? name) => string.IsNullOrWhiteSpace(name) || name.Trim().StartsWith("(không có tiêu đề", StringComparison.OrdinalIgnoreCase);
+
     private static HashSet<string> Words(string s) => Regex.Split(Strip(s), @"[^a-z0-9]+").Where(w => w.Length > 0).ToHashSet();
     /// <summary>Độ giống tên cột (0..1): từ chung + chứa nhau.</summary>
     public static double Similar(string a, string b)
@@ -156,7 +159,8 @@ public static class DcxCols
         Dictionary<string, List<string>>? aliases)
     {
         var r = new Resolved();
-        var heads = HeaderList(aoa, headerRow).Where(h => !h.Blank).ToList();
+        var all = HeaderList(aoa, headerRow);
+        var heads = all.Where(h => !h.Blank).ToList();
         var data = Data(aoa, headerRow);
         var used = new HashSet<int>();
         // 1) giữ / tự nhận lại theo tên
@@ -164,6 +168,12 @@ public static class DcxCols
         foreach (var (f, j) in oldMap)
         {
             var nm = oldNames.GetValueOrDefault(f, "");
+            // 1.371: cột không có tiêu đề → nhớ theo VỊ TRÍ (chữ cái cột); còn là cột không tiêu đề ở đúng chỗ đó thì giữ
+            if (NoTitle(nm))
+            {
+                if (all.Any(h => h.J == j && h.Blank) && !used.Contains(j)) { r.Map[f] = j; used.Add(j); continue; }
+                pending.Add(f); continue;
+            }
             var key = Strip(nm);
             if (key.Length > 0 && heads.FirstOrDefault(h => h.J == j) is { } same && Strip(same.Name) == key) { r.Map[f] = j; used.Add(j); continue; }
             var byName = key.Length == 0 ? new() : heads.Where(h => Strip(h.Name) == key).ToList();

@@ -135,4 +135,16 @@ public class DoiChieuCot362Tests : IDisposable
         Assert.Contains("net", rs.Lost.Concat(rs.Proposals.Select(p => p.Field)));
         Assert.DoesNotContain(rs.Proposals, p => p.Field == "net" && p.Sure && p.J == 0);
     }
+
+    [Fact]
+    public void Cot_khong_tieu_de_chon_duoc_va_nho_theo_vi_tri_371()
+    {
+        var aoa = new List<object?[]> { new object?[] { "NGÀY", "MÃ", "SL", "NET", null } };
+        for (var i = 0; i < 6; i++) aoa.Add(new object?[] { D1.ToOADate(), "VLTOIBNJCGR004150IAA1", 10.0 + i, 0.5, (10.0 + i) * 0.5 });
+        var heads = DcxEngine.HeaderList(aoa, 0);
+        Assert.Contains(heads, h => h.J == 4 && h.Blank);                 // hiện trong danh sách chọn cột (E)
+        var rs = DcxCols.Resolve(aoa, 0, new Dictionary<string, int> { ["net"] = 4 }, new Dictionary<string, string> { ["net"] = "(không có tiêu đề)" }, null);
+        Assert.Equal(4, rs.Map["net"]);                                   // nhớ theo chữ cái cột
+        Assert.Empty(rs.Proposals);
+    }
 }
