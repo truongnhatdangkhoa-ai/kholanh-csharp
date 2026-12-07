@@ -525,7 +525,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
     private async Task MoveSelected()
     {
         var items = SelectedItems().Where(i => !i.TheoSize && Svc.Movable(P, i.Ngay, i.Ma) > 0).ToList();
-        if (items.Count == 0) { await Ui.Message(this, "Chọn (bôi đen) các dòng có số lượng ở file Kho đang xem rồi bấm lại."); return; }
+        if (items.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng (hoặc bôi đen) các dòng có số lượng ở file Kho đang xem rồi bấm lại."); return; }
         var to = DoiChieuService.OtherId(_pid);
         if (!Svc.IsLinked(P) || !Svc.IsLinked(Svc.PairOf(to))) { await Ui.Message(this, "Cần liên kết đủ 2 file Kho (Xuất thay thùng và Xuất rã đông) mới chuyển được."); return; }
         var ops = items.Select(it =>
