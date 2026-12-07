@@ -98,6 +98,7 @@ public sealed class GuiService
         pv.Sheet = sheet;
         var fb = new List<string>();
         pv.Raw = GuiRaw.ReadRaw(path ?? pv.Path, sheet, pv.Book, shared, fb.Add);
+        CotNap.Ap(pv.Raw, CotNap.Doc(_src(), GuiStore.Db), MauFile.BatBuocGui);   // 1.364: tên cột người dùng đã nhận là cột chuẩn
         pv.Extracted = GuiData.Extract(pv.Raw);
         var text = pv.Raw.Select(r => r.Select(c => c is double d ? JsText.JsStr(d) : Convert.ToString(c, CultureInfo.InvariantCulture) ?? "").ToArray()).ToList();
         pv.RawDacTinh = pv.Extracted is null ? GuiData.ExtractDacTinhRaw(text) : new();

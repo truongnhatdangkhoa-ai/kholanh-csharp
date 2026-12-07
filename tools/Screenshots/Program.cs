@@ -24,6 +24,26 @@ AppBuilder.Configure<App>()
 var data = Path.Combine(Path.GetTempPath(), "kholanh-demo-" + Guid.NewGuid().ToString("N")[..6]);
 App.InitServices(data); KhoLanh.App.MainWindow.CacheEnabled = false;   // ảnh chụp cần màn hình mới mỗi lần mở
 var s = App.Services;
+// 1.364: SHOTS_ONLY=cotnap — hộp «Cột chưa nhận được» (file đổi tên cột Mã hàng) + đã nhớ tên gọi khác
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cotnap")
+{
+    var heads = new List<string> { "Mã hàng hóa", "Tên hàng", "Đặc tính", "Size", "Tồn cuối", "Tồn cuối (NET)", "Trọng lượng", "Ghi chú" };
+    var defs = KhoLanh.Core.TonKho.MauFile.BatBuocAnAn;
+    var saved = false;
+    var box = KhoLanh.App.Controls.CotNapBox.Build(KhoLanh.Core.TonKho.AnAnStore.Db, heads, defs, () => saved = true);
+    var ww = KhoLanh.App.Ui.Dialog("Xem trước khi nạp · Tồn kho An An", new Avalonia.Controls.StackPanel { Children = { box! } }, 720); ww.Show(); Pump();
+    Snap(ww, "24-cot-nap-thieu");
+    var cmb = ww.GetVisualDescendants().OfType<Avalonia.Controls.ComboBox>().FirstOrDefault(); var btn = ww.GetVisualDescendants().OfType<Avalonia.Controls.Button>().FirstOrDefault(b => b.Content as string == "Nhận");
+    var okSel = cmb?.SelectedItem as string == "Mã hàng hóa";
+    btn!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)); Pump();
+    var nho = KhoLanh.Core.TonKho.CotNap.Doc(s.Lan, KhoLanh.Core.TonKho.AnAnStore.Db);
+    var box2 = KhoLanh.App.Controls.CotNapBox.Build(KhoLanh.Core.TonKho.AnAnStore.Db, heads, defs, () => { });
+    ww.Content = new Avalonia.Controls.StackPanel { Children = { box2! } }; Pump();
+    Snap(ww, "24b-cot-nap-da-nho");
+    Console.WriteLine($"[COTNAP] chọn sẵn đúng={okSel} đã lưu={saved} nhớ={nho.Count}");
+    if (!okSel || !saved || nho.Count != 1) { Console.WriteLine("[COTNAP] HỎNG"); Environment.ExitCode = 1; }
+    Environment.Exit(Environment.ExitCode);
+}
 
 // 1.85.1: không phần nào của trang (thanh công cụ, chữ…) được nằm trên mép dưới thanh menu 44px (lỗi Container 3D: trang bị dời lên −38px)
 var navBad = new List<string>();

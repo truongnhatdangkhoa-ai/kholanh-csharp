@@ -587,12 +587,18 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
     private List<KtRow> KtFromGrid() => _km.Snapshot().Select(r => new KtRow(At(r, 0), At(r, 1), At(r, 2), At(r, 3), At(r, 4))).Where(r => (r.Ma + r.Tl + r.Sl + r.Net).Trim().Length > 0).ToList();
     private static string At(string[] r, int i) => i < r.Length ? r[i] ?? "" : "";
     private async Task KtSave() { var kt = KtFromGrid(); if (await Act(() => Svc.SaveKeToan(kt, "Dán / gõ tay"), "Đã lưu số kế toán")) { _ktDirty = false; RenderKt(); } }
-    private async Task KtFile()
+    private async Task KtFile(string? known = null)
     {
-        var path = await Ui.OpenFile(this, "Chọn file Excel kế toán", "xlsx", "Excel");
+        var path = known ?? await Ui.OpenFile(this, "Chọn file Excel kế toán", "xlsx", "Excel");
         if (path is null) return;
         List<KtRow> rows;
-        try { rows = KiemKeService.ReadKeToanFile(path); }
+        try { rows = Svc.ReadKeToan(path); }
+        catch (KhoLanh.Core.TonKho.CotThieuException ct)
+        {
+            await Ui.Message(this, ct.Message, "Không đọc được file");
+            if (await CotNapBox.Ask(Ui.Owner(this)!, "Nhận cột cho file kế toán", KiemKeService.Db, ct.Headers, KiemKeService.BatBuocKeToan)) await KtFile(path);
+            return;
+        }
         catch (Exception e) { await Ui.Message(this, e is BusinessException ? e.Message : Ui.Describe(e), "Không đọc được file"); return; }
         if (await Act(() => Svc.SaveKeToan(rows, "File " + Path.GetFileName(path)), $"Đã nạp {rows.Count} dòng kế toán")) { _ktDirty = false; RenderKt(); }
     }

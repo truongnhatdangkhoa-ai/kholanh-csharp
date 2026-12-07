@@ -110,6 +110,7 @@ public sealed partial class AnAnService
         var bytes = File.ReadAllBytes(path);
         var book = SheetText.Read(path);
         if (book.SheetNames.Count == 0) throw new BusinessException("File không có sheet nào.");
+        CotNap.Ap(book, CotNap.Doc(_src(), AnAnStore.Db), MauFile.BatBuocAnAn);   // 1.364: tên cột người dùng đã nhận là cột chuẩn
         var name = System.IO.Path.GetFileName(path);
         var sheet = book.SheetNames[0];
         var P = AnAnData.Prepare(book.Sheets[sheet]);

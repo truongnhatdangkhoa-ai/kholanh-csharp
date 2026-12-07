@@ -95,7 +95,7 @@ public class ViTriTests : IDisposable
         Assert.Equal("IQF", f.Rows[0].Dt); Assert.Equal("HD01", f.Rows[0].Hd);
         var bad = Path.Combine(_dir, "bad.xlsx");
         using (var wb = new XLWorkbook()) { wb.AddWorksheet("x").Cell(1, 1).Value = "Mã hàng"; wb.SaveAs(bad); }
-        var ex = Assert.Throws<BusinessException>(() => Vt.ReadFile(bad));
+        var ex = Assert.ThrowsAny<BusinessException>(() => Vt.ReadFile(bad));
         Assert.Contains("Vị trí", ex.Message);
     }
 

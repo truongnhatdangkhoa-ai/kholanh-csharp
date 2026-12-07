@@ -250,18 +250,20 @@ public sealed class AnAnView : UserControl, IPage
 
     // ---------- nạp file
 
-    private async Task PickAndImport()
+    private bool _cotLai;   // 1.364: người dùng vừa nhận cột trong hộp xem trước → đọc lại cùng file
+
+    private async Task PickAndImport(string? known = null)
     {
-        var path = await Ui.OpenFile(this, "Chọn file tồn kho An An", "xlsx;xls;csv", "Excel");
+        var path = known ?? await Ui.OpenFile(this, "Chọn file tồn kho An An", "xlsx;xls;csv", "Excel");
         if (path is null) return;
-        if (!await Ui.ConfirmChangedFile(this, "anan", path)) return;   // 1.72: đúng file đã nạp, chưa đổi → hỏi trước
+        if (known is null && !await Ui.ConfirmChangedFile(this, "anan", path)) return;   // 1.72: đúng file đã nạp, chưa đổi → hỏi trước
         AnAnService.NapPreview? pv = null;
         _status.Text = "Đang đọc file…";
         try { var (done, r) = await Ui.Busy(this, $"Đang đọc file “{System.IO.Path.GetFileName(path)}”…", () => Svc.Preview(path), cancellable: true, op: "Đọc file Excel", detail: "Tồn kho An An"); if (!done) { _status.Text = "Đã hủy đọc file."; return; } pv = r!; }
         catch (BusinessException e) { _status.Text = ""; await Ui.Message(this, e.Message, "Không đọc được file"); return; }
         catch (Exception e) { _status.Text = ""; await Ui.Message(this, "Không đọc được file. Vui lòng kiểm tra định dạng Excel (.xlsx, .xls, .csv).\n\n" + Ui.Describe(e), "Không đọc được file"); return; }
         _status.Text = "";
-        if (!await ReviewDialog(pv)) return;
+        if (!await ReviewDialog(pv)) { if (_cotLai) { _cotLai = false; await PickAndImport(path); } return; }
         _status.Text = "Đang nạp…";
         try { await Ui.Busy(this, $"Đang nạp {pv.FileName}…", () => Svc.Commit(pv), op: "Nạp file Excel", detail: "Tồn kho An An"); }
         catch (BusinessException e) when (e.Message.StartsWith("Không lưu được bản hoàn tác"))
@@ -287,6 +289,8 @@ public sealed class AnAnView : UserControl, IPage
         var (mauTruoc, mau) = MauFileBox.So(AnAnStore.Db, MauFile.Of(pv), MauFile.BatBuocAnAn, D.DataDate, pv.Warns);
         var mauLoi = MauFile.CoLoi(mau);
         if (MauFileBox.Build(mauTruoc, mau) is { } mb) body.Children.Add(mb);
+        Window? dlg = null;
+        if (CotNapBox.Build(AnAnStore.Db, pv.Prepared.Headers, MauFile.BatBuocAnAn, () => { _cotLai = true; dlg?.Close(); }) is { } cb) body.Children.Add(cb);
         var pills = new WrapPanel { ItemSpacing = 8 };
         Border Pill(string n, string l, IBrush bg) => new() { Background = bg, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 4), Child = new StackPanel { Children = { Label(n, true, 16), Muted(l) } } };
         pills.Children.Add(Pill(N(C.Ok), "Dòng hợp lệ", ManualBg)); pills.Children.Add(Pill(N(C.Warn), "Dòng cần kiểm tra", LowBg)); pills.Children.Add(Pill(N(C.Err), "Dòng lỗi", OutBg));
@@ -316,7 +320,7 @@ public sealed class AnAnView : UserControl, IPage
         var go = new Button { Content = pv.Blocking ? "Không nạp được" : C.Err > 0 || pv.Warns.Count > 0 || C.Warn > 0 || mauLoi ? "Vẫn nạp" : "Nạp dữ liệu", Classes = { "primary" }, IsEnabled = !pv.Blocking && C.Err == 0 };
         ack.IsCheckedChanged += (_, _) => go.IsEnabled = !pv.Blocking && ack.IsChecked == true;
         body.Children.Add(Ui.Buttons(cancel, go));
-        var w = Ui.Dialog("Xem trước khi nạp · Tồn kho An An", new ScrollViewer { Content = body, MaxHeight = 640 }, 720);
+        var w = Ui.Dialog("Xem trước khi nạp · Tồn kho An An", new ScrollViewer { Content = body, MaxHeight = 640 }, 720); dlg = w;
         cancel.Click += (_, _) => w.Close();
         go.Click += async (_, _) =>
         {
