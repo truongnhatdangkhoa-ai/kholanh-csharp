@@ -855,7 +855,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         {
             ["k"] = _key, ["op"] = op, ["m"] = MachineId, ["mn"] = MachineName, ["r"] = Role, ["u"] = _session.Username,
             ["a"] = Capable ? new JsonArray(MyAddrs().Select(a => (JsonNode)a).ToArray()) : null, ["pend"] = PendingCount(),
-            ["ep"] = Math.Max(Epoch, _maxSeenEpoch), ["px"] = ProtoRows,
+            ["ep"] = Math.Max(Epoch, _maxSeenEpoch), ["px"] = NoPatches ? 1 : ProtoRows,
         };
     }
 
@@ -871,7 +871,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         var order = _goodEp.TryGetValue(key, out var good) && n.Addrs.Contains(good) ? n.Addrs.OrderBy(a => a == good ? 0 : 1).ToList() : n.Addrs;
         foreach (var ep in order)
         {
-            try { var r = await Conn(ep).CallAsync(req, timeout, ct); _goodEp[key] = ep; _epErr.TryRemove(ep, out _); _serverProto = r["proto"]?.GetValue<int>() ?? 1; return r; }
+            try { var r = await Conn(ep).CallAsync(req, timeout, ct); _goodEp[key] = ep; _epErr.TryRemove(ep, out _); _serverProto = NoPatches ? 1 : r["proto"]?.GetValue<int>() ?? 1; return r; }
             catch (LanUnreachableException e) { last = e; _epErr[ep] = e.InnerException?.Message ?? e.Message; }
         }
         throw last ?? new LanUnreachableException("Không có địa chỉ.");

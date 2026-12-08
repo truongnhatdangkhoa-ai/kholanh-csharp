@@ -723,12 +723,19 @@ public class LanTests : IDisposable
     [Fact]
     public void May_con_ban_cu_khong_hieu_goi_van_chay_bang_ca_bang()
     {
-        var (srv, cli, _, _) = Pair();
+        // máy con «bản cũ» ngay từ lúc mở (không dùng Pair): đặt NoPatches sau khi đã nối thì lượt hỏi đã bay trước đó
+        // (gửi kèm px = 2) vẫn có thể mang gói về sau mốc đếm → test chập chờn trên CI chậm
+        var ms = Setup("chu", LanService.RoleServer, null);
+        var srv = Boot(ms);
+        Until(() => srv.Lan.Serving, "máy chủ lên");
+        var mc = Setup("con", LanService.RoleClient, srv.Lan.ConnectionCode());
+        var cli = Boot(mc);
         cli.Lan.NoPatches = true;
+        Until(() => cli.Lan.Online, "máy con nối máy chủ");
         var rows = Big(400);
         srv.Lan.Write(Db, One("S", Rows(rows)));
         cli.Lan.Read(Db, "S");
-        var patchesBefore = cli.Lan.PatchesIn;   // CI chậm: lượt hỏi đã bay trước khi đặt NoPatches có thể mang gói về → chỉ tính phần phát sinh sau đây
+        var patchesBefore = cli.Lan.PatchesIn;
         var rows2 = rows.Append("moi").ToArray();
         srv.Lan.Write(Db, One("S", Rows(rows2)));
         Until(() => Local(cli, "S") == string.Join(",", rows2), "máy con (cũ) nhận cả bảng");
