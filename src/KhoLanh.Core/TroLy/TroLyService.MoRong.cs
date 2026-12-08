@@ -21,8 +21,8 @@ public sealed partial class TroLyService
         var res = new List<Finding>();
         if (LichXuat?.Invoke() is not { } lx) return res;
         var (lich, phieu) = lx.PeekForCheck();
-        var pn = phieu.Select(p => PhieuKhoCore.LsxList(p.Lsx).Select(PhieuKhoCore.LsxNorm).ToHashSet()).ToList();
-        bool Has(Lich l) { var c = LichXuatCore.Codes(l.Lsx).Select(PhieuKhoCore.LsxNorm).ToHashSet(); return pn.Any(s => s.Overlaps(c)); }
+        var pn = phieu.Select(p => (P: p, S: PhieuKhoCore.LsxList(p.Lsx).Select(PhieuKhoCore.LsxNorm).ToHashSet())).ToList();
+        bool Has(Lich l) { var c = LichXuatCore.Codes(l.Lsx).Select(PhieuKhoCore.LsxNorm).ToHashSet(); return pn.Any(x => x.S.Overlaps(c) && LichXuatService.PhieuCuaLich(x.P, new List<Lich> { l })); }   // 1.374: đúng chuyến
         res.AddRange(TroLyMoRong.CheckXuatKhau(
             lich.Select(l => new TroLyMoRong.XkLich(l.Ngay, LichXuatCore.Label(l.Lsx), l.TrangThai == "ok", Has(l))).ToList(),
             phieu.Select(p => new TroLyMoRong.XkPhieu(p.SoPhieu, p.Ngay, p.Lsx, p.Xe.Cont, p.Xe.SoXe, p.Xe.TaiXe, p.Xe.Seal)).ToList(), now.Date));
@@ -36,7 +36,7 @@ public sealed partial class TroLyService
         foreach (var r in rows.Where(r => r.HanhDong == "xe" && r.TrangThai == "Đã duyệt" && r.NhanLuc >= now.AddDays(-3)).GroupBy(r => r.Id).Select(g => g.First()))
         {
             var codes = LichXuatEmail.CodesOf(r.Lsx).Select(PhieuKhoCore.LsxNorm).ToHashSet(); if (codes.Count == 0) continue;
-            var p = phieu.Where((x, i) => pn[i].Overlaps(codes)).OrderByDescending(x => x.Ngay, StringComparer.Ordinal).FirstOrDefault();
+            var p = phieu.Where((x, i) => pn[i].S.Overlaps(codes)).OrderByDescending(x => x.Ngay, StringComparer.Ordinal).FirstOrDefault();
             if (p is null)
             {
                 var near = lich.Any(l => l.TrangThai != "ok" && string.CompareOrdinal(l.Ngay, iso) <= 0 && LichXuatCore.Codes(l.Lsx).Select(PhieuKhoCore.LsxNorm).Any(codes.Contains));

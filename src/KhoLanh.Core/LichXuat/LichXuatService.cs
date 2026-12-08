@@ -141,12 +141,14 @@ public sealed partial class LichXuatService
         var cmp = codes.Select(TroLy.TroLyChuY.LsxCmp).ToHashSet();
         bool Hit(string lsx) => PhieuKhoCore.LsxList(lsx).Any(c => codes.Contains(PhieuKhoCore.LsxNorm(c)) || cmp.Contains(TroLy.TroLyChuY.LsxCmp(c)));
         var ngay = g[0].Ngay;
-        var ph = Phieus.Where(p => Hit(p.Lsx)).OrderBy(p => Math.Abs(DayDiff(p.Ngay, ngay))).ToList();
+        var all = Phieus.Where(p => Hit(p.Lsx)).OrderBy(p => Math.Abs(DayDiff(p.Ngay, ngay))).ToList();
+        var ph = all.Where(p => PhieuCuaLich(p, g)).ToList();   // 1.374: 1 LSX xuất nhiều chuyến — chỉ phiếu ĐÚNG chuyến này mới tính «Đã có phiếu»
+        var cu = ph.Count == 0 ? all.FirstOrDefault() : null;
         var list = Lists.Any(l => Hit(l.Lsx));
         var p0 = ph.FirstOrDefault();
         var xe = p0?.Xe.SoXe.Trim() ?? "";
         if (xe.Length == 0) xe = XeFromMail(codes, ngay);   // 1.184: chưa có phiếu / phiếu chưa có số xe → lấy số xe từ thư «Thông tin xe» đã nhận
-        return new PnxState(list, p0 is not null, p0?.Xe.Cont.Trim().ToUpperInvariant() ?? "", xe);
+        return new PnxState(list, p0 is not null, p0?.Xe.Cont.Trim().ToUpperInvariant() ?? "", xe, cu is null ? "" : (cu.SoPhieu.Length > 0 ? cu.SoPhieu : "phiếu") + (IsIso(cu.Ngay) ? " · " + DateOf(cu.Ngay).ToString("dd/MM") : ""));
     }
 
     // 1.184: số xe theo thư «Thông tin xe» (Đã duyệt, 14 ngày) — nhớ ngắn để vẽ Tổng quan không đọc / tách lại thư cho từng dòng
@@ -170,11 +172,20 @@ public sealed partial class LichXuatService
     }
     private static double DayDiff(string a, string b) => IsIso(a) && IsIso(b) ? (DateOf(a) - DateOf(b)).TotalDays : 999;
 
-    public Phieu? PhieuOf(List<Lich> g)
+    /// <summary>1.374: phiếu thuộc ĐÚNG chuyến của lịch — mang nhãn mã lịch lúc tạo, hoặc (phiếu không nhãn) cùng ngày lịch. Phiếu khác ngày = chuyến khác của LSX.</summary>
+    public static bool PhieuCuaLich(Phieu p, List<Lich> g)
+    {
+        if (PhieuKhoService.TagOf(p) is { } t && t.LichIds.Count > 0) return t.LichIds.Any(id => g.Any(z => z.Id == id));
+        return g.Any(z => z.Ngay == p.Ngay);
+    }
+    private IEnumerable<Phieu> PhieuLsx(List<Lich> g)
     {
         var codes = g.SelectMany(z => Codes(z.Lsx)).Select(PhieuKhoCore.LsxNorm).ToHashSet();
-        return Phieus.Where(p => PhieuKhoCore.LsxList(p.Lsx).Any(c => codes.Contains(PhieuKhoCore.LsxNorm(c)))).OrderBy(p => Math.Abs(DayDiff(p.Ngay, g[0].Ngay))).FirstOrDefault();
+        return Phieus.Where(p => PhieuKhoCore.LsxList(p.Lsx).Any(c => codes.Contains(PhieuKhoCore.LsxNorm(c)))).OrderBy(p => Math.Abs(DayDiff(p.Ngay, g[0].Ngay)));
     }
+    public Phieu? PhieuOf(List<Lich> g) => PhieuLsx(g).FirstOrDefault(p => PhieuCuaLich(p, g));
+    /// <summary>Phiếu của chuyến KHÁC (cùng LSX) — chỉ để tham khảo, không tính «Đã có phiếu».</summary>
+    public Phieu? PhieuTruoc(List<Lich> g) => PhieuOf(g) is null ? PhieuLsx(g).FirstOrDefault() : null;
 
     public List<Lich> Group(IEnumerable<string> ids) { var s = ids.ToHashSet(); return Rows.Where(r => s.Contains(r.Id)).OrderBy(r => r.Id, StringComparer.Ordinal).ToList(); }
 

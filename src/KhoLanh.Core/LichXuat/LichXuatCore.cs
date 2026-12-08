@@ -64,12 +64,12 @@ public sealed class Viec
 
 /// <summary>Một nhóm container (các LSX chung 1 cont gộp 1 dòng) để hiện ở Trang Tổng quan.</summary>
 public sealed record ContRow(List<string> Ids, string Ngay, string Gio, string Khach, string Lsx, List<string> Codes, string Cont, string Xe, double Kg,
-    string St, string Co, ViecBadge? Viec, bool HasList, bool HasPhieu, string PhieuCont);
+    string St, string Co, ViecBadge? Viec, bool HasList, bool HasPhieu, string PhieuCont, string PhieuCu = "");
 
 public sealed record ViecBadge(string Level, string Text, string All);
 
 /// <summary>Trạng thái chuẩn bị của 1 nhóm LSX lấy từ Phiếu xuất kho (List / phiếu / cont / xe).</summary>
-public sealed record PnxState(bool List, bool Phieu, string Cont, string Xe)
+public sealed record PnxState(bool List, bool Phieu, string Cont, string Xe, string PhieuCu = "")
 {
     public static readonly PnxState None = new(false, false, "", "");
 }
@@ -218,7 +218,7 @@ public static class LichXuatCore
             if (s.Length > 0 && (vb is null || rk[s] > rk[vb.Level])) vb = new ViecBadge(s, open[0].T + (open.Count > 1 ? " +" + (open.Count - 1) : ""), string.Join("; ", open.Select(v => v.T)));
         }
         return new ContRow(g.Select(z => z.Id).ToList(), f.Ngay, f.Gio, string.Join(" · ", Uq(g.Select(z => z.Khach))), string.Join(", ", Uq(g.Select(z => Label(z.Lsx)))),
-            g.SelectMany(z => Codes(z.Lsx)).Distinct().ToList(), cont, st.Xe, g.Sum(z => z.Kg), stt, CoOf(f), vb, st.List, st.Phieu, st.Cont);
+            g.SelectMany(z => Codes(z.Lsx)).Distinct().ToList(), cont, st.Xe, g.Sum(z => z.Kg), stt, CoOf(f), vb, st.List, st.Phieu, st.Cont, st.PhieuCu);
     }
 
     /// <summary>Cont đã xuất / dự kiến của 1 tháng (cont ghép chỉ "đã xuất" khi mọi LSX đã xuất).</summary>
