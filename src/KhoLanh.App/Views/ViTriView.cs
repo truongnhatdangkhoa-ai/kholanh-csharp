@@ -140,11 +140,11 @@ public sealed partial class ViTriView : UserControl, IPage
         _pv = new SheetGrid(_pvm) { SpareRows = 0 };
         _dg = new SheetGrid(_dm) { SpareRows = 0, CellBackground = DraftBg, EmptyText = "Phiếu chưa có dòng nào — bấm “Chọn hàng từ tồn…” để chọn mã hàng cần xuất.", LargeTitle = "Phiếu đang soạn" };
         _dm.Changed += () => { if (!_dLoading) OnDraftChanged(); };
-        _sg = new SheetGrid(_sm) { SpareRows = 0, CellBackground = SlipBg };
-        _sg.SelectionChanged += ShowSlipDetail;
+        _sg = new SheetGrid(_sm) { SpareRows = 0, CellBackground = SlipBg, RowChecks = true };   // 1.378: ô tích → bảng chi tiết bên dưới
+        _sg.SelectionChanged += ShowSlipDetail; _sg.ChecksChanged += ShowSlipDetail;
         _sd = new SheetGrid(_sdm) { SpareRows = 0 };
-        _ag = new SheetGrid(_am) { SpareRows = 0 };
-        _ag.SelectionChanged += ShowArcDetail;
+        _ag = new SheetGrid(_am) { SpareRows = 0, RowChecks = true };
+        _ag.SelectionChanged += ShowArcDetail; _ag.ChecksChanged += ShowArcDetail;
         _save = Btn("💾 Lưu phiếu (trừ tồn)", async () => await SaveDraft(), primary: true);
         _cancelEdit = Btn("Hủy sửa", CancelEdit);
 
@@ -828,8 +828,11 @@ public sealed partial class ViTriView : UserControl, IPage
             Text = "Phiếu đã qua ngày và đã chọn loại tự chuyển sang tab “Lưu trữ theo ngày”. Phiếu của lần nạp file trước bị khóa (xám) — số liệu file mới đã gồm phiếu đó.",
             Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
         };
+        // 1.378 (người dùng duyệt mẫu https://claude.ai/artifact/7MphbmV1piUMx9CccCZDad): 1 khung chia 2 phần thay 2 tab con —
+        // trên danh sách phiếu (ô tích), dưới chi tiết các phiếu đã tích (không tích = phiếu đang chọn); ô «Chi tiết phiếu» ẩn / hiện nửa dưới
+        var (split, tg) = Ui.SplitDetail("vt-phieu", Framed(_sg), Framed(_sd), _slipInfo, "Chi tiết phiếu");
+        act.Children.Add(ToolRow.Gap()); act.Children.Add(ToolRow.Pin(tg));
         var head = new StackPanel(); head.Children.Add(act); head.Children.Add(hint);
-        var split = Ui.MasterDetail("Danh sách phiếu", Framed(_sg), _sg, "Chi tiết phiếu", Framed(_sd), _slipInfo);
         var dock = new DockPanel();
         DockPanel.SetDock(head, Dock.Top);
         dock.Children.Add(head); dock.Children.Add(split);
@@ -870,7 +873,16 @@ public sealed partial class ViTriView : UserControl, IPage
 
     private void ShowSlipDetail()
     {
-        var s = CurSlip();
+        var ticked = _sg.CheckedRows.Where(r => r < _slipRows.Count).Select(r => _slipRows[r]).ToList();
+        if (ticked.Count > 1)   // 1.378: nhiều phiếu đã tích → gộp chi tiết, thêm cột Mã phiếu
+        {
+            var rows = ticked.SelectMany(t => Svc.ViewOfSlip(t).Select(v => new[] { t.Id }.Concat(ItemRow(v)).ToArray())).ToList();
+            _sdm.Load(new[] { new GridColumn("phieu", "Mã phiếu", 120) }.Concat(ItemCols()).ToArray(), rows);
+            _sd.Refresh();
+            _slipInfo.Text = $"Chi tiết {ticked.Count} phiếu đã tích: {string.Join(", ", ticked.Select(t => t.Id))} · {rows.Count} dòng · SL {Q(ticked.Sum(t => t.TongSl))}";
+            return;
+        }
+        var s = ticked.Count == 1 ? ticked[0] : CurSlip();
         var view = s is null ? new List<ViewItem>() : Svc.ViewOfSlip(s);
         _sdm.Load(ItemCols(), view.Select(ItemRow).ToList());
         _sd.Refresh();
@@ -1024,7 +1036,8 @@ public sealed partial class ViTriView : UserControl, IPage
             act.Children.Add(Btn("Ảnh PNG…", async () => { if (CurArc() is { } g) await ShowImage(Svc.ArchiveItems(g), ArcTitle(g), ParseDay(g.Day), g.Loai); }));
         }
         act.Children.Add(Label("Mỗi ngày + mỗi loại phiếu tự gộp thành 1 phiếu (gộp theo Size).", size: 12));
-        var split = Ui.MasterDetail("Danh sách theo ngày", Framed(_ag), _ag, "Chi tiết ngày", Framed(new SheetGrid(_adm) { SpareRows = 0 }), _arcInfo);
+        var (split, tg) = Ui.SplitDetail("vt-luutru", Framed(_ag), Framed(new SheetGrid(_adm) { SpareRows = 0 }), _arcInfo, "Chi tiết ngày");   // 1.378: như Phiếu xuất
+        act.Children.Add(ToolRow.Gap()); act.Children.Add(ToolRow.Pin(tg));
         var dock = new DockPanel();
         DockPanel.SetDock(act, Dock.Top);
         dock.Children.Add(act); dock.Children.Add(split);
@@ -1048,7 +1061,15 @@ public sealed partial class ViTriView : UserControl, IPage
     }
     private void ShowArcDetail()
     {
-        var g = CurArc();
+        var ticked = _ag.CheckedRows.Where(r => r < _arcRows.Count).Select(r => _arcRows[r]).ToList();
+        if (ticked.Count > 1)   // 1.378: nhiều ngày đã tích → gộp chi tiết, thêm cột Ngày · Loại
+        {
+            var rows = ticked.SelectMany(t => Svc.ArchiveItems(t).Select(v => new[] { Dmy(t.Day), ArcTitle(t) }.Concat(ItemRow(v)).ToArray())).ToList();
+            _adm.Load(new[] { new GridColumn("ngay", "Ngày", 85), new GridColumn("loai", "Loại", 130) }.Concat(ItemCols()).ToArray(), rows);
+            _arcInfo.Text = $"Chi tiết {ticked.Count} dòng đã tích · {rows.Count} dòng hàng";
+            return;
+        }
+        var g = ticked.Count == 1 ? ticked[0] : CurArc();
         var items = g is null ? new List<ViewItem>() : Svc.ArchiveItems(g);
         _adm.Load(ItemCols(), items.Select(ItemRow).ToList());
         var miss = _arcMissing.Count == 0 ? "" : "  ⚠ Phiếu chưa chọn loại (chưa vào lưu trữ, xem ở tab Phiếu xuất): " + string.Join(", ", _arcMissing.OrderByDescending(k => k.Key).Select(k => $"{Dmy(k.Key)}: {k.Value}"));

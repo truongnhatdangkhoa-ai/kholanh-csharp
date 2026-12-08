@@ -486,6 +486,50 @@ public static class Ui
         return tc;
     }
 
+    /// <summary>
+    /// 1.378 (Tồn theo vị trí › Phiếu xuất / Lưu trữ theo ngày): MỘT khung chia 2 phần — trên danh sách (có ô tích), dưới chi tiết
+    /// (<paramref name="info"/> nằm trên bảng chi tiết), giữa là thanh kéo đổi chiều cao (nhớ tỉ lệ theo <paramref name="key"/> trong phiên).
+    /// Trả kèm ô tích <c>Toggle</c> để đặt lên thanh công cụ: bỏ tích = ẩn nửa dưới, danh sách chiếm hết.
+    /// </summary>
+    public static (Control View, CheckBox Toggle) SplitDetail(string key, Control list, Control detail, Control? info, string toggleText)
+    {
+        var g = new Grid { RowDefinitions = new RowDefinitions("*,Auto,*") };
+        var (top, bot) = SplitMem.TryGetValue(key, out var m) ? m : (3.0, 2.0);
+        g.RowDefinitions[0].Height = new GridLength(top, GridUnitType.Star); g.RowDefinitions[0].MinHeight = 110;
+        g.RowDefinitions[2].Height = new GridLength(bot, GridUnitType.Star); g.RowDefinitions[2].MinHeight = 110;
+        Grid.SetRow(list, 0); g.Children.Add(list);
+        var sp = new GridSplitter { ResizeDirection = GridResizeDirection.Rows, Height = 7, Background = Brushes.Transparent, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.SizeNorthSouth) };
+        ToolTip.SetTip(sp, "Kéo để đổi chiều cao 2 bảng");
+        Grid.SetRow(sp, 1); g.Children.Add(sp);
+        Control det = detail;
+        if (info is not null)
+        {
+            var dp = new DockPanel();
+            info.Margin = new Thickness(0, 2, 0, 6);
+            DockPanel.SetDock(info, Dock.Top);
+            dp.Children.Add(info); dp.Children.Add(detail);
+            det = dp;
+        }
+        Grid.SetRow(det, 2); g.Children.Add(det);
+        sp.DragCompleted += (_, _) => SplitMem[key] = (g.RowDefinitions[0].ActualHeight, Math.Max(1, g.RowDefinitions[2].ActualHeight));
+        var tg = new CheckBox { Content = toggleText, IsChecked = !SplitHidden.Contains(key), VerticalAlignment = VerticalAlignment.Center };
+        void Apply()
+        {
+            var on = tg.IsChecked == true;
+            sp.IsVisible = det.IsVisible = on;
+            g.RowDefinitions[2].MinHeight = on ? 110 : 0;
+            var (t, b) = SplitMem.TryGetValue(key, out var mm) ? mm : (3.0, 2.0);
+            g.RowDefinitions[2].Height = on ? new GridLength(b, GridUnitType.Star) : new GridLength(0);
+            g.RowDefinitions[0].Height = new GridLength(t, GridUnitType.Star);
+            if (on) SplitHidden.Remove(key); else SplitHidden.Add(key);
+        }
+        tg.IsCheckedChanged += (_, _) => Apply();
+        Apply();
+        return (g, tg);
+    }
+    private static readonly Dictionary<string, (double Top, double Bot)> SplitMem = new();
+    private static readonly HashSet<string> SplitHidden = new();
+
     /// <summary>Danh sách + chi tiết thành 2 tab con (màn hình nhỏ không phải xem 2 bảng chồng nhau):
     /// bấm đúp ở danh sách → mở tab chi tiết; <paramref name="info"/> (nếu có) nằm trên bảng chi tiết.</summary>
     public static TabControl MasterDetail(string listHeader, Control list, Control listGrid, string detHeader, Control detail, Control? info = null)

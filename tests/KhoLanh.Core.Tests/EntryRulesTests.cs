@@ -247,4 +247,17 @@ public class EntryRulesTests
         var (k2, n2) = EntryRules.PageTotals(new List<GridColumn> { new("a", "Ghi chú", 100) }, rows);
         Assert.Null(k2); Assert.Null(n2);
     }
+
+    [Fact]
+    public void Quick_ranges_of_calendar_filter()   // 1.378: lọc cột ngày dạng lịch tháng
+    {
+        var today = new DateTime(2026, 12, 8);   // thứ Ba
+        Assert.Equal((new DateTime(2026, 12, 7), new DateTime(2026, 12, 13)), GridFilter.QuickRange("tw", today));
+        Assert.Equal((new DateTime(2026, 11, 30), new DateTime(2026, 12, 6)), GridFilter.QuickRange("lw", today));
+        Assert.Equal((new DateTime(2026, 11, 1), new DateTime(2026, 11, 30)), GridFilter.QuickRange("lm", today));
+        Assert.Equal((new DateTime(2026, 12, 1), new DateTime(2026, 12, 31)), GridFilter.QuickRange("tm", today));
+        Assert.Equal((new DateTime(2026, 12, 7), new DateTime(2026, 12, 7)), GridFilter.QuickRange("yd", today));
+        var sun = new DateTime(2026, 12, 13);
+        Assert.Equal(new DateTime(2026, 12, 7), GridFilter.QuickRange("tw", sun).From);
+    }
 }

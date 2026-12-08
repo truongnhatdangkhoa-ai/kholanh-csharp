@@ -4221,14 +4221,34 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
         pw.Close(); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
         var dg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
         dg.Select(0, 8); Snap(main, "24-vi-tri");
-        tc.SelectedIndex = 1; Pump();
+        // 1.378: thứ tự tab hiện tại: Nạp file 0 · Lập phiếu 1 · Phiếu xuất 2 · Lưu trữ 3 · Thống kê Size 4
+        tc.SelectedIndex = 2; for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
         var sg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible && x.Model.ColCount == 9);
         sg.Select(0, 0); Snap(main, "24b-vi-tri-phieu");
-        tc.SelectedIndex = 2; Pump();
+        {   // 1.378: 1 khung chia 2 phần — tích 2 phiếu → chi tiết gộp bên dưới (thêm cột Mã phiếu)
+            sg.SetChecked(Enumerable.Range(0, Math.Min(2, sg.Model.RowCount)), true); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
+            var det = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Where(x => x.IsEffectivelyVisible && x != sg).ToList();
+            var ok = sg.Model.RowCount < 2 || det.Any(x => x.Model.ColCount > 0 && x.Model.Columns[0].Header == "Mã phiếu");
+            Console.WriteLine($"[PHIEU378] {sg.Model.RowCount} phiếu, bảng chi tiết cùng màn hình: {det.Count}, gộp theo phiếu: {ok}");
+            if (det.Count == 0 || !ok) { Console.WriteLine("[PHIEU378] LỖI: không hiện chi tiết phiếu đã tích bên dưới"); Environment.ExitCode = 1; }
+            Snap(main, "24b2-vi-tri-phieu-chia-doi");
+            sg.SetChecked(Enumerable.Range(0, sg.Model.RowCount), false);
+        }
+        tc.SelectedIndex = 3; for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
         var ag = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible && x.Model.ColCount == 6 && x.Model.Columns[0].Header == "Ngày");
         ag.Select(0, 0); Snap(main, "24c-vi-tri-luu-tru");
-        tc.SelectedIndex = 3; Snap(main, "24d-vi-tri-size");
-        tc.SelectedIndex = 4; Snap(main, "24e-vi-tri-nap-file");
+        {   // 1.378: lọc cột Ngày dạng lịch tháng
+            ag.Col = 0; ag.OpenFilterMenu(0); for (var i = 0; i < 30; i++) { Thread.Sleep(30); Pump(); }
+            var cal = Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(main)?.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.UniformGrid>().FirstOrDefault(u => u.Columns == 7);
+            Console.WriteLine($"[LICH378] lịch tháng: {(cal is null ? "KHÔNG" : cal.Children.Count + " ô")}");
+            if (cal is null) { Console.WriteLine("[LICH378] LỖI: cột ngày không mở dạng lịch"); Environment.ExitCode = 1; }
+            Snap(main, "24c2-vi-tri-loc-lich");
+            foreach (var w in Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(main)?.GetVisualDescendants().OfType<Button>() ?? Enumerable.Empty<Button>())
+                if (KhoLanh.App.Controls.Icon.TextOf(w.Content) == "Hủy") { w.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); break; }
+            for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
+        }
+        tc.SelectedIndex = 4; Snap(main, "24d-vi-tri-size");
+        tc.SelectedIndex = 0; Snap(main, "24e-vi-tri-nap-file");
         var arc = s.ViTri.Archive().Groups.First();
         KhoLanh.App.Views.SlipImageRenderer.Render(s.ViTri.ArchiveItems(arc), $"{KhoLanh.Core.ViTri.ViTriService.Loai.First(l => l.Key == arc.Loai).Title} : {DateTime.Today.AddDays(-1):dd/MM/yyyy}").Save(Path.Combine(outDir, "24f-vi-tri-anh-phieu.png"));
         tc.SelectedIndex = 0;
@@ -4282,6 +4302,20 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                     if (bg.Model.RowCount == 0 && kkRows > 0) { Console.WriteLine("[BDL304] LỖI: bảng gộp trống"); Environment.ExitCode = 1; }
                     Snap(main, "26p-kiem-ke-bang-du-lieu");
                     et.SelectedIndex = 0; Pump();
+                    {   // 1.378: Danh sách trang có «Số kiện» + «Tổng Net (kg)» từng trang (tính nền)
+                        var li = et.Items.OfType<TabItem>().FirstOrDefault(i => i.Header as string == "Danh sách trang");
+                        if (li is not null)
+                        {
+                            et.SelectedItem = li; for (var i = 0; i < 60; i++) { Thread.Sleep(50); Pump(); }
+                            var lg = ((Control)li.Content!).GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+                            var ck = lg.Model.Columns.ToList().FindIndex(c => c.Header == "Số kiện");
+                            var filled = ck < 0 ? 0 : Enumerable.Range(0, lg.Model.RowCount).Count(r => lg.Model.Get(r, ck).Length > 0);
+                            Console.WriteLine($"[TRANG378] Danh sách trang: {lg.Model.RowCount} trang, cột Số kiện={ck}, có số: {filled}");
+                            if (ck < 0 || (lg.Model.RowCount > 0 && filled == 0)) { Console.WriteLine("[TRANG378] LỖI: không có Số kiện từng trang"); Environment.ExitCode = 1; }
+                            Snap(main, "26o-kiem-ke-danh-sach-trang");
+                            et.SelectedIndex = 0; Pump();
+                        }
+                    }
                 }
             }
         }
@@ -4297,6 +4331,7 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
             s.KiemKe.SaveKeToan(s.KiemKe.KtRows.Append(new KhoLanh.Core.KiemKe.KiemKeCore.KtRow("TP-BTP40-L1", "BTP 40 (mã kế toán riêng)", "10", "5", "50")), "File NXT ke toan T11.xlsx");
         }
         tc.SelectedIndex = KiemKeView.TNguon; for (var i = 0; i < 8; i++) { Thread.Sleep(30); Pump(); } Snap(main, "26h-kiem-ke-nguon-an-an");
+        Console.WriteLine($"[NGUON378] module An An: {s.KiemKe.ModuleInfo("an")?.File ?? "(chưa nạp)"} · module gửi: {s.KiemKe.ModuleInfo("gui")?.Date ?? "(chưa nạp)"}");
         var kv0 = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
         var bfN = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
         void NSrc(string src, int seg)
@@ -4367,12 +4402,12 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
             if (pw is null) { Console.WriteLine("[XUAT331] LỖI: không mở được cửa sổ chọn dòng xuất"); Environment.ExitCode = 1; }
             else
             {
-                var pg = pw.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.Model.ColCount == 5);
+                var pg = pw.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.Model.ColCount == 6);   // 1.378: thêm cột Size
                 var r0 = Enumerable.Range(0, pg.Model.RowCount).FirstOrDefault(i => pg.RowLocked?.Invoke(i) != true && pg.Model.Get(i, 1).Trim().Length > 0, -1);
                 if (r0 < 0) { Console.WriteLine("[XUAT331] LỖI: không có dòng chưa xuất để chọn"); Environment.ExitCode = 1; }
                 else
                 {
-                    pg.Model.SetCells(new[] { (r0, 4, pg.CheckFill?.Invoke(r0) ?? "1") }); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
+                    pg.Model.SetCells(new[] { (r0, 5, pg.CheckFill?.Invoke(r0) ?? "1") }); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
                     Snap(pw, "26m-kiem-ke-chon-dong-xuat");
                     var go = pw.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Đưa"));
                     go.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -4454,8 +4489,10 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                             var xg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(g => g.IsEffectivelyVisible && g.Model.Columns.Any(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim() == "so luong xuat"));
                             var cs = xg.Model.Columns.ToList().FindIndex(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim() == "so luong xuat");
                             var cn = xg.Model.Columns.ToList().FindIndex(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim() == "ngay xuat");
-                            Console.WriteLine($"[SUA370] sau khi tích: SL xuất ReadOnly={xg.Model.Columns[cs].ReadOnly}, Ngày xuất ReadOnly={xg.Model.Columns[cn].ReadOnly}, Vị trí ReadOnly={xg.Model.Columns[0].ReadOnly}");
-                            if (xg.Model.Columns[cs].ReadOnly || xg.Model.Columns[cn].ReadOnly || !xg.Model.Columns[0].ReadOnly) { Console.WriteLine("[SUA370] LỖI: chỉ SL xuất / Ngày xuất được sửa"); Environment.ExitCode = 1; }
+                            var cv = xg.Model.Columns.ToList().FindIndex(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim() == "vi tri");   // 1.378: cột 0 nay là Ngày xuất
+                            Console.WriteLine($"[SUA370] sau khi tích: SL xuất ReadOnly={xg.Model.Columns[cs].ReadOnly}, Ngày xuất ReadOnly={xg.Model.Columns[cn].ReadOnly} (cột {cn}), Vị trí ReadOnly={xg.Model.Columns[cv].ReadOnly}");
+                            if (cn != 0) { Console.WriteLine("[XUAT378] LỖI: Ngày xuất chưa là cột đầu bảng Đã xuất"); Environment.ExitCode = 1; }
+                            if (xg.Model.Columns[cs].ReadOnly || xg.Model.Columns[cn].ReadOnly || !xg.Model.Columns[cv].ReadOnly) { Console.WriteLine("[SUA370] LỖI: chỉ SL xuất / Ngày xuất được sửa"); Environment.ExitCode = 1; }
                             var old = xg.Model.Get(0, cs); var nv = double.TryParse(old, out var ov) && ov > 1 ? (ov - 1).ToString() : old;
                             xg.Model.SetCells(new[] { (0, cs, nv) }); for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
                             var luu = main.PageHost.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Lưu"));
