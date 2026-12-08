@@ -236,4 +236,15 @@ public class EntryRulesTests
         s = CellColors.SetStyle(s, new[] { "c1" }, CellColors.Bold, false);
         Assert.Equal(8, CellColors.StyleFlags(s, "c1"));
     }
+
+    [Fact]
+    public void PageTotals_sums_counted_qty_and_net()   // 1.378: Danh sách trang › Số kiện · Tổng Net
+    {
+        var cols = new List<GridColumn> { new("a", "Mã hàng", 100), new("b", "Số lượng", 80, "number"), new("c", "Tổng Net(kg)", 80, "number"), new("d", "Số lượng còn lại", 80, "number"), new("e", "Tổng Net(kg) còn lại", 80, "number") };
+        var rows = new List<IReadOnlyList<string>> { new[] { "X", "10", "108", "2", "21.6" }, new[] { "Y", "1,500", "1,500.50", "", "" }, new[] { "", "", "", "", "" } };
+        var (k, n) = EntryRules.PageTotals(cols, rows);
+        Assert.Equal(1510, k); Assert.Equal(1608.5, n);
+        var (k2, n2) = EntryRules.PageTotals(new List<GridColumn> { new("a", "Ghi chú", 100) }, rows);
+        Assert.Null(k2); Assert.Null(n2);
+    }
 }

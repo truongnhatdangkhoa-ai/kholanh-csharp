@@ -635,6 +635,57 @@ public sealed class KiemKeService
         return rows.Count;
     }
 
+    // ---------- 1.378: lấy nhanh từ module Tồn kho An An / Tồn kho gửi (chép MỘT LẦN số gốc của file đã nạp ở module — vẫn là nguồn riêng như 1.256)
+
+    /// <summary>Thông tin file đang có ở module (chỉ đọc phần meta, nhanh): tên file, ngày dữ liệu, giờ nạp. Null = module chưa nạp.</summary>
+    public sealed record ModuleNguon(string File, string Date, DateTime? At);
+    public const string ModuleAnLabel = "module Tồn kho An An", ModuleGuiLabel = "module Tồn kho gửi";
+    public ModuleNguon? ModuleInfo(string src)
+    {
+        try
+        {
+            if (src == NguonAn)
+            {
+                if (TonKho.AnAnStore.ReadJsonCell(_src(), TonKho.AnAnStore.SMeta) is not JsonObject m || (m["headers"] as JsonArray)?.Count is not > 0) return null;
+                return new(S(m["fileName"]), S(m["dataDate"]), FromMs(m["importedAt"]));
+            }
+            if (src == NguonGui)
+            {
+                if (TonKhoGui.GuiStore.ReadJsonCell(_src(), TonKhoGui.GuiStore.SMeta) is not JsonObject m) return null;
+                return new("", S(m["dataDate"]), FromMs(m["importedAt"]));
+            }
+        }
+        catch { }
+        return null;
+    }
+    private static DateTime? FromMs(JsonNode? n) => n is JsonValue v && v.TryGetValue<double>(out var ms) && ms > 0 ? DateTimeOffset.FromUnixTimeMilliseconds((long)ms).LocalDateTime : null;
+    /// <summary>Tên "file" ghi vào nguồn khi lấy từ module — để nhận ra nguồn đang dùng có phải bản của module không.</summary>
+    public static string ModuleFileLabel(string src, ModuleNguon m) =>
+        (src == NguonAn ? ModuleAnLabel : ModuleGuiLabel) + (m.File.Length > 0 ? $" ({m.File})" : "");
+    /// <summary>Nguồn đang dùng đúng là bản hiện có ở module (cùng nhãn + cùng ngày dữ liệu)?</summary>
+    public bool SameAsModule(string src, ModuleNguon m) => src == NguonAn
+        ? StockFile == ModuleFileLabel(src, m) && StockDate == m.Date
+        : GuiFile == ModuleFileLabel(src, m) && GuiDate == m.Date;
+
+    /// <summary>Chép dữ liệu Tồn kho An An đang có ở module (dòng LoadData = số gốc của file, chưa trừ phiếu xuất) → nguồn An An của Kiểm kê, đi đúng đường nạp file.</summary>
+    public int LayTuModuleAn()
+    {
+        var m = ModuleInfo(NguonAn) ?? throw new BusinessException("Module Tồn kho An An chưa nạp file nào.");
+        var d = TonKho.AnAnStore.Load(_src());
+        if (d.Rows.Count == 0) throw new BusinessException("Module Tồn kho An An chưa có dòng dữ liệu nào.");
+        return LoadStockFile(d.Headers, d.Rows, ModuleFileLabel(NguonAn, m), m.Date);
+    }
+    /// <summary>Chép dữ liệu Tồn kho gửi đang có ở module (mọi dòng của file đã nạp, kể cả dòng đã trừ theo phiếu xuất) → nguồn kho gửi của Kiểm kê.</summary>
+    public int LayTuModuleGui()
+    {
+        var m = ModuleInfo(NguonGui) ?? throw new BusinessException("Module Tồn kho gửi chưa nạp file nào.");
+        var d = TonKhoGui.GuiStore.Load(_src());
+        var rows = d.Rows.Where(r => r.MaHang.Trim().Length > 0)
+            .Select(r => new KhoGui.Line { Ma = r.MaHang, Ten = r.TenHang, Lo = r.SoLo, Size = r.Size, Phieu = r.PhieuNhap, Ngay = r.NgayNhapKho, Kg = r.TrongLuong, Kien = r.SoKien }).ToList();
+        if (rows.Count == 0) throw new BusinessException("Module Tồn kho gửi chưa có dòng dữ liệu nào.");
+        return SaveGui(rows, ModuleFileLabel(NguonGui, m), m.Date);
+    }
+
     // ---------- ghép mã
 
     /// <summary>Mã trong file → khóa ghép (bỏ khoảng trắng, tiền tố TPC-, viết hoa).</summary>

@@ -84,6 +84,7 @@ public sealed partial class KiemKeView
         }
         // thanh công cụ của nguồn đang chọn
         var name = KiemKeService.TenNguon(_nSrc);
+        var mod = _nSrc == KiemKeService.NguonKt ? null : Svc.ModuleInfo(_nSrc);   // 1.378: file đang có ở module Tồn kho An An / Tồn kho gửi
         _nBar.Children.Clear();
         if (_edit && !Svc.Locked)
         {
@@ -94,7 +95,12 @@ public sealed partial class KiemKeView
             }
             else
             {
-                _nBar.Children.Add(Btn($"📂 Nạp file {name}…", async () => await NguonFile(), primary: true));
+                // 1.378: lấy nhanh từ module (chép một lần số gốc của file đã nạp ở module) — nút chính; module chưa nạp thì mờ
+                var lay = Btn($"⚡ Lấy từ {name}", async () => await NguonModule(), primary: true,
+                    tip: $"Chép dữ liệu file đang có ở module {name} vào nguồn này (không cần chọn file). Là bản chép một lần — module nạp file mới thì bấm lại.");
+                lay.IsEnabled = mod is not null;
+                _nBar.Children.Add(lay);
+                _nBar.Children.Add(Btn($"📂 Nạp file…", async () => await NguonFile(), tip: $"Chọn file {name} trên máy"));
                 _nBar.Children.Add(Btn("📋 Dán từ Excel", async () => await NguonPaste(), tip: "Chép bảng trong Excel (kể cả dòng tiêu đề) rồi bấm — đọc như nạp file"));
             }
             if (Svc.CanUndo(_nSrc)) _nBar.Children.Add(Btn("↶ Hoàn tác lần nạp", async () => { if (await Ui.Confirm(this, $"Đưa nguồn «{name}» về bản trước lần nạp / lưu gần nhất? (Bấm lại = làm lại.)", "Hoàn tác lần nạp", "Hoàn tác")) { var s = _nSrc; await Act(() => Svc.UndoNguon(s), "Đã hoàn tác lần nạp " + name); } }));
@@ -108,6 +114,12 @@ public sealed partial class KiemKeView
             KiemKeService.NguonKt => Svc.KtRows.Count > 0 ? $"{Svc.KtInfo} · {Svc.Kt.N:#,0} dòng / {Svc.Kt.Map.Count:#,0} mã" + (_ktDirty ? " — có thay đổi chưa lưu" : "") : "Chưa có số kế toán — nạp file hoặc dán từ Excel vào bảng (Mã hàng, Tên hàng, Trọng lượng, Số lượng, Net).",
             _ => Svc.GuiInfo + (Svc.GuiRows.Count > 0 ? $" · tính được {Kg(Svc.Gui.KgAll)} kg / {Svc.Gui.Map.Count:#,0} mã" + (Svc.Gui.Bad.Count > 0 ? $" · {Svc.Gui.Bad.Count} dòng ({Kg(Svc.Gui.KgBad)} kg) chưa ghép mã — không tính" : "") + " · cộng vào đối chiếu Kế toán (Tổng = kiểm kê + kho gửi)" : ""),
         };
+        if (mod is not null)   // 1.378: file đang có ở module — để biết trước khi bấm «Lấy từ …»
+            _nMeta.Text += $"\nỞ {(_nSrc == KiemKeService.NguonAn ? KiemKeService.ModuleAnLabel : KiemKeService.ModuleGuiLabel)}: "
+                + (mod.File.Length > 0 ? "file " + mod.File + " · " : "") + (mod.Date.Length > 0 ? "dữ liệu ngày " + mod.Date : "chưa rõ ngày dữ liệu")
+                + (mod.At is { } at ? " · nạp " + at.ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) : "")
+                + (Svc.SameAsModule(_nSrc, mod) ? " — đang dùng bản này" : " — khác bản đang dùng, bấm «⚡ Lấy từ …» để chép");
+        else if (_nSrc != KiemKeService.NguonKt) _nMeta.Text += $"\n{(_nSrc == KiemKeService.NguonAn ? "Module Tồn kho An An" : "Module Tồn kho gửi")} chưa nạp file — nút «⚡ Lấy từ …» chưa dùng được.";
         // số mã theo trạng thái
         _nItems = Svc.GhepList(_nSrc);
         _nPills.Children.Clear();
@@ -202,6 +214,16 @@ public sealed partial class KiemKeView
             FileTypeFilter = new[] { new Avalonia.Platform.Storage.FilePickerFileType("Excel / CSV") { Patterns = new[] { "*.xlsx", "*.xlsm", "*.xls", "*.csv" } } },
         });
         return files.Select(f => Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(f)).FirstOrDefault(p => p is not null);
+    }
+
+    /// <summary>1.378: «⚡ Lấy từ Tồn kho An An / Tồn kho gửi» — chép số gốc của file đang có ở module (đi đúng đường nạp file: phân loại, ghép mã, giữ bản trước để hoàn tác).</summary>
+    private async Task NguonModule()
+    {
+        var src = _nSrc; var name = KiemKeService.TenNguon(src);
+        if (Svc.ModuleInfo(src) is not { } m) { await Ui.Message(this, $"Module {name} chưa nạp file nào.", "Lấy dữ liệu"); return; }
+        var cur = src == KiemKeService.NguonAn ? Svc.StockSnap.Count : Svc.GuiRows.Count;
+        if (cur > 0 && !await Ui.Confirm(this, $"Thay nguồn «{name}» đang có ({cur:#,0} dòng) bằng dữ liệu ở module {name}" + (m.Date.Length > 0 ? $" (dữ liệu ngày {m.Date})" : "") + "?\nBản đang có được giữ để «Hoàn tác lần nạp».", "Lấy dữ liệu", "Lấy")) return;
+        await Act(() => { if (src == KiemKeService.NguonAn) Svc.LayTuModuleAn(); else Svc.LayTuModuleGui(); }, $"Đã lấy dữ liệu từ module {name}");
     }
 
     private async Task NguonFile()
