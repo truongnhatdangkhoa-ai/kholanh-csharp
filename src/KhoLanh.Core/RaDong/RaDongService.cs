@@ -403,17 +403,24 @@ public sealed class RaDongService
         return sb.ToString();
     }
 
-    /// <summary>Đọc file Excel báo cáo kho (sheet đầu): tự tìm dòng tiêu đề có cột "Mã hàng", bỏ tiền tố "TPC-", chỉ giữ dòng có mã đúng 21 ký tự.</summary>
-    public static Data ReadExcel(string path)
+    /// <summary>
+    /// Đọc file Excel báo cáo kho (sheet đầu): tự tìm dòng tiêu đề có cột "Mã hàng", bỏ tiền tố "TPC-", chỉ giữ dòng có mã đúng 21 ký tự.
+    /// 1.378: tiêu đề mang tên đồng nghĩa / tên gọi khác đã nhớ (<paramref name="alias"/>, xem <see cref="DocFile"/>) được đổi về tên chuẩn
+    /// (Mã hàng · Ngày chứng từ · Net) — các bước sau không phải đoán cột. Không thấy dòng tiêu đề → <see cref="TonKho.CotThieuException"/> kèm tiêu đề để chọn cột.
+    /// </summary>
+    public static Data ReadExcel(string path, IReadOnlyDictionary<string, List<string>>? alias = null)
     {
         byte[] bytes;
-        try { bytes = File.ReadAllBytes(path); }
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var ms0 = new MemoryStream(); fs.CopyTo(ms0); bytes = ms0.ToArray();
+        }
         catch (Exception e) { throw new BusinessException("Không đọc được file: " + e.Message); }
         List<List<JsonNode?>> rows2D;
         try
         {
-            using var ms = new MemoryStream(bytes);
-            using var wb = new XLWorkbook(ms);
+            using var wb = TonKho.WorkbookIo.OpenXlsx(bytes);
             var ws = wb.Worksheets.First();
             var used = ws.RangeUsed();
             rows2D = new();
@@ -439,12 +446,21 @@ public sealed class RaDongService
                 }
             }
         }
-        catch (Exception e) { throw new BusinessException("Không đọc được file Excel. Vui lòng kiểm tra lại định dạng file. (" + e.Message + ")"); }
+        catch (Exception e) { throw new BusinessException("Không đọc được file Excel (chỉ nhận .xlsx / .xlsm). Vui lòng kiểm tra lại định dạng file. (" + e.Message + ")"); }
         if (rows2D.Count == 0) throw new BusinessException("File Excel không có dữ liệu.");
-        var headerIdx = 0;
+        static List<string> Heads(List<JsonNode?> row) => row.Select((h, i) => S(h).Trim() is { Length: > 0 } t ? t : $"Cột {i + 1}").ToList();
+        var headerIdx = -1;
         for (var i = 0; i < Math.Min(rows2D.Count, 20); i++)
-            if (rows2D[i].Any(c => IsCodeHeader(S(c)))) { headerIdx = i; break; }
-        var headers = rows2D[headerIdx].Select((h, i) => S(h).Trim() is { Length: > 0 } t ? t : $"Cột {i + 1}").ToList();
+            if (RaDongCot.LaDongTieuDe(rows2D[i].Select(c => S(c)), alias)) { headerIdx = i; break; }
+        if (headerIdx < 0)
+        {
+            // dòng có nhiều ô chữ nhất trong 20 dòng đầu = tiêu đề "đoán" để người dùng chọn cột Mã hàng
+            var best = Enumerable.Range(0, Math.Min(rows2D.Count, 20)).OrderByDescending(i => rows2D[i].Count(c => S(c).Trim().Length > 0 && Num(c) is null)).First();
+            throw new TonKho.CotThieuException($"Không thấy dòng tiêu đề có cột “Mã hàng” trong 20 dòng đầu của file “{Path.GetFileName(path)}”. Chọn cột nào trong file là Mã hàng rồi nạp lại.",
+                Heads(rows2D[best]).Where(h => !h.StartsWith("Cột ")).ToList());
+        }
+        var headers = Heads(rows2D[headerIdx]);
+        RaDongCot.ChuanHoa(headers, alias);
         var codeCol = TongHopService.FindCodeColumn(headers);
         var d = new Data { Headers = headers, CodeCol = codeCol, FileName = Path.GetFileName(path), FileHash = Fingerprint(bytes), FileSize = bytes.Length };
         foreach (var r in rows2D.Skip(headerIdx + 1))
@@ -458,8 +474,38 @@ public sealed class RaDongService
             d.Rows.Add(o);
         }
         if (d.Rows.Count == 0)
-            throw new BusinessException($"Không tìm thấy dòng nào có Mã hàng hợp lệ (đúng {TongHopService.CodeLength} ký tự sau khi bỏ tiền tố \"{CodePrefix}\") trong file Excel.");
+            throw new TonKho.CotThieuException($"Không tìm thấy dòng nào có Mã hàng hợp lệ (đúng {TongHopService.CodeLength} ký tự sau khi bỏ tiền tố \"{CodePrefix}\") ở cột “{codeCol}”. " +
+                "Nếu cột mã hàng của file mang tên khác, chọn đúng cột rồi nạp lại.",
+                // đã có cột tên đúng "Mã hàng" (mà không có mã hợp lệ) → chọn cột khác cũng không đổi được, chỉ báo lỗi
+                headers.Any(h => TonKho.MauFile.Key(h) == TonKho.MauFile.Key(RaDongCot.Ma)) ? new() : headers.Where(h => !h.StartsWith("Cột ")).ToList());
         return d;
+    }
+
+    /// <summary>Đọc file với tên gọi khác đã nhớ của module (sheet NapAlias, mọi máy dùng chung).</summary>
+    public Data DocFile(string path)
+    {
+        Dictionary<string, List<string>> al;
+        try { al = TonKho.CotNap.Doc(_src(), Db); } catch { al = new(); }
+        return ReadExcel(path, al);
+    }
+
+    /// <summary>Tóm tắt "Cột đã nhận" + cột cần chọn + kiểm số — cho hộp xem trước khi nạp.</summary>
+    public sealed record XemTruoc(List<(string Ten, string Cot)> Nhan, List<TonKho.MauFile.Cot> CanChon, List<string> CanhBao);
+
+    public XemTruoc XemTruocFile(Data d)
+    {
+        var g = Compute(d, noEdits: true);
+        var sl = SlColOf(d.Headers.Where(h => h != d.CodeCol).ToList(), g.NetCol);
+        var autoNet = g.NetCol.Length > 0 && !d.Headers.Contains(g.NetCol);
+        var nhan = new List<(string, string)>
+        {
+            ("Mã hàng", d.CodeCol),
+            ("Ngày", g.HasDate ? g.DateCol : "(không có — sẽ hỏi ngày khi lưu)"),
+            ("Số lượng", sl.Length > 0 ? sl : "(không có)"),
+            ("Trọng lượng", g.WeightCol.Length > 0 ? g.WeightCol : "(không có)"),
+            ("Net (kg)", g.NetCol.Length == 0 ? "(CHƯA NHẬN ĐƯỢC)" : autoNet ? $"tự tính = {sl} × {g.WeightCol}" : g.NetCol),
+        };
+        return new XemTruoc(nhan, RaDongCot.CanChon(d, g), RaDongCot.KiemSo(d, g, sl));
     }
 
     /// <summary>Nạp file vào Bảng 1 (thay dữ liệu cũ, bỏ số sửa tay cũ) + học nhãn Size + lưu.</summary>
@@ -553,7 +599,7 @@ public sealed class RaDongService
     {
         var src = data ?? Bang1;
         var headers = src.Headers;
-        var res = new Groups { DateCol = TongHopService.FindDateColumn(headers) };
+        var res = new Groups { DateCol = RaDongCot.FindNgay(headers) };
         res.WeightCol = headers.FirstOrDefault(h => Norm(h).Contains("trong luong")) ?? "";
         var caCol = headers.FirstOrDefault(h => Norm(h) == "ca") ?? "";
         res.HasDate = res.DateCol.Length > 0;
@@ -699,7 +745,7 @@ public sealed class RaDongService
         RequireWrite();
         var set = keys.ToHashSet();
         if (set.Count == 0) return 0;
-        var dc = TongHopService.FindDateColumn(Bang1.Headers);
+        var dc = RaDongCot.FindNgay(Bang1.Headers);
         PushUndo($"Xóa {set.Count} nhóm");
         var before = Bang1.Rows.Count;
         Bang1.Rows = Bang1.Rows.Where(r => !set.Contains(GroupKey(r, dc.Length > 0, dc))).ToList();
@@ -727,7 +773,7 @@ public sealed class RaDongService
         {
             v = Num(value) is { } n ? JsonValue.Create(n) : throw new BusinessException($"\"{value}\" không phải số.");
         }
-        else if (col == TongHopService.FindDateColumn(Bang1.Headers))
+        else if (col == RaDongCot.FindNgay(Bang1.Headers))
         {
             if (!Regex.IsMatch(TongHopService.FormatDate(JsonValue.Create(value)), @"^\d{2}/\d{2}/\d{4}$")) throw new BusinessException("Ngày phải dạng dd/mm/yyyy.");
         }
@@ -810,8 +856,11 @@ public sealed class RaDongService
     public SortedDictionary<string, List<DayRow>> DaysFrom(Data? data = null)
     {
         var g = Compute(data);
-        var netCol = g.NetCol.Length > 0 ? g.NetCol : g.NumericCols.FirstOrDefault(c => Norm(c) == "net") ?? g.NumericCols.FirstOrDefault() ?? "";
-        if (netCol.Length == 0) throw new BusinessException("Không tìm thấy cột \"Net\" (hoặc cột số nào) trong dữ liệu đã nạp.");
+        // 1.378: KHÔNG còn lấy "cột số đầu tiên" làm Net khi không thấy cột Net (từng lưu sai số im lặng khi file đổi tên cột Net).
+        var netCol = g.NetCol;
+        if (netCol.Length == 0)
+            throw new BusinessException("Không nhận ra cột Net (kg) trong file" + (g.NumericCols.Count > 0 ? $" (các cột số: {string.Join(", ", g.NumericCols.Select(c => "“" + c + "”"))})" : "") +
+                ". Bấm “Nạp file Excel…” / “Nạp file cập nhật…” và chọn cột Net ở bước xem trước (app nhớ cho các lần sau).");
         var slCol = SlColOf(g.NumericCols, netCol);
         var days = new SortedDictionary<string, List<DayRow>>(StringComparer.Ordinal);
         foreach (var k in g.Order)

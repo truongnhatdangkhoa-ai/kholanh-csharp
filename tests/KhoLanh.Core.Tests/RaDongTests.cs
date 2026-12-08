@@ -214,4 +214,77 @@ public class RaDongTests : IDisposable
         Assert.False(rd.CanEdit);
         Assert.Throws<BusinessException>(() => rd.AddRow("2026-11-01", "A", "1", "", "1"));
     }
+    // ------------------------------------------------------------------ 1.378: file đổi tên / đổi thứ tự cột
+
+    /// <summary>File tùy ý tiêu đề: mỗi dòng = (ngày, mã, giá trị theo thứ tự tiêu đề còn lại).</summary>
+    private string MakeCustom(string name, string[] heads, params object[][] rows)
+    {
+        var path = Path.Combine(_dir, name);
+        using var wb = new XLWorkbook();
+        var ws = wb.AddWorksheet("Sheet1");
+        for (var i = 0; i < heads.Length; i++) ws.Cell(2, i + 1).Value = heads[i];
+        for (var r = 0; r < rows.Length; r++)
+            for (var c = 0; c < rows[r].Length; c++)
+                ws.Cell(r + 3, c + 1).Value = rows[r][c] switch { DateTime t => t, double d => d, int n => n, var o => o?.ToString() ?? "" };
+        wb.SaveAs(path);
+        return path;
+    }
+
+    [Fact]
+    public void Net_doi_ten_dong_nghia_van_nhan_dung_cot()
+    {
+        var rd = _s.RaDong; rd.Load();
+        // "Net (kg)" đứng SAU cột số "Số kiện" — trước 1.378 không có cột tên "Net" nên app lấy cột số đầu tiên làm Net
+        var path = MakeCustom("n.xlsx", new[] { "Mã hàng", "Ngày chứng từ", "Số kiện", "Net (kg)" },
+            new object[] { "TPC-" + A, D1, 10, 108.0 }, new object[] { C, D1, 3, 36.0 });
+        var d = rd.DocFile(path);
+        Assert.Contains("Net", d.Headers);
+        var days = rd.DaysFrom(d);
+        Assert.Equal(144, days["2026-11-01"].Sum(x => x.Net), 6);
+        Assert.Empty(rd.XemTruocFile(d).CanChon);
+    }
+
+    [Fact]
+    public void Net_ten_la_khong_doan_ma_hoi_roi_nho()
+    {
+        var rd = _s.RaDong; rd.Load();
+        var path = MakeCustom("k.xlsx", new[] { "Mã hàng", "Ngày chứng từ", "Số kiện", "KG xuất" },
+            new object[] { A, D1, 10, 108.0 });
+        var d = rd.DocFile(path);
+        var x = rd.XemTruocFile(d);
+        Assert.Contains(x.CanChon, c => c.Label == RaDongCot.Net);
+        var ex = Assert.Throws<BusinessException>(() => rd.DaysFrom(d));   // không còn lấy "Số kiện" (cột số đầu tiên) làm Net
+        Assert.Contains("Net", ex.Message);
+        KhoLanh.Core.TonKho.CotNap.Them(_s.Lan, RaDongService.Db, RaDongCot.Net, "KG xuất");
+        var d2 = rd.DocFile(path);
+        Assert.Equal(108, rd.DaysFrom(d2)["2026-11-01"].Single().Net, 6);
+    }
+
+    [Fact]
+    public void Cot_ngay_theo_ten_khong_theo_thu_tu()
+    {
+        var rd = _s.RaDong; rd.Load();
+        // "Ngày SX" đứng TRƯỚC "Ngày chứng từ" — trước 1.378 app gộp theo Ngày SX
+        var path = MakeCustom("d.xlsx", new[] { "Mã hàng", "Ngày SX", "Ngày chứng từ", "Net" },
+            new object[] { A, new DateTime(2026, 10, 1), D2, 50.0 });
+        var g = rd.Compute(rd.DocFile(path), noEdits: true);
+        Assert.Equal("Ngày chứng từ", g.DateCol);
+        Assert.Contains("2026-11-02", rd.DaysFrom(rd.DocFile(path)).Keys);
+
+        // chỉ có ngày phụ → không tự lấy, hỏi người dùng
+        var p2 = MakeCustom("d2.xlsx", new[] { "Mã hàng", "Ngày SX", "Hạn sử dụng (ngày)", "Net" }, new object[] { A, D1, D2, 50.0 });
+        var d2 = rd.DocFile(p2);
+        Assert.False(rd.Compute(d2, noEdits: true).HasDate);
+        Assert.Contains(rd.XemTruocFile(d2).CanChon, c => c.Label == RaDongCot.Ngay);
+    }
+
+    [Fact]
+    public void Khong_thay_tieu_de_ma_hang_bao_ro_kem_cot()
+    {
+        var path = MakeCustom("m.xlsx", new[] { "Item", "Ngày", "Net" }, new object[] { A, D1, 5.0 });
+        var ex = Assert.Throws<KhoLanh.Core.TonKho.CotThieuException>(() => RaDongService.ReadExcel(path));
+        Assert.Contains("Item", ex.Headers);
+        var al = new Dictionary<string, List<string>> { [KhoLanh.Core.TonKho.MauFile.Key(RaDongCot.Ma)] = new() { "Item" } };
+        Assert.Single(RaDongService.ReadExcel(path, al).Rows);
+    }
 }

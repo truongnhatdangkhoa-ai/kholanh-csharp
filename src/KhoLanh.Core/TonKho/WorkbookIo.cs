@@ -16,4 +16,7 @@ public static class WorkbookIo
         ms.Position = 0;
         return new XLWorkbook(ms);
     }
+
+    /// <summary>Mở từ nội dung file đã đọc sẵn (khi cần cả bytes để lấy vân tay file).</summary>
+    public static XLWorkbook OpenXlsx(byte[] bytes) => new(new MemoryStream(bytes, writable: false));
 }

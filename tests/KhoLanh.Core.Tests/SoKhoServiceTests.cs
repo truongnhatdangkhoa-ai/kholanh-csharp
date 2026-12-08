@@ -107,4 +107,52 @@ public class SoKhoServiceTests : IDisposable
         Assert.Equal(26, Stock(Sk.Lines, null).Single().Sl);
         Assert.DoesNotContain(Sk.Lines, l => l.Loai == "dieuchinh");
     }
+    // ------------------------------------------------------------------ 1.378: file đổi tên cột / loại lạ
+
+    private string SkFile(string name, string[] h, params object[][] rows)
+    {
+        var path = Path.Combine(_dir, name);
+        using var wb = new XLWorkbook();
+        var ws = wb.AddWorksheet("S");
+        for (var i = 0; i < h.Length; i++) ws.Cell(1, i + 1).Value = h[i];
+        for (var r = 0; r < rows.Length; r++)
+            for (var c = 0; c < rows[r].Length; c++)
+                ws.Cell(r + 2, c + 1).Value = rows[r][c] switch { double d => d, int n => n, var o => o?.ToString() ?? "" };
+        wb.SaveAs(path);
+        return path;
+    }
+
+    [Fact]
+    public void Nap_Excel_ten_cot_dong_nghia_va_loai_la_bao_loi()
+    {
+        Sk.Load();
+        var path = SkFile("dn.xlsx", new[] { "Ngày CT", "Loại phiếu", "Vị trí", "Mã hàng (Code)", "Số lượng (kiện)", "Tổng Net", "Người nhận" },
+            new object[] { "01/11/2026", "Nhập", "A1", "BOT-01", 10, 250.0, "An" },
+            new object[] { "02/11/2026", "Xuất bán", "A1", "BOT-01", 2, 50.0, "Bình" });
+        var d = Sk.DocFile(path, "nhap");
+        Assert.Contains(d.Nhan, x => x.Label == "Mã hàng" && x.Header == "Mã hàng (Code)");
+        Assert.Contains(d.Nhan, x => x.Label == "Số lượng");
+        Assert.Contains(d.Nhan, x => x.Label == "Tổng (kg)");
+        Assert.Equal(new[] { "Người nhận" }, d.BoQua);
+        Assert.Equal(1, d.LoaiLa["Xuất bán"]);
+        var loi = Assert.Single(d.Loi(Sk));
+        Assert.Equal(3, loi.Row);   // dòng Excel 3
+        var ex = Assert.Throws<BusinessException>(() => Sk.ImportDoc(d));
+        Assert.Contains("dòng Excel 3", ex.Message);
+        Assert.Empty(Sk.Lines);     // không nạp gì — trước 1.378 dòng "Xuất bán" thành NHẬP
+    }
+
+    [Fact]
+    public void Nap_Excel_thieu_cot_ngay_hoi_roi_nho()
+    {
+        Sk.Load();
+        var path = SkFile("ng.xlsx", new[] { "Thời điểm", "Mã hàng", "Số lượng" }, new object[] { "03/11/2026", "BOT-02", 5 });
+        var ex = Assert.Throws<KhoLanh.Core.TonKho.CotThieuException>(() => Sk.DocFile(path, "nhap"));
+        Assert.Contains("Thời điểm", ex.Headers);
+        Assert.Equal(new[] { "Ngày" }, SoKhoService.CotThieu(ex.Headers).Select(c => c.Label));
+        KhoLanh.Core.TonKho.CotNap.Them(_s.Lan, SoKhoCore.Db, "Ngày", "Thời điểm");
+        var c = Sk.ImportExcel(path, "nhap");
+        Assert.Equal(1, c.Added);
+        Assert.Equal("2026-11-03", Sk.Lines.Single().Ngay);
+    }
 }
