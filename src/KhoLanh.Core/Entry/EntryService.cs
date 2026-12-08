@@ -694,7 +694,7 @@ public sealed partial class EntryService
     public List<Aggregated> AggregateByTemplate(Func<PageInfo, bool>? only = null)
     {
         Require(Perm.View);
-        var pages = Pages(false).Where(p => only is null || only(p)).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ToList();
+        var pages = Pages(false).Where(p => only is null || only(p)).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ThenBy(p => p.Id.Length).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
         var live = pages.Select(p => p.Id).ToHashSet();
         var choRaw = ChoRaw();
         var result = new List<Aggregated>();
@@ -783,7 +783,7 @@ public sealed partial class EntryService
     {
         Require(Perm.View);
         var res = new List<XuatKk.Row>();
-        foreach (var p in Pages(false).Where(p => only is null || only(p)).OrderBy(p => p.CreatedAt, StringComparer.Ordinal))
+        foreach (var p in Pages(false).Where(p => only is null || only(p)).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ThenBy(p => p.Id.Length).ThenBy(p => p.Id, StringComparer.Ordinal))
         {
             var cols = p.Columns;
             if (EntryRules.XuatQtyCol(cols) < 0 || XuatKk.MaCol(cols) < 0) continue;
