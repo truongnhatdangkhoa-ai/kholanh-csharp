@@ -42,8 +42,9 @@ public sealed partial class DoiChieuView
         _xkUndoBtn = Btn("↶ Hoàn tác tên hàng", () => XkUndo(), tip: "Trả lại tên hàng như trong file gốc"); _xkUndoBtn.IsVisible = false;
         _xkSave = Btn("📤 Xuất file rút gọn (.xlsx)", async () => await XkSave()); _xkSave.IsEnabled = false;
         _xkMove = Btn("⇥ Chuyển sang file xuất…", async () => await XkChuyen(), tip: "Tích các mã (hoặc chọn 1 dòng) rồi chuyển sang file Xuất thay thùng / Xuất rã đông: ghi vào file Excel Kho (kèm chữ “Xuất kiểm” ở cột Ghi chú), không đối chiếu với Xưởng."); _xkMove.IsEnabled = false;
-        var bar = new WrapPanel { ItemSpacing = 6, LineSpacing = 4, Margin = new Thickness(0, 8, 0, 6) };
-        bar.Children.Add(pick); bar.Children.Add(_xkMove); bar.Children.Add(_xkTen); bar.Children.Add(_xkUndoBtn); bar.Children.Add(_xkSave);
+        var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
+        bar.Children.Add(pick); bar.Children.Add(_xkMove); bar.Children.Add(ToolRow.Gap());
+        bar.Children.Add(ToolRow.More(_xkTen)); bar.Children.Add(ToolRow.More(_xkUndoBtn)); bar.Children.Add(ToolRow.More(_xkSave));
         var hint = new TextBlock
         {
             Text = "Chọn file GỐC của phần mềm kho (báo cáo “Nhập xuất chi tiết”, .xlsx / .xlsm). App lấy riêng các dòng Xuất kiểm hàng, gộp theo Ngày + Mã hàng thành danh sách rút gọn (Ngày · Mã hàng · Tên hàng · TLg Net · Số lượng tồn · Net · SIZE · Hợp đồng). Không ghi vào file gốc hay hai file Xuất thay thùng / Xuất rã đông.",
