@@ -1063,11 +1063,11 @@ public sealed class DoiChieuService
 
     public sealed class Goc
     {
-        public string FileName = ""; public int NRows; public Split Split = new(); public GocPlan Plan = new();
+        public string FileName = ""; public int NRows; public Split Split = new(); public GocPlan Plan = new(); public int SlotOnly;   // 0 = file tổng (tách theo Loại chứng từ) · 1 / 2 = nạp riêng một loại
         public List<string> Wrong = new(); public string LinkedMonth = ""; public Month GocMonth = new();
     }
     /// <summary>Đọc file gốc, tách theo Loại chứng từ, so với TỔNG hai file đã liên kết theo (ngày, mã). Chưa ghi gì.</summary>
-    public Goc ReadGoc(string path)
+    public Goc ReadGoc(string path, int slotOnly = 0)
     {
         RequireEdit();
         if (!IsLinked(P1) || !IsLinked(P2)) throw new BusinessException("Cần liên kết file Excel của cả Xuất thay thùng và Xuất rã đông — nạp file gốc sẽ cập nhật vào hai file đó.");
@@ -1076,7 +1076,16 @@ public sealed class DoiChieuService
         var name = book.Names.FirstOrDefault(n => ParseSheet(book.Aoa[n]).Ok)
             ?? throw new BusinessException("Không nhận ra cột trong file này (cần Ngày chứng từ, Mã hàng, Số lượng, Net, Loại chứng từ).");
         var res = ParseSheet(book.Aoa[name]); var sp = SplitByLoai(res.Rows);
-        if (sp.Thay.Count == 0 && sp.RaDong.Count == 0)
+        if (slotOnly is 1 or 2)
+        {
+            // 1.374: nạp riêng một loại — không cần cột Loại chứng từ; dòng ghi loại KHÁC (vd file Xuất xả đưa nhầm vào ô Xuất thay thùng) bị bỏ qua
+            var want = slotOnly == 1 ? "thay" : "radong";
+            var keep = res.Rows.Where(r => r.Loai.Length == 0 || SlotOfLoai(r.Loai) == want).ToList();
+            sp = new Split { Khac = sp.Khac, KhongLoai = 0 };
+            if (slotOnly == 1) sp.Thay = keep; else sp.RaDong = keep;
+            if (keep.Count == 0) throw new BusinessException($"File này chỉ có loại khác, không có dòng {(slotOnly == 1 ? "Xuất thay bao bì" : "Xuất xả")}. Chưa ghi gì vào hai file Excel.");
+        }
+        else if (sp.Thay.Count == 0 && sp.RaDong.Count == 0)
             throw new BusinessException(res.Rows.Count > 0 && sp.KhongLoai == res.Rows.Count
                 ? "File này không có cột “Loại chứng từ” (hoặc dòng tiêu đề nhóm “Xuất thay bao bì / Xuất xả”) nên app không biết dòng nào thuộc kho nào. Chưa ghi gì vào hai file Excel."
                 : "Trong file không có dòng “Xuất thay bao bì” hay “Xuất xả”. Chưa ghi gì vào hai file Excel.");
@@ -1088,15 +1097,23 @@ public sealed class DoiChieuService
         var guard = MonthGuard(plan, lm.Month);
         if (guard.All)
             throw new BusinessException($"Nạp nhầm file — file gốc “{Path.GetFileName(path)}” là dữ liệu {MonthLabel(gocMo.Value)} ({MonthsTxt(gocMo)}), còn hai file đã liên kết là {MonthLabel(lm.Month)}.\n\nMỗi tháng dùng một file riêng nên app không nạp để khỏi ghi nhầm. Chưa ghi gì vào hai file Excel.");
-        return new Goc { FileName = Path.GetFileName(path), NRows = res.Rows.Count, Split = sp, Plan = plan, Wrong = guard.Wrong, LinkedMonth = lm.Month, GocMonth = gocMo };
+        return new Goc { FileName = Path.GetFileName(path), NRows = res.Rows.Count, Split = sp, Plan = plan, SlotOnly = slotOnly, Wrong = guard.Wrong, LinkedMonth = lm.Month, GocMonth = gocMo };
     }
-    public ApplyResult ApplyGoc(Goc g, bool replace)
+    /// <summary>Ghi các ô (ngày, loại) đã chọn. Ô «mới» → thêm dòng; ô «khác số» → chỉnh theo file. Loại vắng trong file không bao giờ bị đụng; xóa mã file gốc không còn chỉ khi <paramref name="allowDelete"/>.</summary>
+    public ApplyResult ApplyGoc(Goc g, IEnumerable<(string Ngay, int Slot)> picks, bool allowDelete)
     {
-        var days = g.Plan.Days.Where(d => d.State == (replace ? "khac" : "moi")).ToList();
-        if (days.Count == 0) throw new BusinessException(replace ? "Không có ngày nào khác số." : "Không có ngày mới để nạp.");
-        var ops = days.SelectMany(d => replace ? d.ReplaceOps : d.AddOps).Select(o => o.Clone()).ToList();
-        var desc = $"Nạp file gốc “{g.FileName}”: " + (replace ? "thay bằng số mới " : "thêm ") + days.Count + (replace ? " ngày (" : " ngày mới (") + string.Join(", ", days.Select(d => Dmy(d.Ngay))) + ")";
-        return ApplyOps(ops, desc);
+        var cells = new List<(GocDay d, GocCell c)>();
+        foreach (var (ngay, slot) in picks.Distinct())
+        {
+            var d = g.Plan.Days.FirstOrDefault(x => x.Ngay == ngay && !x.Sai); if (d is null) continue;
+            var c = d.Of(slot); if (c.Actionable) cells.Add((d, c));
+        }
+        var ops = new List<Op>();
+        foreach (var (_, c) in cells) { ops.AddRange(c.State == "moi" ? c.AddOps : c.ReplaceOps.Concat(allowDelete ? c.MissOps : new())); }
+        if (ops.Count == 0) throw new BusinessException("Không có ô nào cần ghi (ô chỉ thừa mã so với file gốc thì phải bật «cho phép xóa»).");
+        var desc = $"Nạp file gốc “{g.FileName}”: " + string.Join(", ", cells.Where(x => (x.c.State == "moi" ? x.c.AddOps : x.c.ReplaceOps).Count > 0 || (allowDelete && x.c.MissOps.Count > 0))
+            .Select(x => Dmy(x.d.Ngay) + (x.c.Slot == 1 ? " thay thùng" : " rã đông") + (x.c.State == "moi" ? " (mới)" : " (thay số)")));
+        return ApplyOps(ops.Select(o => o.Clone()).ToList(), desc);
     }
 
     // ------------------------------------------------------------------ dùng cho Báo cáo rã đông
