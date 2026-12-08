@@ -3,7 +3,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>13.0</LangVersion>
-    <Version>1.379.0</Version>
+    <Version>1.380.0</Version>
     <Company>Kho Lạnh</Company>
     <Product>Kho Lạnh C#</Product>
   </PropertyGroup>

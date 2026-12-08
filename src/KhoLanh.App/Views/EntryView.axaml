@@ -15,6 +15,7 @@
             <Button x:Name="HoanXuatButton" Content="↩ Hoàn xuất…" Click="OnHoanXuat" IsVisible="False" ToolTip.Tip="Dòng đã xuất (Số lượng xuất &gt; 0) bị khóa. Chọn dòng mờ rồi bấm để xóa Số lượng xuất + Ngày xuất và mở khóa (có lý do, ghi nhật ký)"/>
             <Button x:Name="TachButton" Content="⇲ Tách phần còn lại" Click="OnTachConLai" IsVisible="False" ToolTip.Tip="Dòng đã xuất MỘT PHẦN từ trước (còn hàng mà đang khóa): chọn dòng mờ rồi bấm để tách — dòng giữ phần đã xuất, dòng mới ngay dưới là phần còn lại (mở)"/>
             <Button x:Name="GopButton" Content="⇱ Gộp lại" Click="OnGopTach" IsVisible="False" ToolTip.Tip="Gộp dòng «còn lại» (chưa xuất) vào dòng đã xuất ngay trên nó (cùng Vị trí + Mã hàng) — hoàn lại việc tách"/>
+            <Button x:Name="SoDoButton" Content="Chọn vị trí trên sơ đồ (F4)" IsVisible="False" ToolTip.Tip="Mở sơ đồ kho (1 dãy: tầng × khoang): bấm ô để điền Vị trí vào dòng đang chọn (kèm hàng theo sổ nếu muốn), hoặc chọn nhiều ô / cả dãy để thêm dòng"/>
             <StackPanel Orientation="Horizontal" Spacing="2" x:Name="FormatBar">
                 <ToggleButton x:Name="BoldBtn" Content="B" FontWeight="Bold" Padding="9,0" MinWidth="0" ToolTip.Tip="In đậm (Ctrl+B)"/>
                 <ToggleButton x:Name="ItalicBtn" Content="I" FontStyle="Italic" Padding="9,0" MinWidth="0" ToolTip.Tip="In nghiêng (Ctrl+I)"/>

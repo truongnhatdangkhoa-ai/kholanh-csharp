@@ -126,7 +126,7 @@ public sealed partial class SoDoView
         List<KhoLanh.Core.Entry.EntryService.PageInfo> pages;
         try { pages = Svc.KkPages(); }
         catch (BusinessException e) { await Ui.Message(this, e.Message); return; }
-        if (pages.Count == 0) { await Ui.Message(this, "Chưa có trang Nhập liệu kiểm kê nào có cột “Vị trí”. Ở tab Phiếu In vị trí, bấm “Chuyển sang Nhập liệu” để tạo trang kiểm kê theo dãy.", "Chưa có trang kiểm kê"); return; }
+        if (pages.Count == 0) { await Ui.Message(this, "Chưa có trang Nhập liệu kiểm kê nào có cột “Vị trí”. Ở Kiểm kê › Nhập kiểm kê, bấm «Chọn vị trí trên sơ đồ (F4)» (F4) để lấy vị trí vào trang.", "Chưa có trang kiểm kê"); return; }
         var cur = Math.Max(0, pages.FindIndex(p => p.Id == _kkPageId));
         var pick = await Ui.Choose(this, "Chọn trang Nhập liệu kiểm kê để xem trên sơ đồ (so với sổ theo vị trí đang nạp):", "Xem kết quả kiểm kê",
             pages.Select(p => $"{p.Name}  ·  {p.Rows:#,0} dòng").ToList(), cur);
