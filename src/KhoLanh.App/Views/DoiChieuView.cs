@@ -646,8 +646,18 @@ public sealed partial class DoiChieuView : UserControl, IPage
         {
             var g = new StackPanel { Spacing = 6 };
             g.Children.Add(Label("Nạp file gốc của phần mềm kho", true, 13.5));
-            g.Children.Add(Label("Chọn MỘT file xuất của phần mềm kho (có cột Loại chứng từ: “Xuất thay bao bì” / “Xuất xả”). App tách theo loại, so từng ngày với hai file đã liên kết rồi thêm ngày mới hoặc thay ngày khác số — ghi vào cả 2 file."));
-            g.Children.Add(new WrapPanel { Children = { Btn("Nạp file gốc…", async () => await LoadGoc(), primary: true) } });
+            g.Children.Add(Label("Mọi cách nạp đều xem trước từng ngày × từng loại rồi mới ghi; loại không có trong file thì giữ nguyên, không bị xóa."));
+            g.Children.Add(new WrapPanel
+            {
+                ItemSpacing = 6,
+                Children =
+                {
+                    Btn("Nạp file gốc (có cả 2 loại)…", async () => await LoadGoc(0), primary: true),
+                    Btn("Nạp riêng Xuất thay bao bì…", async () => await LoadGoc(1)),
+                    Btn("Nạp riêng Xuất xả…", async () => await LoadGoc(2)),
+                },
+            });
+            g.Children.Add(Label("• «Nạp riêng»: file chỉ cần Ngày · Mã hàng · Số lượng · Net (không cần cột Loại chứng từ), chỉ ghi vào 1 file Excel.\n• «Nạp file gốc»: app tách theo cột Loại chứng từ (“Xuất thay bao bì” / “Xuất xả”)."));
             _linkPanel.Children.Add(Card(g));
         }
         if (Svc.St.Links.Count > 0)
@@ -766,16 +776,16 @@ public sealed partial class DoiChieuView : UserControl, IPage
         return true;
     }
 
-    private async Task LoadGoc()
+    private async Task LoadGoc(int slotOnly)
     {
-        var path = await Ui.OpenFile(this, "Chọn file gốc của phần mềm kho (xlsx / csv)", "xlsx;csv", "Excel / CSV");
+        var path = await Ui.OpenFile(this, slotOnly == 1 ? "Chọn file Xuất thay bao bì (xlsx / csv)" : slotOnly == 2 ? "Chọn file Xuất xả (xlsx / csv)" : "Chọn file gốc của phần mềm kho (xlsx / csv)", "xlsx;csv", "Excel / CSV");
         if (path is null) return;
         DoiChieuService.Goc? g = null;
-        if (!await Ui.RunAsync(this, () => Task.Run(() => g = Svc.ReadGoc(path)))) return;
+        if (!await Ui.RunAsync(this, () => Task.Run(() => g = Svc.ReadGoc(path, slotOnly)))) return;
         var dlg = new GocDialog(g!);
         await Ui.Show(this, dlg);
-        if (dlg.Replace is not { } replace) return;
-        await Act(() => Svc.ApplyGoc(g!, replace).Message);
+        if (dlg.Picks is not { Count: > 0 } picks) return;
+        await Act(() => Svc.ApplyGoc(g!, picks, dlg.AllowDelete).Message);
     }
 
     // =====================================================================================
@@ -984,37 +994,80 @@ public sealed partial class DoiChieuView : UserControl, IPage
         }
     }
 
+    /// <summary>1.374: bảng ngày × loại; mỗi ô có ô tích riêng. «Mới» tích sẵn, «Khác số» người dùng tự tích; loại vắng trong file không đụng tới.</summary>
     private sealed class GocDialog : Window
     {
-        public bool? Replace;
+        public List<(string Ngay, int Slot)>? Picks; public bool AllowDelete;
         public GocDialog(DoiChieuService.Goc g)
         {
-            Title = "Nạp file gốc — " + g.FileName; Width = 720; Height = 560; CanResize = true;
+            Title = "Nạp file gốc — " + g.FileName; Width = 1000; Height = 620; CanResize = true;
             WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false; Background = AppTheme.Card;
             var p = g.Plan;
+            var kinds = new List<string>(); if (g.Split.Thay.Count > 0) kinds.Add("Xuất thay bao bì"); if (g.Split.RaDong.Count > 0) kinds.Add("Xuất xả");
             var head = new StackPanel { Spacing = 4 };
             head.Children.Add(new TextBlock { Text = $"{g.NRows:#,0} dòng · Xuất thay bao bì {g.Split.Thay.Count:#,0} dòng · Xuất xả {g.Split.RaDong.Count:#,0} dòng" + (g.Split.KhongLoai > 0 ? $" · {g.Split.KhongLoai} dòng không rõ loại (bỏ qua)" : ""), TextWrapping = TextWrapping.Wrap });
-            head.Children.Add(new TextBlock { Text = $"{p.NMoi} ngày mới · {p.NGiong} ngày giống hệt · {p.NKhac} ngày khác số" + (p.NSai > 0 ? $" · {p.NSai} ngày sai tháng" : ""), FontWeight = FontWeight.SemiBold });
+            head.Children.Add(new TextBlock { Text = kinds.Count == 2 ? "File có cả 2 loại." : "File chỉ có loại: " + string.Join(", ", kinds) + " — loại còn lại app KHÔNG đụng tới.", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+            head.Children.Add(new TextBlock { Text = "Mỗi ô = 1 ngày × 1 loại; chỉ ô được tích mới ghi vào file Excel tương ứng. «Mới» tích sẵn, «Khác số» bạn tự tích sau khi xem.", Foreground = AppTheme.Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap });
             if (g.Wrong.Count > 0) head.Children.Add(new TextBlock { Text = $"⚠ Bỏ qua {g.Wrong.Count} ngày không thuộc {MonthLabel(g.LinkedMonth)}: " + string.Join(", ", g.Wrong.Select(Dmy)), Foreground = AppTheme.Danger, TextWrapping = TextWrapping.Wrap });
-            var list = new StackPanel { Spacing = 2 };
+
+            var checks = new List<(CheckBox cb, string ngay, int slot, DcxEngine.GocCell cell)>();
+            var allowDel = new CheckBox { Content = "Cho phép xóa mã đang có trong file Excel mà file gốc không còn (chỉ trong ô đã tích, mặc định tắt)" };
+            var ok = new Button { Content = "Ghi", Classes = { "primary" } };
+            var no = new Button { Content = "Đóng", IsCancel = true };
+            void Refresh()
+            {
+                var n = checks.Count(x => x.cb.IsChecked == true);
+                var lines = checks.Where(x => x.cb.IsChecked == true).Sum(x => x.cell.State == "moi" ? x.cell.AddOps.Count : x.cell.ReplaceOps.Count + (allowDel.IsChecked == true ? x.cell.MissOps.Count : 0));
+                ok.Content = n == 0 ? "Ghi" : $"Ghi {n} ô đã tích ({lines:#,0} dòng)"; ok.IsEnabled = n > 0;
+            }
+            Control Cell(string ngay, DcxEngine.GocCell c)
+            {
+                var st = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2) };
+                var kind = c.State switch { "moi" => "info", "khac" => "warn", "giong" => "ok", _ => "accent" };
+                var label = c.State switch { "moi" => "MỚI", "khac" => "KHÁC SỐ", "giong" => "giống", _ => "không có trong file — giữ nguyên" };
+                if (c.Actionable)
+                {
+                    var cb = new CheckBox { IsChecked = c.State == "moi", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+                    cb.IsCheckedChanged += (_, _) => Refresh();
+                    checks.Add((cb, ngay, c.Slot, c)); st.Children.Add(cb);
+                }
+                st.Children.Add(new Border { Classes = { "pill", kind }, Padding = new Thickness(7, 1), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = label, FontSize = 12 } });
+                var t = c.State switch
+                {
+                    "moi" => $"thêm {c.File.N} mã · SL {N(c.File.Sl)} · {Kg(c.File.Net)} kg",
+                    "giong" => c.Cur.N > 0 ? $"{c.Cur.N} mã · SL {N(c.Cur.Sl)} — không cần ghi" : "",
+                    "khac" => $"hiện {c.Cur.N} mã · {N(c.Cur.Sl)} → file {c.File.N} mã · {N(c.File.Sl)}" + (c.Diffs.Count > 0 ? "  (" + string.Join("; ", c.Diffs.Take(3).Select(x => $"{x.Ma}: {N(x.CurSl)} → {N(x.NewSl)}")) + (c.Diffs.Count > 3 ? $"; … +{c.Diffs.Count - 3}" : "") + ")" : "")
+                        + (c.NMiss > 0 ? $"  · thừa {c.NMiss} mã (SL {N(c.MissSl)}) không có trong file" : ""),
+                    _ => c.Cur.N > 0 ? $"(đang có {c.Cur.N} mã · {N(c.Cur.Sl)})" : "",
+                };
+                if (t.Length > 0) st.Children.Add(new TextBlock { Text = t, FontSize = 12, Foreground = AppTheme.Muted, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 330 });
+                return st;
+            }
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("90,*,*"), Margin = new Thickness(0, 8, 0, 0) };
+            var row = 0; grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            void Put(Control c, int col, int r) { Grid.SetColumn(c, col); Grid.SetRow(c, r); grid.Children.Add(c); }
+            Put(new TextBlock { Text = "Ngày", FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 4) }, 0, 0);
+            Put(new TextBlock { Text = "Xuất thay thùng (file Excel 1)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 4) }, 1, 0);
+            Put(new TextBlock { Text = "Xuất rã đông (file Excel 2)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 4) }, 2, 0);
             foreach (var d in p.Days)
             {
-                var st = d.State switch { "moi" => "MỚI", "giong" => "giống", "khac" => "KHÁC", _ => "sai tháng" };
-                var t = $"{Dmy(d.Ngay)}  [{st}]  Thay thùng {d.Thay.N} mã · {N(d.Thay.Sl)} · {Kg(d.Thay.Net)} kg  |  Rã đông {d.RaDong.N} mã · {N(d.RaDong.Sl)} · {Kg(d.RaDong.Net)} kg";
-                if (d.State == "khac" && d.Diffs.Count > 0) t += "\n      " + string.Join("; ", d.Diffs.Take(6).Select(x => $"{x.Ma}: {N(x.CurSl)} → {N(x.NewSl)}")) + (d.Diffs.Count > 6 ? $"; … +{d.Diffs.Count - 6}" : "");
-                list.Children.Add(new TextBlock { Text = t, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = d.State switch { "moi" => Brushes.DarkGreen, "khac" => AppTheme.Brush("#9C5700"), "giong" => AppTheme.Muted, _ => AppTheme.Danger } });
+                row++; grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                Put(new TextBlock { Text = Dmy(d.Ngay), Margin = new Thickness(4, 4), VerticalAlignment = VerticalAlignment.Center }, 0, row);
+                if (d.Sai) { var w = new TextBlock { Text = "sai tháng — bỏ qua", Foreground = AppTheme.Danger, Margin = new Thickness(4, 4) }; Put(w, 1, row); Grid.SetColumnSpan(w, 2); }
+                else { Put(Cell(d.Ngay, d.Thay), 1, row); Put(Cell(d.Ngay, d.RaDong), 2, row); }
             }
-            var add = new Button { Content = $"Thêm {p.NMoi} ngày mới", Classes = { "primary" }, IsEnabled = p.NMoi > 0 };
-            var rep = new Button { Content = $"Thay {p.NKhac} ngày khác số", IsEnabled = p.NKhac > 0 };
-            var no = new Button { Content = "Đóng", IsCancel = true };
-            add.Click += (_, _) => { Replace = false; Close(); };
-            rep.Click += (_, _) => { Replace = true; Close(); };
+            allowDel.IsCheckedChanged += (_, _) => { AllowDelete = allowDel.IsChecked == true; Refresh(); };
+            ok.Click += (_, _) => { Picks = checks.Where(x => x.cb.IsChecked == true).Select(x => (x.ngay, x.slot)).ToList(); AllowDelete = allowDel.IsChecked == true; Close(); };
             no.Click += (_, _) => Close();
+            Refresh();
             var dock = new DockPanel();
-            var btns = Ui.Buttons(no, rep, add);
-            DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(btns, Dock.Bottom);
-            dock.Children.Add(head); dock.Children.Add(btns);
-            dock.Children.Add(new ScrollViewer { Content = list, Margin = new Thickness(0, 8, 0, 0) });
+            var btns = Ui.Buttons(no, ok);
+            var foot = new StackPanel { Spacing = 6 };
+            if (checks.Any(x => x.cell.NMiss > 0)) foot.Children.Add(allowDel);
+            foot.Children.Add(btns);
+            DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
+            dock.Children.Add(head); dock.Children.Add(foot);
+            dock.Children.Add(new ScrollViewer { Content = grid, Margin = new Thickness(0, 8, 0, 0) });
             Content = new Border { Padding = new Thickness(22, 18), Child = dock };
         }
     }
