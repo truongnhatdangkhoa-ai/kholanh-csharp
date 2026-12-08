@@ -43,8 +43,8 @@ public static class SoDoChon
         byCode.GetValueOrDefault(code) is { } p ? $"{p.Kho}|{p.Khu}|{p.D:000}|{p.T}|{p.K}" : "~" + code;
 
     /// <summary>Giá trị từng ô của 1 dòng (cột → giá trị). <paramref name="sizeOf"/>(mã, tên) → size. Không kèm hàng (Known = false) thì chỉ có vị trí.
-    /// 1.382: «lô» của Tồn theo vị trí là chuỗi đặc tính (VD «5RO-010138 NSX/14/C1/14/67.N-AS-H/Na»), KHÔNG phải lô của mã hàng →
-    /// ghi vào cột Đặc tính, không đụng cột Lô; trang không có cột Đặc tính thì ghi ở Ghi chú.</summary>
+    /// 1.383 (người dùng chốt): chữ «lô» của Tồn theo vị trí (VD «5RO-010138 NSX/14/C1/…») BỎ HẲN — không điền cột Lô / Đặc tính / Ghi chú.
+    /// Cột Đặc tính = đặc tính thật của hàng theo Tồn theo vị trí (phần «Đặc tính» trong tên «… - Đặc tính - Hợp đồng», như cột Đặc tính ở module đó).</summary>
     public static List<(int C, string V)> Cells(Cot c, KkRow r, Func<string, string, string> sizeOf)
     {
         var o = new List<(int, string)>();
@@ -54,9 +54,12 @@ public static class SoDoChon
         Put(c.Ma, r.Ma); Put(c.Ten, r.Ten); Put(c.Size, sizeOf(r.Ma, r.Ten));
         Put(c.Sl, r.Sl0.ToString("R", CultureInfo.InvariantCulture));
         if (r.Tl != 0) Put(c.Tl, r.Tl.ToString("R", CultureInfo.InvariantCulture));
-        if (r.Lo.Length > 0) Put(c.Dt >= 0 ? c.Dt : c.Ghi, r.Lo);
+        if (DacTinh(r.Ten) is { Length: > 0 } dt) Put(c.Dt, dt);
         return o;
     }
+
+    /// <summary>Đặc tính của hàng theo Tồn theo vị trí (tên «… - Đặc tính - Hợp đồng»; không có → "").</summary>
+    public static string DacTinh(string? ten) => KhoLanh.Core.ViTri.ViTriService.SplitName(ten).Dt;
 
     /// <summary>Vị trí (mã chuẩn) đang có trên trang → các dòng (0-based) chứa nó.</summary>
     public static Dictionary<string, List<int>> OnPage(int rowCount, Func<int, string> vtOf)

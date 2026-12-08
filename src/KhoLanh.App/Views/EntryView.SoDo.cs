@@ -15,7 +15,7 @@ namespace KhoLanh.App.Views;
 /// 1.380 — Nhập kiểm kê › «Chọn vị trí trên sơ đồ (F4)» (F4): popup sơ đồ 1 dãy (tầng × khoang), lấy vị trí ngay trong trang đang nhập
 /// (thay nút cũ Sơ đồ kho › Phiếu In vị trí › «Chuyển sang Nhập liệu»). 2 chế độ:
 /// «Điền dòng đang chọn» (bấm 1 ô → điền dòng, con trỏ xuống dòng trống kế; popup giữ nguyên để bấm tiếp) và
-/// «Chọn nhiều → thêm dòng» (chọn nhiều ô / cả dãy → thêm cuối trang, bỏ qua vị trí đã có). «Kèm hàng theo sổ» điền luôn Mã hàng / Số lượng / Đặc tính (chữ «lô» của tồn vị trí) theo sổ.
+/// «Chọn nhiều → thêm dòng» (chọn nhiều ô / cả dãy → thêm cuối trang, bỏ qua vị trí đã có). «Kèm hàng theo sổ» điền luôn Mã hàng / Số lượng / Đặc tính theo Tồn theo vị trí (bỏ chữ «lô» 5RO-… của tồn vị trí).
 /// Ô đã có trên trang viền xanh; bấm vào → cảnh báo trùng, bấm lần nữa mới điền. Dữ liệu sơ đồ đọc riêng (không xét quyền Sơ đồ kho, như kiểm tra vị trí lạ).
 /// </summary>
 public partial class EntryView
@@ -194,7 +194,7 @@ public partial class EntryView
                     BorderThickness = new Thickness(pk || pg || p.Code == curVt ? 2 : 1),
                     FontWeight = pg || pk ? FontWeight.SemiBold : FontWeight.Normal, FontSize = 12.5,
                 };
-                ToolTip.SetTip(b, p.Code + (has ? "\n" + string.Join("\n", p.It.Select(x => $"{_sd.ShowMa(x.Ma, x.Ten, true)} · {x.Sl:#,0.##} {x.Dv}" + (x.Lo.Length > 0 ? " · " + x.Lo : ""))) : "\nTrống theo sổ")
+                ToolTip.SetTip(b, p.Code + (has ? "\n" + string.Join("\n", p.It.Select(x => $"{_sd.ShowMa(x.Ma, x.Ten, true)} · {x.Sl:#,0.##} {x.Dv}" + (SoDoChon.DacTinh(x.Ten) is { Length: > 0 } dt ? " · " + dt : ""))) : "\nTrống theo sổ")
                     + (pg ? $"\nĐã có trên trang: dòng {string.Join(", ", on[p.Code].Select(r => r + 1))}" : ""));
                 var code = p.Code;
                 b.Click += (_, _) => Click(code);

@@ -4066,9 +4066,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo380")
         var ma = KhoLanh.Core.Entry.EntryRules.VtCol(g.Model.Columns) >= 0 ? g.Model.Columns.FindIndex(c => c.Header == "Mã hàng") : -1;
         Check(ma >= 0 && g.Model.Get(0, ma).Length > 0, $"kèm hàng theo sổ → Mã hàng «{(ma >= 0 ? g.Model.Get(0, ma) : "")}»");
         Check(g.Row > 0, $"con trỏ xuống dòng {g.Row + 1}");
-        {   // 1.382: lô của tồn vị trí → cột Đặc tính, cột Lô để trống
-            int cLo = g.Model.Columns.FindIndex(c => c.Header == "Lô"), cDt = g.Model.Columns.FindIndex(c => c.Header == "Đặc tính");
-            Check(cDt >= 0 && g.Model.Get(0, cDt).Length > 0 && (cLo < 0 || g.Model.Get(0, cLo).Length == 0), $"lô theo sổ vào Đặc tính «{(cDt >= 0 ? g.Model.Get(0, cDt) : "")}», cột Lô trống «{(cLo >= 0 ? g.Model.Get(0, cLo) : "")}»");
+        {   // 1.383: chữ «lô» của tồn vị trí bỏ hẳn (không vào Lô / Đặc tính / Ghi chú); Đặc tính = đặc tính theo tên hàng ở tồn vị trí
+            int cLo = g.Model.Columns.FindIndex(c => c.Header == "Lô"), cDt = g.Model.Columns.FindIndex(c => c.Header == "Đặc tính"), cGc = g.Model.Columns.FindIndex(c => c.Header == "Ghi chú");
+            var it = s.SoDo.B.ByCode.GetValueOrDefault(code)?.It.FirstOrDefault();
+            var dtWant = KhoLanh.Core.SoDo.SoDoChon.DacTinh(it?.Ten);
+            string At(int c) => c >= 0 ? g.Model.Get(0, c) : "";
+            Check(At(cLo).Length == 0 && At(cGc).Length == 0 && (it is null || it.Lo.Length == 0 || !At(cDt).Contains(it.Lo)) && (dtWant.Length == 0 || At(cDt) == dtWant),
+                $"lô sổ «{it?.Lo}» bỏ hẳn; Lô «{At(cLo)}» · Ghi chú «{At(cGc)}» trống; Đặc tính «{At(cDt)}» = đặc tính tồn vị trí «{dtWant}»");
         }
         Press(full); W(300);   // bấm lại ô đã có → cảnh báo, chưa điền
         var dupRows = Enumerable.Range(0, g.Model.RowCount).Count(r => g.Model.Get(r, vt) == code);
