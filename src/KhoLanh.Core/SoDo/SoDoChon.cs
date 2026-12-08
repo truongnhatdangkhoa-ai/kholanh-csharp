@@ -11,14 +11,14 @@ namespace KhoLanh.Core.SoDo;
 public static class SoDoChon
 {
     /// <summary>Chỉ số các cột cần điền, nhận theo TÊN cột (mẫu Kiểm kê mới + mẫu cũ: Tên hàng, Số thùng, Kg). -1 = trang không có cột đó.</summary>
-    public sealed record Cot(int Vt, int Ma, int Ten, int Size, int Sl, int Tl, int Lo, int Ghi)
+    public sealed record Cot(int Vt, int Ma, int Ten, int Size, int Sl, int Tl, int Lo, int Ghi, int Dt = -1)
     {
         public static Cot Of(IEnumerable<string> headers)
         {
             var hs = headers.Select(h => GridFilter.Fold(h ?? "").Trim()).ToList();
             int H(params string[] names) => hs.FindIndex(h => names.Contains(h));
             return new Cot(H("vi tri", "vt", "vitri"), H("ma hang"), H("ten hang"), H("size"), H("so luong", "so thung"), H("trong luong", "kg"),
-                H("lo", "so lo", "lo batch", "lo hang"), H("ghi chu"));
+                H("lo", "so lo", "lo batch", "lo hang"), H("ghi chu"), hs.FindIndex(h => h.StartsWith("dac tinh", StringComparison.Ordinal)));
         }
     }
 
@@ -43,7 +43,8 @@ public static class SoDoChon
         byCode.GetValueOrDefault(code) is { } p ? $"{p.Kho}|{p.Khu}|{p.D:000}|{p.T}|{p.K}" : "~" + code;
 
     /// <summary>Giá trị từng ô của 1 dòng (cột → giá trị). <paramref name="sizeOf"/>(mã, tên) → size. Không kèm hàng (Known = false) thì chỉ có vị trí.
-    /// Lô ghi vào cột Lô; trang không có cột Lô thì ghi «lô …» ở Ghi chú (để Rà soát / đối chiếu nhận lại).</summary>
+    /// 1.382: «lô» của Tồn theo vị trí là chuỗi đặc tính (VD «5RO-010138 NSX/14/C1/14/67.N-AS-H/Na»), KHÔNG phải lô của mã hàng →
+    /// ghi vào cột Đặc tính, không đụng cột Lô; trang không có cột Đặc tính thì ghi ở Ghi chú.</summary>
     public static List<(int C, string V)> Cells(Cot c, KkRow r, Func<string, string, string> sizeOf)
     {
         var o = new List<(int, string)>();
@@ -53,7 +54,7 @@ public static class SoDoChon
         Put(c.Ma, r.Ma); Put(c.Ten, r.Ten); Put(c.Size, sizeOf(r.Ma, r.Ten));
         Put(c.Sl, r.Sl0.ToString("R", CultureInfo.InvariantCulture));
         if (r.Tl != 0) Put(c.Tl, r.Tl.ToString("R", CultureInfo.InvariantCulture));
-        if (r.Lo.Length > 0) { if (c.Lo >= 0) Put(c.Lo, r.Lo); else Put(c.Ghi, "lô " + r.Lo); }
+        if (r.Lo.Length > 0) Put(c.Dt >= 0 ? c.Dt : c.Ghi, r.Lo);
         return o;
     }
 

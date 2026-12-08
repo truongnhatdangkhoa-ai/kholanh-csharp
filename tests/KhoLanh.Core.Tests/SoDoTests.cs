@@ -349,13 +349,14 @@ public class SoDoTests : IDisposable
         Assert.Equal(2, bare.Count); Assert.All(bare, r => Assert.False(r.Known));
 
         // mẫu Kiểm kê trong module Kiểm kê (có cột Lô) và mẫu cũ (Tên hàng, Số thùng, Kg; không cột Lô → «lô …» ở Ghi chú)
-        var moi = SoDoChon.Cot.Of(new[] { "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Tổng Net(kg)", "Lô", "Ghi chú" });
+        // 1.382: «lô» của tồn vị trí là đặc tính → cột Đặc tính, KHÔNG điền cột Lô
+        var moi = SoDoChon.Cot.Of(new[] { "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Tổng Net(kg)", "Lô", "Đặc tính", "Ghi chú" });
         var c1 = SoDoChon.Cells(moi, rows[0], sd.SizeOf).ToDictionary(x => x.C, x => x.V);
-        Assert.Equal("TG1.A.01.1.1", c1[0]); Assert.Equal(KeyMa(A), c1[1]); Assert.Equal("50", c1[4]); Assert.Equal("10.8", c1[3]); Assert.Equal("L1", c1[6]);
-        Assert.False(c1.ContainsKey(5)); Assert.False(c1.ContainsKey(7));          // cột công thức / ghi chú không đụng
+        Assert.Equal("TG1.A.01.1.1", c1[0]); Assert.Equal(KeyMa(A), c1[1]); Assert.Equal("50", c1[4]); Assert.Equal("10.8", c1[3]); Assert.Equal("L1", c1[7]);
+        Assert.False(c1.ContainsKey(5)); Assert.False(c1.ContainsKey(6)); Assert.False(c1.ContainsKey(8));   // cột công thức / Lô / ghi chú không đụng
         var cu = SoDoChon.Cot.Of(new[] { "Vị trí", "Tên hàng", "Số thùng", "Kg", "Ghi chú" });
         var c2 = SoDoChon.Cells(cu, rows[0], sd.SizeOf).ToDictionary(x => x.C, x => x.V);
-        Assert.Equal(TenA, c2[1]); Assert.Equal("50", c2[2]); Assert.Equal("lô L1", c2[4]);
+        Assert.Equal(TenA, c2[1]); Assert.Equal("50", c2[2]); Assert.Equal("L1", c2[4]);   // không có cột Đặc tính → Ghi chú
         Assert.Equal(new[] { 0 }, SoDoChon.Cells(moi, rows[2], sd.SizeOf).Select(x => x.C));   // ô trống: chỉ vị trí
 
         // trên trang: vị trí gõ thường / thiếu số 0 vẫn nhận ra; thêm nhiều thì bỏ vị trí đã có
