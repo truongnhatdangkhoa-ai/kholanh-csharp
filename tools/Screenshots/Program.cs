@@ -4066,6 +4066,10 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo380")
         var ma = KhoLanh.Core.Entry.EntryRules.VtCol(g.Model.Columns) >= 0 ? g.Model.Columns.FindIndex(c => c.Header == "Mã hàng") : -1;
         Check(ma >= 0 && g.Model.Get(0, ma).Length > 0, $"kèm hàng theo sổ → Mã hàng «{(ma >= 0 ? g.Model.Get(0, ma) : "")}»");
         Check(g.Row > 0, $"con trỏ xuống dòng {g.Row + 1}");
+        {   // 1.382: lô của tồn vị trí → cột Đặc tính, cột Lô để trống
+            int cLo = g.Model.Columns.FindIndex(c => c.Header == "Lô"), cDt = g.Model.Columns.FindIndex(c => c.Header == "Đặc tính");
+            Check(cDt >= 0 && g.Model.Get(0, cDt).Length > 0 && (cLo < 0 || g.Model.Get(0, cLo).Length == 0), $"lô theo sổ vào Đặc tính «{(cDt >= 0 ? g.Model.Get(0, cDt) : "")}», cột Lô trống «{(cLo >= 0 ? g.Model.Get(0, cLo) : "")}»");
+        }
         Press(full); W(300);   // bấm lại ô đã có → cảnh báo, chưa điền
         var dupRows = Enumerable.Range(0, g.Model.RowCount).Count(r => g.Model.Get(r, vt) == code);
         Check(dupRows >= 1 && dlg.GetVisualDescendants().OfType<TextBlock>().Any(t => (t.Text ?? "").Contains("đã có ở dòng")), "bấm ô đã có trên trang → cảnh báo trùng");

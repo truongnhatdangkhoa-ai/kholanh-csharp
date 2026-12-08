@@ -15,7 +15,7 @@ namespace KhoLanh.App.Views;
 /// 1.380 — Nhập kiểm kê › «Chọn vị trí trên sơ đồ (F4)» (F4): popup sơ đồ 1 dãy (tầng × khoang), lấy vị trí ngay trong trang đang nhập
 /// (thay nút cũ Sơ đồ kho › Phiếu In vị trí › «Chuyển sang Nhập liệu»). 2 chế độ:
 /// «Điền dòng đang chọn» (bấm 1 ô → điền dòng, con trỏ xuống dòng trống kế; popup giữ nguyên để bấm tiếp) và
-/// «Chọn nhiều → thêm dòng» (chọn nhiều ô / cả dãy → thêm cuối trang, bỏ qua vị trí đã có). «Kèm hàng theo sổ» điền luôn Mã hàng / Số lượng / Lô theo sổ.
+/// «Chọn nhiều → thêm dòng» (chọn nhiều ô / cả dãy → thêm cuối trang, bỏ qua vị trí đã có). «Kèm hàng theo sổ» điền luôn Mã hàng / Số lượng / Đặc tính (chữ «lô» của tồn vị trí) theo sổ.
 /// Ô đã có trên trang viền xanh; bấm vào → cảnh báo trùng, bấm lần nữa mới điền. Dữ liệu sơ đồ đọc riêng (không xét quyền Sơ đồ kho, như kiểm tra vị trí lạ).
 /// </summary>
 public partial class EntryView
@@ -64,7 +64,7 @@ public partial class EntryView
         private readonly Grid _map = new() { HorizontalAlignment = HorizontalAlignment.Left };
         private readonly RadioButton _one = new() { Content = "Điền dòng đang chọn", GroupName = "sdmode", IsChecked = true };
         private readonly RadioButton _many = new() { Content = "Chọn nhiều → thêm dòng cuối trang", GroupName = "sdmode" };
-        private readonly CheckBox _withSo = new() { Content = "Kèm hàng theo sổ (Mã hàng, Số lượng, Lô)" };
+        private readonly CheckBox _withSo = new() { Content = "Kèm hàng theo sổ (Mã hàng, Số lượng, Đặc tính)" };
         private readonly TextBlock _target = new() { FontWeight = FontWeight.SemiBold, FontSize = 12.5 };
         private readonly TextBlock _msg = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
         private readonly Border _msgBox = new() { Padding = new Thickness(10, 8), CornerRadius = new CornerRadius(6) };
@@ -194,7 +194,7 @@ public partial class EntryView
                     BorderThickness = new Thickness(pk || pg || p.Code == curVt ? 2 : 1),
                     FontWeight = pg || pk ? FontWeight.SemiBold : FontWeight.Normal, FontSize = 12.5,
                 };
-                ToolTip.SetTip(b, p.Code + (has ? "\n" + string.Join("\n", p.It.Select(x => $"{_sd.ShowMa(x.Ma, x.Ten, true)} · {x.Sl:#,0.##} {x.Dv}" + (x.Lo.Length > 0 ? " · lô " + x.Lo : ""))) : "\nTrống theo sổ")
+                ToolTip.SetTip(b, p.Code + (has ? "\n" + string.Join("\n", p.It.Select(x => $"{_sd.ShowMa(x.Ma, x.Ten, true)} · {x.Sl:#,0.##} {x.Dv}" + (x.Lo.Length > 0 ? " · " + x.Lo : ""))) : "\nTrống theo sổ")
                     + (pg ? $"\nĐã có trên trang: dòng {string.Join(", ", on[p.Code].Select(r => r + 1))}" : ""));
                 var code = p.Code;
                 b.Click += (_, _) => Click(code);
