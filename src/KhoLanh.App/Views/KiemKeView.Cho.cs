@@ -64,15 +64,15 @@ public sealed partial class KiemKeView
         _chShown = _xtCho.Where(Keep).ToList();
         var cols = new List<GridColumn>
         {
-            new("t", "Trang kiểm kê", 190), new("vt", "Vị trí kệ cũ", 140), new("ma", "Mã hàng", 240), new("sz", "Size", 80) { Center = true },
-            new("sl", "SL chờ (kiện)", 110, "number"), new("net", "Net (kg)", 100, "number"), new("ng", "Ngày xuất", 100), new("cho", "Chờ", 110), new("ghi", "Ghi chú", 260),
+            new("vt", "Vị trí kệ cũ", 140), new("ma", "Mã hàng", 240), new("sz", "Size", 80) { Center = true },
+            new("sl", "SL chờ (kiện)", 110, "number"), new("net", "Net (kg)", 100, "number"), new("ng", "Ngày xuất", 100), new("cho", "Chờ", 110), new("ghi", "Ghi chú", 260), new("t", "Trang kiểm kê", 190),
         };
         foreach (var c in cols) c.ReadOnly = c.Key != "ghi" && c.Key != "sl" && c.Key != "ng";
         _chLoading = true;
         _chm.Load(cols, _chShown.Select(r => new[]
         {
-            r.PageName, r.Item.Vt, r.Item.Ma, r.Size, Q(r.Item.Sl), r.Valid ? Kg(r.Net) : "", r.Item.NgayHa,
-            !r.Valid ? "⚠ không còn dòng" : ChoDays(r.Item.NgayHa) is var n && n <= 0 ? "hôm nay" : n + " ngày", r.Item.Ghi,
+            r.Item.Vt, r.Item.Ma, r.Size, Q(r.Item.Sl), r.Valid ? Kg(r.Net) : "", r.Item.NgayHa,
+            !r.Valid ? "⚠ không còn dòng" : ChoDays(r.Item.NgayHa) is var n && n <= 0 ? "hôm nay" : n + " ngày", r.Item.Ghi, r.PageName,
         }).ToList());
         _chLoading = false;
         _chg.Refresh();
@@ -83,7 +83,7 @@ public sealed partial class KiemKeView
     private void ChoGhiChanged()
     {
         if (_chLoading || _chm.RowCount != _chShown.Count) return;
-        var gc = _chm.Columns.Count - 1; var sc = 4; var any = false; var redo = false;
+        var gc = 7; var sc = 3; var any = false; var redo = false;
         for (var i = 0; i < _chShown.Count; i++)
         {
             var cur = _chShown[i];
@@ -98,7 +98,7 @@ public sealed partial class KiemKeView
                 }
                 catch (Exception ex) { _ = Ui.Message(this, ex.Message); redo = true; }
             }
-            var ng = (_chm.Row(i)[6] ?? "").Trim();
+            var ng = (_chm.Row(i)[5] ?? "").Trim();
             if (ng != cur.Item.NgayHa)
             {
                 try { var got = Ent.SetChoNgay(cur.Item.Id, ng); cur = cur with { Item = cur.Item with { NgayHa = got } }; _chShown[i] = cur; any = true; redo = true; }
@@ -130,6 +130,7 @@ public sealed partial class KiemKeView
         _xtSegDone.Content = $"Đã xuất ({_xtShown.Count})"; _xtSegCho.Content = $"⏳ Chờ xử lý ({_xtCho.Count})";
         _xtSegDone.Classes.Set("primary", !cho); _xtSegCho.Classes.Set("primary", cho);
         _xtBtnHoan.IsVisible = _xtCanEntry && !cho;
+        XuatEditState();
         _xtBtnExport.IsVisible = _xtBtnSplit.IsVisible = _export && !cho;
         _xtBtnXn.IsVisible = _xtBtnTra.IsVisible = _xtBtnHuy.IsVisible = _xtCanEntry && cho;
         _xtBtnChoXls.IsVisible = cho;
@@ -166,11 +167,13 @@ public sealed partial class KiemKeView
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
         if (_entry is { IsDirty: true }) await _entry.FlushAsync();
         var m = new GridModel();
-        var cols = new List<GridColumn> { new("vt", "Vị trí", 140) { ReadOnly = true }, new("ma", "Mã hàng", 250) { ReadOnly = true }, new("cho", "Đang chờ", 90, "number") { ReadOnly = true }, new("x", "Thực xuất lần này", 130, "number"), new("con", "Còn chờ sau xác nhận", 150, "number") { ReadOnly = true } };
-        m.Load(cols, sel.Select(r => new[] { r.Item.Vt, r.Item.Ma, Q(r.Item.Sl), FmtNum(r.Item.Sl), "" }).ToList());
+        var cols = new List<GridColumn> { new("vt", "Vị trí", 140) { ReadOnly = true }, new("ma", "Mã hàng", 250) { ReadOnly = true }, new("cho", "Đang chờ", 90, "number") { ReadOnly = true }, new("x", "Thực xuất lần này", 130, "number"), new("con", "Còn chờ sau xác nhận", 150, "number") { ReadOnly = true }, new("net", "Net xuất (kg)", 110, "number") { ReadOnly = true } };
+        // 1.369: ô «Thực xuất» để TRỐNG (trước mặc định = hết số chờ, dễ xuất nhầm); nút «Hết» / «½» / «Xóa» / «cùng một số» điền nhanh
+        m.Load(cols, sel.Select(r => new[] { r.Item.Vt, r.Item.Ma, Q(r.Item.Sl), "", "", "" }).ToList());
         double X(int r) => Ui.TryParseNumber(m.Get(r, 3), out var v) ? v : 0;
         var grid = new SheetGrid(m) { SpareRows = 0, ShowTotals = true, EmptyText = null };
-        grid.Display = (r, c, t) => c == 4 && r >= 0 && r < sel.Count ? Q(Math.Max(0, sel[r].Item.Sl - X(r))) : t;
+        grid.Display = (r, c, t) => r < 0 || r >= sel.Count ? t : c == 4 ? (X(r) > 0 ? Q(Math.Max(0, sel[r].Item.Sl - X(r))) : "") : c == 5 ? (X(r) > 0 ? NumFmt.Kg(X(r) * sel[r].Tl) : "") : t;
+        grid.CellBackground = (r, c) => c == 3 && r >= 0 && r < sel.Count && X(r) > sel[r].Item.Sl + 1e-9 ? AppTheme.Brush("#FDE8E6") : null;
         // 1.353: ngày xuất đã chọn ở «Chọn dòng xuất» — hộp này KHÔNG cho sửa lại ngày (muốn đổi: Hủy chờ rồi chọn lại)
         var ngayTxt = string.Join(", ", sel.Select(r => r.Item.NgayHa).Distinct());
         var info = new TextBlock { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
@@ -183,14 +186,25 @@ public sealed partial class KiemKeView
             go.IsEnabled = n > 0;
         }
         m.Changed += Info; Info();
+        void Fill(Func<EntryService.ChoRow, double> f) { for (var r = 0; r < sel.Count; r++) { var v = f(sel[r]); m.Set(r, 3, v > 0 ? FmtNum(v) : ""); } grid.Refresh(); Info(); }
+        var same = new TextBox { Width = 70, Watermark = "số kiện", VerticalAlignment = VerticalAlignment.Center };
+        var quick = new ToolRow { Margin = new Thickness(0, 0, 0, 6) };
+        quick.Children.Add(new TextBlock { Text = "Điền nhanh cho các dòng:", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        quick.Children.Add(Btn("Hết", () => Fill(r => r.Item.Sl), tip: "Thực xuất = toàn bộ số đang chờ"));
+        quick.Children.Add(Btn("½ (một nửa)", () => Fill(r => Math.Abs(r.Item.Sl - Math.Round(r.Item.Sl)) < 1e-9 ? Math.Ceiling(r.Item.Sl / 2) : Math.Round(r.Item.Sl / 2, 2)), tip: "Một nửa số chờ (làm tròn lên với số kiện nguyên)"));
+        quick.Children.Add(Btn("Xóa", () => Fill(_ => 0), tip: "Bỏ hết số đã nhập"));
+        quick.Children.Add(new TextBlock { Text = "hoặc cùng một số:", Foreground = AppTheme.Brush("#5D6B78"), VerticalAlignment = VerticalAlignment.Center });
+        quick.Children.Add(same);
+        quick.Children.Add(Btn("Áp dụng", () => { if (Ui.TryParseNumber(same.Text ?? "", out var v) && v > 0) Fill(r => Math.Min(v, r.Item.Sl)); }, tip: "Mọi dòng xuất đúng số này (dòng chờ ít hơn thì xuất hết số chờ của dòng đó)"));
         var top = new ToolRow { Margin = new Thickness(0, 0, 0, 8) };
         top.Children.Add(new TextBlock { Text = "Ngày xuất: " + ngayTxt, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        top.Children.Add(Muted("Gõ số thực xuất (nhỏ hơn số chờ thì phần còn lại tiếp tục ở Chờ xử lý). Không trừ Tồn kho An An."));
+        top.Children.Add(Muted("Gõ số thực xuất hoặc bấm nút điền nhanh (nhỏ hơn số chờ thì phần còn lại tiếp tục ở Chờ xử lý). Không trừ Tồn kho An An."));
         var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(go, Dock.Right); foot.Children.Add(go); foot.Children.Add(info);
         var root = new DockPanel(); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
-        root.Children.Add(top); root.Children.Add(foot); root.Children.Add(grid);
-        var w = ChoWindow(owner, "Xác nhận đã xuất", root, 900, 480);
+        DockPanel.SetDock(quick, Dock.Top);
+        root.Children.Add(top); root.Children.Add(quick); root.Children.Add(foot); root.Children.Add(grid);
+        var w = ChoWindow(owner, "Xác nhận đã xuất", root, 1040, 480);
         string? error = null; EntryService.XuatResult? res = null;
         go.Click += async (_, _) =>
         {

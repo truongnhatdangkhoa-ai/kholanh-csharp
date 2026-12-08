@@ -176,13 +176,22 @@ public static class MauFile
 
     // ------------------------------------------------------------------ tiêu đề từ dữ liệu thô (Tồn kho gửi)
 
+    private static string First(string s) { var i = s.IndexOfAny(new[] { '\r', '\n' }); return (i >= 0 ? s[..i] : s).Trim(); }
+
     /// <summary>Dòng tiêu đề của bảng thô: trong 30 dòng đầu, dòng đầu tiên có ô "Mã hàng" (bỏ ô trống). Không thấy → rỗng (bỏ qua so cột).</summary>
     public static List<string> TieuDeTho(IReadOnlyList<object?[]> raw)
     {
         for (var r = 0; r < Math.Min(30, raw.Count); r++)
         {
-            var cells = raw[r].Select(c => c is double d ? JsText.JsStr(d) : Convert.ToString(c, CultureInfo.InvariantCulture) ?? "").ToList();
+            // 1.364: tiêu đề 2 dòng trong 1 ô ("Mã hàng⏎Item") → chỉ lấy dòng đầu, như bộ đọc của Tồn kho gửi
+            var cells = raw[r].Select(c => First(c is double d ? JsText.JsStr(d) : Convert.ToString(c, CultureInfo.InvariantCulture) ?? "")).ToList();
             if (cells.Any(c => Key(c) == "mahang")) return Clean(cells);
+        }
+        // 1.364: cột "Mã hàng" cũng đổi tên → lấy dòng đầu có từ 4 ô chữ (không phải số) làm dòng tiêu đề để người dùng nhận cột
+        for (var r = 0; r < Math.Min(30, raw.Count); r++)
+        {
+            var cells = raw[r].Select(c => c is string s ? First(s) : "").Where(c => Key(c).Length > 0 && !double.TryParse(c, NumberStyles.Float, CultureInfo.InvariantCulture, out _)).ToList();
+            if (cells.Count >= 4) return Clean(cells);
         }
         return new();
     }

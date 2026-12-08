@@ -97,7 +97,7 @@ public partial class EntryView : UserControl, IPage
         _grid.CellBackground = CellBg;
         _grid.FillSeries = c => c == EntryRules.VtCol(PageCols);   // 1.247: kéo ô vuông góc ở cột Vị trí → tăng số cuối như Excel
         // 1.116: ô đã tự điền (Tên / Size / Trọng lượng / Ngày / Đặc tính…) khóa tạm — nhấn đúp mới sửa, chữ xám nhạt để nhận ra
-        _grid.SoftLock = (r, c) => c < _model.ColCount && IsAutoCol(_model.Columns[c]) && _model.Get(r, c).Trim().Length > 0;
+        _grid.SoftLock = (r, c) => c < _model.ColCount && !(c == XuatKk.NhapCol(PageCols) && XuatRow(r)) && IsAutoCol(_model.Columns[c]) && _model.Get(r, c).Trim().Length > 0;
         _grid.CellForeground = CellFg;
         _grid.SoftLockHit += () => { StatusText.Text = XuatRow(_grid.Row) ? "Dòng đã xuất bị khóa — bấm «Hoàn xuất» để sửa." : "Ô tự điền đang khóa — nhấn đúp để sửa."; StatusText.Foreground = AppTheme.Brush("#9A5B00"); };
         _model.Derive = DeriveCells;
@@ -896,7 +896,7 @@ public partial class EntryView : UserControl, IPage
     private IBrush? CellBg(int r, int c)
     {
         if (c >= _model.ColCount) return null;
-        if (XuatRow(r)) return XuatBg;   // 1.327
+        if (XuatRow(r) && c != XuatKk.NhapCol(PageCols)) return XuatBg;   // 1.327
         var col = _model.Columns[c];
         var bg = _model.Get(r, ColorCol);
         if (bg.Length > 0 && CellColors.Codes(bg).TryGetValue(col.Key, out var code) && CellColors.Hex(code) is { } hex) return AppTheme.Brush(hex);
@@ -910,7 +910,7 @@ public partial class EntryView : UserControl, IPage
     private IBrush? CellFg(int r, int c)
     {
         if (c >= _model.ColCount || r >= _model.RowCount) return null;
-        if (XuatRow(r)) return XuatFg;   // 1.327
+        if (XuatRow(r) && c != XuatKk.NhapCol(PageCols)) return XuatFg;   // 1.327
         var col = _model.Columns[c];
         var bg = _model.Get(r, ColorCol);
         if (bg.Length > 0 && CellColors.FgHex(bg, col.Key) is { } hex) return AppTheme.Brush(hex);

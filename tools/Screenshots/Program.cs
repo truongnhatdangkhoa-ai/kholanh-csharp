@@ -24,6 +24,26 @@ AppBuilder.Configure<App>()
 var data = Path.Combine(Path.GetTempPath(), "kholanh-demo-" + Guid.NewGuid().ToString("N")[..6]);
 App.InitServices(data); KhoLanh.App.MainWindow.CacheEnabled = false;   // ảnh chụp cần màn hình mới mỗi lần mở
 var s = App.Services;
+// 1.364: SHOTS_ONLY=cotnap — hộp «Cột chưa nhận được» (file đổi tên cột Mã hàng) + đã nhớ tên gọi khác
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cotnap")
+{
+    var heads = new List<string> { "Mã hàng hóa", "Tên hàng", "Đặc tính", "Size", "Tồn cuối", "Tồn cuối (NET)", "Trọng lượng", "Ghi chú" };
+    var defs = KhoLanh.Core.TonKho.MauFile.BatBuocAnAn;
+    var saved = false;
+    var box = KhoLanh.App.Controls.CotNapBox.Build(KhoLanh.Core.TonKho.AnAnStore.Db, heads, defs, () => saved = true);
+    var ww = KhoLanh.App.Ui.Dialog("Xem trước khi nạp · Tồn kho An An", new Avalonia.Controls.StackPanel { Children = { box! } }, 720); ww.Show(); Pump();
+    Snap(ww, "24-cot-nap-thieu");
+    var cmb = ww.GetVisualDescendants().OfType<Avalonia.Controls.ComboBox>().FirstOrDefault(); var btn = ww.GetVisualDescendants().OfType<Avalonia.Controls.Button>().FirstOrDefault(b => b.Content as string == "Nhận");
+    var okSel = cmb?.SelectedItem as string == "Mã hàng hóa";
+    btn!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)); Pump();
+    var nho = KhoLanh.Core.TonKho.CotNap.Doc(s.Lan, KhoLanh.Core.TonKho.AnAnStore.Db);
+    var box2 = KhoLanh.App.Controls.CotNapBox.Build(KhoLanh.Core.TonKho.AnAnStore.Db, heads, defs, () => { });
+    ww.Content = new Avalonia.Controls.StackPanel { Children = { box2! } }; Pump();
+    Snap(ww, "24b-cot-nap-da-nho");
+    Console.WriteLine($"[COTNAP] chọn sẵn đúng={okSel} đã lưu={saved} nhớ={nho.Count}");
+    if (!okSel || !saved || nho.Count != 1) { Console.WriteLine("[COTNAP] HỎNG"); Environment.ExitCode = 1; }
+    Environment.Exit(Environment.ExitCode);
+}
 
 // 1.85.1: không phần nào của trang (thanh công cụ, chữ…) được nằm trên mép dưới thanh menu 44px (lỗi Container 3D: trang bị dời lên −38px)
 var navBad = new List<string>();
@@ -2001,6 +2021,34 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v293")
     gr.SetColorFilter(0, false, null);
     Console.WriteLine($"[v293] bỏ lọc: {gr.ShownRows.Count} dòng (cần 30)"); okc &= gr.ShownRows.Count == 30 && !gr.IsFiltered;
     if (!okc) { Console.WriteLine("[v293] HỎNG"); Environment.Exit(1); }
+    Environment.Exit(0);
+}
+// 1.368: SHOTS_ONLY=menu368 — menu chuột phải gọn như Excel: Lọc theo ô, Ẩn / Hiện dòng + cột, Độ rộng cột, dán chuyển vị. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu368")
+{
+    var gm = new KhoLanh.Core.Grid.GridModel();
+    gm.Load(new[] { new KhoLanh.Core.Grid.GridColumn { Header = "A", Width = 100 }, new KhoLanh.Core.Grid.GridColumn { Header = "B", Width = 100 }, new KhoLanh.Core.Grid.GridColumn { Header = "C", Width = 100 } },
+        Enumerable.Range(0, 30).Select(r => new[] { "a" + (r % 3), "b" + r, "c" + r }));
+    var gr = new KhoLanh.App.Controls.SheetGrid(gm);
+    var okm = true;
+    void Chk(string t, bool v) { Console.WriteLine($"[menu368] {t}: {(v ? "đạt" : "HỎNG")}"); okm &= v; }
+    gr.Select(1, 0); gr.FilterByCellValue();
+    Chk("lọc theo ô a1 → 10 dòng", gr.ShownRows.Count == 10 && gr.ShownRows.All(r => r % 3 == 1));
+    gr.ClearFilters();
+    gr.Select(2, 0); gr.Select(4, 0, extend: true); gr.HideSelection();
+    Chk("ẩn dòng 2–4 → 27 dòng", gr.ShownRows.Count == 27 && !gr.ShownRows.Contains(3));
+    gr.UnhideAll();
+    Chk("hiện lại → 30 dòng", gr.ShownRows.Count == 30 && !gr.IsFiltered);
+    gr.Select(0, 1); gr.Select(29, 1, extend: true); gr.HideSelection();
+    Chk("ẩn cột B", gm.Columns[1].Width == 0 && gr.ShownRows.Count == 30);
+    gr.UnhideAll();
+    Chk("hiện cột B lại 100", Math.Abs(gm.Columns[1].Width - 100) < 0.5);
+    Chk("chuyển vị 2×3 → 3×2", KhoLanh.App.Controls.SheetGrid.TransposeTsv("1\t2\t3\n4\t5\t6") == "1\t4\n2\t5\n3\t6");
+    var surf = (Avalonia.Controls.Control)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_surface", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(gr)!;
+    var heads = surf.ContextMenu!.Items.OfType<Avalonia.Controls.MenuItem>().Select(i => i.Header as string ?? "").ToList();
+    Console.WriteLine("[menu368] " + string.Join(" | ", heads));
+    Chk("menu có Cắt, Dán đặc biệt, Lọc, Ẩn, Hiện, Khác và không ghi phím tắt", new[] { "Cắt", "Dán đặc biệt", "Lọc", "Ẩn", "Hiện", "Khác" }.All(heads.Contains) && surf.ContextMenu!.Items.OfType<Avalonia.Controls.MenuItem>().All(i => i.InputGesture is null));
+    if (!okm) { Console.WriteLine("[menu368] HỎNG"); Environment.Exit(1); }
     Environment.Exit(0);
 }
 // 1.307: SHOTS_ONLY=keodien307 — Nhập kiểm kê: kéo ô vuông góc cột Vị trí xuống DÒNG TRỐNG (chuột thật) → điền tăng dần. Thoát mã 1 nếu hỏng.
@@ -4144,6 +4192,22 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
         tc.SelectedIndex = 1; Snap(main, "23b-doi-chieu-lien-ket");
         tc.SelectedIndex = 2; Snap(main, "23c-doi-chieu-lich-su");
         tc.SelectedIndex = 0;
+        // 1.362: file Xưởng đổi tên cột Net → «TỔNG KG»: app đề xuất, người dùng xác nhận
+        {
+            var xp = Path.Combine(data, "xuong.xlsx");
+            using (var wb = new ClosedXML.Excel.XLWorkbook(xp)) { foreach (var w in wb.Worksheets) w.Cell(1, 4).Value = "TỔNG KG"; wb.SaveAs(xp); }
+            s.DoiChieu.LinkFile("xuong", xp);
+            var dcv0 = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DoiChieuView>().First();
+            typeof(KhoLanh.App.Views.DoiChieuView).GetMethod("RenderCompare", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(dcv0, null);
+            for (var i = 0; i < 4; i++) { Thread.Sleep(30); Pump(); }
+            Snap(main, "23d-doi-chieu-doi-ten-cot");
+            if (!s.DoiChieu.Props.Values.Any(v => v.Any(x => x.Field == "net"))) { Console.WriteLine("[COT362] LỖI: không đề xuất khi đổi tên cột"); Environment.ExitCode = 1; }
+            s.DoiChieu.ConfirmProps(s.DoiChieu.Props.Keys.First());
+            typeof(KhoLanh.App.Views.DoiChieuView).GetMethod("RenderCompare", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(dcv0, null);
+            for (var i = 0; i < 4; i++) { Thread.Sleep(30); Pump(); }
+            Snap(main, "23e-doi-chieu-da-nho-ten-cot");
+            if (s.DoiChieu.Props.Count > 0) { Console.WriteLine("[COT362] LỖI: còn hỏi sau khi xác nhận"); Environment.ExitCode = 1; }
+        }
     }
     if (key == "m7")
     {
@@ -4322,14 +4386,14 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                         Snap(main, "26n-kiem-ke-cho-xu-ly");
                         {   // 1.357: ô «Ngày xuất» ở Chờ xử lý phải mở được chế độ sửa + gõ ngày được
                             var ed = chos[0].Item.NgayHa;
-                            chg.Select(0, 6);
+                            chg.Select(0, 5);
                             var tabBefore = tc.SelectedIndex;
                             typeof(KiemKeView).GetMethod("ChoOpenSource", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(kv, null);
                             for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
                             if (tc.SelectedIndex != tabBefore) { Console.WriteLine("[CHO357] LỖI: nhấn đúp ô Ngày xuất nhảy sang trang nguồn"); Environment.ExitCode = 1; }
                             chg.BeginEdit(null, force: true); for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); }
                             var tb = chg.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.IsVisible);
-                            Console.WriteLine($"[CHO357] ô Ngày xuất: cột '{chg.Model.Columns[6].Header}' ReadOnly={chg.Model.Columns[6].ReadOnly}, ô sửa hiện={(tb is not null)}, giá trị='{tb?.Text}'");
+                            Console.WriteLine($"[CHO357] ô Ngày xuất: cột '{chg.Model.Columns[5].Header}' ReadOnly={chg.Model.Columns[5].ReadOnly}, ô sửa hiện={(tb is not null)}, giá trị='{tb?.Text}'");
                             if (tb is null) { Console.WriteLine("[CHO357] LỖI: không mở được ô sửa Ngày xuất"); Environment.ExitCode = 1; }
                             else
                             {
@@ -4341,6 +4405,28 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                                 var got = s.Entry.ChoList()[0].Item.NgayHa;
                                 Console.WriteLine($"[CHO357] sau Enter: {got} (mong {nd})");
                                 if (got != nd) { Console.WriteLine("[CHO357] LỖI: gõ ngày không lưu"); Environment.ExitCode = 1; }
+                            }
+                        }
+                        {   // 1.368: hộp «Xác nhận xuất» — ô Thực xuất trống, nút ½ / Hết / Xóa
+                            chg.SetChecked(new[] { 0 }, true); for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); }
+                            var xn = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Xác nhận xuất"));
+                            xn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 30; i++) { Thread.Sleep(50); Pump(); }
+                            var dlg = kv.ChoDialog;
+                            if (dlg is null) { Console.WriteLine("[CHO368] LỖI: không mở hộp Xác nhận xuất"); Environment.ExitCode = 1; }
+                            else
+                            {
+                                var dg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+                                string Cl(string t) => KhoLanh.App.Controls.Icon.TextOf(dlg.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith(t)).Content);
+                                void Click(string t) { dlg.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith(t)).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); } }
+                                var sl = chos[0].Item.Sl;
+                                var v0 = dg.Model.Get(0, 3);
+                                Snap(dlg, "26o-xac-nhan-xuat-trong");
+                                Click("½"); var v1 = dg.Model.Get(0, 3); Snap(dlg, "26o2-xac-nhan-xuat-mot-nua");
+                                Click("Hết"); var v2 = dg.Model.Get(0, 3);
+                                Click("Xóa"); var v3 = dg.Model.Get(0, 3);
+                                Console.WriteLine($"[CHO368] chờ {sl}: ban đầu '{v0}', ½ '{v1}', Hết '{v2}', Xóa '{v3}'");
+                                if (v0 != "" || v1 != Math.Ceiling(sl / 2).ToString() || v2 != sl.ToString() || v3 != "") { Console.WriteLine("[CHO368] LỖI: nút điền nhanh sai"); Environment.ExitCode = 1; }
+                                dlg.Close(); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
                             }
                         }
                         var xr = s.Entry.XacNhanXuat(chos.Select(c => (c.Item.Id, 0.0)), "05/12/2026");
@@ -4359,6 +4445,27 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
                         if (!ok) { Console.WriteLine("[XUAT332] LỖI: 3 cột chưa nằm liền trước Lô"); Environment.ExitCode = 1; }
                     }
                     Snap(main, "26n-kiem-ke-sau-khi-xuat");
+                    {   // 1.370: «Cho phép sửa» ở tab Đã xuất — SL xuất / Ngày xuất sửa được, ô đã sửa tô xanh, nút Lưu hiện; bỏ tích khi chưa lưu = về bảng gốc
+                        var ck = main.PageHost.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault(c => c.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(c.Content) == "Cho phép sửa");
+                        if (ck is null) { Console.WriteLine("[SUA370] LỖI: không thấy ô tích «Cho phép sửa» ở tab Đã xuất"); Environment.ExitCode = 1; }
+                        else
+                        {
+                            ck.IsChecked = true; for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
+                            var xg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(g => g.IsEffectivelyVisible && g.Model.Columns.Any(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim() == "so luong xuat"));
+                            var cs = xg.Model.Columns.ToList().FindIndex(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim() == "so luong xuat");
+                            var cn = xg.Model.Columns.ToList().FindIndex(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim() == "ngay xuat");
+                            Console.WriteLine($"[SUA370] sau khi tích: SL xuất ReadOnly={xg.Model.Columns[cs].ReadOnly}, Ngày xuất ReadOnly={xg.Model.Columns[cn].ReadOnly}, Vị trí ReadOnly={xg.Model.Columns[0].ReadOnly}");
+                            if (xg.Model.Columns[cs].ReadOnly || xg.Model.Columns[cn].ReadOnly || !xg.Model.Columns[0].ReadOnly) { Console.WriteLine("[SUA370] LỖI: chỉ SL xuất / Ngày xuất được sửa"); Environment.ExitCode = 1; }
+                            var old = xg.Model.Get(0, cs); var nv = double.TryParse(old, out var ov) && ov > 1 ? (ov - 1).ToString() : old;
+                            xg.Model.SetCells(new[] { (0, cs, nv) }); for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
+                            var luu = main.PageHost.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Lưu"));
+                            Console.WriteLine($"[SUA370] sửa {old} → {nv}: nút Lưu = {(luu is null ? "(không có)" : KhoLanh.App.Controls.Icon.TextOf(luu.Content))}");
+                            if (nv != old && luu is null) { Console.WriteLine("[SUA370] LỖI: sửa ô mà nút Lưu không hiện"); Environment.ExitCode = 1; }
+                            Snap(main, "26p-da-xuat-cho-phep-sua");
+                            xg.Model.SetCells(new[] { (0, cs, old) }); for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
+                            ck.IsChecked = false; for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); }
+                        }
+                    }
                 }
             }
         }

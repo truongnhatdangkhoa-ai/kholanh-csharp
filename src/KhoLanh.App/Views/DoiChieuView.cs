@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -44,7 +45,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
     private readonly ComboBox _day = new() { MinWidth = 150 }, _filter = new() { MinWidth = 150 };
     private readonly TextBox _q = new() { Watermark = "Tìm mã / tên hàng…", Width = 200 };
     private readonly CheckBox _hideZero = new() { Content = "Ẩn dòng 0", FontSize = 12.5 };
-    private readonly TextBlock _summary = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+    private readonly TextBlock _summary = new() { FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 4) };
     private readonly TextBlock _note = new() { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly GridModel _gm = new();
     private readonly SheetGrid _grid;
@@ -100,11 +101,27 @@ public sealed partial class DoiChieuView : UserControl, IPage
 
     private static Button Btn(string text, Action click, bool primary = false, bool danger = false, string? tip = null)
     {
-        var b = new Button { Content = text, Padding = new Thickness(10, 4), FontSize = 12.5 };
+        var b = new Button { Content = text, Padding = new Thickness(10, 2), FontSize = 12.5 };
         if (primary) b.Classes.Add("primary");
         if (danger) b.Classes.Add("danger");
         if (tip is not null) ToolTip.SetTip(b, tip);
         b.Click += (_, _) => click();
+        return b;
+    }
+    /// <summary>Nút sổ xuống gọn: mục "-" = vạch ngăn, mục nguy hiểm chữ đỏ.</summary>
+    private static Button Menu(string text, (string Text, Func<Task>? Run, bool Danger)[] items)
+    {
+        var b = new Button { Content = text + " ▾", Padding = new Thickness(10, 2), FontSize = 12.5 };
+        var fl = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        foreach (var (t, run, danger) in items)
+        {
+            if (t == "-") { fl.Items.Add(new Separator()); continue; }
+            var mi = new MenuItem { Header = t, FontSize = 12.5 };
+            if (danger) mi.Foreground = AppTheme.Brush("#B42318");
+            var r = run; mi.Click += async (_, _) => { if (r is not null) await r(); };
+            fl.Items.Add(mi);
+        }
+        b.Flyout = fl;
         return b;
     }
     private static TextBlock Label(string t, bool bold = false, double size = 12.5) => new() { Text = t, FontSize = size, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -182,20 +199,24 @@ public sealed partial class DoiChieuView : UserControl, IPage
         _q.TextChanged += (_, _) => { if (!_loading) RenderGrid(); };
         _hideZero.IsCheckedChanged += (_, _) => { if (_loading) return; Svc.St.HideZero = _hideZero.IsChecked == true; try { Svc.Persist(); } catch { } RenderGrid(); };
 
-        var act = new ToolRow { Margin = new Thickness(0, 0, 0, 6) };
+        // 1.372: 1 hàng nút gọn — lọc bên trái; bên phải: «Sửa file Kho ▾», «⋯ ▾», nút chính
+        bar.Children.Add(ToolRow.Gap());
         if (_edit)
         {
-            act.Children.Add(Btn("⇄ Chuyển sang file kia", async () => await MoveSelected(), primary: true,
-                tip: "Chuyển số lượng Kho của các dòng đã chọn sang file Kho còn lại (dòng có gợi ý “⇄” chuyển đúng số gợi ý)."));
-            act.Children.Add(Btn("＋ Thêm dòng vào file Kho…", async () => await AddRow()));
-            act.Children.Add(Btn("✎ Sửa mã / ngày…", async () => await Retag()));
-            act.Children.Add(Btn("🗑 Xóa khỏi file Kho", async () => await DeleteSelected(), danger: true));
-            act.Children.Add(Btn("🔠 Thêm cột Size…", async () => await AddSizeCol(), tip: "Thêm cột Size (theo từ điển Mã hóa sản phẩm) vào file Kho để in chứng từ"));
-            act.Children.Add(Btn("Cập nhật tên hàng…", async () => await UpdateNames(), tip: "Ghi tên hàng chuẩn (tra theo mã: Danh sách mã hàng, rồi Mã hóa sản phẩm) vào cột Tên hàng của file Kho đã liên kết"));
-            act.Children.Add(Btn("↶ Hoàn tác lần ghi cuối", async () => await UndoLast()));
+            bar.Children.Add(Menu("✎ Sửa file Kho", new (string, Func<Task>?, bool)[]
+            {
+                ("＋ Thêm dòng vào file Kho…", AddRow, false), ("✎ Sửa mã / ngày…", Retag, false), ("🔠 Thêm cột Size…", AddSizeCol, false),
+                ("Cập nhật tên hàng…", UpdateNames, false), ("-", null, false), ("🗑 Xóa khỏi file Kho", DeleteSelected, true),
+            }));
         }
-        act.Children.Add(Btn("⟳ Đọc lại file", async () => await Act(() => { Svc.SyncLinks(true); return "Đã đọc lại các file đã liên kết."; })));
-        if (Svc.CanExport) act.Children.Add(Btn("Xuất Excel kết quả…", async () => await Export()));
+        var more = new List<(string, Func<Task>?, bool)>();
+        if (_edit) more.Add(("↶ Hoàn tác lần ghi cuối", UndoLast, false));
+        more.Add(("⟳ Đọc lại file", async () => { await Act(() => { Svc.SyncLinks(true); return "Đã đọc lại các file đã liên kết."; }); }, false));
+        if (Svc.CanExport) more.Add(("Xuất Excel kết quả…", Export, false));
+        bar.Children.Add(Menu("⋯", more.ToArray()));
+        if (_edit)
+            bar.Children.Add(Btn("⇄ Chuyển sang file kia", async () => await MoveSelected(), primary: true,
+                tip: "Chuyển số lượng Kho của các dòng đã tích (hoặc bôi đen) sang file Kho còn lại (dòng có gợi ý “⇄” chuyển đúng số gợi ý)."));
 
         var hint = new TextBlock
         {
@@ -203,7 +224,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
             Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
         };
         var head = new StackPanel();
-        head.Children.Add(bar); head.Children.Add(_summary); head.Children.Add(act); head.Children.Add(hint);
+        head.Children.Add(bar); head.Children.Add(_summary); head.Children.Add(hint);
         var dock = new DockPanel();
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(_note, Dock.Bottom);
         dock.Children.Add(head); dock.Children.Add(_note);
@@ -212,6 +233,59 @@ public sealed partial class DoiChieuView : UserControl, IPage
     }
 
     private DoiChieuService.Pair P => Svc.PairOf(_pid);
+    private readonly StackPanel _colsBar = new() { Spacing = 4, Margin = new Thickness(0, 0, 0, 6) };
+
+    // ---- 1.362: cột đã nhận (Kho / Xưởng) + đề xuất khi file đổi tên cột + Sửa cột
+    private static string FieldName(string f) => DcxEngine.Label.GetValueOrDefault(f, f);
+    private static Border Pill(string text, string kind, string? tip = null)
+    {
+        var b = new Border { Classes = { "pill", kind }, Child = new TextBlock { Text = text, FontSize = 12 } };
+        if (tip is not null) ToolTip.SetTip(b, tip);
+        return b;
+    }
+    private void RenderColsBar()
+    {
+        _colsBar.Children.Clear();
+        var p = P;
+        foreach (var (who, side) in new[] { ("Kho", p.Kho), ("Xưởng", p.Xuong) })
+        {
+            if (side is null || side.Cols.Count == 0) continue;
+            var row = new WrapPanel { ItemSpacing = 6, LineSpacing = 4 };
+            row.Children.Add(Label($"Cột đã nhận — {who} · {side.Sheet}:", true));
+            string[] show = { "ngay", "ma", "sl", "net" };
+            foreach (var c in side.Cols.Where(c => show.Contains(c.Field)))
+            {
+                var kind = c.Level == 0 ? "ok" : c.Level == 1 ? "warn" : "bad";
+                var tip = (c.Samples.Count > 0 ? "Mẫu: " + string.Join(" · ", c.Samples) + "\n" : "") + c.Check;
+                row.Children.Add(Pill($"{FieldName(c.Field)} = {DcxXlsx.ColName(c.J + 1)} “{c.Name}”" + (c.Level > 0 ? " ⚠" : ""), kind, tip));
+            }
+            var net = side.Cols.FirstOrDefault(c => c.Field == "net");
+            if (net is { Check.Length: > 0 }) row.Children.Add(Pill(net.Check, net.Level == 0 ? "ok" : net.Level == 1 ? "warn" : "bad"));
+            foreach (var c in side.Cols.Where(c => c.Level > 0 && c.Field != "net")) row.Children.Add(Pill(FieldName(c.Field) + ": " + c.Check, c.Level == 1 ? "warn" : "bad"));
+            var s = side;
+            row.Children.Add(Btn("Sửa cột…", async () => await EditCols(s), tip: "Chọn lại cột Ngày / Mã hàng / Số lượng / Net của file này, kèm kiểm tra bằng dữ liệu thật"));
+            _colsBar.Children.Add(row);
+            if (side.Props.Count > 0)
+            {
+                var box = new StackPanel { Spacing = 4 };
+                box.Children.Add(Label($"⚠ File {who} vừa đổi tên cột — app đã đoán theo dữ liệu, bạn xác nhận giúp:", true));
+                foreach (var pr in side.Props)
+                    box.Children.Add(Label($"• {FieldName(pr.Field)}: “{pr.OldName}” → “{pr.NewName}” (cột {DcxXlsx.ColName(pr.J + 1)}) — {pr.Reason}" + (pr.Sure ? " · chắc chắn" : " · nên xem lại")));
+                var bt = new WrapPanel { ItemSpacing = 6 };
+                bt.Children.Add(Btn("Đồng ý", async () => await Act(() => { Svc.ConfirmProps(s.Key); return $"Đã nhớ tên cột mới của file {who}."; }), primary: true));
+                bt.Children.Add(Btn("Chọn cột khác…", async () => await EditCols(s)));
+                box.Children.Add(bt);
+                _colsBar.Children.Add(Card(box, "#FFF2D6"));
+            }
+        }
+    }
+    private async Task EditCols(DoiChieuService.SideData side)
+    {
+        var dlg = new ColsDialog(Svc, side);
+        await Ui.Show(this, dlg);
+        if (dlg.Reset) await Act(() => { Svc.ResetCols(side); return "Đã bỏ cột chọn tay — app tự nhận lại."; });
+        else if (dlg.Map is not null) await Act(() => { Svc.SaveCols(side, dlg.Map, null); return "Đã lưu cột đã chọn (nhớ theo tên cột)."; });
+    }
 
     private void RenderCompare()
     {
@@ -234,6 +308,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
                 $"  |  Kho {N(s.KSl)} · {Kg(s.KNet)} kg — Xưởng {N(s.XSl)} · {Kg(s.XNet)} kg — Δ {SgnN(s.DSl)} · {SgnKg(s.DNet)} kg" +
                 (r.NNhanh > 0 ? $"  |  {r.NNhanh} mục BTP / NL so nhanh theo Size + kg/thùng" : "");
         }
+        if (new[] { p.Kho, p.Xuong }.Any(x => x is { Props.Count: > 0 })) _summary.Text += "  ⚠ File đổi tên cột — xác nhận ở tab “Liên kết file”.";
         _loading = true;
         var keep = _day.SelectedItem as string;
         var days = new List<string> { "Toàn file" };
@@ -348,7 +423,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
     private List<Item> SelectedItems()
     {
         var l = new List<Item>();
-        foreach (var r in _grid.SelectedRows) if (r < _rowItem.Count && _rowItem[r] is { } it && !l.Contains(it)) l.Add(it);
+        foreach (var r in _grid.PickedRows) if (r < _rowItem.Count && _rowItem[r] is { } it && !l.Contains(it)) l.Add(it);
         return l;
     }
 
@@ -450,7 +525,7 @@ public sealed partial class DoiChieuView : UserControl, IPage
     private async Task MoveSelected()
     {
         var items = SelectedItems().Where(i => !i.TheoSize && Svc.Movable(P, i.Ngay, i.Ma) > 0).ToList();
-        if (items.Count == 0) { await Ui.Message(this, "Chọn (bôi đen) các dòng có số lượng ở file Kho đang xem rồi bấm lại."); return; }
+        if (items.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng (hoặc bôi đen) các dòng có số lượng ở file Kho đang xem rồi bấm lại."); return; }
         var to = DoiChieuService.OtherId(_pid);
         if (!Svc.IsLinked(P) || !Svc.IsLinked(Svc.PairOf(to))) { await Ui.Message(this, "Cần liên kết đủ 2 file Kho (Xuất thay thùng và Xuất rã đông) mới chuyển được."); return; }
         var ops = items.Select(it =>
@@ -540,6 +615,18 @@ public sealed partial class DoiChieuView : UserControl, IPage
         }
         foreach (var slot in new[] { "kho1", "kho2", "xuong" }) _linkPanel.Children.Add(LinkCard(slot));
 
+        RenderColsBar();      // 1.371: «Cột đã nhận» + «Sửa cột…» nằm ở tab này
+        if (_colsBar.Children.Count > 0)
+        {
+            var cc = new StackPanel { Spacing = 6 };
+            cc.Children.Add(Label("Cột đã nhận (file đang xem ở tab Đối chiếu)", true, 13.5));
+            cc.Children.Add(Label("Cột không có tiêu đề (vd cột E của file Xưởng) vẫn chọn được ở «Sửa cột…» — app nhớ theo chữ cái cột."));
+            _colsBar.Margin = new Thickness(0);
+            (_colsBar.Parent as Panel)?.Children.Remove(_colsBar);
+            cc.Children.Add(_colsBar);
+            _linkPanel.Children.Add(Card(cc));
+        }
+
         var bk = new StackPanel { Spacing = 6 };
         bk.Children.Add(Label("Sao lưu trước khi ghi", true, 13.5));
         bk.Children.Add(Label($"Mỗi ngày, lần ghi đầu tiên vào mỗi file Kho được sao lưu 1 bản (giữ {DoiChieuService.KeepDays} ngày) tại: {Svc.BackupDir}"));
@@ -559,8 +646,18 @@ public sealed partial class DoiChieuView : UserControl, IPage
         {
             var g = new StackPanel { Spacing = 6 };
             g.Children.Add(Label("Nạp file gốc của phần mềm kho", true, 13.5));
-            g.Children.Add(Label("Chọn MỘT file xuất của phần mềm kho (có cột Loại chứng từ: “Xuất thay bao bì” / “Xuất xả”). App tách theo loại, so từng ngày với hai file đã liên kết rồi thêm ngày mới hoặc thay ngày khác số — ghi vào cả 2 file."));
-            g.Children.Add(new WrapPanel { Children = { Btn("Nạp file gốc…", async () => await LoadGoc(), primary: true) } });
+            g.Children.Add(Label("Mọi cách nạp đều xem trước từng ngày × từng loại rồi mới ghi; loại không có trong file thì giữ nguyên, không bị xóa."));
+            g.Children.Add(new WrapPanel
+            {
+                ItemSpacing = 6,
+                Children =
+                {
+                    Btn("Nạp file gốc (có cả 2 loại)…", async () => await LoadGoc(0), primary: true),
+                    Btn("Nạp riêng Xuất thay bao bì…", async () => await LoadGoc(1)),
+                    Btn("Nạp riêng Xuất xả…", async () => await LoadGoc(2)),
+                },
+            });
+            g.Children.Add(Label("• «Nạp riêng»: file chỉ cần Ngày · Mã hàng · Số lượng · Net (không cần cột Loại chứng từ), chỉ ghi vào 1 file Excel.\n• «Nạp file gốc»: app tách theo cột Loại chứng từ (“Xuất thay bao bì” / “Xuất xả”)."));
             _linkPanel.Children.Add(Card(g));
         }
         if (Svc.St.Links.Count > 0)
@@ -679,16 +776,16 @@ public sealed partial class DoiChieuView : UserControl, IPage
         return true;
     }
 
-    private async Task LoadGoc()
+    private async Task LoadGoc(int slotOnly)
     {
-        var path = await Ui.OpenFile(this, "Chọn file gốc của phần mềm kho (xlsx / csv)", "xlsx;csv", "Excel / CSV");
+        var path = await Ui.OpenFile(this, slotOnly == 1 ? "Chọn file Xuất thay bao bì (xlsx / csv)" : slotOnly == 2 ? "Chọn file Xuất xả (xlsx / csv)" : "Chọn file gốc của phần mềm kho (xlsx / csv)", "xlsx;csv", "Excel / CSV");
         if (path is null) return;
         DoiChieuService.Goc? g = null;
-        if (!await Ui.RunAsync(this, () => Task.Run(() => g = Svc.ReadGoc(path)))) return;
+        if (!await Ui.RunAsync(this, () => Task.Run(() => g = Svc.ReadGoc(path, slotOnly)))) return;
         var dlg = new GocDialog(g!);
         await Ui.Show(this, dlg);
-        if (dlg.Replace is not { } replace) return;
-        await Act(() => Svc.ApplyGoc(g!, replace).Message);
+        if (dlg.Picks is not { Count: > 0 } picks) return;
+        await Act(() => Svc.ApplyGoc(g!, picks, dlg.AllowDelete).Message);
     }
 
     // =====================================================================================
@@ -731,6 +828,70 @@ public sealed partial class DoiChieuView : UserControl, IPage
     // =====================================================================================
     // Hộp thoại
     // =====================================================================================
+
+    /// <summary>1.362: hộp "Sửa cột" — mỗi trường 1 ô chọn cột + giá trị mẫu + kiểm tra bằng dữ liệu thật.</summary>
+    private sealed class ColsDialog : Window
+    {
+        public Dictionary<string, int>? Map; public bool Reset;
+        public ColsDialog(DoiChieuService svc, DoiChieuService.SideData side)
+        {
+            Title = "Sửa cột — " + side.File + " · sheet “" + side.Sheet + "”"; Width = 920; SizeToContent = SizeToContent.Height; CanResize = false;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false; Background = AppTheme.Card;
+            var heads = side.Res.Headers.ToList();   // 1.371: gồm cả cột không có tiêu đề
+            var fields = new[] { "ngay", "ma", "sl", "net", "tl", "size", "ghichu", "ten" };
+            var grid = new Grid { RowSpacing = 6, ColumnSpacing = 10 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition(150, GridUnitType.Pixel)); grid.ColumnDefinitions.Add(new ColumnDefinition(270, GridUnitType.Pixel));
+            grid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star)); grid.ColumnDefinitions.Add(new ColumnDefinition(260, GridUnitType.Pixel));
+            var boxes = new Dictionary<string, ComboBox>(); var samples = new Dictionary<string, TextBlock>(); var checks = new Dictionary<string, ContentControl>();
+            var err = new TextBlock { Foreground = AppTheme.Danger, TextWrapping = TextWrapping.Wrap };
+            bool busy = true;
+            Dictionary<string, int> Current() => boxes.Where(kv => kv.Value.SelectedIndex > 0).ToDictionary(kv => kv.Key, kv => heads[kv.Value.SelectedIndex - 1].J);
+            void Refresh()
+            {
+                if (busy) return;
+                var (res, cols) = svc.PreviewCols(side, Current(), null);
+                err.Text = res.Ok ? "" : (res.Need?.Reason ?? "Chưa đọc được.");
+                foreach (var f in fields)
+                {
+                    var c = cols.FirstOrDefault(x => x.Field == f);
+                    samples[f].Text = c is null ? "" : string.Join(" · ", c.Samples);
+                    checks[f].Content = c is null ? null : Pill(c.Check.Length > 0 ? c.Check : "Đã nhận", c.Level == 0 ? "ok" : c.Level == 1 ? "warn" : "bad");
+                    if (c is not null && boxes[f].SelectedIndex <= 0) { /* tự nhận: chỉ hiện kết quả */ }
+                }
+            }
+            for (var i = 0; i < fields.Length; i++)
+            {
+                var f = fields[i]; var req = DcxEngine.Required.Contains(f);
+                var items = new List<string> { req ? "(chọn cột)" : "(tự nhận)" };
+                items.AddRange(heads.Select(h => $"{DcxXlsx.ColName(h.J + 1)} — {h.Name}"));
+                var cb = new ComboBox { ItemsSource = items, HorizontalAlignment = HorizontalAlignment.Stretch };
+                boxes[f] = cb; samples[f] = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }; checks[f] = new ContentControl();
+                var lab = new TextBlock { Text = DcxEngine.Label.GetValueOrDefault(f, f), FontWeight = req ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
+                grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                Grid.SetRow(lab, i); Grid.SetRow(cb, i); Grid.SetColumn(cb, 1); Grid.SetRow(samples[f], i); Grid.SetColumn(samples[f], 2); Grid.SetRow(checks[f], i); Grid.SetColumn(checks[f], 3);
+                grid.Children.Add(lab); grid.Children.Add(cb); grid.Children.Add(samples[f]); grid.Children.Add(checks[f]);
+                var cur = side.Res.Map.TryGetValue(f, out var j) ? heads.FindIndex(h => h.J == j) : -1;
+                cb.SelectedIndex = cur >= 0 && (req || svc.St.Maps.GetValueOrDefault(side.Key)?.ContainsKey(f) == true) ? cur + 1 : 0;
+                if (cb.SelectedIndex == 0 && !req && cur >= 0) cb.SelectedIndex = 0;
+                cb.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, cb)) Refresh(); };
+            }
+            busy = false; Refresh();
+            var ok = new Button { Content = "Lưu & đọc lại", IsDefault = true, Classes = { "primary" } };
+            var no = new Button { Content = "Đóng", IsCancel = true }; no.Click += (_, _) => Close();
+            var reset = new Button { Content = "Bỏ cột chọn tay (tự nhận lại)" }; reset.Click += (_, _) => { Reset = true; Close(); };
+            ok.Click += (_, _) =>
+            {
+                if (DcxEngine.Required.Any(f => boxes[f].SelectedIndex <= 0)) { err.Text = "Còn cột bắt buộc chưa chọn (Ngày, Mã hàng, Số lượng, Net)."; return; }
+                var m = Current();
+                if (m.Values.Distinct().Count() < m.Count) { err.Text = "Hai trường đang chọn cùng 1 cột — hãy chọn lại."; return; }
+                Map = m; Close();
+            };
+            var body = new StackPanel { Spacing = 8 };
+            body.Children.Add(new TextBlock { Text = "Chọn cột của file ứng với từng trường. “Tự nhận” = app tự dò theo tên cột. Lựa chọn được nhớ theo TÊN cột nên file chèn thêm cột vẫn đúng; file đổi tên cột thì app sẽ đề xuất lại.", TextWrapping = TextWrapping.Wrap, Classes = { "muted" } });
+            body.Children.Add(grid); body.Children.Add(err); body.Children.Add(Ui.Buttons(reset, no, ok));
+            Content = new Border { Padding = new Thickness(22, 18), Child = body };
+        }
+    }
 
     private sealed class MapDialog : Window
     {
@@ -833,37 +994,80 @@ public sealed partial class DoiChieuView : UserControl, IPage
         }
     }
 
+    /// <summary>1.374: bảng ngày × loại; mỗi ô có ô tích riêng. «Mới» tích sẵn, «Khác số» người dùng tự tích; loại vắng trong file không đụng tới.</summary>
     private sealed class GocDialog : Window
     {
-        public bool? Replace;
+        public List<(string Ngay, int Slot)>? Picks; public bool AllowDelete;
         public GocDialog(DoiChieuService.Goc g)
         {
-            Title = "Nạp file gốc — " + g.FileName; Width = 720; Height = 560; CanResize = true;
+            Title = "Nạp file gốc — " + g.FileName; Width = 1000; Height = 620; CanResize = true;
             WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false; Background = AppTheme.Card;
             var p = g.Plan;
+            var kinds = new List<string>(); if (g.Split.Thay.Count > 0) kinds.Add("Xuất thay bao bì"); if (g.Split.RaDong.Count > 0) kinds.Add("Xuất xả");
             var head = new StackPanel { Spacing = 4 };
             head.Children.Add(new TextBlock { Text = $"{g.NRows:#,0} dòng · Xuất thay bao bì {g.Split.Thay.Count:#,0} dòng · Xuất xả {g.Split.RaDong.Count:#,0} dòng" + (g.Split.KhongLoai > 0 ? $" · {g.Split.KhongLoai} dòng không rõ loại (bỏ qua)" : ""), TextWrapping = TextWrapping.Wrap });
-            head.Children.Add(new TextBlock { Text = $"{p.NMoi} ngày mới · {p.NGiong} ngày giống hệt · {p.NKhac} ngày khác số" + (p.NSai > 0 ? $" · {p.NSai} ngày sai tháng" : ""), FontWeight = FontWeight.SemiBold });
+            head.Children.Add(new TextBlock { Text = kinds.Count == 2 ? "File có cả 2 loại." : "File chỉ có loại: " + string.Join(", ", kinds) + " — loại còn lại app KHÔNG đụng tới.", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+            head.Children.Add(new TextBlock { Text = "Mỗi ô = 1 ngày × 1 loại; chỉ ô được tích mới ghi vào file Excel tương ứng. «Mới» tích sẵn, «Khác số» bạn tự tích sau khi xem.", Foreground = AppTheme.Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap });
             if (g.Wrong.Count > 0) head.Children.Add(new TextBlock { Text = $"⚠ Bỏ qua {g.Wrong.Count} ngày không thuộc {MonthLabel(g.LinkedMonth)}: " + string.Join(", ", g.Wrong.Select(Dmy)), Foreground = AppTheme.Danger, TextWrapping = TextWrapping.Wrap });
-            var list = new StackPanel { Spacing = 2 };
+
+            var checks = new List<(CheckBox cb, string ngay, int slot, DcxEngine.GocCell cell)>();
+            var allowDel = new CheckBox { Content = "Cho phép xóa mã đang có trong file Excel mà file gốc không còn (chỉ trong ô đã tích, mặc định tắt)" };
+            var ok = new Button { Content = "Ghi", Classes = { "primary" } };
+            var no = new Button { Content = "Đóng", IsCancel = true };
+            void Refresh()
+            {
+                var n = checks.Count(x => x.cb.IsChecked == true);
+                var lines = checks.Where(x => x.cb.IsChecked == true).Sum(x => x.cell.State == "moi" ? x.cell.AddOps.Count : x.cell.ReplaceOps.Count + (allowDel.IsChecked == true ? x.cell.MissOps.Count : 0));
+                ok.Content = n == 0 ? "Ghi" : $"Ghi {n} ô đã tích ({lines:#,0} dòng)"; ok.IsEnabled = n > 0;
+            }
+            Control Cell(string ngay, DcxEngine.GocCell c)
+            {
+                var st = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2) };
+                var kind = c.State switch { "moi" => "info", "khac" => "warn", "giong" => "ok", _ => "accent" };
+                var label = c.State switch { "moi" => "MỚI", "khac" => "KHÁC SỐ", "giong" => "giống", _ => "không có trong file — giữ nguyên" };
+                if (c.Actionable)
+                {
+                    var cb = new CheckBox { IsChecked = c.State == "moi", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+                    cb.IsCheckedChanged += (_, _) => Refresh();
+                    checks.Add((cb, ngay, c.Slot, c)); st.Children.Add(cb);
+                }
+                st.Children.Add(new Border { Classes = { "pill", kind }, Padding = new Thickness(7, 1), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = label, FontSize = 12 } });
+                var t = c.State switch
+                {
+                    "moi" => $"thêm {c.File.N} mã · SL {N(c.File.Sl)} · {Kg(c.File.Net)} kg",
+                    "giong" => c.Cur.N > 0 ? $"{c.Cur.N} mã · SL {N(c.Cur.Sl)} — không cần ghi" : "",
+                    "khac" => $"hiện {c.Cur.N} mã · {N(c.Cur.Sl)} → file {c.File.N} mã · {N(c.File.Sl)}" + (c.Diffs.Count > 0 ? "  (" + string.Join("; ", c.Diffs.Take(3).Select(x => $"{x.Ma}: {N(x.CurSl)} → {N(x.NewSl)}")) + (c.Diffs.Count > 3 ? $"; … +{c.Diffs.Count - 3}" : "") + ")" : "")
+                        + (c.NMiss > 0 ? $"  · thừa {c.NMiss} mã (SL {N(c.MissSl)}) không có trong file" : ""),
+                    _ => c.Cur.N > 0 ? $"(đang có {c.Cur.N} mã · {N(c.Cur.Sl)})" : "",
+                };
+                if (t.Length > 0) st.Children.Add(new TextBlock { Text = t, FontSize = 12, Foreground = AppTheme.Muted, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 330 });
+                return st;
+            }
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("90,*,*"), Margin = new Thickness(0, 8, 0, 0) };
+            var row = 0; grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            void Put(Control c, int col, int r) { Grid.SetColumn(c, col); Grid.SetRow(c, r); grid.Children.Add(c); }
+            Put(new TextBlock { Text = "Ngày", FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 4) }, 0, 0);
+            Put(new TextBlock { Text = "Xuất thay thùng (file Excel 1)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 4) }, 1, 0);
+            Put(new TextBlock { Text = "Xuất rã đông (file Excel 2)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 4) }, 2, 0);
             foreach (var d in p.Days)
             {
-                var st = d.State switch { "moi" => "MỚI", "giong" => "giống", "khac" => "KHÁC", _ => "sai tháng" };
-                var t = $"{Dmy(d.Ngay)}  [{st}]  Thay thùng {d.Thay.N} mã · {N(d.Thay.Sl)} · {Kg(d.Thay.Net)} kg  |  Rã đông {d.RaDong.N} mã · {N(d.RaDong.Sl)} · {Kg(d.RaDong.Net)} kg";
-                if (d.State == "khac" && d.Diffs.Count > 0) t += "\n      " + string.Join("; ", d.Diffs.Take(6).Select(x => $"{x.Ma}: {N(x.CurSl)} → {N(x.NewSl)}")) + (d.Diffs.Count > 6 ? $"; … +{d.Diffs.Count - 6}" : "");
-                list.Children.Add(new TextBlock { Text = t, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = d.State switch { "moi" => Brushes.DarkGreen, "khac" => AppTheme.Brush("#9C5700"), "giong" => AppTheme.Muted, _ => AppTheme.Danger } });
+                row++; grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                Put(new TextBlock { Text = Dmy(d.Ngay), Margin = new Thickness(4, 4), VerticalAlignment = VerticalAlignment.Center }, 0, row);
+                if (d.Sai) { var w = new TextBlock { Text = "sai tháng — bỏ qua", Foreground = AppTheme.Danger, Margin = new Thickness(4, 4) }; Put(w, 1, row); Grid.SetColumnSpan(w, 2); }
+                else { Put(Cell(d.Ngay, d.Thay), 1, row); Put(Cell(d.Ngay, d.RaDong), 2, row); }
             }
-            var add = new Button { Content = $"Thêm {p.NMoi} ngày mới", Classes = { "primary" }, IsEnabled = p.NMoi > 0 };
-            var rep = new Button { Content = $"Thay {p.NKhac} ngày khác số", IsEnabled = p.NKhac > 0 };
-            var no = new Button { Content = "Đóng", IsCancel = true };
-            add.Click += (_, _) => { Replace = false; Close(); };
-            rep.Click += (_, _) => { Replace = true; Close(); };
+            allowDel.IsCheckedChanged += (_, _) => { AllowDelete = allowDel.IsChecked == true; Refresh(); };
+            ok.Click += (_, _) => { Picks = checks.Where(x => x.cb.IsChecked == true).Select(x => (x.ngay, x.slot)).ToList(); AllowDelete = allowDel.IsChecked == true; Close(); };
             no.Click += (_, _) => Close();
+            Refresh();
             var dock = new DockPanel();
-            var btns = Ui.Buttons(no, rep, add);
-            DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(btns, Dock.Bottom);
-            dock.Children.Add(head); dock.Children.Add(btns);
-            dock.Children.Add(new ScrollViewer { Content = list, Margin = new Thickness(0, 8, 0, 0) });
+            var btns = Ui.Buttons(no, ok);
+            var foot = new StackPanel { Spacing = 6 };
+            if (checks.Any(x => x.cell.NMiss > 0)) foot.Children.Add(allowDel);
+            foot.Children.Add(btns);
+            DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
+            dock.Children.Add(head); dock.Children.Add(foot);
+            dock.Children.Add(new ScrollViewer { Content = grid, Margin = new Thickness(0, 8, 0, 0) });
             Content = new Border { Padding = new Thickness(22, 18), Child = dock };
         }
     }

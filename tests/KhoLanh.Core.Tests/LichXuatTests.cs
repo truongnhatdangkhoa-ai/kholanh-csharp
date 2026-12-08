@@ -304,12 +304,27 @@ public class LichXuatTests : IDisposable
         Assert.True(h.HasList); Assert.True(h.HasPhieu);
         Assert.False(Lx.CreatePhieu(new[] { a.Id }).Created);
 
+        // 1.374: cùng LSX xuất chuyến thứ 2 (ngày khác) — phiếu chuyến 1 KHÔNG tính cho chuyến 2
+        var b = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-28", Lsx = "26.11.020" });
+        Lx.Load();
+        Assert.True(Lx.BuildHome("2026-11-25").Today.Single().HasPhieu);
+        var h2 = Lx.BuildHome("2026-11-28").Today.Single();
+        Assert.False(h2.HasPhieu); Assert.Contains(p.SoPhieu.Length > 0 ? p.SoPhieu : "phiếu", h2.PhieuCu);
+        Assert.Null(Lx.PhieuOf(Lx.Group(new[] { b.Id })));
+        var (p2, created2, _) = Lx.CreatePhieu(new[] { b.Id });
+        Assert.True(created2); Assert.NotEqual(p.Id, p2.Id); Assert.Equal("2026-11-28", p2.Ngay);
+        Lx.Load();
+        Assert.Equal(p.Id, Lx.PhieuOf(Lx.Group(new[] { a.Id }))!.Id);
+        // lịch dời ngày sau khi tạo phiếu vẫn khớp nhờ nhãn mã lịch
+        Lx.Mutate(l => l.First(z => z.Id == b.Id).Ngay = "2026-11-29");
+        Assert.Equal(p2.Id, Lx.PhieuOf(Lx.Group(new[] { b.Id }))!.Id);
+
         // List sản xuất: quét tồn kho → tạo List cho LSX còn tồn chưa có List (26.11.077)
         var sc = Lx.ScanStockLists();
         Assert.Equal(new[] { "26.11.077" }, sc.Codes);
         Lx.Load();
         var info = Lx.ListInfos().Single(i => i.Rec.Lsx == "26.11.020");
-        Assert.Equal(55, info.Ton); Assert.Equal(1, info.Phieu); Assert.Equal("Chờ xuất", info.Nhan);
+        Assert.Equal(55, info.Ton); Assert.Equal(2, info.Phieu); Assert.Equal("Chờ xuất", info.Nhan);
     }
 
     [Fact]

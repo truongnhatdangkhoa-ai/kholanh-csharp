@@ -47,6 +47,11 @@ public sealed class DoiChieuService
         public Dictionary<string, Dictionary<string, int>> Maps { get; set; } = new();
         public Dictionary<string, Dictionary<string, string>> Sigs { get; set; } = new();
         public Dictionary<string, int> Hdr { get; set; } = new();
+        /// <summary>1.362: cột app đã tự nhận lần đọc gần nhất (chỉ số + tên) — để nhận ra file đổi tên / đổi chỗ cột.</summary>
+        public Dictionary<string, Dictionary<string, int>> AutoMaps { get; set; } = new();
+        public Dictionary<string, Dictionary<string, string>> AutoSigs { get; set; } = new();
+        /// <summary>1.362: tên gọi khác của cột (đã Strip) người dùng đã xác nhận, theo trường.</summary>
+        public Dictionary<string, List<string>> Aliases { get; set; } = new();
         public Dictionary<string, string> XuongSheet { get; set; } = new();
         public Dictionary<string, string> KhoSheet { get; set; } = new();
         public List<ManualEdit> Edits { get; set; } = new();
@@ -63,6 +68,11 @@ public sealed class DoiChieuService
     {
         public string File = "", Sheet = "", LoadedAt = "";
         public ParseResult Res = new();
+        /// <summary>1.362: khóa ánh xạ cột ("kho1" / "kho2" / "x:sheet"), bảng gốc, cột đã nhận (+ kiểm tra) và đề xuất khi file đổi tên cột.</summary>
+        public string Key = "";
+        public List<object?[]> Aoa = new();
+        public List<DcxCols.ColInfo> Cols = new();
+        public List<DcxCols.Proposal> Props = new();
     }
     public sealed class Pair
     {
@@ -267,32 +277,60 @@ public sealed class DoiChieuService
     {
         var res = ParseWith(SlotOf(p.Id), p.KhoAoa.GetValueOrDefault(sheet) ?? new(), KN(p.Id) + " — " + file);
         if (res is null) return;
-        p.Kho = new SideData { File = file, Sheet = sheet, LoadedAt = NowTxt(), Res = res };
+        p.Kho = MakeSide(SlotOf(p.Id), p.KhoAoa.GetValueOrDefault(sheet) ?? new(), file, sheet, res);
     }
     private void LoadXuong(Pair p)
     {
         if (Xuong is null || p.XuongSheet.Length == 0) return;
         var res = ParseWith("x:" + p.XuongSheet, Xuong.Aoa.GetValueOrDefault(p.XuongSheet) ?? new(), $"Xưởng — sheet “{p.XuongSheet}”");
-        p.Xuong = res is null ? null : new SideData { File = Xuong.File, Sheet = p.XuongSheet, LoadedAt = NowTxt(), Res = res };
+        p.Xuong = res is null ? null : MakeSide("x:" + p.XuongSheet, Xuong.Aoa.GetValueOrDefault(p.XuongSheet) ?? new(), Xuong.File, p.XuongSheet, res);
     }
 
-    // ánh xạ cột đã chọn chỉ dùng lại khi tiêu đề của các cột đó vẫn y như lúc chọn
-    private Dictionary<string, int>? ValidMap(string key, List<object?[]> aoa)
+    // ------------------------------------------------------------------ ánh xạ cột (1.362: theo TÊN cột, tự nhận lại khi đổi tên / đổi chỗ)
+
+    /// <summary>Đề xuất chờ người dùng xác nhận (file đổi tên cột), theo khóa ánh xạ.</summary>
+    public Dictionary<string, List<DcxCols.Proposal>> Props { get; } = new();
+    private ParseOptions Opts(Dictionary<string, int>? map, int? hr, string key) =>
+        new() { Map = map, HeaderRow = hr, DateFromTotals = key.StartsWith('x'), Aliases = St.Aliases.Count > 0 ? St.Aliases : null };
+    private SideData MakeSide(string key, List<object?[]> aoa, string file, string sheet, ParseResult res) =>
+        new() { File = file, Sheet = sheet, LoadedAt = NowTxt(), Res = res, Key = key, Aoa = aoa, Cols = DcxCols.Analyze(aoa, res), Props = Props.GetValueOrDefault(key) ?? new() };
+
+    /// <summary>Ánh xạ dùng cho lần đọc này: cột người dùng đã chọn (theo tên) hoặc cột app đã nhận lần trước — dò lại nếu file đổi tên / chỗ.</summary>
+    private Dictionary<string, int>? MapFor(string key, List<object?[]> aoa)
     {
-        if (!St.Maps.TryGetValue(key, out var m)) return null;
-        var h0 = ParseSheet(aoa, new ParseOptions { HeaderRow = St.Hdr.TryGetValue(key, out var hr) ? hr : null });
-        var heads = h0.Ok ? h0.Headers : h0.Need?.Headers ?? new();
-        var sig = St.Sigs.GetValueOrDefault(key);
-        var ok = sig is not null && m.All(kv => sig.TryGetValue(kv.Key, out var nm) && (heads.FirstOrDefault(h => h.J == kv.Value)?.Name ?? "") == nm);
-        if (!ok) { St.Maps.Remove(key); St.Sigs.Remove(key); return null; }
-        return m;
+        Props.Remove(key);
+        var hr0 = St.Hdr.TryGetValue(key, out var hr) ? hr : (int?)null;
+        Dictionary<string, int>? oldMap; Dictionary<string, string>? oldSig; var explicitMap = St.Maps.TryGetValue(key, out oldMap) && St.Sigs.TryGetValue(key, out oldSig);
+        oldSig = null;
+        if (explicitMap) oldSig = St.Sigs[key];
+        else if (St.AutoMaps.TryGetValue(key, out oldMap) && St.AutoSigs.TryGetValue(key, out oldSig)) { }
+        else return null;
+        var h0 = ParseSheet(aoa, new ParseOptions { HeaderRow = hr0, Aliases = St.Aliases.Count > 0 ? St.Aliases : null });
+        var hrow = h0.Ok ? h0.HeaderRow : h0.Need?.HeaderRow;
+        if (hrow is null) return null;
+        var rs = DcxCols.Resolve(aoa, hrow.Value, oldMap!, oldSig!, St.Aliases);
+        if (rs.Proposals.Count > 0) Props[key] = rs.Proposals;
+        if (!explicitMap && !rs.Changed) return null;      // không có gì đổi → tự nhận như thường
+        return rs.Map.Count > 0 ? rs.Map : null;
     }
-    private ParseResult ParseKey(string key, List<object?[]> aoa) =>
-        ParseSheet(aoa, new ParseOptions { Map = ValidMap(key, aoa), HeaderRow = St.Hdr.TryGetValue(key, out var hr) ? hr : null, DateFromTotals = key.StartsWith('x') });
+    private ParseResult ParseKey(string key, List<object?[]> aoa)
+    {
+        var res = ParseSheet(aoa, Opts(MapFor(key, aoa), St.Hdr.TryGetValue(key, out var hr) ? hr : null, key));
+        if (res.Ok && !Props.ContainsKey(key) && !St.Maps.ContainsKey(key)) RememberAuto(key, res);
+        return res;
+    }
+    private void RememberAuto(string key, ParseResult res)
+    {
+        var names = res.Map.ToDictionary(kv => kv.Key, kv => res.Headers.FirstOrDefault(h => h.J == kv.Value)?.Name ?? "");
+        if (St.AutoMaps.TryGetValue(key, out var m) && St.AutoSigs.TryGetValue(key, out var n)
+            && m.Count == res.Map.Count && m.All(kv => res.Map.TryGetValue(kv.Key, out var j) && j == kv.Value) && n.All(kv => names.GetValueOrDefault(kv.Key) == kv.Value)) return;
+        St.AutoMaps[key] = new(res.Map); St.AutoSigs[key] = names;
+        try { Persist(); } catch { /* chỉ là bộ nhớ đệm của lần đọc */ }
+    }
     private ParseResult? ParseWith(string key, List<object?[]> aoa, string label)
     {
         var res = ParseKey(key, aoa);
-        if (res.Ok && res.Rows.Count == 0 && res.Errors.Count > 0 && St.Maps.ContainsKey(key)) { St.Maps.Remove(key); St.Sigs.Remove(key); res = ParseKey(key, aoa); }
+        if (res.Ok && res.Rows.Count == 0 && res.Errors.Count > 0 && (St.Maps.ContainsKey(key) || St.AutoMaps.ContainsKey(key))) { St.Maps.Remove(key); St.Sigs.Remove(key); St.AutoMaps.Remove(key); St.AutoSigs.Remove(key); res = ParseKey(key, aoa); }
         if (res.Ok) { Needs.RemoveAll(n => n.Key == key); return res; }
         Needs.RemoveAll(n => n.Key == key);
         Needs.Add(new Need(key, label, res.Need!, aoa));
@@ -315,6 +353,52 @@ public sealed class DoiChieuService
         ReloadKey(need.Key);
     }
     public void SkipNeed(Need need) => Needs.Remove(need);
+
+    // ------------------------------------------------------------------ 1.362: xem / sửa / xác nhận cột đã nhận
+
+    /// <summary>Xác nhận đề xuất khi file đổi tên cột (cả file nhớ tên mới làm "tên gọi khác" của trường).</summary>
+    public void ConfirmProps(string key)
+    {
+        if (!Props.TryGetValue(key, out var props) || props.Count == 0) return;
+        var explicitMap = St.Maps.ContainsKey(key);
+        var maps = explicitMap ? St.Maps : St.AutoMaps; var sigs = explicitMap ? St.Sigs : St.AutoSigs;
+        var m = maps.GetValueOrDefault(key) ?? new(); var sg = sigs.GetValueOrDefault(key) ?? new();
+        foreach (var pr in props)
+        {
+            m[pr.Field] = pr.J; sg[pr.Field] = pr.NewName;
+            var k = Strip(pr.NewName); var al = St.Aliases.GetValueOrDefault(pr.Field) ?? new();
+            if (k.Length > 0 && !Names(pr.Field).Contains(k) && !al.Contains(k)) al.Add(k);
+            St.Aliases[pr.Field] = al;
+        }
+        maps[key] = m; sigs[key] = sg; Props.Remove(key);
+        Persist(); ReloadKey(key);
+    }
+    /// <summary>Đọc thử với ánh xạ cột đang chọn trong hộp "Sửa cột" (chưa lưu) — để hiện giá trị mẫu + kiểm tra.</summary>
+    public (ParseResult Res, List<DcxCols.ColInfo> Cols) PreviewCols(SideData side, Dictionary<string, int> map, int? headerRow)
+    {
+        var res = ParseSheet(side.Aoa, Opts(map, headerRow ?? (St.Hdr.TryGetValue(side.Key, out var h) ? h : null), side.Key));
+        return (res, DcxCols.Analyze(side.Aoa, res));
+    }
+    /// <summary>Lưu cột người dùng chọn ở hộp "Sửa cột" (đầy đủ các trường đã chọn), lưu theo TÊN cột.</summary>
+    public void SaveCols(SideData side, Dictionary<string, int> map, int? headerRow)
+    {
+        RequireView();
+        var key = side.Key;
+        var (res, _) = PreviewCols(side, map, headerRow);
+        if (!res.Ok) throw new BusinessException("Cột đã chọn chưa đủ để đọc: " + (res.Need?.Reason ?? "thiếu cột"));
+        if (map.Values.Distinct().Count() < map.Count) throw new BusinessException("Hai trường đang chọn cùng 1 cột — hãy chọn lại.");
+        var names = map.ToDictionary(kv => kv.Key, kv => res.Headers.FirstOrDefault(x => x.J == kv.Value)?.Name ?? "");
+        if (headerRow is int hr) St.Hdr[key] = hr;
+        St.Maps[key] = new(map); St.Sigs[key] = names; St.AutoMaps.Remove(key); St.AutoSigs.Remove(key); Props.Remove(key);
+        Persist(); ReloadKey(key);
+    }
+    /// <summary>Bỏ cột đã chọn tay → app tự nhận lại từ đầu.</summary>
+    public void ResetCols(SideData side)
+    {
+        var key = side.Key;
+        St.Maps.Remove(key); St.Sigs.Remove(key); St.AutoMaps.Remove(key); St.AutoSigs.Remove(key); St.Hdr.Remove(key); Props.Remove(key);
+        Persist(); ReloadKey(key);
+    }
     private void ReloadKey(string key)
     {
         if (key.StartsWith("x:")) { var sh = key[2..]; foreach (var p in Pairs) if (p.XuongSheet == sh) LoadXuong(p); }
@@ -979,11 +1063,11 @@ public sealed class DoiChieuService
 
     public sealed class Goc
     {
-        public string FileName = ""; public int NRows; public Split Split = new(); public GocPlan Plan = new();
+        public string FileName = ""; public int NRows; public Split Split = new(); public GocPlan Plan = new(); public int SlotOnly;   // 0 = file tổng (tách theo Loại chứng từ) · 1 / 2 = nạp riêng một loại
         public List<string> Wrong = new(); public string LinkedMonth = ""; public Month GocMonth = new();
     }
     /// <summary>Đọc file gốc, tách theo Loại chứng từ, so với TỔNG hai file đã liên kết theo (ngày, mã). Chưa ghi gì.</summary>
-    public Goc ReadGoc(string path)
+    public Goc ReadGoc(string path, int slotOnly = 0)
     {
         RequireEdit();
         if (!IsLinked(P1) || !IsLinked(P2)) throw new BusinessException("Cần liên kết file Excel của cả Xuất thay thùng và Xuất rã đông — nạp file gốc sẽ cập nhật vào hai file đó.");
@@ -992,7 +1076,16 @@ public sealed class DoiChieuService
         var name = book.Names.FirstOrDefault(n => ParseSheet(book.Aoa[n]).Ok)
             ?? throw new BusinessException("Không nhận ra cột trong file này (cần Ngày chứng từ, Mã hàng, Số lượng, Net, Loại chứng từ).");
         var res = ParseSheet(book.Aoa[name]); var sp = SplitByLoai(res.Rows);
-        if (sp.Thay.Count == 0 && sp.RaDong.Count == 0)
+        if (slotOnly is 1 or 2)
+        {
+            // 1.374: nạp riêng một loại — không cần cột Loại chứng từ; dòng ghi loại KHÁC (vd file Xuất xả đưa nhầm vào ô Xuất thay thùng) bị bỏ qua
+            var want = slotOnly == 1 ? "thay" : "radong";
+            var keep = res.Rows.Where(r => r.Loai.Length == 0 || SlotOfLoai(r.Loai) == want).ToList();
+            sp = new Split { Khac = sp.Khac, KhongLoai = 0 };
+            if (slotOnly == 1) sp.Thay = keep; else sp.RaDong = keep;
+            if (keep.Count == 0) throw new BusinessException($"File này chỉ có loại khác, không có dòng {(slotOnly == 1 ? "Xuất thay bao bì" : "Xuất xả")}. Chưa ghi gì vào hai file Excel.");
+        }
+        else if (sp.Thay.Count == 0 && sp.RaDong.Count == 0)
             throw new BusinessException(res.Rows.Count > 0 && sp.KhongLoai == res.Rows.Count
                 ? "File này không có cột “Loại chứng từ” (hoặc dòng tiêu đề nhóm “Xuất thay bao bì / Xuất xả”) nên app không biết dòng nào thuộc kho nào. Chưa ghi gì vào hai file Excel."
                 : "Trong file không có dòng “Xuất thay bao bì” hay “Xuất xả”. Chưa ghi gì vào hai file Excel.");
@@ -1004,15 +1097,23 @@ public sealed class DoiChieuService
         var guard = MonthGuard(plan, lm.Month);
         if (guard.All)
             throw new BusinessException($"Nạp nhầm file — file gốc “{Path.GetFileName(path)}” là dữ liệu {MonthLabel(gocMo.Value)} ({MonthsTxt(gocMo)}), còn hai file đã liên kết là {MonthLabel(lm.Month)}.\n\nMỗi tháng dùng một file riêng nên app không nạp để khỏi ghi nhầm. Chưa ghi gì vào hai file Excel.");
-        return new Goc { FileName = Path.GetFileName(path), NRows = res.Rows.Count, Split = sp, Plan = plan, Wrong = guard.Wrong, LinkedMonth = lm.Month, GocMonth = gocMo };
+        return new Goc { FileName = Path.GetFileName(path), NRows = res.Rows.Count, Split = sp, Plan = plan, SlotOnly = slotOnly, Wrong = guard.Wrong, LinkedMonth = lm.Month, GocMonth = gocMo };
     }
-    public ApplyResult ApplyGoc(Goc g, bool replace)
+    /// <summary>Ghi các ô (ngày, loại) đã chọn. Ô «mới» → thêm dòng; ô «khác số» → chỉnh theo file. Loại vắng trong file không bao giờ bị đụng; xóa mã file gốc không còn chỉ khi <paramref name="allowDelete"/>.</summary>
+    public ApplyResult ApplyGoc(Goc g, IEnumerable<(string Ngay, int Slot)> picks, bool allowDelete)
     {
-        var days = g.Plan.Days.Where(d => d.State == (replace ? "khac" : "moi")).ToList();
-        if (days.Count == 0) throw new BusinessException(replace ? "Không có ngày nào khác số." : "Không có ngày mới để nạp.");
-        var ops = days.SelectMany(d => replace ? d.ReplaceOps : d.AddOps).Select(o => o.Clone()).ToList();
-        var desc = $"Nạp file gốc “{g.FileName}”: " + (replace ? "thay bằng số mới " : "thêm ") + days.Count + (replace ? " ngày (" : " ngày mới (") + string.Join(", ", days.Select(d => Dmy(d.Ngay))) + ")";
-        return ApplyOps(ops, desc);
+        var cells = new List<(GocDay d, GocCell c)>();
+        foreach (var (ngay, slot) in picks.Distinct())
+        {
+            var d = g.Plan.Days.FirstOrDefault(x => x.Ngay == ngay && !x.Sai); if (d is null) continue;
+            var c = d.Of(slot); if (c.Actionable) cells.Add((d, c));
+        }
+        var ops = new List<Op>();
+        foreach (var (_, c) in cells) { ops.AddRange(c.State == "moi" ? c.AddOps : c.ReplaceOps.Concat(allowDelete ? c.MissOps : new())); }
+        if (ops.Count == 0) throw new BusinessException("Không có ô nào cần ghi (ô chỉ thừa mã so với file gốc thì phải bật «cho phép xóa»).");
+        var desc = $"Nạp file gốc “{g.FileName}”: " + string.Join(", ", cells.Where(x => (x.c.State == "moi" ? x.c.AddOps : x.c.ReplaceOps).Count > 0 || (allowDelete && x.c.MissOps.Count > 0))
+            .Select(x => Dmy(x.d.Ngay) + (x.c.Slot == 1 ? " thay thùng" : " rã đông") + (x.c.State == "moi" ? " (mới)" : " (thay số)")));
+        return ApplyOps(ops.Select(o => o.Clone()).ToList(), desc);
     }
 
     // ------------------------------------------------------------------ dùng cho Báo cáo rã đông

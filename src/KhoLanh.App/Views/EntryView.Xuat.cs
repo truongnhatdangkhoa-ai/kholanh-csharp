@@ -29,6 +29,7 @@ public partial class EntryView
     private void InitXuat()
     {
         _model.RowFrozen = XuatRow;
+        _model.FrozenExemptCol = c => c >= 0 && c == XuatKk.NhapCol(PageCols);   // 1.366: Ngày nhập vẫn sửa được ở dòng đã xuất
         _grid.RowMarkTip = r => XuatRow(r) ? "Đã xuất" + (_xN >= 0 && _model.Get(r, _xN).Trim().Length > 0 ? " ngày " + _model.Get(r, _xN).Trim() : "") + " — dòng khóa, bấm «Hoàn xuất» để sửa" : null;
     }
 
@@ -36,7 +37,7 @@ public partial class EntryView
     {
         if (_page is null || _model.ReadOnly) return;
         XuatIdx();
-        var rows = _grid.SelectedRows.Where(XuatRow).Distinct().ToList();
+        var rows = _grid.PickedRows.Where(XuatRow).Distinct().ToList();
         if (rows.Count == 0) { await Ui.Message(this, "Chọn (bôi đen) các dòng đã xuất (dòng mờ có biểu tượng hộp mũi tên) rồi bấm «Hoàn xuất».", "Hoàn xuất"); return; }
         var why = await Ui.Prompt(this, $"Hoàn xuất {rows.Count} dòng: xóa Số lượng xuất và Ngày xuất, dòng được mở khóa để sửa.\nNhập lý do (ghi vào nhật ký):", "Hoàn xuất");
         if (why is null) return;
@@ -60,7 +61,7 @@ public partial class EntryView
         if (_page is null || _model.ReadOnly) return;
         XuatIdx(); var sc = ScIdx();
         double N(int r, int c) => double.TryParse(_model.Get(r, c).Replace(",", "").Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0;
-        var rows = sc < 0 ? new List<int>() : _grid.SelectedRows.Where(r => XuatRow(r) && N(r, sc) - N(r, _xX) > 1e-9).Distinct().ToList();
+        var rows = sc < 0 ? new List<int>() : _grid.PickedRows.Where(r => XuatRow(r) && N(r, sc) - N(r, _xX) > 1e-9).Distinct().ToList();
         if (rows.Count == 0) { await Ui.Message(this, "Chọn (bôi đen) dòng đã xuất MỘT PHẦN (dòng mờ còn «Số lượng» lớn hơn «Số lượng xuất») rồi bấm «Tách phần còn lại».", "Tách phần còn lại"); return; }
         if (!await SaveAsync(quiet: true)) return;
         var res = Svc.TachConLai(rows.Select(r => (_page.Id, r)));
@@ -73,7 +74,7 @@ public partial class EntryView
     {
         if (_page is null || _model.ReadOnly) return;
         XuatIdx();
-        var rows = _grid.SelectedRows.Where(r => r > 0 && !XuatRow(r) && XuatRow(r - 1)).Distinct().ToList();
+        var rows = _grid.PickedRows.Where(r => r > 0 && !XuatRow(r) && XuatRow(r - 1)).Distinct().ToList();
         if (rows.Count == 0) { await Ui.Message(this, "Chọn (bôi đen) dòng «còn lại» (chưa xuất) nằm ngay dưới dòng đã xuất cùng Vị trí + Mã hàng rồi bấm «Gộp lại».", "Gộp lại"); return; }
         if (!await Ui.Confirm(this, $"Gộp {rows.Count} dòng còn lại vào dòng đã xuất ngay trên? Dòng đã xuất lấy lại tổng Số lượng (vẫn giữ SL xuất, ngày xuất).", "Gộp lại")) return;
         if (!await SaveAsync(quiet: true)) return;

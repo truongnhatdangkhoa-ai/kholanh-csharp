@@ -306,8 +306,20 @@ public sealed class KiemKeService
     }
 
     /// <summary>Đọc file Excel kế toán: tìm dòng tiêu đề có “Mã hàng”, lấy Tên hàng, Trọng lượng, Số lượng, Net (hoặc cột kg).</summary>
-    public static List<KtRow> ReadKeToanFile(string path)
+    /// <summary>Cột file kế toán bắt buộc (1.364: người dùng nhận cột khi file đổi tên — <see cref="TonKho.CotNap"/>, db <see cref="Db"/>).</summary>
+    public static readonly TonKho.MauFile.Cot[] BatBuocKeToan =
     {
+        new("Mã hàng", "Mã HH", "Mã vật tư", "Mã"), new("Net", "Net kg", "Tổng kg", "Khối lượng"),
+    };
+
+    public List<KtRow> ReadKeToan(string path) => ReadKeToanFile(path, TonKho.CotNap.Doc(_src(), Db));
+
+    private static readonly HashSet<string> KtHeaderWords = new() { "mahang", "mahh", "mavattu", "ma", "tenhang", "ten", "trongluong", "tl", "soluong", "sokien", "kiengoi", "sl", "net", "netkg", "kg", "tongkg", "khoiluong", "slkg", "stt", "ngay", "kho", "lsx", "soct", "dvt" };
+
+    public static List<KtRow> ReadKeToanFile(string path, IReadOnlyDictionary<string, List<string>>? alias = null)
+    {
+        alias ??= new Dictionary<string, List<string>>();
+        var hdr = new List<string>(); var hdrN = 0;
         using var wb = TonKho.WorkbookIo.OpenXlsx(path);
         foreach (var ws in wb.Worksheets)
         {
@@ -316,6 +328,14 @@ public sealed class KiemKeService
             for (var h = 1; h <= Math.Min(last, 40); h++)
             {
                 var heads = Enumerable.Range(1, lastC).Select(c => Hk(ws.Cell(h, c).GetFormattedString())).ToList();
+                // tên gọi khác người dùng đã nhận → tên chuẩn của cột
+                foreach (var d in BatBuocKeToan)
+                    if (alias.TryGetValue(TonKho.MauFile.Key(d.Label), out var nm) && nm.Count > 0 && !heads.Contains(Hk(d.Label)))
+                    { var i = heads.FindIndex(x => x.Length > 0 && nm.Any(a => Hk(a) == x)); if (i >= 0) heads[i] = Hk(d.Label); }
+                // dòng tiêu đề để mời người dùng nhận cột: dòng có nhiều tên cột kế toán quen thuộc nhất (≥ 2)
+                var all = Enumerable.Range(1, lastC).Select(c => ws.Cell(h, c).GetFormattedString().Trim()).Where(x => x.Length is > 0 and <= 40).ToList();
+                var hit = all.Count(x => KtHeaderWords.Contains(Hk(x)));
+                if (hit >= 2 && hit > hdrN) { hdrN = hit; hdr = all; }
                 var cMa = heads.FindIndex(x => x is "mahang" or "mahh" or "mavattu" or "ma");
                 if (cMa < 0) continue;
                 int F(params string[] ks) { foreach (var k in ks) { var i = heads.FindIndex(x => x == k); if (i >= 0) return i; } foreach (var k in ks) { var i = heads.FindIndex(x => x.StartsWith(k, StringComparison.Ordinal)); if (i >= 0) return i; } return -1; }
@@ -338,7 +358,7 @@ public sealed class KiemKeService
                 return o;
             }
         }
-        throw new BusinessException($"File “{Path.GetFileName(path)}” không có dòng tiêu đề chứa cột “Mã hàng” và “Net” (hoặc Số lượng).");
+        throw new TonKho.CotThieuException($"File “{Path.GetFileName(path)}” không có dòng tiêu đề chứa cột “Mã hàng” và “Net” (hoặc Số lượng).", hdr);
     }
 
     // ------------------------------------------------------------------ sửa mã gõ sai (ghi vào trang Nhập liệu nguồn)
