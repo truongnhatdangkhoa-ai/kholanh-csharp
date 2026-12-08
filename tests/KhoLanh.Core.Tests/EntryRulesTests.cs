@@ -236,4 +236,28 @@ public class EntryRulesTests
         s = CellColors.SetStyle(s, new[] { "c1" }, CellColors.Bold, false);
         Assert.Equal(8, CellColors.StyleFlags(s, "c1"));
     }
+
+    [Fact]
+    public void PageTotals_sums_counted_qty_and_net()   // 1.379: Danh sách trang › Số kiện · Tổng Net
+    {
+        var cols = new List<GridColumn> { new("a", "Mã hàng", 100), new("b", "Số lượng", 80, "number"), new("c", "Tổng Net(kg)", 80, "number"), new("d", "Số lượng còn lại", 80, "number"), new("e", "Tổng Net(kg) còn lại", 80, "number") };
+        var rows = new List<IReadOnlyList<string>> { new[] { "X", "10", "108", "2", "21.6" }, new[] { "Y", "1,500", "1,500.50", "", "" }, new[] { "", "", "", "", "" } };
+        var (k, n) = EntryRules.PageTotals(cols, rows);
+        Assert.Equal(1510, k); Assert.Equal(1608.5, n);
+        var (k2, n2) = EntryRules.PageTotals(new List<GridColumn> { new("a", "Ghi chú", 100) }, rows);
+        Assert.Null(k2); Assert.Null(n2);
+    }
+
+    [Fact]
+    public void Quick_ranges_of_calendar_filter()   // 1.379: lọc cột ngày dạng lịch tháng
+    {
+        var today = new DateTime(2026, 12, 8);   // thứ Ba
+        Assert.Equal((new DateTime(2026, 12, 7), new DateTime(2026, 12, 13)), GridFilter.QuickRange("tw", today));
+        Assert.Equal((new DateTime(2026, 11, 30), new DateTime(2026, 12, 6)), GridFilter.QuickRange("lw", today));
+        Assert.Equal((new DateTime(2026, 11, 1), new DateTime(2026, 11, 30)), GridFilter.QuickRange("lm", today));
+        Assert.Equal((new DateTime(2026, 12, 1), new DateTime(2026, 12, 31)), GridFilter.QuickRange("tm", today));
+        Assert.Equal((new DateTime(2026, 12, 7), new DateTime(2026, 12, 7)), GridFilter.QuickRange("yd", today));
+        var sun = new DateTime(2026, 12, 13);
+        Assert.Equal(new DateTime(2026, 12, 7), GridFilter.QuickRange("tw", sun).From);
+    }
 }

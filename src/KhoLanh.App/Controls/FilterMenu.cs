@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -193,12 +194,155 @@ internal static class FilterMenu
                 root.Children.Add(off);
             }
         }
-        root.Children.Add(search);
-        root.Children.Add(allBox);
-        root.Children.Add(list);
-        root.Children.Add(count);
+        var listPart = new StackPanel { Spacing = 6 };
+        listPart.Children.Add(search); listPart.Children.Add(allBox); listPart.Children.Add(list); listPart.Children.Add(count);
+        // 1.379: cột ngày → lịch tháng gọn (người dùng duyệt mẫu https://claude.ai/artifact/7MphbmV1piUMx9CccCZDad, bỏ số dòng); vẫn chuyển được về danh sách cũ
+        var cal = roots.Any(r => !r.Leaf && r.N.Label.StartsWith("Năm ", StringComparison.Ordinal)) ? Calendar(all, () => Refresh(), okBtn) : null;
+        if (cal is not null)
+        {
+            var swap = new Button { Content = "Dạng danh sách", Padding = new Thickness(6, 2), FontSize = 12 }; swap.Classes.Add("ghost");
+            var calOn = CalMode;
+            void Mode() { cal.View.IsVisible = calOn; listPart.IsVisible = !calOn; swap.Content = calOn ? "Dạng danh sách" : "Dạng lịch"; if (calOn) cal.Redraw(); }
+            swap.Click += (_, _) => { calOn = !calOn; CalMode = calOn; if (calOn) search.Text = ""; Refresh(); Mode(); };
+            root.Children.Add(cal.View); root.Children.Add(listPart);
+            DockPanel.SetDock(swap, Dock.Left); buttons.Children.Insert(1, swap);
+            Mode();
+        }
+        else root.Children.Add(listPart);
         root.Children.Add(buttons);
         Refresh();
         return root;
+    }
+
+    /// <summary>Lần mở sau nhớ dạng đang dùng (lịch / danh sách) trong phiên.</summary>
+    private static bool CalMode = true;
+
+    private sealed record Cal(Control View, Action Redraw);
+
+    /// <summary>
+    /// 1.379: bộ lọc cột ngày dạng lịch tháng — bấm ngày = chọn / bỏ, kéo qua nhiều ngày = chọn khoảng, Shift + bấm = nối khoảng từ ngày bấm trước;
+    /// nút nhanh Hôm nay … Tháng trước · Tất cả. Ngày không có dữ liệu mờ, không bấm được. Chọn ngày = bật / tắt các giá trị lá của ngày đó
+    /// (ô có giờ gộp theo ngày) nên «Áp dụng», lọc đã lưu, «Dạng danh sách» dùng chung đúng một trạng thái.
+    /// </summary>
+    private static Cal Calendar(List<Node> all, Action refreshList, Button okBtn)
+    {
+        var byDay = new Dictionary<DateTime, List<Node>>();
+        var other = new List<Node>();
+        foreach (var l in all)
+        {
+            if (l.N.Value is { } v && GridFilter.TryDate(v, out var d)) { if (!byDay.TryGetValue(d.Date, out var ls)) byDay[d.Date] = ls = new(); ls.Add(l); }
+            else other.Add(l);
+        }
+        bool DayOn(DateTime d) => byDay.TryGetValue(d, out var ls) && ls.All(x => x.On);
+        void SetDay(DateTime d, bool on) { if (byDay.TryGetValue(d, out var ls)) foreach (var x in ls) x.On = on; }
+        var sel = byDay.Keys.Where(DayOn).ToList();
+        var month = sel.Count > 0 && sel.Count < byDay.Count ? sel.Max() : byDay.Count > 0 ? byDay.Keys.Max() : DateTime.Today;
+        month = new DateTime(month.Year, month.Month, 1);
+        DateTime? anchor = null, dragFrom = null;
+        HashSet<DateTime>? dragBase = null;
+
+        var accent = AppTheme.Brush("#1F6FD6");
+        var title = new TextBlock { FontWeight = FontWeight.SemiBold, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var grid = new Avalonia.Controls.Primitives.UniformGrid { Columns = 7, Background = Brushes.Transparent };
+        var info = new TextBlock { FontSize = 11.5, Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
+        Button Nav(string t, int dm)
+        {
+            var b = new Button { Content = t, Width = 30, Height = 26, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+            b.Classes.Add("ghost"); b.Click += (_, _) => { month = month.AddMonths(dm); Redraw(); }; return b;
+        }
+        var head = new DockPanel();
+        var prev = Nav("‹", -1); var next = Nav("›", 1);
+        DockPanel.SetDock(prev, Dock.Left); DockPanel.SetDock(next, Dock.Right);
+        head.Children.Add(prev); head.Children.Add(next); head.Children.Add(title);
+        var quick = new WrapPanel { Orientation = Orientation.Horizontal };
+        void Range(DateTime a, DateTime b, bool keep)
+        {
+            if (a > b) (a, b) = (b, a);
+            foreach (var d in byDay.Keys) SetDay(d, (keep && dragBase is not null && dragBase.Contains(d)) || (d >= a && d <= b));
+        }
+        foreach (var (key, label) in GridFilter.QuickKeys.Append(("all", "Tất cả")))
+        {
+            var b = new Button { Content = label, Padding = new Thickness(7, 1), Margin = new Thickness(0, 0, 4, 4), FontSize = 12, MinHeight = 0 };
+            b.Click += (_, _) =>
+            {
+                if (key == "all") foreach (var d in byDay.Keys) SetDay(d, true);
+                else { var (f, t) = GridFilter.QuickRange(key, DateTime.Today); dragBase = null; Range(f, t, false); month = new DateTime(f.Year, f.Month, 1); }
+                foreach (var o in other) o.On = key == "all";
+                anchor = null; Redraw(); refreshList();
+            };
+            quick.Children.Add(b);
+        }
+        // giá trị không phải ngày ((Trống), chữ lẫn trong cột ngày) — tích riêng bên dưới lịch
+        var otherPanel = new StackPanel { Spacing = 0 };
+        foreach (var o in other)
+        {
+            var cb = new CheckBox { Content = o.N.Label.Length > 40 ? o.N.Label[..38] + "…" : o.N.Label, IsChecked = o.On, MinHeight = 0, Height = 24, FontSize = 12 };
+            cb.IsCheckedChanged += (_, _) => { o.On = cb.IsChecked == true; Redraw(); refreshList(); };
+            otherPanel.Children.Add(cb);
+        }
+
+        DateTime? DayAt(Point p) => grid.InputHitTest(p) is Border { Tag: DateTime d } ? d : null;
+        grid.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(grid).Properties.IsLeftButtonPressed || DayAt(e.GetPosition(grid)) is not { } d || !byDay.ContainsKey(d)) return;
+            if ((e.KeyModifiers & KeyModifiers.Shift) != 0 && anchor is { } a) { dragBase = null; Range(a, d, false); }
+            else
+            {
+                var allOn = byDay.Keys.All(DayOn);
+                if (allOn) { foreach (var k in byDay.Keys) SetDay(k, false); SetDay(d, true); }   // đang «tất cả» → bấm 1 ngày = chỉ ngày đó
+                else SetDay(d, !DayOn(d));
+                dragFrom = d; dragBase = byDay.Keys.Where(DayOn).ToHashSet(); dragBase.Remove(d); anchor = d;
+                e.Pointer.Capture(grid);
+            }
+            e.Handled = true; Redraw(); refreshList();
+        };
+        grid.PointerMoved += (_, e) =>
+        {
+            if (dragFrom is not { } f || DayAt(e.GetPosition(grid)) is not { } d || d == f && anchor == f) return;
+            if (anchor == d) return;
+            Range(f, d, true); anchor = d; Redraw(); refreshList();
+        };
+        grid.PointerReleased += (_, e) => { if (dragFrom is not null) { dragFrom = null; e.Pointer.Capture(null); } };
+
+        void Redraw()
+        {
+            title.Text = $"Tháng {month.Month:00}/{month.Year}";
+            grid.Children.Clear();
+            foreach (var w in new[] { "T2", "T3", "T4", "T5", "T6", "T7", "CN" })
+                grid.Children.Add(new TextBlock { Text = w, FontSize = 11, Opacity = 0.65, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 2) });
+            var off = ((int)month.DayOfWeek + 6) % 7;
+            for (var i = 0; i < off; i++) grid.Children.Add(new Border());
+            var n = DateTime.DaysInMonth(month.Year, month.Month);
+            for (var day = 1; day <= n; day++)
+            {
+                var d = new DateTime(month.Year, month.Month, day);
+                var has = byDay.ContainsKey(d); var on = has && DayOn(d);
+                var cell = new Border
+                {
+                    Tag = d, Height = 28, Margin = new Thickness(1), CornerRadius = new CornerRadius(5),
+                    Background = on ? accent : has ? AppTheme.Brush("#EEF2F7") : Brushes.Transparent,
+                    BorderBrush = d == DateTime.Today ? accent : null, BorderThickness = new Thickness(d == DateTime.Today ? 1.5 : 0),
+                    Cursor = has ? new Cursor(StandardCursorType.Hand) : null,
+                    Child = new TextBlock
+                    {
+                        Text = day.ToString(System.Globalization.CultureInfo.InvariantCulture), FontSize = 12.5, IsHitTestVisible = false,
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                        FontWeight = has ? FontWeight.SemiBold : FontWeight.Normal, Opacity = has ? 1 : 0.35,
+                    },
+                };
+                if (on) ((TextBlock)cell.Child).Foreground = Brushes.White;   // KHÔNG gán null (mất màu chữ kế thừa)
+                grid.Children.Add(cell);
+            }
+            var s = byDay.Keys.Where(DayOn).OrderBy(x => x).ToList();
+            info.Text = s.Count == 0 ? "Chưa chọn ngày nào."
+                : s.Count == byDay.Count ? $"Đang chọn tất cả {s.Count} ngày."
+                : $"Đang chọn {s.Count} ngày" + (s.Count > 1 ? $": {s[0]:dd/MM} – {s[^1]:dd/MM}" : $": {s[0]:dd/MM/yyyy}");
+            if (s.Count == 0 && !other.Any(o => o.On)) okBtn.IsEnabled = false;
+        }
+        var view = new StackPanel { Spacing = 4 };
+        view.Children.Add(quick); view.Children.Add(head); view.Children.Add(grid); view.Children.Add(info);
+        if (other.Count > 0) view.Children.Add(otherPanel);
+        Redraw();
+        return new Cal(view, Redraw);
     }
 }

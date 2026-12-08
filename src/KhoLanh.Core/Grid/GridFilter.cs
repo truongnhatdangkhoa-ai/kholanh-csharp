@@ -103,6 +103,24 @@ public static class GridFilter
     public static bool TryDate(string s, out DateTime d) =>
         DateTime.TryParseExact((s ?? "").Trim(), DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
 
+    /// <summary>1.379: nút chọn nhanh của bộ lọc lịch tháng (tuần bắt đầu thứ Hai) → khoảng ngày [From, To].</summary>
+    public static readonly (string Key, string Label)[] QuickKeys =
+        { ("td", "Hôm nay"), ("yd", "Hôm qua"), ("tw", "Tuần này"), ("lw", "Tuần trước"), ("tm", "Tháng này"), ("lm", "Tháng trước") };
+    public static (DateTime From, DateTime To) QuickRange(string key, DateTime today)
+    {
+        var t = today.Date; var mon = t.AddDays(-(((int)t.DayOfWeek + 6) % 7));
+        var m1 = new DateTime(t.Year, t.Month, 1);
+        return key switch
+        {
+            "yd" => (t.AddDays(-1), t.AddDays(-1)),
+            "tw" => (mon, mon.AddDays(6)),
+            "lw" => (mon.AddDays(-7), mon.AddDays(-1)),
+            "tm" => (m1, m1.AddMonths(1).AddDays(-1)),
+            "lm" => (m1.AddMonths(-1), m1.AddDays(-1)),
+            _ => (t, t),
+        };
+    }
+
     /// <summary>Dựng danh sách lọc từ các giá trị: cột ngày (≥ 80% ô có chữ là ngày) chia Năm › Tháng › Ngày, cột số xếp theo số, còn lại xếp chữ.</summary>
     public static List<FilterNode> BuildTree(IEnumerable<string> cells, bool dateHint = false)
     {

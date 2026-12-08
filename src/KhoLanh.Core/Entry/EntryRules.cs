@@ -199,6 +199,28 @@ public static class EntryRules
     /// <summary>Cột ngày: kiểu «date» hoặc tiêu đề bắt đầu bằng «Ngày».</summary>
     public static bool IsDateCol(GridColumn c) => c.Type == "date" || GridFilter.Fold(c.Header).Trim().StartsWith("ngay");
 
+    /// <summary>1.379: tổng «Số lượng» (số kiện đã đếm) và «Tổng Net(kg)» của một trang — đúng như dòng Tổng khi mở trang; null = trang không có cột đó.
+    /// Danh sách trang (Nhập kiểm kê) hiện 2 số này cho từng trang.</summary>
+    public static (double? Kien, double? Net) PageTotals(IReadOnlyList<GridColumn> cols, IEnumerable<IReadOnlyList<string>> rows)
+    {
+        string F(int i) => GridFilter.Fold(cols[i].Header).Replace(" ", "").Trim();
+        int ck = -1, cn = -1;
+        for (var i = 0; i < cols.Count; i++)
+        {
+            var h = F(i);
+            if (ck < 0 && h == "soluong") ck = i;
+            if (cn < 0 && (h.StartsWith("tongnet") || h.StartsWith("net")) && !h.Contains("conlai")) cn = i;
+        }
+        if (ck < 0 && cn < 0) return (null, null);
+        double k = 0, n = 0;
+        foreach (var r in rows)
+        {
+            if (ck >= 0 && ck < r.Count && GridFilter.TryNumber(r[ck] ?? "", out var a)) k += a;
+            if (cn >= 0 && cn < r.Count && GridFilter.TryNumber(r[cn] ?? "", out var b)) n += b;
+        }
+        return (ck >= 0 ? k : null, cn >= 0 ? Math.Round(n, 4) : null);
+    }
+
     /// <summary>Cột số lượng xuất (Số lượng xuất / SL xuất / Số kiện xuất).</summary>
     public static int XuatQtyCol(IReadOnlyList<GridColumn> cols)
     {

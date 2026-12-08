@@ -327,12 +327,14 @@ public partial class EntryView : UserControl, IPage
                 new GridColumn("loai", "Phân loại (mẫu)", 190) { ReadOnly = true },
                 new GridColumn("done", "Đã nhập", 120) { ReadOnly = true },
                 new GridColumn("rows", "Số dòng", 80, "number") { ReadOnly = true },
+                new GridColumn("kien", "Số kiện", 90, "number") { ReadOnly = true },
+                new GridColumn("net", "Tổng Net (kg)", 120, "number") { ReadOnly = true },
                 new GridColumn("when", "Cập nhật", 140, "date") { ReadOnly = true },
                 new GridColumn("by", "Người sửa", 160) { ReadOnly = true },
             };
             _pgModel.Load(cols, _shown.Select(i => (IEnumerable<string?>)new[]
             {
-                i.Name, i.Loai, i.Done ? "✓ " + Item.Short(i.Page.DoneAt) : "", i.Page.Rows.ToString(CultureInfo.InvariantCulture),
+                i.Name, i.Loai, i.Done ? "✓ " + Item.Short(i.Page.DoneAt) : "", i.Page.Rows.ToString(CultureInfo.InvariantCulture), SumOf(i.Page).Kien, SumOf(i.Page).Net,
                 DateTime.TryParse(i.Page.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yyyy HH:mm") : i.Page.UpdatedAt, i.By,
             }));
             _pg.SetChecked(Enumerable.Range(0, _shown.Count).Where(r => _shown[r].Checked), true);
@@ -341,6 +343,40 @@ public partial class EntryView : UserControl, IPage
             _pg.Refresh();
         }
         finally { _pgSync = false; }
+        StartSums();
+    }
+
+    // 1.379: cột «Số kiện» (tổng Số lượng) · «Tổng Net (kg)» của từng trang — tính nền từ dữ liệu trang, nhớ theo (mã trang, giờ sửa, số dòng)
+    // nên chỉ đọc lại trang vừa được lưu. Không ghi gì thêm vào danh sách trang dùng chung (máy LAN bản cũ không bị ảnh hưởng).
+    private static readonly Dictionary<string, (string Key, string Kien, string Net)> SumCache = new();
+    private bool _sumBusy;
+    private static string SumKey(EntryService.PageInfo p) => p.UpdatedAt + "|" + p.Rows.ToString(CultureInfo.InvariantCulture);
+    private static (string Kien, string Net) SumOf(EntryService.PageInfo p)
+    {
+        lock (SumCache) return SumCache.TryGetValue(p.Id, out var s) && s.Key == SumKey(p) ? (s.Kien, s.Net) : ("", "");
+    }
+    private void StartSums()
+    {
+        if (_sumBusy) return;
+        List<EntryService.PageInfo> need;
+        lock (SumCache) need = _shown.Select(i => i.Page).Where(p => !(SumCache.TryGetValue(p.Id, out var s) && s.Key == SumKey(p))).ToList();
+        if (need.Count == 0) return;
+        _sumBusy = true;
+        Task.Run(() =>
+        {
+            foreach (var p in need)
+            {
+                string k = "", n = "";
+                try
+                {
+                    var (kien, net) = EntryRules.PageTotals(p.Columns, Svc.Load(p));
+                    k = kien is { } a ? a.ToString("0.####", CultureInfo.InvariantCulture) : "";
+                    n = net is { } b ? b.ToString("0.00", CultureInfo.InvariantCulture) : "";
+                }
+                catch { /* trang lỗi đọc → để trống, không thử lại tới lần sửa sau */ }
+                lock (SumCache) SumCache[p.Id] = (SumKey(p), k, n);
+            }
+        }).ContinueWith(_ => Dispatcher.UIThread.Post(() => { _sumBusy = false; FillGrid(CurItem?.Page.Id ?? _page?.Id); }));
     }
 
     private void SelectItem(Item it)

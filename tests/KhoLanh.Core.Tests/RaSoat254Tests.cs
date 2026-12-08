@@ -82,6 +82,39 @@ public class NguonKiemKe256Tests : IDisposable
     public void Dispose() { _s.Lan.Dispose(); SqliteConnection.ClearAllPools(); try { Directory.Delete(_dir, true); } catch { } }
 
     [Fact]
+    public void Lay_nhanh_tu_module_ton_kho_an_an_va_gui()   // 1.379: Nguồn dữ liệu › «⚡ Lấy từ …» chép số gốc của file ở module
+    {
+        var kk = _s.KiemKe; kk.Load();
+        Assert.Null(kk.ModuleInfo("an")); Assert.Null(kk.ModuleInfo("gui"));
+        Assert.Throws<KhoLanh.Core.Services.BusinessException>(() => kk.LayTuModuleAn());
+        // module Tồn kho An An: LoadData {c0..} + meta (headers, fileName, dataDate)
+        var meta = new System.Text.Json.Nodes.JsonObject { ["headers"] = new System.Text.Json.Nodes.JsonArray("Mã hàng", "Tên hàng", "Đặc tính", "Hợp đồng", "Tồn cuối", "Trọng lượng"), ["fileName"] = "TON 08.12.xlsx", ["dataDate"] = "08/12/2026", ["importedAt"] = 1796700000000 };
+        _s.Lan.Write("ton-kho-an-an", new Dictionary<string, System.Text.Json.Nodes.JsonArray?>
+        {
+            ["LoadDataMeta"] = KhoLanh.Core.TonKho.AnAnStore.JsonCell(meta),
+            ["LoadData"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["c0"] = "VRPDITNXXXR001002KAA1", ["c1"] = "Tôm", ["c2"] = "", ["c3"] = "", ["c4"] = 12, ["c5"] = 9 }),
+        });
+        var m = kk.ModuleInfo("an")!;
+        Assert.Equal("TON 08.12.xlsx", m.File); Assert.Equal("08/12/2026", m.Date);
+        Assert.False(kk.SameAsModule("an", m));
+        Assert.Equal(1, kk.LayTuModuleAn());
+        Assert.True(kk.SameAsModule("an", m));
+        Assert.Equal(12, kk.StockSnap.Single().Ton);
+        // module Tồn kho gửi: dòng đã trừ theo phiếu xuất vẫn lấy (số gốc của file)
+        var r1 = new KhoLanh.Core.TonKhoGui.GuiRow { MaHang = "26BTP5MKS01AN0001AB", TenHang = "BTP 50", SoLo = "LA01", Size = "50", SoKien = 10, TrongLuong = 100 };
+        var r2 = new KhoLanh.Core.TonKhoGui.GuiRow { MaHang = "26BTP5MKS01AN0002AB", TenHang = "BTP 50", SoLo = "LA02", Size = "50", SoKien = 2, TrongLuong = 20, PxDaXuat = true };
+        _s.Lan.Write("ton-kho-gui", new Dictionary<string, System.Text.Json.Nodes.JsonArray?>
+        {
+            ["DuLieuChinh"] = KhoLanh.Core.TonKhoGui.GuiStore.RowsSheet(new[] { r1, r2 }),
+            ["DuLieuMeta"] = KhoLanh.Core.TonKho.AnAnStore.JsonCell(new System.Text.Json.Nodes.JsonObject { ["dataDate"] = "07/12/2026", ["importedAt"] = 1796700000000 }),
+        });
+        var g = kk.ModuleInfo("gui")!;
+        Assert.Equal(2, kk.LayTuModuleGui());
+        Assert.Equal(120, kk.GuiRows.Sum(x => x.Kg));
+        Assert.True(kk.SameAsModule("gui", g));
+    }
+
+    [Fact]
     public void Ton_kho_gui_nap_rieng_ghep_ma_19_sang_21_va_dung_lai()
     {
         var kk = _s.KiemKe;

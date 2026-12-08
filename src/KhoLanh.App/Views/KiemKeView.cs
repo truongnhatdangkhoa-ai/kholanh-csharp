@@ -314,12 +314,33 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
 
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
         bar.Children.Add(ToolRow.Pin(TonNgayBox()));
-        bar.Children.Add(ToolRow.Pin(_gop)); bar.Children.Add(ToolRow.Pin(_latest));
+        bar.Children.Add(ToolRow.Pin(_gop));   // 1.379: bỏ ô «Chỉ lấy lần đếm mới nhất» khỏi thanh — chỉ hiện thành nút ở dòng cảnh báo khi có nhóm đếm lại
         bar.Children.Add(ToolRow.Gap()); bar.Children.Add(ToolRow.Pin(_pageInfo));
         _gop.IsCheckedChanged += (_, _) => { if (!_loading) RenderLines(); };
         var rhead = new StackPanel(); rhead.Children.Add(bar); rhead.Children.Add(_exInfo);
         var root = new DockPanel(); DockPanel.SetDock(rhead, Dock.Top); root.Children.Add(rhead); root.Children.Add(Framed(_xg));
         return root;
+    }
+    /// <summary>1.379: cùng Vị trí · Mã · Hợp đồng · Lô · Đặc tính đếm ở ≥ 2 ngày → dòng cảnh báo + nút «Chỉ lấy lần đếm mới nhất» (bật rồi: «Hoàn tác»).
+    /// Không có nhóm đếm lại thì không hiện gì (trước là ô tích luôn hiện, bấm thường không đổi số nên người dùng tưởng vô tác dụng).</summary>
+    private void RecountRow()
+    {
+        if (Svc.Recounts.Count == 0 && !Svc.LatestOnly) return;
+        var on = Svc.LatestOnly;
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 2, 0, 2) };
+        row.Children.Add(Label(on
+            ? $"✔ Đang chỉ lấy lần đếm mới nhất — đã bỏ {Svc.Dropped.Count} dòng của lần đếm cũ ({Svc.Recounts.Count} nhóm vị trí · mã đếm ở ≥ 2 ngày)"
+            : $"⚠ {Svc.Recounts.Count} nhóm vị trí · mã · lô đếm ở ≥ 2 ngày khác nhau — có thể cộng trùng", fg: on ? AppTheme.Brush("#1E7B4A") : Warn, size: 12));
+        if (_edit && (Svc.Recounts.Count > 0 || on))
+        {
+            var b = Btn(on ? "Hoàn tác" : "Chỉ lấy lần đếm mới nhất", async () =>
+            {
+                var v = !Svc.LatestOnly;
+                await Act(() => Svc.SetLatestOnly(v), v ? "Đã chỉ lấy lần đếm mới nhất" : "Đã lấy lại mọi lần đếm");
+            }, primary: !on, tip: "Cùng Vị trí · Mã · Hợp đồng · Lô · Đặc tính đếm ở 2 trang khác ngày (ngày theo tên trang, không có thì ngày tạo) → bỏ dòng của lần đếm cũ.");
+            b.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(b);
+        }
+        _exInfo.Children.Add(row);
     }
     private void RenderPages() { SyncTonNgay(); RenderLines(); }
     // 1.350: ô «Tồn đến ngày» dùng chung (Số liệu tổng hợp · Đối chiếu An An · Đối chiếu kế toán · Chốt kỳ); số CÒN LẠI tính đến hết ngày này (TonKk.AsOf), mặc định hôm nay
@@ -360,9 +381,9 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
         if (ex.ThieuKien > 0) w.Add($"{ex.ThieuKien} dòng thiếu số kiện");
         if (ex.ThieuKg > 0) w.Add($"{ex.ThieuKg} dòng chưa tính được kg (thiếu Kg / Net)");
         foreach (var s in ex.Skipped) w.Add($"Bỏ qua trang “{s.Name}”: {s.Why}");
-        if (Svc.Recounts.Count > 0) w.Add($"{Svc.Recounts.Count} nhóm vị trí · mã · lô đếm ở ≥ 2 ngày" + (Svc.LatestOnly ? $" — đã bỏ {Svc.Dropped.Count} dòng của lần đếm cũ" : " — có thể cộng trùng"));
         _exInfo.Children.Add(Label($"{Svc.Lines.Count:#,0} dòng kiểm kê · {Q(Svc.Lines.Sum(l => l.Kien))} kiện · {Kg(Svc.Lines.Sum(l => l.Kg ?? 0))} kg", true));
         foreach (var s in w) _exInfo.Children.Add(Label("⚠ " + s, fg: Warn, size: 12));
+        RecountRow();
         if (ex.Samples.Count > 0) _exInfo.Children.Add(Muted("Ví dụ: " + string.Join(" · ", ex.Samples.Take(4))));
         if (_gop.IsChecked == true)
         {
