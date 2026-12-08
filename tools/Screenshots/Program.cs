@@ -1311,6 +1311,73 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v228")
 // 1.154: SHOTS_ONLY=v250 — module Công cụ có tab "Đã lưu" + ô tích "Tự lưu file vào Lưu trữ cá nhân": xuất file → vào danh sách; tích → chép vào Lưu trữ cá nhân. Thoát mã 1 nếu hỏng.
 // 1.172: SHOTS_ONLY=v251 — chọn 1 phiếu trong danh sách bên trái của NXT Bột/Sốt không được báo lỗi "Cannot change source while update is in progress"
 // (SelectionChanged của danh sách nổi lên TabControl cha → bị hiểu nhầm là đổi tab → Reload() gán lại ItemsSource giữa lúc danh sách đang xử lý chọn). Thoát mã 1 nếu hỏng.
+// 1.378: SHOTS_ONLY=v378 — xem trước khi nạp file: Báo cáo rã đông (cột Net đổi tên lạ → không đoán, hỏi chọn cột) · NXT Bột/Sốt (tên cột đồng nghĩa, cột bỏ qua, Loại lạ = dòng lỗi). Sai → thoát mã 1.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v378")
+{
+    var ok = true; void Bad(string m) { Console.WriteLine("[v378] LỖI: " + m); ok = false; }
+    void P(int n = 30) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    List<string> Texts(Window w) => w.GetVisualDescendants().OfType<TextBlock>().Select(x => x.Text ?? "").ToList();
+    string Xlsx(string name, string[] h, params object[][] rows)
+    {
+        var path = Path.Combine(data, name);
+        using var wb = new ClosedXML.Excel.XLWorkbook(); var ws = wb.AddWorksheet("S");
+        for (var i = 0; i < h.Length; i++) ws.Cell(1, i + 1).Value = h[i];
+        for (var r = 0; r < rows.Length; r++) for (var c = 0; c < rows[r].Length; c++)
+            ws.Cell(r + 2, c + 1).Value = rows[r][c] switch { DateTime t => t, double d => d, int n => n, var o => o?.ToString() ?? "" };
+        wb.SaveAs(path); return path;
+    }
+    var w = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; w.Show(); P();
+    // --- Rã đông
+    var rdPath = Xlsx("ra-dong-doi-ten.xlsx", new[] { "Mã hàng", "Tên hàng", "Ngày SX", "Ngày chứng từ", "Số kiện", "KG xuất" },
+        new object[] { "TPC-VRHLBTNXECR003140IME1", "Tôm", new DateTime(2026, 10, 1), new DateTime(2026, 12, 1), 10, 108.0 },
+        new object[] { "VRHLBTNXXXTGS0010IME1", "Tôm", new DateTime(2026, 10, 2), new DateTime(2026, 12, 1), 3, 36.0 });
+    w.Navigate("m4"); P(40);
+    var rv = w.PageHost.Content!;
+    var t1 = (Task)rv.GetType().GetMethod("DocCoXemTruoc", bf)!.Invoke(rv, new object[] { rdPath, false })!; P(40);
+    var d1 = w.OwnedWindows.LastOrDefault();
+    if (d1 is null) Bad("rã đông: không mở hộp xem trước");
+    else
+    {
+        var tx = Texts(d1);
+        if (!tx.Any(x => x == "Ngày chứng từ")) Bad("rã đông: cột Ngày không phải «Ngày chứng từ»");
+        if (!tx.Any(x => x.Contains("CHƯA NHẬN"))) Bad("rã đông: không báo thiếu cột Net");
+        var go = d1.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Content as string == "Nạp");
+        if (go is null || go.IsEnabled) Bad("rã đông: nút Nạp phải bị khóa khi chưa có cột Net");
+        Snap(d1, "v378-ra-dong-xem-truoc");
+        d1.Close(); for (var i = 0; i < 40 && !t1.IsCompleted; i++) P(1);
+    }
+    // --- NXT Bột/Sốt
+    s.SoKho.Load();
+    var skPath = Xlsx("so-kho-doi-ten.xlsx", new[] { "Ngày CT", "Loại phiếu", "Vị trí", "Mã hàng (Code)", "Số lượng (kiện)", "Tổng Net", "Người nhận" },
+        new object[] { "01/12/2026", "Nhập", "A1", "BOT-01", 10, 250.0, "An" },
+        new object[] { "02/12/2026", "Xuất bán", "A1", "BOT-01", 2, 50.0, "Bình" });
+    w.Navigate("m3sk"); P(40);
+    var skTabs = w.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    var tabSc = skTabs.Items.OfType<TabItem>().FirstOrDefault(t => (t.Header as string ?? "").StartsWith("Sổ cái"));
+    if (tabSc is not null) { skTabs.SelectedItem = tabSc; P(20); }
+    var sc = tabSc?.Content as Control ?? w.PageHost.GetVisualDescendants().FirstOrDefault(c => c.GetType().Name == "SoCaiPanel");
+    if (sc is null) Bad("NXT: không thấy panel Sổ cái");
+    else
+    {
+        var nd = s.SoKho.DocFile(skPath, "nhap");
+        var t2 = (Task)sc.GetType().GetMethod("XemTruoc", bf)!.Invoke(sc, new object[] { nd })!; P(40);
+        var d2 = w.OwnedWindows.LastOrDefault();
+        if (d2 is null) Bad("NXT: không mở hộp xem trước");
+        else
+        {
+            var tx = Texts(d2);
+            if (!tx.Any(x => x.Contains("Người nhận"))) Bad("NXT: không liệt kê cột bỏ qua");
+            if (!tx.Any(x => x.Contains("Xuất bán"))) Bad("NXT: không báo Loại lạ");
+            if (!tx.Any(x => x.Contains("Mã hàng ← “Mã hàng (Code)”"))) Bad("NXT: không nhận «Mã hàng (Code)»");
+            var go = d2.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => (b.Content as string ?? "").StartsWith("Nạp "));
+            if (go is null || go.IsEnabled) Bad("NXT: nút Nạp phải bị khóa khi còn dòng lỗi");
+            Snap(d2, "v378-nxt-xem-truoc");
+            d2.Close(); for (var i = 0; i < 40 && !t2.IsCompleted; i++) P(1);
+        }
+    }
+    w.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v378) — ĐẠT: " : "Xong (v378) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v251")
 {
     var ok = true; void Bad(string m) { Console.WriteLine("[v251] LỖI: " + m); ok = false; }

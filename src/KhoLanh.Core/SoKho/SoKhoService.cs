@@ -208,34 +208,116 @@ public sealed class SoKhoService
 
     // ------------------------------------------------------------------ nạp / xuất Excel
 
-    private static readonly (string Key, string[] Names)[] ImportCols =
+    /// <summary>
+    /// Cột file nạp: khóa trường · tên chuẩn (hiện cho người dùng, dùng cho tên gọi khác <see cref="TonKho.CotNap"/>) · tên đồng nghĩa.
+    /// 1.378: so theo <see cref="TonKho.MauFile.Key"/> (bỏ dấu, hoa / thường, dấu câu), thêm lượt 2 bỏ phần trong ngoặc ("Mã hàng (Code)" = Mã hàng),
+    /// + tên gọi khác người dùng đã chọn (sheet NapAlias của db nxt-bot-sot). Trước đây tên phải khớp tuyệt đối, cột lệch tên bị bỏ qua im lặng.
+    /// </summary>
+    private static readonly (string Key, string Label, string[] Names)[] ImportCols =
     {
-        ("ngay", new[] { "ngay", "ngay phat sinh", "ngay chung tu" }), ("loai", new[] { "loai", "loai phieu", "nghiep vu" }), ("chungTu", new[] { "chung tu", "so chung tu", "so phieu" }),
-        ("viTri", new[] { "vi tri", "vi tri di" }), ("viTriDen", new[] { "vi tri den" }), ("maHang", new[] { "ma hang", "ma" }), ("size", new[] { "size", "quy cach" }),
-        ("soLuong", new[] { "so luong", "so luong (bao)", "sl", "bao" }), ("netDv", new[] { "net (kg/don vi)", "net/don vi", "kg/bao", "net don vi" }), ("net", new[] { "tong (kg)", "net (kg)", "tong kg", "khoi luong", "net" }),
-        ("hopDong", new[] { "hop dong", "lsx", "lsx / hop dong" }), ("hanDung", new[] { "han dung", "hsd", "han su dung" }), ("ngayNhap", new[] { "ngay nhap", "nhap" }), ("ghiChu", new[] { "ghi chu" }),
+        ("ngay", "Ngày", new[] { "ngay", "ngay phat sinh", "ngay chung tu", "ngay ct", "date" }),
+        ("loai", "Loại", new[] { "loai", "loai phieu", "nghiep vu", "loai nghiep vu", "loai chung tu" }),
+        ("chungTu", "Chứng từ", new[] { "chung tu", "so chung tu", "so phieu", "so ct" }),
+        ("viTri", "Vị trí", new[] { "vi tri", "vi tri di", "vi tri kho" }),
+        ("viTriDen", "Vị trí đến", new[] { "vi tri den", "vi tri moi" }),
+        ("maHang", "Mã hàng", new[] { "ma hang", "ma", "ma bot", "ma hh", "ma sp", "ma san pham", "item code" }),
+        ("size", "Size", new[] { "size", "quy cach", "qui cach" }),
+        ("soLuong", "Số lượng", new[] { "so luong", "so luong (bao)", "sl", "bao", "so bao", "so kien" }),
+        ("netDv", "Net (kg/đơn vị)", new[] { "net (kg/don vi)", "net/don vi", "kg/bao", "net don vi", "kg/don vi", "tlg net" }),
+        ("net", "Tổng (kg)", new[] { "tong (kg)", "net (kg)", "tong kg", "khoi luong", "net", "tong net", "tong khoi luong" }),
+        ("hopDong", "Hợp đồng", new[] { "hop dong", "lsx", "lsx / hop dong", "so hop dong" }),
+        ("hanDung", "Hạn dùng", new[] { "han dung", "hsd", "han su dung" }),
+        ("ngayNhap", "Ngày nhập", new[] { "ngay nhap", "nhap" }),
+        ("ghiChu", "Ghi chú", new[] { "ghi chu", "dien giai" }),
     };
-    private static readonly Dictionary<string, string> LoaiAlias = new() { ["ton dau"] = "tondau", ["tondau"] = "tondau", ["nhap"] = "nhap", ["nhap kho"] = "nhap", ["xuat"] = "xuat", ["xuat kho"] = "xuat", ["chuyen"] = "chuyen", ["chuyen vi tri"] = "chuyen", ["dieu chinh"] = "dieuchinh", ["dieuchinh"] = "dieuchinh" };
+    /// <summary>Cột cho hộp chọn cột (<c>CotNapBox</c>) — tên chuẩn + tên đồng nghĩa.</summary>
+    public static readonly TonKho.MauFile.Cot[] CotDefs = ImportCols.Select(c => new TonKho.MauFile.Cot(c.Label, c.Names)).ToArray();
+    public static TonKho.MauFile.Cot CotDef(string key) => CotDefs[Array.FindIndex(ImportCols, c => c.Key == key)];
+
+    private static readonly Dictionary<string, string> LoaiAlias = new()
+    {
+        ["ton dau"] = "tondau", ["tondau"] = "tondau", ["ton dau ky"] = "tondau",
+        ["nhap"] = "nhap", ["nhap kho"] = "nhap", ["xuat"] = "xuat", ["xuat kho"] = "xuat",
+        ["chuyen"] = "chuyen", ["chuyen vi tri"] = "chuyen", ["chuyen kho"] = "chuyen", ["dieu chinh"] = "dieuchinh", ["dieuchinh"] = "dieuchinh",
+    };
+
+    /// <summary>Kết quả đọc file (chưa lưu) — cho hộp xem trước.</summary>
+    public sealed class NapDoc
+    {
+        public string FileName = "";
+        public List<SkLine> Lines = new();
+        /// <summary>Số dòng Excel của từng dòng trong <see cref="Lines"/>.</summary>
+        public List<int> ExcelRows = new();
+        /// <summary>Cột đã nhận: tên chuẩn ← tiêu đề trong file.</summary>
+        public List<(string Label, string Header)> Nhan = new();
+        /// <summary>Cột có tiêu đề nhưng không thuộc cột nào của sổ — KHÔNG được nạp.</summary>
+        public List<string> BoQua = new();
+        public List<string> Headers = new();
+        /// <summary>Giá trị cột Loại không hiểu → số dòng (các dòng này bị đánh lỗi, không nạp).</summary>
+        public Dictionary<string, int> LoaiLa = new();
+        public int DongMacDinh;
+        public List<(int Row, List<string> Errs)> Loi(SoKhoService? svc = null)
+        {
+            var known = svc is null ? ((HashSet<string>, HashSet<string>)?)null : KnownSets(svc.Lines);
+            return Lines.Select((l, i) => (ExcelRows[i], Validate(l, known))).Where(x => x.Item2.Level == "err").Select(x => (x.Item1, x.Item2.Errs)).ToList();
+        }
+    }
+
+    private static string K(string? s) => TonKho.MauFile.Key(s);
+    private static string? MatchCol(string header, ICollection<string> taken)
+    {
+        var k = K(header); if (k.Length == 0) return null;
+        foreach (var c in ImportCols) if (!taken.Contains(c.Key) && (K(c.Label) == k || c.Names.Any(n => K(n) == k))) return c.Key;
+        var k2 = K(Regex.Replace(header, @"\([^)]*\)|\[[^\]]*\]", " "));   // lượt 2: bỏ phần trong ngoặc ("Mã hàng (Code)", "Số lượng [bao]")
+        if (k2.Length == 0 || k2 == k) return null;
+        foreach (var c in ImportCols) if (!taken.Contains(c.Key) && (K(c.Label) == k2 || c.Names.Any(n => K(n) == k2))) return c.Key;
+        return null;
+    }
 
     /// <summary>Đọc file Excel (dòng tiêu đề có "Mã hàng") → các dòng sổ (chưa lưu). Thiếu cột Loại thì dùng <paramref name="loaiMacDinh"/>.</summary>
-    public static List<SkLine> ReadExcel(string path, string loaiMacDinh)
+    public static List<SkLine> ReadExcel(string path, string loaiMacDinh) => Doc(path, loaiMacDinh).Lines;
+
+    /// <summary>
+    /// Đọc file sổ kho: tìm dòng tiêu đề (≤ 15 dòng đầu) có cột Mã hàng, nhận cột theo tên / tên đồng nghĩa / tên gọi khác đã nhớ.
+    /// Thiếu cột bắt buộc (Mã hàng · Ngày · Số lượng hoặc Net) → <see cref="TonKho.CotThieuException"/> kèm tiêu đề để chọn cột.
+    /// Ô Loại có chữ mà không hiểu → dòng bị đánh LỖI (trước 1.378: âm thầm thành loại mặc định — dòng xuất có thể thành nhập).
+    /// </summary>
+    public static NapDoc Doc(string path, string loaiMacDinh, IReadOnlyDictionary<string, List<string>>? alias = null)
     {
         using var wb = KhoLanh.Core.TonKho.WorkbookIo.OpenXlsx(path);
-        var ws = wb.Worksheets.First(); var used = ws.RangeUsed(); if (used is null) return new();
+        var ws = wb.Worksheets.First(); var used = ws.RangeUsed();
+        var res = new NapDoc { FileName = Path.GetFileName(path) };
+        if (used is null) throw new BusinessException("File không có dữ liệu.");
         var r0 = used.FirstRow().RowNumber(); var rN = used.LastRow().RowNumber(); var cN = used.LastColumn().ColumnNumber();
-        int head = -1; var map = new Dictionary<int, string>();
+        var defs = CotDefs;
+        string[] HeadRow(int r)
+        {
+            var row = Enumerable.Range(1, cN).Select(c => ws.Cell(r, c).GetString().Replace('\n', ' ').Replace('\r', ' ').Trim()).ToArray();
+            if (alias is { Count: > 0 }) TonKho.CotNap.Ap(new List<string[]> { row }, alias, defs);
+            return row;
+        }
+        int head = -1; var map = new Dictionary<int, string>(); string[] heads = Array.Empty<string>();
+        (int r, int n) bestText = (r0, -1);
         for (var r = r0; r <= Math.Min(rN, r0 + 15) && head < 0; r++)
         {
+            var row = HeadRow(r);
             var cand = new Dictionary<int, string>();
-            for (var c = 1; c <= cN; c++)
-            {
-                var h = TroLy.TroLyMaHang.Fold(ws.Cell(r, c).GetString()).Trim();
-                foreach (var (k, names) in ImportCols) if (!cand.ContainsValue(k) && names.Contains(h)) { cand[c] = k; break; }
-            }
-            if (cand.ContainsValue("maHang")) { head = r; map = cand; }
+            for (var c = 0; c < row.Length; c++) if (MatchCol(row[c], cand.Values) is { } k) cand[c + 1] = k;
+            if (cand.ContainsValue("maHang")) { head = r; map = cand; heads = row; }
+            var nText = row.Count(x => x.Length > 0 && !double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out _));
+            if (nText > bestText.n) bestText = (r, nText);
         }
-        if (head < 0) throw new BusinessException("Không thấy dòng tiêu đề có cột \"Mã hàng\" trong 15 dòng đầu.");
-        var o = new List<SkLine>();
+        if (head < 0)
+            throw new TonKho.CotThieuException($"Không thấy dòng tiêu đề có cột “Mã hàng” trong 15 dòng đầu của file “{res.FileName}”. Chọn cột nào là Mã hàng rồi nạp lại.",
+                HeadRow(bestText.r).Where(x => x.Length > 0).Distinct().ToList());
+        res.Headers = heads.Where(x => x.Length > 0).ToList();
+        foreach (var (c, k) in map.OrderBy(x => x.Key)) res.Nhan.Add((ImportCols.First(x => x.Key == k).Label, heads[c - 1]));
+        res.BoQua = heads.Where((h, i) => h.Length > 0 && !map.ContainsKey(i + 1)).ToList();
+        var thieu = new List<string>();
+        if (!map.ContainsValue("ngay")) thieu.Add("Ngày");
+        if (!map.ContainsValue("soLuong") && !map.ContainsValue("net")) thieu.Add("Số lượng");
+        if (thieu.Count > 0)
+            throw new TonKho.CotThieuException($"File “{res.FileName}” thiếu cột bắt buộc: {string.Join(", ", thieu.Select(t => "“" + t + "”"))}. Chọn cột tương ứng trong file rồi nạp lại (app nhớ cho các lần sau).", res.Headers);
         for (var r = head + 1; r <= rN; r++)
         {
             var raw = new JsonObject();
@@ -245,19 +327,51 @@ public sealed class SoKhoService
                 raw[k] = cell.DataType == XLDataType.Number ? JsonValue.Create(cell.GetDouble()) : cell.DataType == XLDataType.DateTime ? JsonValue.Create(Iso(cell.GetDateTime())) : JsonValue.Create(cell.GetString().Trim());
             }
             if (S(raw["maHang"]).Length == 0) continue;
-            raw["loai"] = LoaiAlias.GetValueOrDefault(TroLy.TroLyMaHang.Fold(S(raw["loai"])).Trim(), loaiMacDinh);
+            var loaiTxt = S(raw["loai"]).Trim();
+            string? loai = loaiTxt.Length == 0 ? loaiMacDinh : LoaiAlias.GetValueOrDefault(TroLy.TroLyMaHang.Fold(loaiTxt).Trim());
+            if (loaiTxt.Length == 0) res.DongMacDinh++;
+            raw["loai"] = loai ?? loaiMacDinh;
             raw["nguon"] = "excel";
-            o.Add(NormLine(raw));
+            var line = NormLine(raw);
+            if (loai is null)
+            {
+                line.Bad.Add($"Loại “{loaiTxt}” không hiểu (nhận: Tồn đầu, Nhập, Xuất, Chuyển, Điều chỉnh)");
+                res.LoaiLa[loaiTxt] = res.LoaiLa.GetValueOrDefault(loaiTxt) + 1;
+            }
+            res.Lines.Add(line); res.ExcelRows.Add(r);
         }
+        if (res.Lines.Count == 0) throw new BusinessException($"File “{res.FileName}” không có dòng nào có Mã hàng (cột “{heads[map.First(x => x.Value == "maHang").Key - 1]}”) sau dòng tiêu đề.");
+        return res;
+    }
+
+    /// <summary>Cột bắt buộc (Mã hàng · Ngày · Số lượng) chưa nhận được trong các tiêu đề này — cho hộp chọn cột khi gặp <see cref="TonKho.CotThieuException"/>.</summary>
+    public static List<TonKho.MauFile.Cot> CotThieu(IReadOnlyList<string> headers)
+    {
+        var taken = new List<string>();
+        foreach (var h in headers) if (MatchCol(h, taken) is { } k) taken.Add(k);
+        var o = new List<TonKho.MauFile.Cot>();
+        if (!taken.Contains("maHang")) o.Add(CotDef("maHang"));
+        if (!taken.Contains("ngay")) o.Add(CotDef("ngay"));
+        if (!taken.Contains("soLuong") && !taken.Contains("net")) o.Add(CotDef("soLuong"));
         return o;
     }
 
-    public CommitResult ImportExcel(string path, string loaiMacDinh)
+    /// <summary>Đọc file với tên gọi khác đã nhớ của module (mọi máy dùng chung).</summary>
+    public NapDoc DocFile(string path, string loaiMacDinh)
     {
-        var ls = ReadExcel(path, loaiMacDinh);
-        var known = KnownSets(Lines); var bad = ls.Select((l, i) => (i, Validate(l, known))).Where(x => x.Item2.Level == "err").ToList();
-        if (bad.Count > 0) throw new BusinessException($"File có {bad.Count} dòng lỗi — chưa nạp gì. Ví dụ: " + string.Join("; ", bad.Take(5).Select(b => $"dòng {b.i + 1}: {string.Join(", ", b.Item2.Errs)}")));
-        return Commit(ls, Array.Empty<string>(), Array.Empty<SkLine>(), "nap", $"Nạp Excel {Path.GetFileName(path)}: {ls.Count} dòng");
+        Dictionary<string, List<string>> al;
+        try { al = TonKho.CotNap.Doc(_src(), Db); } catch { al = new(); }
+        return Doc(path, loaiMacDinh, al);
+    }
+
+    public CommitResult ImportExcel(string path, string loaiMacDinh) => ImportDoc(DocFile(path, loaiMacDinh));
+
+    /// <summary>Ghi các dòng đã đọc vào sổ cái — còn dòng lỗi thì không ghi gì.</summary>
+    public CommitResult ImportDoc(NapDoc d)
+    {
+        var bad = d.Loi(this);
+        if (bad.Count > 0) throw new BusinessException($"File có {bad.Count} dòng lỗi — chưa nạp gì. Ví dụ: " + string.Join("; ", bad.Take(5).Select(b => $"dòng Excel {b.Row}: {string.Join(", ", b.Errs)}")));
+        return Commit(d.Lines, Array.Empty<string>(), Array.Empty<SkLine>(), "nap", $"Nạp Excel {d.FileName}: {d.Lines.Count} dòng");
     }
 
     public void ExportLedger(IEnumerable<SkLine> lines, string path)

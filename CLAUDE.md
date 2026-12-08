@@ -48,6 +48,7 @@ App quản lý kho lạnh **viết lại bằng C#** (.NET 10, Avalonia, SQLite)
 
 **Dữ liệu / file**
 - Mở file Excel mới → `WorkbookIo.OpenXlsx` / `SheetText.Read`, không `new XLWorkbook(path)`; file thật mới → ẩn danh rồi thêm vào `NapFileHoiQuy359Tests`. Cột nạp đổi tên → `TonKho/CotNap` (không viết bộ nhận cột riêng).
+- Nạp file KHÔNG đoán cột im lặng (1.378 sửa Rã đông: Net = «cột số đầu tiên», ngày = «cột đầu có chữ ngày»; NXT Bột: Loại lạ → loại mặc định): nhận theo tên + đồng nghĩa + `CotNap`, không chắc thì hộp xem trước «Cột đã nhận» cho chọn cột; mẫu `RaDongCot`, `SoKhoService.Doc`.
 - Ghi Excel: `wb.SaveInPlace(path)` (giữ nguyên file trên đĩa), không `wb.SaveAs(path)`.
 - Đừng `ToDictionary` theo Id dữ liệu người dùng khi không chắc duy nhất.
 - Sao lưu / đồng bộ: nhật ký chỉ ghi thao tác đổi số liệu — việc tự động của hệ thống thêm vào `AuditService.NoisePrefix`, KHÔNG thêm thao tác đổi số liệu vào đó.

@@ -533,8 +533,10 @@ public sealed class RaDongView : UserControl, IPage
         if (!_ready) { await Ui.Message(this, "Chưa đọc được dữ liệu đã lưu. Bấm \"Tải lại\" rồi thử lại."); return; }
         var path = LinkedRaDongFile() ?? await Ui.OpenFile(this, "Chọn file báo cáo kho để kiểm", "xlsx", "Excel");
         if (path is null) return;
+        var d0 = await DocCoXemTruoc(path, chiHoiKhiThieu: true);
+        if (d0 is null) return;
         SortedDictionary<string, List<RaDongService.DayRow>>? days = null;
-        if (!await Ui.RunAsync(this, () => Task.Run(() => days = Svc.DaysFrom(RaDongService.ReadExcel(path))))) return;
+        if (!await Ui.RunAsync(this, () => Task.Run(() => days = Svc.DaysFrom(d0)))) return;
         var missing = new List<string>(); var diff = new List<string>();
         foreach (var (d, rows) in days!)
         {
@@ -556,8 +558,8 @@ public sealed class RaDongView : UserControl, IPage
         if (!_ready) { await Ui.Message(this, "Chưa đọc được dữ liệu đã lưu. Bấm \"Tải lại\" ở tab Số liệu đã lưu rồi thử lại."); return; }
         var path = given ?? await Ui.OpenFile(this, update ? "Chọn file cập nhật (cùng mẫu báo cáo kho)" : "Chọn file báo cáo kho", "xlsx", "Excel");
         if (path is null) return;
-        RaDongService.Data? d = null;
-        if (!await Ui.RunAsync(this, () => Task.Run(() => d = RaDongService.ReadExcel(path)))) return;
+        var d = await DocCoXemTruoc(path, chiHoiKhiThieu: false);
+        if (d is null) return;
         if (update)
         {
             // chỉ cập nhật Bảng 3, KHÔNG đụng Bảng 1 / Bảng 2
@@ -568,6 +570,66 @@ public sealed class RaDongView : UserControl, IPage
         if (Svc.Bang1.Rows.Count > 0 && !await Ui.Confirm(this, $"Thay dữ liệu đang có ({Svc.Bang1.Rows.Count:#,0} dòng) bằng {d!.Rows.Count:#,0} dòng của file {d.FileName}? Số sửa tay ở bảng gộp cũ sẽ bỏ.", "Nạp file", "Thay")) return;
         if (!await Act(() => Svc.SetBang1(d!), b2: true)) return;
         await OpenPlan(Svc.Bang1, "replace");
+    }
+
+    /// <summary>
+    /// 1.378: đọc file + hộp xem trước «Cột đã nhận» (Mã hàng · Ngày · Số lượng · Trọng lượng · Net), kiểm số, chọn cột khi app không chắc
+    /// (nhớ theo tên cho các lần sau, mọi máy dùng chung). Thiếu cột Net thì không cho nạp — trước đây app lấy nhầm cột số đầu tiên.
+    /// <paramref name="chiHoiKhiThieu"/>: chỉ hiện hộp khi có cột cần chọn (Kiểm ngày thiếu).
+    /// </summary>
+    private async Task<RaDongService.Data?> DocCoXemTruoc(string path, bool chiHoiKhiThieu)
+    {
+        for (var lan = 0; lan < 5; lan++)
+        {
+            RaDongService.Data? d = null; KhoLanh.Core.TonKho.CotThieuException? ct = null;
+            if (!await Ui.RunAsync(this, () => Task.Run(() => { try { d = Svc.DocFile(path); } catch (KhoLanh.Core.TonKho.CotThieuException e) { ct = e; } }))) return null;
+            if (ct is not null)
+            {
+                await Ui.Message(this, ct.Message, "Không đọc được file");
+                if (ct.Headers.Count > 0 && await CotNapBox.Ask(Ui.Owner(this)!, "Nhận cột Mã hàng cho file rã đông", RaDongService.Db, ct.Headers, new[] { RaDongCot.Defs[0] })) continue;
+                return null;
+            }
+            RaDongService.XemTruoc x = null!;
+            if (!await Ui.RunAsync(this, () => Task.Run(() => x = Svc.XemTruocFile(d!)))) return null;
+            if (chiHoiKhiThieu && x.CanChon.Count == 0) return d;
+            var thieuNet = x.CanChon.Any(c => c.Label == RaDongCot.Net);
+            var body = new StackPanel { Spacing = 8 };
+            body.Children.Add(new TextBlock { Text = $"File “{d!.FileName}” · {d.Rows.Count:#,0} dòng có mã hàng hợp lệ.", TextWrapping = TextWrapping.Wrap, FontSize = 13.5 });
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowSpacing = 3, ColumnSpacing = 12 };
+            for (var i = 0; i < x.Nhan.Count; i++)
+            {
+                grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                var (ten, cot) = x.Nhan[i];
+                var a = new TextBlock { Text = ten, FontSize = 12.5, Foreground = AppTheme.Brush("#5D6B78") }; Grid.SetRow(a, i);
+                var b = new TextBlock { Text = cot, FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = cot.StartsWith('(') && cot.Contains("CHƯA") ? AppTheme.Brush("#B42318") : AppTheme.Brush("#1A2433") };
+                Grid.SetRow(b, i); Grid.SetColumn(b, 1);
+                grid.Children.Add(a); grid.Children.Add(b);
+            }
+            body.Children.Add(new TextBlock { Text = "Cột đã nhận", FontWeight = FontWeight.Bold, FontSize = 13 });
+            body.Children.Add(grid);
+            Window? w = null; var docLai = false;
+            var al = KhoLanh.Core.TonKho.CotNap.Doc(App.Services.Lan, RaDongService.Db);
+            var defs = RaDongCot.Defs.Where(c => x.CanChon.Contains(c) || (al.TryGetValue(KhoLanh.Core.TonKho.MauFile.Key(c.Label), out var l) && l.Count > 0)).ToList();
+            if (CotNapBox.Build(RaDongService.Db, d.Headers, defs, () => { docLai = true; w?.Close(); }) is { } cb) body.Children.Add(cb);
+            if (x.CanhBao.Count > 0)
+                body.Children.Add(new Border
+                {
+                    Background = AppTheme.Brush("#FFF2D6"), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7),
+                    Child = new TextBlock { Text = "⚠ " + string.Join("\n⚠ ", x.CanhBao), TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = AppTheme.Brush("#9A5B00") },
+                });
+            if (thieuNet) body.Children.Add(new TextBlock { Text = "Chưa nạp được: chọn cột Net (kg) ở trên, hoặc file cần có cả cột Số lượng và Trọng lượng để app tự tính Net.", TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = AppTheme.Brush("#B42318") });
+            var ok = false;
+            var close = new Button { Content = "Đóng", IsCancel = true };
+            var go = new Button { Content = chiHoiKhiThieu ? "Tiếp tục" : "Nạp", Classes = { "primary" }, IsDefault = true, IsEnabled = !thieuNet };
+            body.Children.Add(Ui.Buttons(close, go));
+            w = Ui.Dialog("Xem trước file rã đông", new ScrollViewer { Content = body, MaxHeight = 620 }, 600);
+            close.Click += (_, _) => w.Close();
+            go.Click += (_, _) => { ok = true; w.Close(); };
+            await Ui.Show(this, w);
+            if (docLai) continue;
+            return ok ? d : null;
+        }
+        return null;
     }
 
     private async Task SaveToBang3()
