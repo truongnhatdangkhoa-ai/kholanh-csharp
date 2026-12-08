@@ -487,7 +487,7 @@ public static class Ui
     }
 
     /// <summary>
-    /// 1.378 (Tồn theo vị trí › Phiếu xuất / Lưu trữ theo ngày): MỘT khung chia 2 phần — trên danh sách (có ô tích), dưới chi tiết
+    /// 1.379 (Tồn theo vị trí › Phiếu xuất / Lưu trữ theo ngày): MỘT khung chia 2 phần — trên danh sách (có ô tích), dưới chi tiết
     /// (<paramref name="info"/> nằm trên bảng chi tiết), giữa là thanh kéo đổi chiều cao (nhớ tỉ lệ theo <paramref name="key"/> trong phiên).
     /// Trả kèm ô tích <c>Toggle</c> để đặt lên thanh công cụ: bỏ tích = ẩn nửa dưới, danh sách chiếm hết.
     /// </summary>

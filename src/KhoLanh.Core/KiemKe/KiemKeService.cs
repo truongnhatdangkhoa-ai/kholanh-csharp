@@ -635,7 +635,7 @@ public sealed class KiemKeService
         return rows.Count;
     }
 
-    // ---------- 1.378: lấy nhanh từ module Tồn kho An An / Tồn kho gửi (chép MỘT LẦN số gốc của file đã nạp ở module — vẫn là nguồn riêng như 1.256)
+    // ---------- 1.379: lấy nhanh từ module Tồn kho An An / Tồn kho gửi (chép MỘT LẦN số gốc của file đã nạp ở module — vẫn là nguồn riêng như 1.256)
 
     /// <summary>Thông tin file đang có ở module (chỉ đọc phần meta, nhanh): tên file, ngày dữ liệu, giờ nạp. Null = module chưa nạp.</summary>
     public sealed record ModuleNguon(string File, string Date, DateTime? At);

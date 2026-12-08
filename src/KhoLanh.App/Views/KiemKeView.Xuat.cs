@@ -228,7 +228,7 @@ public sealed partial class KiemKeView
         var idx = Enumerable.Range(0, a.Rows.Count).Where(Keep).ToList();
         _xtShown = idx.Select(i => a.Rows[i]).ToList();
         _xtOrigin = idx.Select(i => i < a.Origin.Count ? a.Origin[i] : ("", 0)).ToList();
-        var ord = XuatOrder(a.Columns, ngayFirst: true);   // 1.378: màn hình Đã xuất — Ngày xuất là cột đầu (file Excel giữ thứ tự mẫu)
+        var ord = XuatOrder(a.Columns, ngayFirst: true);   // 1.379: màn hình Đã xuất — Ngày xuất là cột đầu (file Excel giữ thứ tự mẫu)
         var cols = ord.Select(i => { var x = a.Columns[i].Clone(); x.ReadOnly = true; if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
         _xtColSl = Array.IndexOf(ord, EntryRules.XuatQtyCol(a.Columns)); _xtColNgay = Array.IndexOf(ord, XuatKk.NgayCol(a.Columns));
         var canEdit = _xtEdit.IsChecked == true && _xtRange is { Chot: false } && _xtColSl >= 0 && _xtColNgay >= 0;
@@ -383,7 +383,7 @@ public sealed partial class KiemKeView
         if (_entry is { IsDirty: true }) await _entry.FlushAsync();
         var cols = a.Columns;
         int cVt = EntryRules.VtCol(cols), cMa = XuatKk.MaCol(cols), cSl = ColBy(cols, h => h == "so luong"), cNet = ColBy(cols, h => h.StartsWith("net"));
-        int cSz = cols.ToList().FindIndex(c => c.Auto == "size" || c.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase));   // 1.378: cột Size
+        int cSz = cols.ToList().FindIndex(c => c.Auto == "size" || c.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase));   // 1.379: cột Size
         const int CX = 5;   // cột «SL hạ chờ» trong lưới (sau Vị trí · Mã hàng · Size · Số lượng · Net)
         string G(string[] r, int c) => c >= 0 && c < r.Length ? r[c] ?? "" : "";
         var parts = a.Rows.Select(r => cVt >= 0 ? SoDoCore.Parse(G(r, cVt)) : null).ToList();

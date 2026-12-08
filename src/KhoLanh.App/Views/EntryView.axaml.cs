@@ -346,7 +346,7 @@ public partial class EntryView : UserControl, IPage
         StartSums();
     }
 
-    // 1.378: cột «Số kiện» (tổng Số lượng) · «Tổng Net (kg)» của từng trang — tính nền từ dữ liệu trang, nhớ theo (mã trang, giờ sửa, số dòng)
+    // 1.379: cột «Số kiện» (tổng Số lượng) · «Tổng Net (kg)» của từng trang — tính nền từ dữ liệu trang, nhớ theo (mã trang, giờ sửa, số dòng)
     // nên chỉ đọc lại trang vừa được lưu. Không ghi gì thêm vào danh sách trang dùng chung (máy LAN bản cũ không bị ảnh hưởng).
     private static readonly Dictionary<string, (string Key, string Kien, string Net)> SumCache = new();
     private bool _sumBusy;

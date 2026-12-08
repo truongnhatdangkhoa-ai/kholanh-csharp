@@ -199,7 +199,7 @@ public static class EntryRules
     /// <summary>Cột ngày: kiểu «date» hoặc tiêu đề bắt đầu bằng «Ngày».</summary>
     public static bool IsDateCol(GridColumn c) => c.Type == "date" || GridFilter.Fold(c.Header).Trim().StartsWith("ngay");
 
-    /// <summary>1.378: tổng «Số lượng» (số kiện đã đếm) và «Tổng Net(kg)» của một trang — đúng như dòng Tổng khi mở trang; null = trang không có cột đó.
+    /// <summary>1.379: tổng «Số lượng» (số kiện đã đếm) và «Tổng Net(kg)» của một trang — đúng như dòng Tổng khi mở trang; null = trang không có cột đó.
     /// Danh sách trang (Nhập kiểm kê) hiện 2 số này cho từng trang.</summary>
     public static (double? Kien, double? Net) PageTotals(IReadOnlyList<GridColumn> cols, IEnumerable<IReadOnlyList<string>> rows)
     {

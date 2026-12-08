@@ -196,7 +196,7 @@ internal static class FilterMenu
         }
         var listPart = new StackPanel { Spacing = 6 };
         listPart.Children.Add(search); listPart.Children.Add(allBox); listPart.Children.Add(list); listPart.Children.Add(count);
-        // 1.378: cột ngày → lịch tháng gọn (người dùng duyệt mẫu https://claude.ai/artifact/7MphbmV1piUMx9CccCZDad, bỏ số dòng); vẫn chuyển được về danh sách cũ
+        // 1.379: cột ngày → lịch tháng gọn (người dùng duyệt mẫu https://claude.ai/artifact/7MphbmV1piUMx9CccCZDad, bỏ số dòng); vẫn chuyển được về danh sách cũ
         var cal = roots.Any(r => !r.Leaf && r.N.Label.StartsWith("Năm ", StringComparison.Ordinal)) ? Calendar(all, () => Refresh(), okBtn) : null;
         if (cal is not null)
         {
@@ -220,7 +220,7 @@ internal static class FilterMenu
     private sealed record Cal(Control View, Action Redraw);
 
     /// <summary>
-    /// 1.378: bộ lọc cột ngày dạng lịch tháng — bấm ngày = chọn / bỏ, kéo qua nhiều ngày = chọn khoảng, Shift + bấm = nối khoảng từ ngày bấm trước;
+    /// 1.379: bộ lọc cột ngày dạng lịch tháng — bấm ngày = chọn / bỏ, kéo qua nhiều ngày = chọn khoảng, Shift + bấm = nối khoảng từ ngày bấm trước;
     /// nút nhanh Hôm nay … Tháng trước · Tất cả. Ngày không có dữ liệu mờ, không bấm được. Chọn ngày = bật / tắt các giá trị lá của ngày đó
     /// (ô có giờ gộp theo ngày) nên «Áp dụng», lọc đã lưu, «Dạng danh sách» dùng chung đúng một trạng thái.
     /// </summary>

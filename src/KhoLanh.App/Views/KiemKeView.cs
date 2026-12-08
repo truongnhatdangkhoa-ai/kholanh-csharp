@@ -314,14 +314,14 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
 
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
         bar.Children.Add(ToolRow.Pin(TonNgayBox()));
-        bar.Children.Add(ToolRow.Pin(_gop));   // 1.378: bỏ ô «Chỉ lấy lần đếm mới nhất» khỏi thanh — chỉ hiện thành nút ở dòng cảnh báo khi có nhóm đếm lại
+        bar.Children.Add(ToolRow.Pin(_gop));   // 1.379: bỏ ô «Chỉ lấy lần đếm mới nhất» khỏi thanh — chỉ hiện thành nút ở dòng cảnh báo khi có nhóm đếm lại
         bar.Children.Add(ToolRow.Gap()); bar.Children.Add(ToolRow.Pin(_pageInfo));
         _gop.IsCheckedChanged += (_, _) => { if (!_loading) RenderLines(); };
         var rhead = new StackPanel(); rhead.Children.Add(bar); rhead.Children.Add(_exInfo);
         var root = new DockPanel(); DockPanel.SetDock(rhead, Dock.Top); root.Children.Add(rhead); root.Children.Add(Framed(_xg));
         return root;
     }
-    /// <summary>1.378: cùng Vị trí · Mã · Hợp đồng · Lô · Đặc tính đếm ở ≥ 2 ngày → dòng cảnh báo + nút «Chỉ lấy lần đếm mới nhất» (bật rồi: «Hoàn tác»).
+    /// <summary>1.379: cùng Vị trí · Mã · Hợp đồng · Lô · Đặc tính đếm ở ≥ 2 ngày → dòng cảnh báo + nút «Chỉ lấy lần đếm mới nhất» (bật rồi: «Hoàn tác»).
     /// Không có nhóm đếm lại thì không hiện gì (trước là ô tích luôn hiện, bấm thường không đổi số nên người dùng tưởng vô tác dụng).</summary>
     private void RecountRow()
     {

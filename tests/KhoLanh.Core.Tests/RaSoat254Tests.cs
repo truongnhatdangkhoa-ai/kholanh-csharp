@@ -82,7 +82,7 @@ public class NguonKiemKe256Tests : IDisposable
     public void Dispose() { _s.Lan.Dispose(); SqliteConnection.ClearAllPools(); try { Directory.Delete(_dir, true); } catch { } }
 
     [Fact]
-    public void Lay_nhanh_tu_module_ton_kho_an_an_va_gui()   // 1.378: Nguồn dữ liệu › «⚡ Lấy từ …» chép số gốc của file ở module
+    public void Lay_nhanh_tu_module_ton_kho_an_an_va_gui()   // 1.379: Nguồn dữ liệu › «⚡ Lấy từ …» chép số gốc của file ở module
     {
         var kk = _s.KiemKe; kk.Load();
         Assert.Null(kk.ModuleInfo("an")); Assert.Null(kk.ModuleInfo("gui"));
