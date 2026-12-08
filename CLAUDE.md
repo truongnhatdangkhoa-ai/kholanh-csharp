@@ -68,7 +68,7 @@ Chi tiết từng bản: lịch sử commit / PR và bảng module trong `README
 - 1.136–1.141: hiệu năng (giữ trang theo database, chỉ mục), 1.143 chống mất vai máy chủ khi dọn rác.
 - 1.288–1.305: Nhập liệu gộp vào Kiểm kê, chọn nhiều vùng, phím tắt kiểu Excel.
 - 1.326: .NET 10, lưu bảng theo dòng (`RowStore`), trạng thái đồng bộ 5 mức, Màn hình kho. 1.329–1.347: bố cục theo tài khoản, LAN gửi theo dòng, Sắp xếp menu, Chờ xử lý (tạm gửi), Tồn kiểm kê + sổ xuất.
-- 1.352–1.375: xuất một phần tự tách dòng, nạp file chuẩn hóa (`WorkbookIo`, `CotNap`, `DcxCols`), nút gọn toàn app, nạp file gốc theo ngày × loại (1.374), 1 LSX nhiều chuyến (1.375).
+- 1.352–1.376: xuất một phần tự tách dòng, nạp file chuẩn hóa (`WorkbookIo`, `CotNap`, `DcxCols`), nút gọn toàn app, nạp file gốc theo ngày × loại (1.374), 1 LSX nhiều chuyến (1.375); 1.376 sửa test LAN chập chờn (`NoPatches`) để phát hành 1.361+.
 
 ## Còn mở
 1. **Chưa thử trên Windows thật** (công cụ chụp chạy không màn hình): khay hệ thống khi máy chủ chạy ẩn (`ChayAn`), bôi đen chữ (`TextSelect`), các bản 1.363–1.375 (Đối chiếu hàng ngày, Lịch xuất nhiều chuyến).
