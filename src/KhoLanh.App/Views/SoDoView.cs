@@ -866,9 +866,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         b2.Children.Add(Btn("− Xóa dòng", KkDelRows, danger: true));
         if (_export) b2.Children.Add(Btn("🖨 In phiếu (A4)", async () => await KkPrint(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 trang A4 — mở trong trình duyệt rồi bấm In hoặc Lưu PDF"));
         if (_export) b2.Children.Add(Btn("Xuất Excel (A4)", async () => await KkExport(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 sheet, Times New Roman 15, khổ A4 đứng — mở Excel để in"));
-        // 1.380: bỏ nút «Chuyển sang Nhập liệu» — lấy vị trí ngay trong Kiểm kê › Nhập kiểm kê (nút «Chọn vị trí trên sơ đồ (F4)» / F4)
-        var rs = Btn("Rà soát chênh lệch", async () => await KkReview(), tip: "So trang Nhập liệu kiểm kê mới nhất của dãy (tên bắt đầu «Kho 1 A dãy 01») với sổ sách");
-        b2.Children.Add(rs); _kSoOnly.Add(rs);
+        // 1.380 / 1.381: bỏ nút «Chuyển sang Nhập liệu» + «Rà soát chênh lệch» — lấy vị trí ngay trong Kiểm kê › Nhập kiểm kê (F4); so với sổ: «Xem kết quả kiểm kê» ở tab Sơ đồ
         const string hint = "Vị trí có hàng: phiếu theo sổ sách (không in ô trống), sửa thẳng trên bảng (chỉ trên phiếu, không đổi tồn); dòng vàng có đề xuất chuyển (ô lẫn nhiều size) sang ô trống cùng tầng, dòng xanh là dòng đã chuyển. Vị trí trống (ghi tay): phiếu trắng mọi vị trí theo sơ đồ kho để ghi tay.";
         ToolTip.SetTip(_kInfo, hint);
         var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(_kInfo);
@@ -1118,56 +1116,6 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         if (await Ui.Run(this, () => Svc.ExportKk(path, _k))) { KkInfo(); Ui.Exported(this, path); }
     }
     private static string KkSuffix(SoDoService.KkSheet k) => k.Tang ? (k.T > 0 ? " tang " + k.T : " theo tang") : k.D > 0 ? " day " + Two(k.D) : "";
-    private async Task<(string Khu, int D)?> KkPickDay(string what)
-    {
-        if (_k is null) return null;
-        if (_k.D > 0) return (_k.Khu, _k.D);
-        var days = Svc.DayList(_k.Kho, _k.Khu);
-        var r = await Ui.Choose(this, $"{what} làm theo từng dãy. Chọn dãy:", what, days.Select(d => $"{KhoLabel(_k.Kho)} · Khu {_k.Khu} · Dãy {Two(d)}").ToList());
-        return r is { } x ? (_k.Khu, days[x.Index]) : null;
-    }
-    private async Task KkReview()
-    {
-        if (await KkPickDay("Rà soát chênh lệch") is not { } d) return;
-        SoDoService.ReviewResult res;
-        try { res = Svc.ReviewDay(_kho, d.Khu, d.D); }
-        catch (BusinessException e) { await Ui.Message(this, e.Message, "Chưa rà soát được"); return; }
-        var r = res.R;
-        var body = new DockPanel();
-        var head = new StackPanel { Spacing = 4 };
-        head.Children.Add(Label($"Trang Nhập liệu: {res.PageName} · {res.PageRows} dòng", true));
-        var k = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
-        k.Children.Add(Kpi("Dòng chênh lệch", r.N.ToString(Ui.Vi), r.N > 0 ? Warn : null));
-        k.Children.Add(Kpi("Tổng chênh SL", (r.Dsl > 0 ? "+" : "") + Q(r.Dsl)));
-        k.Children.Add(Kpi("Chênh Net (kg)", (r.Dnet > 0 ? "+" : "") + Kg(r.Dnet)));
-        k.Children.Add(Kpi("Sổ có, thực = 0", r.Gone.ToString(Ui.Vi)));
-        k.Children.Add(Kpi("Hàng ngoài sổ", r.Extra.ToString(Ui.Vi) + (r.NoMa > 0 ? $" ({r.NoMa} chưa mã)" : "")));
-        k.Children.Add(Kpi("Tầng vượt mức (thực)", r.OverT.Count.ToString(Ui.Vi), r.OverT.Count > 0 ? Warn : null));
-        head.Children.Add(k);
-        if (r.Neg > 0) head.Children.Add(Label($"⚠ {r.Neg} dòng số lượng âm — kiểm tra lại trang Nhập liệu.", fg: Warn));
-        if (r.OverT.Count > 0) head.Children.Add(Muted("Tầng vượt mức theo số thực: " + string.Join(", ", r.OverT)));
-        var gm = new GridModel { ReadOnly = true };
-        var rows = res.Rows.Select(x => (x, eff: x.Sl ?? (x.Known ? x.Sl0 : 0))).Where(t => Math.Abs(t.eff - t.x.Sl0) > 1e-9 || (t.x.Known && t.eff == 0))
-            .Select(t => new[] { t.x.Code, t.x.Ma, t.x.Lo, Q(t.x.Sl0), Q(t.eff), (t.eff - t.x.Sl0 > 0 ? "+" : "") + Q(t.eff - t.x.Sl0), Kg(R2((t.eff - t.x.Sl0) * t.x.Tl)), t.x.Known ? (t.eff == 0 ? "Thực = 0, sổ có hàng" : "") : "Hàng ngoài sổ" }).ToList();
-        gm.Load(new[] { new GridColumn("vt", "Vị trí", 110), new GridColumn("ma", "Mã hàng", 190), new GridColumn("lo", "Lô", 80), new GridColumn("a", "SL sổ", 70, "number"), new GridColumn("b", "SL thực", 70, "number"), new GridColumn("d", "Chênh", 70, "number"), new GridColumn("n", "Chênh Net", 85, "number"), new GridColumn("g", "Ghi chú", 160) }, rows);
-        var grid = new SheetGrid(gm) { SpareRows = 0 };
-        head.Children.Add(Label(rows.Count == 0 ? "Khớp sổ sách — không có dòng chênh lệch." : $"{rows.Count} dòng chênh lệch:", true));
-        var close = new Button { Content = "Đóng", IsCancel = true };
-        var exp = new Button { Content = "Xuất Excel", Classes = { "primary" }, IsVisible = _export && rows.Count > 0 };
-        var btns = Ui.Buttons(exp, close);
-        DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(btns, Dock.Bottom);
-        body.Children.Add(head); body.Children.Add(btns); body.Children.Add(Framed(grid));
-        var w = Ui.Dialog("Rà soát chênh lệch — " + NlTitle(d.Khu, d.D), body, 960);
-        w.SizeToContent = SizeToContent.Manual; w.Height = 600; w.CanResize = true;
-        close.Click += (_, _) => w.Close();
-        exp.Click += async (_, _) =>
-        {
-            var path = await Ui.SaveFile(w, "Xuất chênh lệch kiểm kê", Ui.SafeFileName("Chenh lech " + NlTitle(d.Khu, d.D)) + ".xlsx", "xlsx", "Excel");
-            if (path is not null && await Ui.Run(w, () => Svc.ExportReview(path, res))) Ui.Exported(this, path);
-        };
-        await Ui.Show(this, w);
-    }
-    private string NlTitle(string khu, int d) => SoDoService.NlName(_kho, khu, d);
 
     // =====================================================================================
     // Khóa kiểm kê

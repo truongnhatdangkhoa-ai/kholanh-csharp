@@ -623,93 +623,6 @@ public sealed class SoDoService
         Log("xuất phiếu in vị trí", Path.GetFileName(path));
     }
 
-    // ------------------------------------------------------------------ Nhập liệu kiểm kê + rà soát chênh lệch
-
-    public static string NlName(string kho, string khu, int n) => $"{KhoLabel(kho)} {khu} dãy {Two(n)}";
-    private static readonly Regex ReLo = new(@"(?:^|·|\s)lô\s+(\S+)", RegexOptions.IgnoreCase);
-
-    /// <summary>Tạo trang Nhập liệu (mẫu Kiểm kê) cho 1 dãy: số lượng điền sẵn theo sổ sách để nhập số thực.</summary>
-    /// <summary>1.270: nếu có phiếu in đang mở (đã «Chuyển nhanh theo đề xuất» / Gộp size…) thì lấy vị trí + dòng THEO PHIẾU, không lấy lại vị trí mặc định của sổ.</summary>
-    public EntryService.PageInfo ToNhapLieu(string kho, string khu, int n, KkSheet? sheet = null)
-    {
-        RequireView();
-        var rows = KkRows(B.Pos, kho, khu, n);
-        if (rows.Count == 0) throw new BusinessException("Dãy này không có vị trí.");
-        if (sheet is { Mode: "so" } && sheet.Kho == kho && sheet.Khu == khu) rows = RowsFromSheet(sheet, rows, kho, khu, n);
-        var tpl = EntryService.BuiltIn.First(t => t.Id == "kiem-ke");
-        var name = NlName(kho, khu, n) + " " + DateTime.Today.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
-        var page = _entry.Create(name, tpl);
-        // 1.62: điền theo TÊN cột (mẫu Kiểm kê mới: Vị trí, Mã hàng, Size, Trọng lượng, Số lượng, Net(kg), Ghi chú, Ngày nhập; mẫu cũ: Tên hàng, Số thùng, Kg)
-        var hs = page.Columns.Select(c => KhoLanh.Core.Grid.GridFilter.Fold(c.Header).Trim()).ToList();
-        int H(params string[] names) => hs.FindIndex(h => names.Contains(h));
-        int cVt = H("vi tri"), cMa = H("ma hang"), cTen = H("ten hang"), cSz = H("size"), cSl = H("so luong", "so thung"), cTl = H("trong luong", "kg"), cGc = H("ghi chu"), cNg = H("ngay nhap");
-        var today = EntryRules.TodayText(DateTime.Today);
-        var data = rows.Select(r =>
-        {
-            var a = new string[page.Columns.Count]; Array.Fill(a, "");
-            void Put(int c, string v) { if (c >= 0) a[c] = v; }
-            Put(cVt, r.Code);
-            if (r.Known)
-            {
-                Put(cMa, r.Ma); Put(cTen, r.Ten); Put(cSz, SizeParts(r.Ma, r.Ten).Size);
-                Put(cSl, r.Sl0.ToString("R", CultureInfo.InvariantCulture));
-                if (r.Tl != 0) Put(cTl, r.Tl.ToString("R", CultureInfo.InvariantCulture));
-                if (r.Lo.Length > 0) Put(cGc, "lô " + r.Lo);
-            }
-            Put(cNg, today);
-            return (IReadOnlyList<string>)a;
-        }).ToList();
-        page = _entry.Save(page, page.Columns, data);
-        Log("tạo trang Nhập liệu kiểm kê", name);
-        return page;
-    }
-
-    /// <summary>Dòng Nhập liệu theo phiếu in (vị trí đã chuyển / dòng đã gộp), trọng lượng + tên lấy từ sổ gốc theo (mã, lô).</summary>
-    private List<KkRow> RowsFromSheet(KkSheet k, List<KkRow> bas, string kho, string khu, int n)
-    {
-        var tl = new Dictionary<string, double>();
-        foreach (var r in bas) if (r.Known) tl.TryAdd(KeyMa(r.Ma) + "|" + r.Lo, r.Tl);
-        var o = new List<KkRow>();
-        foreach (var l in k.Pages.SelectMany(pg => pg.Rows))
-        {
-            var pr = Parse(l.Code); if (pr is null || pr.Kho != kho || pr.Khu != khu || pr.D != n) continue;
-            if (!l.Known || l.M0.Length == 0) { o.Add(new KkRow { Code = l.Code, Known = false, First = l.First, T = pr.T, K = pr.K }); continue; }
-            var q = SlParse(l.Sl);
-            o.Add(new KkRow { Code = l.Code, Ma = l.M0, Ten = l.T0, Lo = l.Lo, Known = true, First = l.First, T = pr.T, K = pr.K, Sl0 = q?.N ?? 0, Tl = tl.GetValueOrDefault(KeyMa(l.M0) + "|" + l.Lo) });
-        }
-        return o.Count > 0 ? o : bas;
-    }
-
-    public sealed record ReviewResult(string PageName, int PageRows, List<KkRow> Rows, Review R);
-    /// <summary>Đọc trang Nhập liệu mới nhất của dãy (tên bắt đầu "Kho 1 A dãy 03") → so với sổ sách.</summary>
-    public ReviewResult ReviewDay(string kho, string khu, int n)
-    {
-        RequireView();
-        var pre = NlName(kho, khu, n);
-        var page = _entry.Pages().Where(p => p.Name.StartsWith(pre, StringComparison.Ordinal)).OrderByDescending(p => p.CreatedAt, StringComparer.Ordinal).FirstOrDefault()
-            ?? throw new BusinessException($"Chưa có trang Nhập liệu tên bắt đầu bằng “{pre}”. Ở Kiểm kê › Nhập kiểm kê, đặt tên trang bắt đầu bằng “{pre}” (lấy vị trí bằng nút «Chọn vị trí trên sơ đồ (F4)»), nhập số thực rồi quay lại.");
-        var cols = page.Columns.Select(c => c.Header).ToList();
-        int Col(string h) => cols.FindIndex(x => string.Equals(x, h, StringComparison.OrdinalIgnoreCase));
-        int cVt = Col("Vị trí"), cMa = Col("Mã hàng"), cSl = Col("Số lượng còn lại") is >= 0 and var sc ? sc : Col("Số lượng") is >= 0 and var sl ? sl : Col("Số thùng"), cKg = Col("Trọng lượng") is >= 0 and var tl ? tl : Col("Kg"), cGc = Col("Ghi chú");
-        if (cVt < 0 || cMa < 0 || cSl < 0) throw new BusinessException($"Trang “{page.Name}” không có đủ cột Vị trí, Mã hàng, Số lượng.");
-        var dat = _entry.Load(page);
-        var bas = KkRows(B.Pos, kho, khu, n); var idx = new Dictionary<string, KkRow>();
-        foreach (var r in bas) { r.Sl = null; idx.TryAdd(r.Code + "|" + (r.Known ? KeyMa(r.Ma) : "") + "|" + (r.Known ? r.Lo : ""), r); }
-        var extra = new List<KkRow>();
-        string At(string[] row, int c) => c >= 0 && c < row.Length ? row[c].Trim() : "";
-        foreach (var o in dat)
-        {
-            var code = Parse(At(o, cVt))?.Code ?? At(o, cVt); if (code.Length == 0) continue;
-            var ma = At(o, cMa); var lo = ReLo.Match(At(o, cGc)) is { Success: true } lm ? lm.Groups[1].Value : "";
-            double? sk = EntryService.TryNumber(At(o, cSl), out var v) ? v : null;
-            if (ma.Length > 0 && (idx.GetValueOrDefault(code + "|" + KeyMa(ma) + "|" + lo) ?? bas.FirstOrDefault(x => x.Known && x.Code == code && KeyMa(x.Ma) == KeyMa(ma) && x.Sl is null)) is { } r) r.Sl = sk;
-            else if (ma.Length == 0) { var e = bas.FirstOrDefault(x => x.Code == code && !x.Known); if (e is not null && sk is > 0) e.Sl = sk; }
-            else if (sk is not null) extra.Add(new KkRow { Code = code, Ma = ma, Lo = lo, Sl = sk, Tl = EntryService.TryNumber(At(o, cKg), out var kg) ? kg : 0 });
-        }
-        var all = bas.Concat(extra).ToList();
-        var rv = ReviewOf(all, key => B.Tang.TryGetValue(key, out var m) ? m.Nk : 99, GrpOf);
-        return new ReviewResult(page.Name, dat.Count, all, rv);
-    }
     // ------------------------------------------------------------------ 1.72: kết quả 1 trang kiểm kê trên sơ đồ
 
     /// <summary>Các trang Nhập liệu dạng kiểm kê có cột Vị trí (mới sửa trước).</summary>
@@ -728,26 +641,5 @@ public sealed class SoDoService
         var p = _entry.PagesForRead().FirstOrDefault(x => x.Id == pageId) ?? throw new BusinessException("Không tìm thấy trang Nhập liệu này (đã xóa?).");
         var page = new KiemKe.KiemKeCore.Page { Id = p.Id, Name = p.Name, Template = p.Template, UpdatedAt = p.UpdatedAt, Columns = p.Columns.Select(c => c.Header).ToList(), Rows = EntryService.ChoApply(p.Columns, _entry.LoadForRead(p), _entry.ChoForRead().Where(c => c.PageId == p.Id)) };   // 1.339: hàng đã hạ chờ xử lý = kệ cũ trống
         return KiemKe.KiemKeCore.MapPage(B, page, QcOf);
-    }
-
-    public void ExportReview(string path, ReviewResult res)
-    {
-        RequireExport();
-        using var wb = new XLWorkbook(); var ws = wb.AddWorksheet("Chenh lech");
-        var head = new[] { "Vị trí", "Mã hàng", "Lô", "SL sổ sách", "SL thực", "Chênh lệch", "Trọng lượng", "Chênh lệch Net (kg)", "Ghi chú" };
-        for (var c = 0; c < head.Length; c++) ws.Cell(1, c + 1).Value = head[c];
-        var r = 2;
-        foreach (var x in res.Rows)
-        {
-            var eff = x.Sl ?? (x.Known ? x.Sl0 : 0); var d = eff - x.Sl0;
-            if (Math.Abs(d) < 1e-9 && !(x.Known && eff == 0)) continue;
-            ws.Cell(r, 1).Value = x.Code; ws.Cell(r, 2).Value = x.Ma; ws.Cell(r, 3).Value = x.Lo; ws.Cell(r, 4).Value = x.Sl0; ws.Cell(r, 5).Value = eff; ws.Cell(r, 6).Value = d;
-            if (x.Tl != 0) ws.Cell(r, 7).Value = x.Tl; ws.Cell(r, 8).Value = R2(d * x.Tl);
-            ws.Cell(r, 9).Value = x.Known ? (eff == 0 ? "Thực = 0, sổ có hàng" : "") : "Hàng ngoài sổ" + (x.Ma.Length > 0 ? "" : " — chưa nhập mã"); r++;
-        }
-        var rng = ws.Range(1, 1, Math.Max(1, r - 1), head.Length);
-        rng.Style.Border.OutsideBorder = XLBorderStyleValues.Thin; rng.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-        ws.Row(1).Style.Font.Bold = true; ws.SheetView.FreezeRows(1); ws.Columns().AdjustToContents();
-        wb.SaveInPlace(path);
     }
 }

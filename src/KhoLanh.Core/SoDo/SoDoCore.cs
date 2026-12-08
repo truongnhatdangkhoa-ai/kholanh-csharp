@@ -394,28 +394,6 @@ public static class SoDoCore
         }
         return o;
     }
-    public sealed class Review { public int N, Total, Gone, Extra, NoMa, Neg; public double Dsl, Dnet; public List<string> OverT = new(); public List<(string Code, string Ma, double Sl0, double Sl, double D)> Top = new(); }
-    /// <summary>Rà soát chênh lệch: rows = KkRows + Sl thực (null = giữ số sổ). nk(tangKey) → số khoang.</summary>
-    public static Review ReviewOf(List<KkRow> rows, Func<string, int> nk, Func<string, string, string> grpOf)
-    {
-        var o = new Review { Total = rows.Count }; var big = new List<(KkRow r, double d, double eff)>(); var byCode = new Dictionary<string, List<(string, string)>>();
-        foreach (var r in rows)
-        {
-            var eff = r.Sl ?? (r.Known ? r.Sl0 : 0); var d = eff - r.Sl0;
-            if (eff < 0) o.Neg++;
-            if (Math.Abs(d) > 1e-9) { o.N++; o.Dsl += d; big.Add((r, d, eff)); }
-            if (r.Known) o.Dnet += (eff - r.Sl0) * r.Tl;
-            if (r.Known && eff == 0) o.Gone++;
-            if (!r.Known && eff > 0) { o.Extra++; if (r.Ma.Trim().Length == 0) o.NoMa++; }
-            if (eff > 0 && r.Ma.Length > 0) { if (!byCode.TryGetValue(r.Code, out var l)) byCode[r.Code] = l = new(); l.Add((KeyMa(r.Ma), r.Ten)); }
-        }
-        var tm = new Dictionary<string, int>();
-        foreach (var (code, items) in byCode) { var k = string.Join(".", code.Split('.').Take(4)); tm[k] = tm.GetValueOrDefault(k) + PalGroups(items, grpOf).Count; }
-        foreach (var (k, v) in tm) if (v > nk(k)) o.OverT.Add(k);
-        o.Dsl = R2(o.Dsl); o.Dnet = R2(o.Dnet);
-        o.Top = big.OrderByDescending(x => Math.Abs(x.d)).Take(5).Select(x => (x.r.Code, x.r.Ma, x.r.Sl0, x.eff, x.d)).ToList();
-        return o;
-    }
 
     // ------------------------------------------------------------------ khóa kiểm kê
 

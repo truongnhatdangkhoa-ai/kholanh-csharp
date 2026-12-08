@@ -373,22 +373,18 @@ public class SoDoTests : IDisposable
         Assert.True(two == "2 mã" || two.EndsWith(" ×2", StringComparison.Ordinal), two);
     }
 
-    [Fact]
-    public void Chuyen_sang_Nhap_lieu_lay_vi_tri_da_chuyen_tren_phieu_270()
+    /// <summary>Trang kiểm kê (mẫu Kiểm kê) dãy 01 khu A, số theo sổ — như khi lấy vị trí bằng popup sơ đồ «kèm hàng theo sổ» (1.380).</summary>
+    private KhoLanh.Core.Entry.EntryService.PageInfo KkPageDay1()
     {
-        Seed(Base()); Small();
-        var k = Sd.BuildKk("TG1", "A", 1, "so");
-        var c = k.Pages[0].Rows.Single(r => r.Code == "TG1.A.01.1.1" && r.M0 == KeyMa(C));
-        Assert.Equal("TG1.A.01.1.3", c.Mv);
-        Assert.True(SoDoService.Move(k, c));
-        var page = Sd.ToNhapLieu("TG1", "A", 1, k);
-        var rows = _s.Entry.Load(page);
-        var cols = page.Columns.Select(x => x.Header).ToList(); int cVt = cols.IndexOf("Vị trí"), cMa = cols.IndexOf("Mã hàng");
-        Assert.Contains(rows, r => r[cVt] == "TG1.A.01.1.3" && r[cMa] == C || r[cVt] == "TG1.A.01.1.3" && KeyMa(r[cMa]) == KeyMa(C));
-        Assert.DoesNotContain(rows, r => r[cVt] == "TG1.A.01.1.1" && KeyMa(r[cMa]) == KeyMa(C));
-        // không truyền phiếu → vị trí mặc định như cũ
-        var rows0 = _s.Entry.Load(Sd.ToNhapLieu("TG1", "A", 1));
-        Assert.Contains(rows0, r => r[cVt] == "TG1.A.01.1.1" && KeyMa(r[cMa]) == KeyMa(C));
+        var page = _s.Entry.Create("Kiểm kê dãy 01", KhoLanh.Core.Entry.EntryService.BuiltIn.First(t => t.Id == "kiem-ke"));
+        var cot = SoDoChon.Cot.Of(page.Columns.Select(c => c.Header));
+        var data = KkRows(Sd.B.Pos, "TG1", "A", 1).Select(r =>
+        {
+            var a = new string[page.Columns.Count]; Array.Fill(a, "");
+            foreach (var (c, v) in SoDoChon.Cells(cot, r, Sd.SizeOf)) a[c] = v;
+            return (IReadOnlyList<string>)a;
+        }).ToList();
+        return _s.Entry.Save(page, page.Columns, data);
     }
 
     [Fact]
@@ -396,7 +392,7 @@ public class SoDoTests : IDisposable
     {
         // 1 chiều: tạo trang xong thì lưu phiếu xuất / nạp lại tồn vị trí KHÔNG được đổi số trong trang kiểm kê.
         Seed(Base()); Small();
-        var page = Sd.ToNhapLieu("TG1", "A", 1);
+        var page = KkPageDay1();
         var before = _s.Entry.Load(page).Select(r => string.Join("|", r)).ToList();
         Assert.Contains(before, r => r.Contains("|50|"));
 
@@ -413,40 +409,6 @@ public class SoDoTests : IDisposable
         var after = _s.Entry.Load(page).Select(r => string.Join("|", r)).ToList();
         Assert.Equal(before, after);                          // trang kiểm kê giữ nguyên
         Assert.Equal(before, _s.Entry.Load(_s.Entry.Pages().Single(x => x.Id == page.Id)).Select(r => string.Join("|", r)).ToList());
-    }
-
-    [Fact]
-    public void Nhap_lieu_round_trip_and_review()
-    {
-        Seed(Base()); Small();
-        var page = Sd.ToNhapLieu("TG1", "A", 1);
-        Assert.StartsWith("Kho 1 A dãy 01", page.Name);
-        var rows = _s.Entry.Load(page);
-        Assert.Equal(8, rows.Count);
-        var cols = page.Columns.Select(c => c.Header).ToList();
-        int cVt = cols.IndexOf("Vị trí"), cMa = cols.IndexOf("Mã hàng"), cSl = cols.IndexOf("Số lượng"), cGc = cols.IndexOf("Ghi chú");
-        Assert.Equal("lô L1", rows[0][cGc]);
-        Assert.Equal("50", rows[0][cSl]);
-
-        rows[0][cSl] = "45";                                    // thực tế thiếu 5
-        var extra = new string[cols.Count]; Array.Fill(extra, "");
-        extra[cVt] = "TG1.A.01.2.1"; extra[cMa] = "VRXYZ"; extra[cSl] = "3";
-        rows.Add(extra);                                         // hàng ngoài sổ
-        _s.Entry.Save(page, page.Columns, rows.Select(r => (IReadOnlyList<string>)r).ToList());
-
-        var res = Sd.ReviewDay("TG1", "A", 1);
-        Assert.Equal(page.Name, res.PageName);
-        Assert.Equal(2, res.R.N);
-        Assert.Equal(1, res.R.Extra);
-        Assert.Equal(-2, res.R.Dsl);
-        Assert.Equal(R2(-5 * 10.8), res.R.Dnet);
-        Assert.Contains("TG1.A.01.1", res.R.OverT);
-
-        Assert.Throws<BusinessException>(() => Sd.ReviewDay("TG1", "A", 2));
-        var path = Path.Combine(_dir, "cl.xlsx");
-        Sd.ExportReview(path, res);
-        using var wb = new XLWorkbook(path);
-        Assert.Equal(3, wb.Worksheet(1).LastRowUsed()!.RowNumber());
     }
 
     [Fact]

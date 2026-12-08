@@ -4039,7 +4039,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo380")
     var ok = true; void Check(bool c, string what) { Console.WriteLine($"[SODO380] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
     main.Navigate("m8"); W(900);
     var tcs = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(); tcs.SelectedIndex = 4; W(600);
-    Check(!main.PageHost.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Chuyển sang Nhập liệu"), "Sơ đồ kho › Phiếu In vị trí không còn nút «Chuyển sang Nhập liệu»");
+    Check(!main.PageHost.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string is "Chuyển sang Nhập liệu" or "Rà soát chênh lệch"), "Sơ đồ kho › Phiếu In vị trí không còn nút «Chuyển sang Nhập liệu» / «Rà soát chênh lệch» (1.381)");
     main.Navigate("m9"); W(900);
     var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
     tc.SelectedIndex = KiemKeView.TNhap; W(600);
