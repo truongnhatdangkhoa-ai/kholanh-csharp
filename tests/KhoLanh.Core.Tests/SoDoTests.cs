@@ -334,6 +334,46 @@ public class SoDoTests : IDisposable
     }
 
     [Fact]
+    public void Popup_chon_vi_tri_tu_so_do_380()
+    {
+        // 1.380: Nhập kiểm kê › «Chọn vị trí trên sơ đồ…» — dòng theo sổ của ô đã chọn, cột nhận theo tên, chống trùng
+        Seed(Base()); Small();
+        var sd = new SoDoService(() => _s.Lan, _s.Session, _s.Audit, _s.Entry); sd.ReloadForRead();   // không xét quyền Sơ đồ kho
+        // chọn lộn thứ tự → sắp Dãy › Tầng › Khoang; ô 2 mã → 2 dòng; ô trống → 1 dòng chỉ vị trí
+        var rows = SoDoChon.RowsOf(sd.B.ByCode, new[] { "TG1.A.02.1.1", "TG1.A.01.2.3", "TG1.A.01.1.1", "TG1.A.01.1.1" }, withSo: true);
+        Assert.Equal(new[] { "TG1.A.01.1.1", "TG1.A.01.1.1", "TG1.A.01.2.3", "TG1.A.02.1.1" }, rows.Select(r => r.Code));
+        Assert.Equal(new[] { true, true, false, true }, rows.Select(r => r.Known));
+        Assert.Equal(50, rows[0].Sl0); Assert.Equal("L1", rows[0].Lo);
+        // không kèm sổ → mỗi vị trí 1 dòng, chỉ có vị trí
+        var bare = SoDoChon.RowsOf(sd.B.ByCode, new[] { "TG1.A.01.1.1", "TG9.X.01.1.1" }, withSo: false);
+        Assert.Equal(2, bare.Count); Assert.All(bare, r => Assert.False(r.Known));
+
+        // mẫu Kiểm kê trong module Kiểm kê (có cột Lô) và mẫu cũ (Tên hàng, Số thùng, Kg; không cột Lô → «lô …» ở Ghi chú)
+        var moi = SoDoChon.Cot.Of(new[] { "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Tổng Net(kg)", "Lô", "Ghi chú" });
+        var c1 = SoDoChon.Cells(moi, rows[0], sd.SizeOf).ToDictionary(x => x.C, x => x.V);
+        Assert.Equal("TG1.A.01.1.1", c1[0]); Assert.Equal(KeyMa(A), c1[1]); Assert.Equal("50", c1[4]); Assert.Equal("10.8", c1[3]); Assert.Equal("L1", c1[6]);
+        Assert.False(c1.ContainsKey(5)); Assert.False(c1.ContainsKey(7));          // cột công thức / ghi chú không đụng
+        var cu = SoDoChon.Cot.Of(new[] { "Vị trí", "Tên hàng", "Số thùng", "Kg", "Ghi chú" });
+        var c2 = SoDoChon.Cells(cu, rows[0], sd.SizeOf).ToDictionary(x => x.C, x => x.V);
+        Assert.Equal(TenA, c2[1]); Assert.Equal("50", c2[2]); Assert.Equal("lô L1", c2[4]);
+        Assert.Equal(new[] { 0 }, SoDoChon.Cells(moi, rows[2], sd.SizeOf).Select(x => x.C));   // ô trống: chỉ vị trí
+
+        // trên trang: vị trí gõ thường / thiếu số 0 vẫn nhận ra; thêm nhiều thì bỏ vị trí đã có
+        var page = new[] { "tg1.a.1.1.1", "", "TG1.A.01.2.3", "TG1.A.01.1.1" };
+        var on = SoDoChon.OnPage(page.Length, r => page[r]);
+        Assert.Equal(new[] { 0, 3 }, on["TG1.A.01.1.1"]);
+        var (add, skip) = SoDoChon.SplitPicked(new[] { "TG1.A.01.1.1", "TG1.A.01.1.2", "TG1.A.01.2.3" }, on);
+        Assert.Equal(new[] { "TG1.A.01.1.2" }, add); Assert.Equal(2, skip.Count);
+        Assert.Equal(1, SoDoChon.NextEmpty(page.Length, r => page[r].Length == 0, 0));
+        Assert.Equal(4, SoDoChon.NextEmpty(page.Length, r => page[r].Length == 0, 2));    // hết bảng → dòng mới
+
+        // chữ trong ô popup
+        Assert.Equal("trống", SoDoChon.CellLabel(sd.B.ByCode["TG1.A.01.2.3"], sd.SizeOf));
+        var two = SoDoChon.CellLabel(sd.B.ByCode["TG1.A.01.1.1"], sd.SizeOf);   // 2 mã khác size → «2 mã», cùng size → «26/30 ×2»
+        Assert.True(two == "2 mã" || two.EndsWith(" ×2", StringComparison.Ordinal), two);
+    }
+
+    [Fact]
     public void Chuyen_sang_Nhap_lieu_lay_vi_tri_da_chuyen_tren_phieu_270()
     {
         Seed(Base()); Small();

@@ -4029,6 +4029,62 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "kkchon")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (kkchon): " + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.380: Nhập kiểm kê › popup «Chọn vị trí trên sơ đồ (F4)» (F4) — điền dòng đang chọn + chọn nhiều thêm dòng; Sơ đồ kho bỏ nút «Chuyển sang Nhập liệu».
+// SHOTS_ONLY=sodo380 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo380")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var bfk = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    void Press(Button b) => typeof(Button).GetMethod("OnClick", bfk)!.Invoke(b, null);
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[SODO380] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    main.Navigate("m8"); W(900);
+    var tcs = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(); tcs.SelectedIndex = 4; W(600);
+    Check(!main.PageHost.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Chuyển sang Nhập liệu"), "Sơ đồ kho › Phiếu In vị trí không còn nút «Chuyển sang Nhập liệu»");
+    main.Navigate("m9"); W(900);
+    var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    tc.SelectedIndex = KiemKeView.TNhap; W(600);
+    var ev = main.PageHost.GetVisualDescendants().OfType<EntryView>().First(e => e.IsEffectivelyVisible);
+    var btn = ev.FindControl<Button>("SoDoButton")!;
+    Check(btn.IsVisible, "nút «Chọn vị trí trên sơ đồ (F4)» hiện ở Nhập kiểm kê");
+    var g = ev.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+    var vt = KhoLanh.Core.Entry.EntryRules.VtCol(g.Model.Columns);
+    g.Select(0, Math.Max(0, vt));
+    var n0 = main.OwnedWindows.Count;
+    Press(btn); W(1500);
+    var dlg = main.OwnedWindows.Count > n0 ? main.OwnedWindows.Last() : null;
+    Check(dlg is not null, "bấm nút → popup sơ đồ hiện");
+    if (dlg is not null)
+    {
+        W(400);
+        Snap(dlg, "26q-kiem-ke-popup-so-do");
+        var cells = dlg.GetVisualDescendants().OfType<Button>().Where(b => (ToolTip.GetTip(b) as string ?? "").StartsWith("TG", StringComparison.Ordinal)).ToList();
+        Check(cells.Count > 0, $"popup có {cells.Count} ô vị trí");
+        var full = cells.FirstOrDefault(b => !(ToolTip.GetTip(b) as string ?? "").Contains("Trống theo sổ")) ?? cells.First();
+        var code = (ToolTip.GetTip(full) as string ?? "").Split('\n')[0];
+        Press(full); W(500);
+        Check(g.Model.Get(0, vt) == code, $"bấm ô {code} → dòng 1 cột Vị trí = «{g.Model.Get(0, vt)}»");
+        var ma = KhoLanh.Core.Entry.EntryRules.VtCol(g.Model.Columns) >= 0 ? g.Model.Columns.FindIndex(c => c.Header == "Mã hàng") : -1;
+        Check(ma >= 0 && g.Model.Get(0, ma).Length > 0, $"kèm hàng theo sổ → Mã hàng «{(ma >= 0 ? g.Model.Get(0, ma) : "")}»");
+        Check(g.Row > 0, $"con trỏ xuống dòng {g.Row + 1}");
+        Press(full); W(300);   // bấm lại ô đã có → cảnh báo, chưa điền
+        var dupRows = Enumerable.Range(0, g.Model.RowCount).Count(r => g.Model.Get(r, vt) == code);
+        Check(dupRows >= 1 && dlg.GetVisualDescendants().OfType<TextBlock>().Any(t => (t.Text ?? "").Contains("đã có ở dòng")), "bấm ô đã có trên trang → cảnh báo trùng");
+        Snap(dlg, "26r-kiem-ke-popup-canh-bao-trung");
+        var many = dlg.GetVisualDescendants().OfType<RadioButton>().First(r => (r.Content as string ?? "").StartsWith("Chọn nhiều"));
+        many.IsChecked = true; W(300);
+        var before = g.Model.UsedRows();
+        Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Chọn cả dãy")); W(300);
+        Snap(dlg, "26s-kiem-ke-popup-chon-ca-day");
+        Press(dlg.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string ?? "").StartsWith("Thêm "))); W(500);
+        var after = g.Model.UsedRows();
+        var codes = Enumerable.Range(0, g.Model.RowCount).Select(r => g.Model.Get(r, vt)).Where(x => x.Length > 0).ToList();
+        Check(after > before, $"Chọn cả dãy → thêm {after - before} dòng (từ {before} lên {after})");
+        Check(codes.Count(x => x == code) == dupRows, $"vị trí đã có ({code}) không bị thêm lần nữa");
+        dlg.Close(); W(400);
+        Snap(main, "26t-kiem-ke-sau-khi-lay-vi-tri");
+    }
+    s.Lan.Dispose(); Console.WriteLine("Xong (sodo380): " + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.258: Sơ đồ kho bố cục mới — hàng chung cố định (Kho / Khu menu, không thẻ số) + Phiếu In theo tầng: SHOTS_ONLY=sodo258 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo258")
 {

@@ -866,9 +866,9 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         b2.Children.Add(Btn("− Xóa dòng", KkDelRows, danger: true));
         if (_export) b2.Children.Add(Btn("🖨 In phiếu (A4)", async () => await KkPrint(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 trang A4 — mở trong trình duyệt rồi bấm In hoặc Lưu PDF"));
         if (_export) b2.Children.Add(Btn("Xuất Excel (A4)", async () => await KkExport(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 sheet, Times New Roman 15, khổ A4 đứng — mở Excel để in"));
-        var nl = Btn("Chuyển sang Nhập liệu", async () => await KkToNhapLieu(), tip: "Tạo trang Nhập liệu (mẫu Kiểm kê) cho 1 dãy, số lượng điền sẵn theo sổ để nhập số thực");
-        var rs = Btn("Rà soát chênh lệch", async () => await KkReview(), tip: "So trang Nhập liệu kiểm kê mới nhất của dãy với sổ sách");
-        b2.Children.Add(nl); b2.Children.Add(rs); _kSoOnly.Add(nl); _kSoOnly.Add(rs);
+        // 1.380: bỏ nút «Chuyển sang Nhập liệu» — lấy vị trí ngay trong Kiểm kê › Nhập kiểm kê (nút «Chọn vị trí trên sơ đồ (F4)» / F4)
+        var rs = Btn("Rà soát chênh lệch", async () => await KkReview(), tip: "So trang Nhập liệu kiểm kê mới nhất của dãy (tên bắt đầu «Kho 1 A dãy 01») với sổ sách");
+        b2.Children.Add(rs); _kSoOnly.Add(rs);
         const string hint = "Vị trí có hàng: phiếu theo sổ sách (không in ô trống), sửa thẳng trên bảng (chỉ trên phiếu, không đổi tồn); dòng vàng có đề xuất chuyển (ô lẫn nhiều size) sang ô trống cùng tầng, dòng xanh là dòng đã chuyển. Vị trí trống (ghi tay): phiếu trắng mọi vị trí theo sơ đồ kho để ghi tay.";
         ToolTip.SetTip(_kInfo, hint);
         var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(_kInfo);
@@ -1126,14 +1126,6 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved
         var r = await Ui.Choose(this, $"{what} làm theo từng dãy. Chọn dãy:", what, days.Select(d => $"{KhoLabel(_k.Kho)} · Khu {_k.Khu} · Dãy {Two(d)}").ToList());
         return r is { } x ? (_k.Khu, days[x.Index]) : null;
     }
-    private async Task KkToNhapLieu()
-    {
-        if (await KkPickDay("Chuyển sang Nhập liệu") is not { } d) return;
-        var name = "";
-        if (!await Act(() => name = Svc.ToNhapLieu(_kho, d.Khu, d.D, _k).Name)) return;
-        await Ui.Message(this, $"Đã tạo trang Nhập liệu “{name}” (mẫu Kiểm kê), số lượng điền sẵn theo sổ sách.\n\nMở module Nhập liệu, sửa cột “Số thùng” theo số đếm thực tế (thêm dòng cho hàng ngoài sổ), rồi quay lại bấm “Rà soát chênh lệch”.", "Đã chuyển sang Nhập liệu");
-    }
-
     private async Task KkReview()
     {
         if (await KkPickDay("Rà soát chênh lệch") is not { } d) return;

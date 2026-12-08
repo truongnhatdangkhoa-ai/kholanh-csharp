@@ -121,6 +121,11 @@ public sealed class SoDoService
 
     /// <summary>1.73 (K2): mã mọi vị trí theo Sơ đồ kho (cấu hình + vị trí có trong dữ liệu) — không xét quyền, cho Nhập liệu báo "vị trí lạ".
     /// Rỗng khi chưa có cấu hình lẫn dữ liệu vị trí.</summary>
+    /// <summary>1.380: đọc lại sơ đồ + tồn theo vị trí (không xét quyền Sơ đồ kho) — cho popup chọn vị trí ở Nhập kiểm kê.</summary>
+    public void ReloadForRead() => LoadForRead();
+    /// <summary>Size của mã (theo từ điển Size / tên hàng) — chữ ngắn trong ô popup và cột Size.</summary>
+    public string SizeOf(string ma, string ten) => SizeParts(ma, ten).Size;
+
     public HashSet<string> AllCodes()
     {
         if (!Loaded) LoadForRead();
@@ -682,7 +687,7 @@ public sealed class SoDoService
         RequireView();
         var pre = NlName(kho, khu, n);
         var page = _entry.Pages().Where(p => p.Name.StartsWith(pre, StringComparison.Ordinal)).OrderByDescending(p => p.CreatedAt, StringComparer.Ordinal).FirstOrDefault()
-            ?? throw new BusinessException($"Chưa có trang Nhập liệu tên bắt đầu bằng “{pre}”. Bấm “Chuyển sang Nhập liệu” trước, nhập số thực rồi quay lại.");
+            ?? throw new BusinessException($"Chưa có trang Nhập liệu tên bắt đầu bằng “{pre}”. Ở Kiểm kê › Nhập kiểm kê, đặt tên trang bắt đầu bằng “{pre}” (lấy vị trí bằng nút «Chọn vị trí trên sơ đồ (F4)»), nhập số thực rồi quay lại.");
         var cols = page.Columns.Select(c => c.Header).ToList();
         int Col(string h) => cols.FindIndex(x => string.Equals(x, h, StringComparison.OrdinalIgnoreCase));
         int cVt = Col("Vị trí"), cMa = Col("Mã hàng"), cSl = Col("Số lượng còn lại") is >= 0 and var sc ? sc : Col("Số lượng") is >= 0 and var sl ? sl : Col("Số thùng"), cKg = Col("Trọng lượng") is >= 0 and var tl ? tl : Col("Kg"), cGc = Col("Ghi chú");
