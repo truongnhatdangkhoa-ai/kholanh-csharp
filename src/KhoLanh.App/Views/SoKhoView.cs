@@ -638,8 +638,77 @@ public sealed class SoKhoView : UserControl, IPage
             var path = await Ui.OpenFile(this, "Chọn file Excel sổ kho", "xlsx", "Excel"); if (path is null) return;
             var ch = await Ui.Choose(this, "Dòng nào không có cột Loại thì coi là:", "Nạp Excel", LoaiTen.Values.ToList(), 1);
             if (ch is null) return; var loai = LoaiTen.Keys.ElementAt(ch.Value.Index);
-            SoKhoService.CommitResult? r = null;
-            if (await Ui.RunAsync(this, () => Task.Run(() => r = Svc.ImportExcel(path, loai)))) { await Ui.Message(this, $"Đã nạp {r!.Added} dòng vào sổ cái. Hoàn tác được ở bảng lịch sử."); RaiseChanged(); }
+            // 1.378: đọc → xem trước «Cột đã nhận / Cột bỏ qua / Loại không hiểu / dòng lỗi» → mới ghi; thiếu cột bắt buộc thì chọn cột (nhớ cho lần sau)
+            for (var lan = 0; lan < 6; lan++)
+            {
+                SoKhoService.NapDoc? d = null; KhoLanh.Core.TonKho.CotThieuException? ct = null;
+                if (!await Ui.RunAsync(this, () => Task.Run(() => { try { d = Svc.DocFile(path, loai); } catch (KhoLanh.Core.TonKho.CotThieuException e) { ct = e; } }))) return;
+                if (ct is not null)
+                {
+                    await Ui.Message(this, ct.Message, "Không đọc được file");
+                    if (ct.Headers.Count > 0 && await CotNapBox.Ask(Ui.Owner(this)!, "Nhận cột cho file sổ kho", SoKhoCore.Db, ct.Headers, SoKhoService.CotThieu(ct.Headers))) continue;
+                    return;
+                }
+                var (nap, docLai) = await XemTruoc(d!);
+                if (docLai) continue;
+                if (!nap) return;
+                SoKhoService.CommitResult? r = null;
+                if (await Ui.RunAsync(this, () => Task.Run(() => r = Svc.ImportDoc(d!)))) { await Ui.Message(this, $"Đã nạp {r!.Added} dòng vào sổ cái. Hoàn tác được ở bảng lịch sử."); RaiseChanged(); }
+                return;
+            }
+        }
+
+        /// <summary>Hộp xem trước khi nạp Excel. Trả (Nạp, Đọc lại vì vừa nhận thêm cột).</summary>
+        private async Task<(bool Nap, bool DocLai)> XemTruoc(SoKhoService.NapDoc d)
+        {
+            var loi = d.Loi(Svc);
+            var body = new StackPanel { Spacing = 8 };
+            var la = d.LoaiLa.Values.Sum();
+            var dem = string.Join(" · ", d.Lines.Where(l => !l.Bad.Any(b => b.StartsWith("Loại “"))).GroupBy(l => l.Loai).Select(g => $"{(LoaiTen.TryGetValue(g.Key, out var t) ? t : g.Key)} {g.Count():#,0}")
+                .Concat(la > 0 ? new[] { $"loại không hiểu {la:#,0}" } : Array.Empty<string>()));
+            body.Children.Add(new TextBlock { Text = $"File “{d.FileName}” · {d.Lines.Count:#,0} dòng ({dem})" + (d.DongMacDinh > 0 ? $" — {d.DongMacDinh:#,0} dòng không ghi Loại, coi là loại đã chọn." : "."), TextWrapping = TextWrapping.Wrap, FontSize = 13.5 });
+            body.Children.Add(new TextBlock { Text = "Cột đã nhận: " + string.Join(" · ", d.Nhan.Select(x => x.Label == x.Header ? x.Label : $"{x.Label} ← “{x.Header}”")), TextWrapping = TextWrapping.Wrap, FontSize = 12.5 });
+            Window? w = null; var docLai = false;
+            if (d.BoQua.Count > 0)
+            {
+                var sp = new StackPanel { Spacing = 5 };
+                sp.Children.Add(new TextBlock { Text = "Cột KHÔNG nạp (app không nhận ra): " + string.Join(", ", d.BoQua.Select(h => "“" + h + "”")), TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = AppTheme.Brush("#9A5B00") });
+                var conLai = SoKhoService.CotDefs.Where(c => d.Nhan.All(n => n.Label != c.Label)).Select(c => c.Label).ToList();
+                if (Svc.CanEdit && conLai.Count > 0)
+                {
+                    var cFile = new ComboBox { ItemsSource = d.BoQua, SelectedIndex = 0, MinWidth = 160 };
+                    var cSo = new ComboBox { ItemsSource = conLai, SelectedIndex = 0, MinWidth = 160 };
+                    var ok = new Button { Content = "Nhận" };
+                    ok.Click += (_, _) =>
+                    {
+                        if (cFile.SelectedItem is not string h || cSo.SelectedItem is not string lb) return;
+                        try { KhoLanh.Core.TonKho.CotNap.Them(App.Services.Lan, SoKhoCore.Db, lb, h); } catch { return; }
+                        docLai = true; w?.Close();
+                    };
+                    sp.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Cột", VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 }, cFile, new TextBlock { Text = "là cột", VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 }, cSo, ok } });
+                    sp.Children.Add(new TextBlock { Text = "App nhớ tên cột này cho các lần nạp sau (mọi máy cùng dùng).", FontSize = 12, Foreground = AppTheme.Brush("#5D6B78") });
+                }
+                body.Children.Add(new Border { Background = AppTheme.Brush("#FFF2D6"), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7), Child = sp });
+            }
+            if (CotNapBox.Build(SoKhoCore.Db, d.Headers, SoKhoService.CotDefs.Where(c => KhoLanh.Core.TonKho.CotNap.Doc(App.Services.Lan, SoKhoCore.Db).ContainsKey(KhoLanh.Core.TonKho.MauFile.Key(c.Label))).ToList(), () => { docLai = true; w?.Close(); }) is { } nho)
+                body.Children.Add(nho);
+            if (d.LoaiLa.Count > 0)
+                body.Children.Add(new TextBlock { Text = "Loại không hiểu (dòng bị đánh lỗi): " + string.Join(", ", d.LoaiLa.Select(x => $"“{x.Key}” ({x.Value} dòng)")) + ". Sửa trong file thành Tồn đầu / Nhập / Xuất / Chuyển / Điều chỉnh.", TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = AppTheme.Brush("#B42318") });
+            if (loi.Count > 0)
+                body.Children.Add(new Border
+                {
+                    Background = AppTheme.Brush("#FDE8E6"), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7),
+                    Child = new TextBlock { Text = $"{loi.Count:#,0} dòng lỗi — chưa nạp được:\n" + string.Join("\n", loi.Take(8).Select(b => $"• Dòng Excel {b.Row}: {string.Join(", ", b.Errs)}")) + (loi.Count > 8 ? $"\n… và {loi.Count - 8} dòng nữa" : ""), TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = AppTheme.Brush("#B42318") },
+                });
+            var nap = false;
+            var close = new Button { Content = "Đóng", IsCancel = true };
+            var go = new Button { Content = $"Nạp {d.Lines.Count:#,0} dòng", Classes = { "primary" }, IsDefault = loi.Count == 0, IsEnabled = loi.Count == 0 };
+            body.Children.Add(Ui.Buttons(close, go));
+            w = Ui.Dialog("Xem trước file sổ kho", new ScrollViewer { Content = body, MaxHeight = 620 }, 640);
+            close.Click += (_, _) => w.Close();
+            go.Click += (_, _) => { nap = true; w.Close(); };
+            await Ui.Show(this, w);
+            return (nap, docLai);
         }
         private async Task Undo()
         {
