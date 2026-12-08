@@ -711,84 +711,94 @@ public static class DcxEngine
     public sealed class Cur { public double Sl, Net; public string Ten = ""; }
     public sealed class SideSum { public int N; public double Sl, Net; }
     public sealed record GocDiff(string Ma, string Ten, double NewSl, double CurSl, double Delta);
+    /// <summary>1.374: một ô = MỘT ngày × MỘT loại (Xuất thay thùng / Xuất rã đông). State: vang (file không có loại này ở ngày này → KHÔNG đụng) · moi · giong · khac.</summary>
+    public sealed class GocCell
+    {
+        public int Slot; public string State = "vang";
+        public SideSum File = new(), Cur = new();
+        public List<GocDiff> Diffs = new();
+        public int NMiss; public double MissSl;                 // mã đang có trong file Excel mà file gốc không còn (chỉ xóa khi người dùng cho phép)
+        public List<Op> AddOps = new(), ReplaceOps = new(), MissOps = new();
+        public bool Actionable => State == "moi" || State == "khac";
+    }
     public sealed class GocDay
     {
-        public string Ngay = "", State = "";   // moi | giong | khac | sai
-        public SideSum Thay = new(), RaDong = new();
-        public List<GocDiff> Diffs = new();
-        public List<Op> AddOps = new(), ReplaceOps = new();
+        public string Ngay = ""; public bool Sai;                 // Sai = khác tháng với file liên kết
+        public GocCell Thay = new() { Slot = 1 }, RaDong = new() { Slot = 2 };
+        public GocCell Of(int slot) => slot == 1 ? Thay : RaDong;
     }
-    public sealed class GocPlan { public List<GocDay> Days = new(); public int NMoi, NGiong, NKhac, NSai; }
+    public sealed class GocPlan
+    {
+        public List<GocDay> Days = new(); public int NMoi, NGiong, NKhac, NSai;   // đếm theo Ô (ngày × loại); NSai đếm theo ngày
+        public void Recount()
+        {
+            var cells = Days.Where(d => !d.Sai).SelectMany(d => new[] { d.Thay, d.RaDong }).ToList();
+            NMoi = cells.Count(c => c.State == "moi"); NGiong = cells.Count(c => c.State == "giong"); NKhac = cells.Count(c => c.State == "khac"); NSai = Days.Count(d => d.Sai);
+        }
+    }
 
     public static GocPlan PlanGoc(List<Row> thay, List<Row> radong, Dictionary<string, Cur> cur1, Dictionary<string, Cur> cur2)
     {
         const double eps = 1e-6;
-        var byDay = new SortedDictionary<string, Dictionary<string, (Cur thay, Cur radong)>>(StringComparer.Ordinal);
-        var maOrder = new Dictionary<string, List<string>>();
-        foreach (var (k, rows) in new[] { ("thay", thay), ("radong", radong) })
+        static Dictionary<string, Dictionary<string, Cur>> AggRows(List<Row> rows)
+        {
+            var o = new Dictionary<string, Dictionary<string, Cur>>(StringComparer.Ordinal);
             foreach (var r in rows)
             {
-                if (r.Ngay.Length == 0 || r.Ma.Length == 0) continue;
-                if (!byDay.TryGetValue(r.Ngay, out var d)) { byDay[r.Ngay] = d = new(); maOrder[r.Ngay] = new(); }
-                if (!d.TryGetValue(r.Ma, out var m)) { d[r.Ma] = m = (new Cur(), new Cur()); maOrder[r.Ngay].Add(r.Ma); }
-                var x = k == "thay" ? m.thay : m.radong; x.Sl = R6(x.Sl + r.Sl); x.Net = R6(x.Net + r.Net); if (x.Ten.Length == 0 && r.Ten.Length > 0) x.Ten = r.Ten;
+                if (r.Ngay.Length == 0 || r.Ma.Length == 0 || !(r.Sl > eps)) continue;
+                if (!o.TryGetValue(r.Ngay, out var d)) o[r.Ngay] = d = new();
+                if (!d.TryGetValue(r.Ma, out var x)) d[r.Ma] = x = new Cur();
+                x.Sl = R6(x.Sl + r.Sl); x.Net = R6(x.Net + r.Net); if (x.Ten.Length == 0 && r.Ten.Length > 0) x.Ten = r.Ten;
             }
-        var curDays = new Dictionary<string, Dictionary<string, Cur[]>>(); var curOrder = new Dictionary<string, List<string>>();
-        foreach (var (id, cur) in new[] { (1, cur1), (2, cur2) })
+            return o;
+        }
+        static Dictionary<string, Dictionary<string, Cur>> AggCur(Dictionary<string, Cur> cur)
+        {
+            var o = new Dictionary<string, Dictionary<string, Cur>>(StringComparer.Ordinal);
             foreach (var (key, v) in cur)
             {
-                var i = key.IndexOf('|'); var ngay = key[..i]; var ma = key[(i + 1)..]; if (!(v.Sl > eps)) continue;
-                if (!curDays.TryGetValue(ngay, out var d)) { curDays[ngay] = d = new(); curOrder[ngay] = new(); }
-                if (!d.TryGetValue(ma, out var m)) { d[ma] = m = new[] { new Cur(), new Cur(), new Cur() }; curOrder[ngay].Add(ma); }
-                m[id] = new Cur { Sl = R6(m[id].Sl + v.Sl), Net = R6(m[id].Net + v.Net), Ten = m[id].Ten.Length > 0 ? m[id].Ten : v.Ten };
+                var i = key.IndexOf('|'); if (i < 0 || !(v.Sl > eps)) continue;
+                var ngay = key[..i]; var ma = key[(i + 1)..];
+                if (!o.TryGetValue(ngay, out var d)) o[ngay] = d = new();
+                d[ma] = v;
             }
-        double? TlOf(Cur x) => x.Sl > eps && x.Net > eps ? R6(x.Net / x.Sl) : null;
-        var plan = new GocPlan();
-        foreach (var (ngay, nd) in byDay)
-        {
-            var di = new GocDay { Ngay = ngay };
-            foreach (var ma in maOrder[ngay])
-            {
-                var m = nd[ma];
-                if (m.thay.Sl > eps) { di.Thay.N++; di.Thay.Sl = R6(di.Thay.Sl + m.thay.Sl); di.Thay.Net = R6(di.Thay.Net + m.thay.Net); }
-                if (m.radong.Sl > eps) { di.RaDong.N++; di.RaDong.Sl = R6(di.RaDong.Sl + m.radong.Sl); di.RaDong.Net = R6(di.RaDong.Net + m.radong.Net); }
-            }
-            curDays.TryGetValue(ngay, out var cd);
-            if (cd is null || cd.Count == 0)
-            {
-                di.State = "moi";
-                foreach (var ma in maOrder[ngay])
-                {
-                    var m = nd[ma];
-                    if (m.thay.Sl > eps) di.AddOps.Add(new Op { Type = "add", Slot = 1, Ngay = ngay, Ma = ma, Ten = m.thay.Ten, Sl = m.thay.Sl, Tl = TlOf(m.thay) });
-                    if (m.radong.Sl > eps) di.AddOps.Add(new Op { Type = "add", Slot = 2, Ngay = ngay, Ma = ma, Ten = m.radong.Ten, Sl = m.radong.Sl, Tl = TlOf(m.radong) });
-                }
-                plan.Days.Add(di); continue;
-            }
-            var mas = new List<string>(maOrder[ngay]); foreach (var ma in curOrder[ngay]) if (!nd.ContainsKey(ma)) mas.Add(ma);
-            foreach (var ma in mas)
-            {
-                var hasN = nd.TryGetValue(ma, out var n); cd.TryGetValue(ma, out var c);
-                double newT = hasN ? R6(n.thay.Sl + n.radong.Sl) : 0, curT = c is not null ? R6(c[1].Sl + c[2].Sl) : 0;
-                if (Math.Abs(newT - curT) <= eps) continue;
-                var ten = hasN && (n.thay.Ten.Length > 0 || n.radong.Ten.Length > 0) ? (n.thay.Ten.Length > 0 ? n.thay.Ten : n.radong.Ten)
-                    : c is not null ? (c[1].Ten.Length > 0 ? c[1].Ten : c[2].Ten) : "";
-                var delta = R6(newT - curT);
-                di.Diffs.Add(new GocDiff(ma, ten, newT, curT, delta));
-                var pref = hasN ? (n.thay.Sl >= n.radong.Sl ? 1 : 2) : (c is not null && c[1].Sl >= c[2].Sl ? 1 : 2);
-                var other = pref == 1 ? 2 : 1;
-                if (delta > eps) di.ReplaceOps.Add(new Op { Type = "add", Slot = pref, Ngay = ngay, Ma = ma, Ten = ten, Sl = delta, Tl = hasN ? TlOf(pref == 1 ? n.thay : n.radong) : null });
-                else
-                {
-                    var need = -delta; var have = new Dictionary<int, double> { [pref] = c?[pref].Sl ?? 0, [other] = c?[other].Sl ?? 0 };
-                    foreach (var s in new[] { pref, other })
-                        if (need > eps && have[s] > eps) { var take = Math.Min(need, have[s]); di.ReplaceOps.Add(new Op { Type = "setsl", Slot = s, Ngay = ngay, Ma = ma, Target = R6(have[s] - take) }); need = R6(need - take); }
-                }
-            }
-            di.State = di.Diffs.Count > 0 ? "khac" : "giong";
-            plan.Days.Add(di);
+            return o;
         }
-        plan.NMoi = plan.Days.Count(d => d.State == "moi"); plan.NGiong = plan.Days.Count(d => d.State == "giong"); plan.NKhac = plan.Days.Count(d => d.State == "khac");
+        var file = new[] { new Dictionary<string, Dictionary<string, Cur>>(), AggRows(thay), AggRows(radong) };
+        var curs = new[] { new Dictionary<string, Dictionary<string, Cur>>(), AggCur(cur1), AggCur(cur2) };
+        static double? TlOf(Cur x) => x.Sl > eps && x.Net > eps ? R6(x.Net / x.Sl) : null;
+        var plan = new GocPlan();
+        foreach (var ngay in file[1].Keys.Concat(file[2].Keys).Distinct().OrderBy(x => x, StringComparer.Ordinal))
+        {
+            var day = new GocDay { Ngay = ngay };
+            foreach (var slot in new[] { 1, 2 })
+            {
+                var cell = day.Of(slot);
+                curs[slot].TryGetValue(ngay, out var cm);
+                if (cm is not null) foreach (var c in cm.Values) { cell.Cur.N++; cell.Cur.Sl = R6(cell.Cur.Sl + c.Sl); cell.Cur.Net = R6(cell.Cur.Net + c.Net); }
+                if (!file[slot].TryGetValue(ngay, out var fm) || fm.Count == 0) continue;      // file không có loại này ở ngày này → giữ nguyên (State = vang)
+                foreach (var c in fm.Values) { cell.File.N++; cell.File.Sl = R6(cell.File.Sl + c.Sl); cell.File.Net = R6(cell.File.Net + c.Net); }
+                if (cm is null || cm.Count == 0)
+                {
+                    cell.State = "moi";
+                    foreach (var (ma, c) in fm) cell.AddOps.Add(new Op { Type = "add", Slot = slot, Ngay = ngay, Ma = ma, Ten = c.Ten, Sl = c.Sl, Tl = TlOf(c) });
+                    continue;
+                }
+                foreach (var (ma, c) in fm)
+                {
+                    var have = cm.TryGetValue(ma, out var h) ? h.Sl : 0; var delta = R6(c.Sl - have);
+                    if (Math.Abs(delta) <= eps) continue;
+                    cell.Diffs.Add(new GocDiff(ma, c.Ten.Length > 0 ? c.Ten : h?.Ten ?? "", c.Sl, have, delta));
+                    if (delta > 0) cell.ReplaceOps.Add(new Op { Type = "add", Slot = slot, Ngay = ngay, Ma = ma, Ten = c.Ten, Sl = delta, Tl = TlOf(c) });
+                    else cell.ReplaceOps.Add(new Op { Type = "setsl", Slot = slot, Ngay = ngay, Ma = ma, Target = R6(have + delta) });
+                }
+                foreach (var (ma, h) in cm)
+                    if (!fm.ContainsKey(ma)) { cell.NMiss++; cell.MissSl = R6(cell.MissSl + h.Sl); cell.MissOps.Add(new Op { Type = "setsl", Slot = slot, Ngay = ngay, Ma = ma, Target = 0 }); }
+                cell.State = cell.ReplaceOps.Count > 0 || cell.NMiss > 0 ? "khac" : "giong";
+            }
+            plan.Days.Add(day);
+        }
+        plan.Recount();
         return plan;
     }
 
@@ -812,8 +822,12 @@ public static class DcxEngine
         var wrong = new List<string>();
         if (!string.IsNullOrEmpty(linkedMonth))
             foreach (var d in plan.Days)
-                if (d.Ngay[..7] != linkedMonth) { wrong.Add(d.Ngay); d.State = "sai"; d.AddOps.Clear(); d.ReplaceOps.Clear(); d.Diffs.Clear(); }
-        plan.NMoi = plan.Days.Count(d => d.State == "moi"); plan.NGiong = plan.Days.Count(d => d.State == "giong"); plan.NKhac = plan.Days.Count(d => d.State == "khac"); plan.NSai = wrong.Count;
+                if (d.Ngay[..7] != linkedMonth)
+                {
+                    wrong.Add(d.Ngay); d.Sai = true;
+                    foreach (var c in new[] { d.Thay, d.RaDong }) { c.State = "vang"; c.AddOps.Clear(); c.ReplaceOps.Clear(); c.MissOps.Clear(); c.Diffs.Clear(); }
+                }
+        plan.Recount();
         return (wrong, wrong.Count > 0 && wrong.Count == plan.Days.Count);
     }
 
