@@ -98,7 +98,10 @@ public partial class EntryView
         private List<NhapSauKk.Dong> Vis => _rows.Where(d => _ngay.Length == 0 || d.Ngay == _ngay).ToList();
         private List<string> Khos => _rows.Select(d => d.Kho).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
         private List<string> Khus(string kho) => _rows.Where(d => d.Kho == kho).Select(d => d.Khu).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
-        private List<int> Days => _rows.Where(d => d.Kho == _khoSel && d.Khu == _khuSel).Select(d => d.D).Distinct().OrderBy(x => x).ToList();
+        // 1.391: dãy theo bộ lọc Ngày nhập — chỉ hiện dãy có hàng nhập của ngày đang lọc (trước đây dãy trống vẫn hiện → sơ đồ trắng)
+        private List<int> Days => Vis.Where(d => d.Kho == _khoSel && d.Khu == _khuSel).Select(d => d.D).Distinct().OrderBy(x => x).ToList();
+        private List<string> _khuList = new();
+        private int OpenIn(string kho, string khu, int? day = null) => Vis.Count(d => d.Kho == kho && d.Khu == khu && (day is null || d.D == day) && !d.Added);
 
         public void Show()
         {
@@ -107,7 +110,7 @@ public partial class EntryView
             load.Click += async (_, _) => await LoadFile();
             clear.Click += async (_, _) => await ClearFiles();
             _kho.SelectionChanged += (_, e) => { if (_loading || !ReferenceEquals(e.Source, _kho) || _kho.SelectedItem is not string k) return; Avalonia.Threading.Dispatcher.UIThread.Post(() => { _khoSel = Khos.FirstOrDefault(x => KhoLabel(x) == k) ?? _khoSel; _khuSel = ""; _picked.Clear(); Render(); }); };
-            _khu.SelectionChanged += (_, e) => { if (_loading || !ReferenceEquals(e.Source, _khu) || _khu.SelectedItem is not string k) return; Avalonia.Threading.Dispatcher.UIThread.Post(() => { _khuSel = k.Replace("Khu ", ""); _day = 0; _picked.Clear(); Render(); }); };
+            _khu.SelectionChanged += (_, e) => { if (_loading || !ReferenceEquals(e.Source, _khu) || _khu.SelectedIndex < 0 || _khu.SelectedIndex >= _khuList.Count) return; var k = _khuList[_khu.SelectedIndex]; Avalonia.Threading.Dispatcher.UIThread.Post(() => { _khuSel = k; _day = 0; _picked.Clear(); Render(); }); };
             var pickDay = new Button { Content = "Chọn cả dãy" }; var pickKhu = new Button { Content = "Chọn cả khu" }; var none = new Button { Content = "Bỏ chọn", Classes = { "ghost" } };
             pickDay.Click += (_, _) => { foreach (var d in Vis.Where(d => d.Kho == _khoSel && d.Khu == _khuSel && d.D == _day)) _picked.Add(d.Code); Render(); };
             pickKhu.Click += (_, _) => { foreach (var d in Vis.Where(d => d.Kho == _khoSel && d.Khu == _khuSel)) _picked.Add(d.Code); Render(); };
@@ -181,7 +184,7 @@ public partial class EntryView
             _kho.ItemsSource = khos.Select(KhoLabel).ToList(); _kho.SelectedIndex = khos.IndexOf(_khoSel);
             var khus = Khus(_khoSel);
             if (!khus.Contains(_khuSel)) _khuSel = khus.FirstOrDefault() ?? "";
-            _khu.ItemsSource = khus.Select(k => "Khu " + k).ToList(); _khu.SelectedIndex = khus.IndexOf(_khuSel);
+            _khuList = khus; _khu.ItemsSource = khus.Select(k => { var n = OpenIn(_khoSel, k); return n > 0 ? $"Khu {k} ({n})" : $"Khu {k}"; }).ToList(); _khu.SelectedIndex = khus.IndexOf(_khuSel);
             _loading = false;
             var kn = _rows.FirstOrDefault(d => d.Kho == _khoSel && d.Khu == _khuSel)?.KhuNgay ?? "";
             _khuSt.Text = _khuSel.Length == 0 ? "" : kn.Length > 0 ? $"đã kiểm kê xong {NhapSauKk.Dm(kn)}" : "khu chưa kiểm kê: không tích sẵn";
@@ -190,9 +193,11 @@ public partial class EntryView
             _days.Children.Clear();
             foreach (var d in days)
             {
-                var b = new Button { Content = Two(d), Padding = new Thickness(9, 2), MinWidth = 0, Classes = { d == _day ? "primary" : "ghost" } };
+                var nd = OpenIn(_khoSel, _khuSel, d);
+                var b = new Button { Content = nd > 0 ? $"{Two(d)} ({nd})" : Two(d), Padding = new Thickness(9, 2), MinWidth = 0, Classes = { d == _day ? "primary" : "ghost" } };
                 b.Click += (_, _) => { _day = d; Render(); }; _days.Children.Add(b);
             }
+            if (days.Count == 0 && _khuSel.Length > 0) _days.Children.Add(new TextBlock { Text = _ngay.Length > 0 ? $"khu này không có hàng nhập ngày {NhapSauKk.Dm(_ngay)}" : "khu này không có hàng nhập", Foreground = NMuted, VerticalAlignment = VerticalAlignment.Center });
             // ngày nhập (của khu đang xem)
             var inKhu = _rows.Where(d => d.Kho == _khoSel && d.Khu == _khuSel && !d.Added).ToList();
             _dates.Children.Clear();

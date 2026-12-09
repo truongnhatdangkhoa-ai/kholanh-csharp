@@ -4277,6 +4277,14 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau389")
             var cells = dlg.GetVisualDescendants().OfType<Button>().Where(b => (ToolTip.GetTip(b) as string ?? "").StartsWith("TG", StringComparison.Ordinal) || (ToolTip.GetTip(b) as string ?? "").Contains('.')).Where(b => b.Content is TextBlock tb && (tb.Text ?? "").StartsWith("+")).ToList();
             Check(cells.Count > 0, $"sơ đồ có {cells.Count} ô hàng nhập mới");
             Snap(dlg, "389a-nhap-sau-kk-popup");
+            // 1.391: lọc từng Ngày nhập → dãy đang xem luôn có ô hàng nhập (không còn sơ đồ trắng)
+            foreach (var lbl in dlg.GetVisualDescendants().OfType<Button>().Select(x => x.Content as string ?? "").Where(x => System.Text.RegularExpressions.Regex.IsMatch(x, @"^\d\d/\d\d \(")).ToList())
+            {
+                Press(dlg.GetVisualDescendants().OfType<Button>().First(x => x.Content as string == lbl)); W(300);
+                var nc = dlg.GetVisualDescendants().OfType<Button>().Count(x => x.Content is TextBlock tb && (tb.Text ?? "").StartsWith("+"));
+                Check(nc > 0, $"lọc ngày {lbl} → dãy đang xem có {nc} ô hàng nhập");
+            }
+            Press(dlg.GetVisualDescendants().OfType<Button>().First(x => (x.Content as string ?? "").StartsWith("Tất cả"))); W(300);
             Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Chọn cả khu")); W(400);
             Snap(dlg, "389b-nhap-sau-kk-chon-ca-khu");
             var add = dlg.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string ?? "").StartsWith("Thêm ") && (b.Content as string ?? "").EndsWith("vào trang"));
