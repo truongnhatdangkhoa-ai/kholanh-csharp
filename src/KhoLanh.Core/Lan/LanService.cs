@@ -702,8 +702,14 @@ public sealed partial class LanService : ISheetSource, IDisposable
             u = c.QuerySingleOrDefault<User>("SELECT * FROM users WHERE username=@username", new { username });
         if (u is null || !u.IsActive)
             throw new BusinessException($"Tài khoản \"{username}\" không có (hoặc đã khóa) trên máy chủ. Hãy bật Tài khoản dùng chung (Google Sheet) cho mọi máy.");
+        if (!CanAccess(u, db, write)) throw new BusinessException($"Tài khoản \"{username}\" không có quyền {(write ? "sửa" : "xem")} dữ liệu này.");
+    }
+
+    /// <summary>Quyền đọc / ghi một database qua máy chủ (máy chủ kiểm ở mỗi lượt gọi; 1.393: máy con kiểm y hệt trước khi đọc bản trên máy).</summary>
+    internal static bool CanAccess(User u, string db, bool write)
+    {
         var key = ModuleBridge.PermKey(db);
-        var ok = write
+        return write
             ? (key is not null ? Perm.Has(u, key, Perm.Edit) : Roles.IsAdmin(u.Role))
             : (key is not null && Perm.Has(u, key)) || Perm.Has(u, "m1") || Perm.Has(u, "m2")
               // Mã hóa sản phẩm / Ánh xạ tên hàng (tong-hop) là danh mục chung: các báo cáo đọc được
@@ -714,7 +720,6 @@ public sealed partial class LanService : ISheetSource, IDisposable
               || ((db == "ton-vi-tri-an-an" || db == "tong-hop" || db == "nhap-lieu") && Perm.Has(u, "m8"))
               // Đối chiếu kiểm kê đọc trang Nhập liệu, Tồn kho An An, Tồn theo vị trí, Sơ đồ kho, Tổng hợp
               || ((db is "nhap-lieu" or "ton-vi-tri-an-an" or "so-do-vi-tri" or "tong-hop" || db.Contains("ton-kho-an-an")) && Perm.Has(u, "m9"));
-        if (!ok) throw new BusinessException($"Tài khoản \"{username}\" không có quyền {(write ? "sửa" : "xem")} dữ liệu này.");
     }
 
     private bool Applied(string opId)
@@ -1081,7 +1086,45 @@ public sealed partial class LanService : ISheetSource, IDisposable
         return true;
     }
 
-    private async Task Pull(CancellationToken ct, bool full)
+    // 1.393: «đọc dồn dập» — máy con online (nhất là qua Internet, mỗi lượt gọi 100–300 ms) mở popup / module đọc hàng chục bảng liền nhau.
+    // Lần đọc đầu của một đợt gọi 1 lượt «changes» (thay cho «read»): áp xong = MỌI bảng trên máy khớp máy chủ lúc gửi yêu cầu → các lần đọc
+    // trong FreshWindow sau đó dùng bản trên máy (phiên bản đúng như máy chủ; ghi vẫn kiểm phiên bản → không đè dữ liệu máy khác).
+    // Chỉ lượt do Read gọi mới mở đợt (lượt nhận thay đổi nền thì không) → lần đọc lẻ vẫn thấy ngay dữ liệu máy khác vừa ghi; ghi bị báo trùng → hủy đợt.
+    private readonly SemaphoreSlim _pullGate = new(1, 1);
+    private long _freshAtTicks;          // UTC ticks lúc GỬI lượt «changes» gần nhất đã áp xong
+    private string _freshSrv = "";       // máy chủ của lượt đó (đổi máy chủ → không tính)
+    internal int FreshReads, FreshPulls; // kiểm thử / Trợ lý › Hiệu năng
+    /// <summary>Bản trên máy được coi là khớp máy chủ trong khoảng này sau một lượt nhận thay đổi.</summary>
+    private TimeSpan FreshWindow => T(2);
+    private void Unfresh() => Interlocked.Exchange(ref _freshAtTicks, 0);
+    private bool IsFresh(Node n) => _freshSrv == n.Id && DateTime.UtcNow.Ticks - Interlocked.Read(ref _freshAtTicks) <= FreshWindow.Ticks;
+
+    /// <summary>Đảm bảo bản trên máy vừa khớp máy chủ: còn hạn → true ngay; hết hạn → 1 lượt «changes» (chờ lượt nền nếu đang chạy). Lỗi → false (đọc như cũ).</summary>
+    private bool EnsureFresh()
+    {
+        if (_server is not { } n || !Online) return false;
+        if (IsFresh(n)) return true;
+        try
+        {
+            Task.Run(() => Pull(CancellationToken.None, full: false, burst: true)).GetAwaiter().GetResult();
+            Interlocked.Increment(ref FreshPulls);
+        }
+        catch (Exception) { return false; }
+        return _server is { } n2 && Online && IsFresh(n2);
+    }
+
+    private async Task Pull(CancellationToken ct, bool full, bool burst = false)
+    {
+        await _pullGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (burst && _server is { } cur && IsFresh(cur)) return;   // luồng đọc khác vừa mở đợt trong lúc chờ
+            await PullCore(ct, full, burst).ConfigureAwait(false);
+        }
+        finally { _pullGate.Release(); }
+    }
+
+    private async Task PullCore(CancellationToken ct, bool full, bool burst)
     {
         using var _sy = SyncScope();
         using var _perf = KhoLanh.Core.TroLy.Perf.Measure("Đồng bộ LAN", full ? "tải lại toàn bộ" : "nhận thay đổi");
@@ -1090,7 +1133,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         var since = full ? 0 : long.TryParse(_settings.Get("lan_last_seq"), out var s) ? s : 0;
         if (_settings.Get("lan_sync_epoch") != _serverEpoch.ToString()) since = 0; // máy chủ khác / nhiệm kỳ khác: tải lại toàn bộ
         var req = Req("changes"); req["since"] = since; req["seq"] = _store.CurrentSeq();
-        var stamp = Interlocked.Read(ref _touchSeq);
+        var stamp = Interlocked.Read(ref _touchSeq); var sentAt = DateTime.UtcNow.Ticks;
         JsonObject r;
         try { r = await CallNode(n, req, TimeSpan.FromSeconds(60), ct); }
         catch (LanUnreachableException) { GoOffline(); return; }
@@ -1141,6 +1184,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         if (ep != _serverEpoch) { _serverEpoch = ep; _settings.Set("lan_sync_epoch", ""); return; } // đổi nhiệm kỳ giữa chừng: lượt sau tải lại
         _settings.Set("lan_last_seq", seq.ToString());
         _settings.Set("lan_sync_epoch", ep.ToString());
+        if (burst) { _freshSrv = n.Id; Interlocked.Exchange(ref _freshAtTicks, sentAt); }
         _settings.Set("lan_synced_at", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));   // 1.121
         if (_settings.Get("lan_offline_src").Length > 0) _settings.Set("lan_offline_src", "");   // 1.121: đã nhận dữ liệu thật của máy chủ
         Raise();
@@ -1444,6 +1488,14 @@ public sealed partial class LanService : ISheetSource, IDisposable
             _readVersions[K(dbKey, sheet)] = v;
             return json;
         }
+        // 1.393: vừa nhận đủ thay đổi của máy chủ (≤ FreshWindow) → đọc bản trên máy, khỏi 1 lượt gọi / bảng
+        if (_serverProto >= ProtoRows && _session.CurrentUser is { IsActive: true } me && CanAccess(me, dbKey, write: false) && EnsureFresh() && !HasPending(dbKey, sheet))
+        {
+            var (json, v) = _store.ReadVersioned(dbKey, sheet);
+            _readVersions[K(dbKey, sheet)] = v;
+            Interlocked.Increment(ref FreshReads);
+            return json;
+        }
         try
         {
             var req = Req("read"); req["db"] = dbKey; req["sheet"] = sheet;
@@ -1558,7 +1610,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
                         }
                     return;
                 }
-                if (r["conflict"]?.GetValue<bool>() == true) throw new SheetConflictException(dbKey, r["sheet"]?.ToString() ?? "");
+                if (r["conflict"]?.GetValue<bool>() == true) { Unfresh(); throw new SheetConflictException(dbKey, r["sheet"]?.ToString() ?? ""); }
                 throw new BusinessException(r["error"]?.ToString() ?? "Máy chủ báo lỗi.");
             }
             catch (LanUnreachableException) { /* mất máy chủ giữa chừng → ghi vào database riêng + sổ chờ */ }
