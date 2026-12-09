@@ -19,6 +19,8 @@ public sealed class FillOptions
     public List<(int From, int To)> CopyStyle = new();
     public List<WrapSpec> Wrap = new();
     public FitSpec? Fit;
+    /// <summary>1.385: đổi kiểu ô (ô đích, lấy kiểu của ô nguồn) — VD bỏ khung ô tick không dùng.</summary>
+    public List<(string Cell, string From)> StyleFrom = new();
 }
 
 /// <summary>
@@ -244,6 +246,7 @@ public static class XlsxTemplate
             var xml = Read(z, p);
             foreach (var (cref, v) in cells) xml = SetCell(xml, cref, v);
             foreach (var (from, to) in o.CopyStyle) xml = CopyRowStyle(xml, from, to);
+            foreach (var (cell, from) in o.StyleFrom) xml = SetCellStyle(xml, cell, CellStyle(xml, from));
             foreach (var r in o.Hide) xml = SetRowHidden(xml, r, true);
             foreach (var r in o.Show) xml = SetRowHidden(xml, r, false);
             foreach (var c in o.ShowCols) xml = SetColHidden(xml, c, false);

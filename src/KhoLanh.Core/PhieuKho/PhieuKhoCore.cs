@@ -571,9 +571,9 @@ public static class PhieuKhoCore
         c["A11"] = "Theo hợp đồng số : " + p.HopDong; c["G11"] = "Kiểu xuất : " + p.KieuXuat;
         var xe = IsXe(p);
         if (xe)
-        {   // 1.384: xuất bằng xe — dòng 12 thành «Phương tiện xuất hàng: X Xe: <số xe>», không có 20RF / 40RF
-            c["A12"] = "Phương tiện xuất hàng:"; c["C12"] = "X"; c["D12"] = " Xe: " + p.Xe.SoXe.Trim().ToUpperInvariant();
-            c["F12"] = ""; c["G12"] = " Mã sau nhãn:"; c["J12"] = p.O40;
+        {   // 1.384/1.385 (người dùng chốt 09/12): dòng 12 chỉ còn «Loại xe xuất hàng: [X] Xe» — bỏ số xe, bỏ ô tick + «Mã sau nhãn»
+            c["A12"] = "Loại xe xuất hàng:"; c["C12"] = "X"; c["D12"] = " Xe";
+            c["F12"] = ""; c["G12"] = ""; c["J12"] = "";
         }
         else { c["C12"] = p.LoaiCont == "20RF" ? "X" : ""; c["F12"] = p.LoaiCont == "40RF" ? "X" : ""; c["J12"] = p.O40; }
         c["N1"] = new Forced(nx.Serial);
@@ -615,6 +615,7 @@ public static class PhieuKhoCore
         var o = new FillOptions
         {
             Sheet = lay.Sheet, Hide = hide, CopyStyle = styles, Unit = unit,
+            StyleFrom = xe ? new() { ("F12", "E12") } : new(),   // loại Xe: ô tick 40RF bỏ khung (lấy kiểu ô trơn bên cạnh)
             ShowCols = hasTP ? new() { 8 } : new(), HideCols = hasTP ? new() : new() { 8 },
             Wrap = new() { new WrapSpec("A9", 50, 20.25, new[] { "G9" }), new WrapSpec("A10", 50, 20.25, new[] { "G10" }) },
             Fit = new FitSpec(new[] { "C", "E", "G", "H", "K", "L", "M" }, new() { ["K"] = 2, ["L"] = 2 }, new() { ["C"] = "D" }, lay.Top, lay.Bottom0 - 1),
