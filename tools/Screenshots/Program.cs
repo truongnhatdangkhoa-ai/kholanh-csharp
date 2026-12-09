@@ -2473,6 +2473,32 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v199")
     var ok = cards.Count == 1 && txt.Contains("Bao-cao-tong-ton.xlsx");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v199) — ĐẠT: " : "Xong (v199) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.384: SHOTS_ONLY=v384 — Phiếu xuất khẩu loại «Xe» (không có cont): khung Thông tin xe bỏ Số cont / Số booking; đổi về 40RF thì hiện lại. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v384")
+{
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    s.PhieuKho.Load();
+    var src = s.PhieuKho.List.First(x => x.Id == "pxdemo1");
+    var xp = KhoLanh.Core.PhieuKho.PhieuKhoCore.Clone(src); xp.Id = ""; xp.SoPhieu = "05.12 XKAA 05"; xp.Lsx = "26.12.014"; xp.Khach = "UMIOS FOOD UK"; xp.O40 = "XK 403";
+    xp.LoaiCont = "Xe"; xp.Xe.Cont = ""; xp.Xe.Booking = ""; xp.Xe.SoXe = "63C.06463"; xp.Xe.Sdt = "+84988056727"; xp.Xe.Seal = "NMTS ANAN 00132";
+    var saved = s.PhieuKho.Save(xp);
+    main.Width = 1366; main.Height = 768; P(10);
+    main.Show("m13", new PhieuKhoView(0, saved.Id)); P(60);
+    string Labels() => string.Join(" | ", main.PageHost.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? ""));
+    var sv = main.PageHost.GetVisualDescendants().OfType<ScrollViewer>().Where(x => x.IsEffectivelyVisible && x.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Thông tin xe")).LastOrDefault();
+    if (sv is not null) { sv.Offset = new Vector(0, 330); P(10); }
+    var l1 = Labels();
+    var ok = l1.Contains("Nhiệt độ cài đặt xe") && !l1.Contains("Số cont") && !l1.Contains("Số booking") && l1.Contains("Xe đến") && l1.Contains("Mã sau nhãn");
+    Console.WriteLine($"[v384] loại Xe: {(ok ? "đạt" : "HỎNG")} · có Số cont: {l1.Contains("Số cont")} · có Xe đến: {l1.Contains("Xe đến")}");
+    Snap(main, "v384-phieu-xuat-loai-xe");
+    var cb = main.PageHost.GetVisualDescendants().OfType<ComboBox>().First(c => c.ItemsSource is IEnumerable<string> it && it.Contains("Xe"));
+    cb.SelectedItem = "40RF"; P(20);
+    var l2 = Labels();
+    var ok2 = l2.Contains("Số cont") && l2.Contains("Số booking") && l2.Contains("Cont đến") && l2.Contains("Mã sau nhãn 40RF");
+    Console.WriteLine($"[v384] đổi về 40RF: {(ok2 ? "đạt" : "HỎNG")}");
+    Snap(main, "v384-phieu-xuat-doi-ve-40rf");
+    s.Lan.Dispose(); Console.WriteLine((ok && ok2 ? "Xong (v384) — ĐẠT: " : "Xong (v384) — HỎNG: ") + outDir); if (!(ok && ok2)) Environment.Exit(1); return;
+}
 // 1.96: SHOTS_ONLY=v196 — Phiếu xuất kho: tab Phiếu xuất nội địa đứng thứ 2 (mở theo số tab cũ vẫn đúng); Tồn kho An An › Báo Cáo: bấm dòng Bột + Sốt + Bếp / Tồn Kho Gửi → Tổng Hợp › Báo cáo ngoài sổ sách. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v196")
 {

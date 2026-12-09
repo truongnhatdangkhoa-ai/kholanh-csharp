@@ -202,7 +202,7 @@ public sealed class PhieuKhoView : UserControl, IPage
         {
             var t = TotalsOf(p);
             var tt = string.Join(" · ", new[] { PhieuKhoService.TagOf(p) is null ? "" : Svc.IsNew(p) ? "⚡ Tự động (mới)" : "⚡ Tự động", p.XuatLuc.Length > 0 ? "✓ Đã xuất Excel" : "" }.Where(x => x.Length > 0));
-            return new[] { "   " + (p.SoPhieu.Length > 0 ? p.SoPhieu : "(chưa có số)"), p.Ngay.Length >= 10 ? $"{p.Ngay[8..10]}/{p.Ngay[5..7]}/{p.Ngay[..4]}" : p.Ngay, p.Lsx, p.Khach, p.Xe.Cont, Fmt(t.Kien), Fmt(t.Kg), tt };
+            return new[] { "   " + (p.SoPhieu.Length > 0 ? p.SoPhieu : "(chưa có số)"), p.Ngay.Length >= 10 ? $"{p.Ngay[8..10]}/{p.Ngay[5..7]}/{p.Ngay[..4]}" : p.Ngay, p.Lsx, p.Khach, ContHien(p), Fmt(t.Kien), Fmt(t.Kg), tt };
         }, (key, list, open) =>
         {
             double k = 0, kg = 0; foreach (var p in list) { var t = TotalsOf(p); k += t.Kien; kg += t.Kg; }
@@ -295,7 +295,35 @@ public sealed class PhieuKhoView : UserControl, IPage
         _side.Children.Add(F("Khách hàng", Tb(p.Khach, v => p.Khach = v)));
         _side.Children.Add(P(F("Theo hợp đồng số", Tb(p.HopDong, v => p.HopDong = v)), F("Kiểu xuất", Tb(p.KieuXuat, v => p.KieuXuat = v))));
         _o40Box = Tb(p.O40, v => p.O40 = v);
-        _side.Children.Add(P(F("Loại cont", Cb(new[] { "40RF", "20RF", "Xe" }, p.LoaiCont, v => p.LoaiCont = v)), F("Mã sau nhãn 40RF", _o40Box)));
+        var xeBox = new StackPanel();   // 1.384: khối «Thông tin xe» dựng lại khi đổi Loại cont (loại Xe bỏ Số cont / Số booking)
+        var o40Field = F(IsXe(p) ? "Mã sau nhãn" : "Mã sau nhãn 40RF", _o40Box);
+        StackPanel? denField = null, diField = null;
+        void LoaiChanged()
+        {
+            var xeOnly = IsXe(p);
+            if (o40Field.Children[0] is TextBlock l40) l40.Text = xeOnly ? "Mã sau nhãn" : "Mã sau nhãn 40RF";
+            if (denField?.Children[0] is TextBlock lden) lden.Text = xeOnly ? "Xe đến" : "Cont đến";
+            if (diField?.Children[0] is TextBlock ldi) ldi.Text = xeOnly ? "Xe đi" : "Cont đi";
+            BuildXe();
+        }
+        void BuildXe()
+        {
+            var was = _loading; _loading = true;
+            xeBox.Children.Clear();
+            var xe = XeFieldsOf(p);
+            for (var i = 0; i < xe.Count; i += 2)
+            {
+                var (k1, _, _, l1) = xe[i];
+                var a = F(l1, Tb(p.Xe.Get(k1), v => p.Xe.Set(k1, v)));
+                Control? b = null;
+                if (i + 1 < xe.Count) { var (k2, _, _, l2) = xe[i + 1]; b = F(l2, Tb(p.Xe.Get(k2), v => p.Xe.Set(k2, v))); }
+                xeBox.Children.Add(P(a, b));
+            }
+            if (IsXe(p) && (p.Xe.Cont.Trim().Length > 0 || p.Xe.Booking.Trim().Length > 0))
+                xeBox.Children.Add(new TextBlock { Text = "Phiếu xuất bằng xe: Số cont / Số booking đang có (" + string.Join(" · ", new[] { p.Xe.Cont, p.Xe.Booking }.Where(v => v.Trim().Length > 0)) + ") không in lên phiếu.", FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Classes = { "muted" }, Margin = new Thickness(0, 0, 0, 5) });
+            _loading = was;
+        }
+        _side.Children.Add(P(F("Loại cont", Cb(new[] { "40RF", "20RF", "Xe" }, p.LoaiCont, v => { p.LoaiCont = v; Dispatcher.UIThread.Post(LoaiChanged); })), o40Field));
         _side.Children.Add(P(F("Đơn vị", Cb(new[] { "kiện", "bdl" }, p.DonVi, v => p.DonVi = v)), null));
         var lyBox = Tb(LyDoOf(p), v => { if (p.LyDoTay) p.LyDo = v; });
         lyBox.IsEnabled = _edit && p.LyDoTay; lyBox.TextWrapping = TextWrapping.Wrap;
@@ -304,15 +332,7 @@ public sealed class PhieuKhoView : UserControl, IPage
         _side.Children.Add(F("Lý do xuất (tự ghép từ LSX + khách)", lyBox)); _side.Children.Add(lyTay);
         // --- thông tin xe
         _side.Children.Add(SideHead("Thông tin xe"));
-        var xe = XeFields.ToList();
-        for (var i = 0; i < xe.Count; i += 2)
-        {
-            var (k1, _, _, l1) = xe[i];
-            var a = F(l1, Tb(p.Xe.Get(k1), v => p.Xe.Set(k1, v)));
-            Control? b = null;
-            if (i + 1 < xe.Count) { var (k2, _, _, l2) = xe[i + 1]; b = F(l2, Tb(p.Xe.Get(k2), v => p.Xe.Set(k2, v))); }
-            _side.Children.Add(P(a, b));
-        }
+        BuildXe(); _side.Children.Add(xeBox);
         // --- cuối phiếu
         var gc = p.Gc;
         _side.Children.Add(SideHead("Cuối phiếu"));
@@ -320,7 +340,8 @@ public sealed class PhieuKhoView : UserControl, IPage
         _side.Children.Add(P(F("Nhiệt độ bắt đầu xuất", Tb(gc.NdBatDau, v => gc.NdBatDau = v)), F("Nhiệt độ rời nhà máy", Tb(gc.NdRoi, v => gc.NdRoi = v))));
         _side.Children.Add(P(F("Đóng sole", Cb(new[] { "", "co", "khong" }, gc.Sole, v => gc.Sole = v)), F("Nhiệt kế", Cb(new[] { "", "co", "khong" }, gc.NhietKe, v => gc.NhietKe = v))));
         _side.Children.Add(P(F("Mã số nhiệt kế", Tb(gc.MaNhietKe, v => gc.MaNhietKe = v)), F("Cửa XH", Tb(gc.CuaXH, v => gc.CuaXH = v))));
-        _side.Children.Add(P(F("Cont đến", Tb(gc.ContDen, v => gc.ContDen = v)), F("Cont đi", Tb(gc.ContDi, v => gc.ContDi = v))));
+        denField = F(IsXe(p) ? "Xe đến" : "Cont đến", Tb(gc.ContDen, v => gc.ContDen = v)); diField = F(IsXe(p) ? "Xe đi" : "Cont đi", Tb(gc.ContDi, v => gc.ContDi = v));
+        _side.Children.Add(P(denField, diField));
         _side.Children.Add(F("Người báo", Tb(gc.NguoiBao, v => gc.NguoiBao = v)));
         // --- tổng + lỗi
         _side.Children.Add(SideHead("Tổng"));
@@ -620,7 +641,11 @@ public sealed class PhieuKhoView : UserControl, IPage
         if (_cur is null) return;
         var errs = Validate(Clone(_cur));
         if (errs.Count > 0) { await Ui.Message(this, string.Join("\n", errs.Take(6)) + (errs.Count > 6 ? $"\n(+{errs.Count - 6} lỗi nữa)" : ""), "Phiếu chưa đủ để xuất"); return; }
-        if (_cur.Xe.Cont.Trim().Length == 0 && !await Ui.Confirm(this, "Phiếu chưa có SỐ CONT.\n\nXuất file vẫn được; bấm “Vẫn xuất” để tiếp tục, “Đóng” để quay lại nhập.", "Thiếu số cont", "Vẫn xuất")) return;
+        if (IsXe(_cur))
+        {   // 1.384: phiếu xuất bằng xe — không cần số cont, chỉ nhắc khi thiếu số xe
+            if (_cur.Xe.SoXe.Trim().Length == 0 && !await Ui.Confirm(this, "Phiếu xuất bằng XE nhưng chưa có SỐ XE.\n\nXuất file vẫn được; bấm “Vẫn xuất” để tiếp tục, “Đóng” để quay lại nhập.", "Thiếu số xe", "Vẫn xuất")) return;
+        }
+        else if (_cur.Xe.Cont.Trim().Length == 0 && !await Ui.Confirm(this, "Phiếu chưa có SỐ CONT.\n\nNếu xuất bằng xe (không có cont), chọn Loại cont = «Xe».\nXuất file vẫn được; bấm “Vẫn xuất” để tiếp tục, “Đóng” để quay lại nhập.", "Thiếu số cont", "Vẫn xuất")) return;
         var cur = Clone(_cur);
         var path = await Ui.SaveFile(this, "Xuất Phiếu xuất kho", FileName(cur), "xlsm", "Excel có macro (.xlsm)");
         if (path is null) return;
