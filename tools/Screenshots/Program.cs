@@ -4282,6 +4282,14 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau389")
             Check(Grps().Length > 0, $"danh sách có {Grps().Length} nhóm loại nhập");
             Check(RowsCb().Length > 0, $"danh sách hiện {RowsCb().Length} dòng nhập");
             Snap(dlg, "389a-nhap-sau-kk-popup");
+            // 1.394: cảnh báo trùng hàng đã đếm (cùng mã, cùng tầng)
+            var oT = dlg.GetVisualDescendants().OfType<CheckBox>().First(x => x.Name == "nsOnlyT"); oT.IsChecked = true; W(400);
+            var nT = RowsCb().Length;
+            var warn = dlg.GetVisualDescendants().OfType<TextBlock>().Count(x => (x.Text ?? "").StartsWith("⚠ trùng?"));
+            Console.WriteLine($"[NHAPSAU389] (thông tin) {nT} dòng nghi trùng, {warn} dòng ghi «⚠ trùng?»");
+            Check(nT == warn, "lọc «Chỉ dòng nghi trùng» chỉ hiện dòng có cảnh báo");
+            if (nT > 0) Snap(dlg, "394-nhap-sau-kk-nghi-trung");
+            oT.IsChecked = false; W(400);
             foreach (var lbl in dlg.GetVisualDescendants().OfType<Button>().Select(x => x.Content as string ?? "").Where(x => System.Text.RegularExpressions.Regex.IsMatch(x, @"^\d\d/\d\d \(")).ToList())
             {
                 Press(dlg.GetVisualDescendants().OfType<Button>().First(x => x.Content as string == lbl)); W(300);

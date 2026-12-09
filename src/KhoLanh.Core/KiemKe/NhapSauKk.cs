@@ -186,8 +186,10 @@ public static class NhapSauKk
     {
         public string Code = "", Kho = "", Khu = "", Ma = "", Ten = "", So = "", Ngay = "", Loai = "", Dv = "kiện", State = "", KhuNgay = "", DemCap = "khu";
         public int D, T, K; public double Sl, Tl; public bool Added;
+        /// <summary>1.394: cảnh báo trùng hàng đã đếm (cùng mã, cùng tầng) — "" nếu không.</summary>
+        public string Trung = ""; public double TrungSl;
         public string Key => KeyOf(So, Code, Ma);
-        public bool Tick => State == GoiY && !Added;
+        public bool Tick => State == GoiY && !Added && Trung.Length == 0;
         public string Why => State switch
         {
             GoiY => $"{DemCap} đã đếm hàng nhập đến {Dm(KhuNgay)}: hàng mới",
@@ -274,18 +276,51 @@ public static class NhapSauKk
 
     /// <summary>Vị trí · Ngày nhập của dòng (yyyy-MM-dd, "" nếu trống — 1.393, trước là ngày trang) · mã · ghi chú của mọi dòng trên các trang kiểm kê
     /// (để tính mốc ngày theo vị trí + dòng đã thêm).</summary>
-    public static List<(string Vt, string Ngay, string Ma, string Ghi)> KkRows(Entry.EntryService entry)
+    public static List<(string Vt, string Ngay, string Ma, string Ghi, double Con, string Page)> KkRows(Entry.EntryService entry)
     {
-        var o = new List<(string, string, string, string)>();
+        var o = new List<(string, string, string, string, double, string)>();
         foreach (var p in entry.Pages().Where(KiemKeService.IsKkPage))
         {
             var c = KiemKeCore.PageCols(p.Columns.Select(x => x.Header)); if (!c.TryGetValue("vt", out var vt)) continue;
             int ma = c.GetValueOrDefault("ma", -1), gc = c.GetValueOrDefault("gc", -1), nd = NgayNhapCol(p.Columns.Select(x => x.Header));
             var near = KiemKeCore.NgayOf(p.Name, p.CreatedAt);
             string At(string[] r, int i) => i >= 0 && i < r.Length ? r[i] ?? "" : "";
-            foreach (var r in entry.Load(p)) { var v = At(r, vt).Trim(); if (v.Length > 0) o.Add((v, NgayIso(At(r, nd), near), At(r, ma).Trim(), At(r, gc))); }
+            int sk = c.GetValueOrDefault("sk", -1), xs = c.GetValueOrDefault("xs", -1), sc = c.GetValueOrDefault("sc", -1);
+            foreach (var r in entry.Load(p)) { var v = At(r, vt).Trim(); if (v.Length > 0) o.Add((v, NgayIso(At(r, nd), near), At(r, ma).Trim(), At(r, gc), ConLai(At(r, sk), At(r, xs), At(r, sc)), p.Id)); }
         }
         return o;
+    }
+
+    /// <summary>Số còn lại của 1 dòng kiểm kê: cột «Số lượng còn lại» nếu có số, không thì Số lượng − SL xuất (hàng đã xuất hết → 0).</summary>
+    public static double ConLai(string? sl, string? xuat, string? conLai)
+    {
+        if (KiemKeCore.Num(conLai) is { } c && !double.IsNaN(c)) return Math.Max(0, c);
+        var a = KiemKeCore.Num(sl) is { } x && !double.IsNaN(x) ? x : 0; var b = KiemKeCore.Num(xuat) is { } y && !double.IsNaN(y) ? y : 0;
+        return Math.Max(0, a - b);
+    }
+
+    /// <summary>1.394 (người dùng yêu cầu 09/12/2026): cảnh báo dòng nhập mới có thể TRÙNG hàng đã đếm trên trang kiểm kê.
+    /// Cùng mã, cùng Kho · Khu · Dãy · TẦNG — cho phép lệch khoang trong tầng (1 tầng ≤ 4 khoang ≈ 4 pallet ≈ 200–240 kiện); bỏ dòng đã xuất hết
+    /// (còn lại = 0) và dòng do chính popup thêm. Dòng nghi trùng không tích sẵn. <paramref name="maxKhoang"/> = độ lệch khoang tối đa (mặc định 3 → cả tầng 4 khoang).</summary>
+    public static void DanhTrung(IEnumerable<Dong> rows, IEnumerable<(string Vt, string Ma, string Ghi, double Con)> kk, int maxKhoang = 3)
+    {
+        var idx = new Dictionary<string, List<(int K, double Con)>>(StringComparer.Ordinal);
+        foreach (var (vt, ma, ghi, con) in kk)
+        {
+            if (con <= 0 || (ghi ?? "").Contains(GhiTag, StringComparison.OrdinalIgnoreCase) || Parse(vt) is not { Z: false } p) continue;
+            var key = $"{p.Kho}.{p.Khu}.{p.D}.{p.T}|{KeyMa(ma)}";
+            if (!idx.TryGetValue(key, out var l)) idx[key] = l = new();
+            l.Add((p.K, con));
+        }
+        foreach (var d in rows)
+        {
+            d.Trung = ""; d.TrungSl = 0;
+            if (d.Added || !idx.TryGetValue($"{d.Kho}.{d.Khu}.{d.D}.{d.T}|{KeyMa(d.Ma)}", out var l)) continue;
+            var m = l.Where(x => Math.Abs(x.K - d.K) <= maxKhoang).ToList(); if (m.Count == 0) continue;
+            d.TrungSl = m.Sum(x => x.Con);
+            var ks = string.Join(", ", m.Select(x => x.K).Distinct().OrderBy(x => x));
+            d.Trung = $"trùng? tầng {d.T} đã đếm {d.TrungSl.ToString("#,0.##", Inv)} {d.Dv} (khoang {ks})";
+        }
     }
 
     /// <summary>Ô Ngày nhập (dd/MM/yyyy, dd/MM…) → yyyy-MM-dd; trống / sai → "". <paramref name="near"/> = ngày trang (đoán năm khi thiếu).</summary>
