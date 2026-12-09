@@ -30,7 +30,7 @@ public partial class MainWindow
         try { var s = App.Services; _layout = s.BoCuc.EffectiveMenu(s.Session.Username, s.Session.Role, DefaultLayout()); }
         catch { _layout = DefaultLayout(); }
     }
-    // 1.389: «Tồn kho theo vị trí» đổi tên thành «Tồn vị trí» — bố cục đã lưu còn tên mặc định cũ thì dùng tên mới (tên tự đặt khác vẫn giữ).
+    // 1.390: «Tồn kho theo vị trí» đổi tên thành «Tồn vị trí» — bố cục đã lưu còn tên mặc định cũ thì dùng tên mới (tên tự đặt khác vẫn giữ).
     private string LabelOf(NavItem i) => _layout.Labels.TryGetValue(i.Key, out var l) && !(i.Key == "m7" && l == "Tồn kho theo vị trí") ? l : i.Label;
     private static string GroupName(GrpTop g) => g.Name.Length > 0 ? g.Name : GroupLabel(g.Id);
     /// <summary>Tên cụm đang chứa module (theo bố cục của tài khoản); nút trên thanh chính / không thấy → <paramref name="fallback"/>.</summary>
