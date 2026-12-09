@@ -4190,6 +4190,85 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo380")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (sodo380): " + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.389: Nhập kiểm kê › «Thêm hàng nhập sau kiểm kê (F6)»: SHOTS_ONLY=nhapsau389 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau389")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var bfk = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    void Press(Button b) => typeof(Button).GetMethod("OnClick", bfk)!.Invoke(b, null);
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[NHAPSAU389] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    // dữ liệu mẫu: số lệnh lấy từ Lô (Batch) của Tồn theo vị trí; ngày = sau / trước ngày đếm của khu
+    s.SoDo.ReloadForRead();
+    var kkRows = KhoLanh.Core.KiemKe.NhapSauKk.KkRows(s.Entry);
+    var khuD = KhoLanh.Core.KiemKe.NhapSauKk.KhuDates(kkRows.Select(x => (x.Vt, x.Ngay)));
+    var its = s.SoDo.B.Pos.Where(p => !p.Z).SelectMany(p => p.It.Select(it => (p, it))).ToList();
+    var sos = its.Select(x => KhoLanh.Core.KiemKe.NhapSauKk.SoOf(x.it.Lo)).Where(x => x.Length > 0).Distinct().ToList();
+    if (sos.Count == 0)
+    {   // dữ liệu mẫu chưa có lô 5RO → gán lô cho vài dòng Tồn theo vị trí (ghi vào bảng của database chụp thử)
+        var vdb = KhoLanh.Core.ViTri.ViTriService.Db; var vsh = KhoLanh.Core.ViTri.ViTriService.SheetRows;
+        var arr = System.Text.Json.Nodes.JsonNode.Parse(s.Lan.Read(vdb, vsh)) as System.Text.Json.Nodes.JsonArray ?? new();
+        string KhuOfVt(string v) { var a = v.Split('.'); return a.Length >= 2 ? a[0] + "." + a[1] : ""; }
+        int nIn = 0, nOut = 0;
+        foreach (var o in arr.OfType<System.Text.Json.Nodes.JsonObject>())
+        {
+            var v = o["Vị trí"]?.ToString() ?? ""; if (v.Contains(".Z.")) continue;
+            if (khuD.ContainsKey(KhuOfVt(v))) { if (nIn >= 24) continue; o["Lô (Batch)"] = $"5RO-0102{(nIn++ % 4):00} NSX/{nIn}/C1/"; }
+            else { if (nOut >= 8) continue; o["Lô (Batch)"] = $"5RO-0102{(nOut++ % 2):00} NSX/{nOut}/C1/"; }
+        }
+        s.Lan.Write(vdb, new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { [vsh] = arr });
+        s.SoDo.ReloadForRead();
+        its = s.SoDo.B.Pos.Where(p => !p.Z).SelectMany(p => p.It.Select(it => (p, it))).ToList();
+        sos = its.Select(x => KhoLanh.Core.KiemKe.NhapSauKk.SoOf(x.it.Lo)).Where(x => x.Length > 0).Distinct().ToList();
+    }
+    var baseD = khuD.Values.DefaultIfEmpty(DateTime.Today.ToString("yyyy-MM-dd")).Max()!;
+    var bd = DateTime.ParseExact(baseD, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    var phs = sos.Select((so, i) => new KhoLanh.Core.KiemKe.NhapSauKk.Phieu(so, bd.AddDays(i % 3 - 1).ToString("yyyy-MM-dd"), i % 2 == 0 ? "Nhập sản xuất" : "Nhập gởi kho")).ToList();
+    KhoLanh.Core.KiemKe.NhapSauKk.Merge(s.Lan, phs, "grdflexData-mau.xlsx", "admin");
+    Console.WriteLine($"[NHAPSAU389] {sos.Count} số lệnh · khu đã đếm: {string.Join(", ", khuD.Select(kv => kv.Key + " " + kv.Value))}");
+    main.Navigate("m9"); W(900);
+    var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    tc.SelectedIndex = KiemKeView.TNhap; W(600);
+    var ev = main.PageHost.GetVisualDescendants().OfType<EntryView>().First(e => e.IsEffectivelyVisible);
+    var btn = ev.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "NhapSauButton");
+    Check(btn is { IsVisible: true }, "nút «Thêm hàng nhập sau kiểm kê (F6)» hiện ở Nhập kiểm kê");
+    var g = ev.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+    var vt = KhoLanh.Core.Entry.EntryRules.VtCol(g.Model.Columns); var cGc = g.Model.Columns.FindIndex(c => c.Header == "Ghi chú");
+    if (btn is not null)
+    {
+        var n0 = main.OwnedWindows.Count;
+        Press(btn); W(1800);
+        var dlg = main.OwnedWindows.Count > n0 ? main.OwnedWindows.Last() : null;
+        Check(dlg is not null, "bấm nút → popup hiện");
+        if (dlg is not null)
+        {
+            W(300);
+            var cells = dlg.GetVisualDescendants().OfType<Button>().Where(b => (ToolTip.GetTip(b) as string ?? "").StartsWith("TG", StringComparison.Ordinal) || (ToolTip.GetTip(b) as string ?? "").Contains('.')).Where(b => b.Content is TextBlock tb && (tb.Text ?? "").StartsWith("+")).ToList();
+            Check(cells.Count > 0, $"sơ đồ có {cells.Count} ô hàng nhập mới");
+            Snap(dlg, "389a-nhap-sau-kk-popup");
+            Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Chọn cả khu")); W(400);
+            Snap(dlg, "389b-nhap-sau-kk-chon-ca-khu");
+            var add = dlg.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string ?? "").StartsWith("Thêm ") && (b.Content as string ?? "").EndsWith("vào trang"));
+            var before = g.Model.UsedRows(); var want = add.IsEnabled;
+            if (!want) { Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Tích hết")); W(300); }
+            Press(add); W(500);
+            var after = g.Model.UsedRows();
+            Check(after > before, $"thêm {after - before} dòng vào trang");
+            Check(cGc >= 0 && Enumerable.Range(before, after - before).All(r => g.Model.Get(r, cGc).StartsWith(KhoLanh.Core.KiemKe.NhapSauKk.GhiTag)), "dòng thêm có Ghi chú «nhập sau KK · 5RO-…»");
+            Check(Enumerable.Range(before, after - before).All(r => g.Model.Get(r, vt).Length > 0), "dòng thêm có Vị trí");
+            Snap(dlg, "389c-nhap-sau-kk-da-them");
+            var add2 = dlg.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string ?? "").StartsWith("Thêm ") && (b.Content as string ?? "").EndsWith("vào trang"));
+            Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Chọn cả khu")); W(300);
+            Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Tích hết")); W(300);
+            var mid = g.Model.UsedRows(); if (add2.IsEnabled) { Press(add2); W(300); }
+            var dupe = Enumerable.Range(0, g.Model.RowCount).Where(r => cGc >= 0 && g.Model.Get(r, cGc).StartsWith(KhoLanh.Core.KiemKe.NhapSauKk.GhiTag))
+                .GroupBy(r => g.Model.Get(r, vt) + "|" + g.Model.Get(r, cGc) + "|" + g.Model.Get(r, g.Model.Columns.FindIndex(c => c.Header == "Mã hàng"))).Any(x => x.Count() > 1);
+            Check(!dupe, "dòng đã thêm không bị thêm lần nữa");
+            dlg.Close(); W(300);
+            Snap(main, "389d-nhap-sau-kk-trang");
+        }
+    }
+    s.Lan.Dispose(); Console.WriteLine("Xong (nhapsau389): " + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.386: popup «Chọn vị trí trên sơ đồ» — nút «⚡ Chuyển vị trí nhanh»: SHOTS_ONLY=sodo386 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo386")
 {
