@@ -3182,6 +3182,38 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v387")
     CheckUnderNav(main, "v387-cap-nhat"); Snap(main, "v387b-cap-nhat");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v387) — ĐẠT: " : "Xong (v387) — CHƯA ĐẠT: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.391: ô tìm cột Mã hàng — gõ chữ vẫn thấy nút lọc ▾ + danh sách mã tương tự để chọn. SHOTS_ONLY=v391; thoát mã 1 nếu sai.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v391")
+{
+    var ok = true; void Bad(string m) { ok = false; Console.WriteLine("[v391] SAI: " + m); }
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(20); Pump(); } }
+    var gm = new KhoLanh.Core.Grid.GridModel { ReadOnly = true };
+    var codes = new[] { "HLSO-1620", "HLSO-2125", "HLSO-1620-BL", "PD-1620", "PTO-1620", "HLSO-3140", "PDTO-2630", "SQ-0810" };
+    gm.Load(new[] { new KhoLanh.Core.Grid.GridColumn("v", "Vị trí kệ cũ", 130), new KhoLanh.Core.Grid.GridColumn("m", "Mã hàng", 240), new KhoLanh.Core.Grid.GridColumn("s", "Size", 80), new KhoLanh.Core.Grid.GridColumn("k", "SL chờ (kiện)", 110, "number") },
+        Enumerable.Range(0, 40).Select(i => new[] { $"A{i % 6 + 1}-{i % 9 + 1:00}", codes[i % codes.Length], (16 + i % 5).ToString(), (10 + i * 3).ToString() }));
+    var g = new KhoLanh.App.Controls.SheetGrid(gm) { SpareRows = 0 };
+    var w = new Window { Width = 900, Height = 520, Content = new Border { Padding = new Thickness(12), Child = g } };
+    w.Show(); W();
+    var ed = (TextBox)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_fEditor", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(g)!;
+    var pop = (Avalonia.Controls.Primitives.Popup)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_fHint", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(g)!;
+    void Key(Avalonia.Input.Key k) { ed.RaiseEvent(new Avalonia.Input.KeyEventArgs { Key = k, RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent }); W(5); }
+    g.TypeFilterForTest(1, "1620"); W(20);
+    Console.WriteLine("[v391] gõ 1620 → " + string.Join(", ", g.FilterHintsForTest.Select(h => $"{h.Value}({h.Count})")));
+    if (g.FilterHintsForTest.Count < 4 || !pop.IsOpen) Bad("không hiện gợi ý mã khi gõ 1620");
+    if (ed.Bounds.Width > gm.Columns[1].Width - 10) Bad($"ô gõ còn che nút lọc ▾ (rộng {ed.Bounds.Width:0})");
+    if (pop.IsOpen && pop.Child is Control ch1) SnapPopup(w, ch1, ed, "v391a-go-ma-goi-y"); else Snap(w, "v391a-go-ma-goi-y");
+    g.TypeFilterForTest(1, "HLS0 1620"); W(20);   // gõ nhầm chữ O thành số 0
+    Console.WriteLine("[v391] gõ HLS0 1620 → " + string.Join(", ", g.FilterHintsForTest.Select(h => $"{h.Value}{(h.Near ? "~" : "")}")));
+    if (!g.FilterHintsForTest.Any(h => h.Value == "HLSO-1620" && h.Near)) Bad("không gợi ý mã gần giống HLSO-1620");
+    if (pop.IsOpen && pop.Child is Control ch2) SnapPopup(w, ch2, ed, "v391b-go-sai-gan-giong"); else Snap(w, "v391b-go-sai-gan-giong");
+    Key(Avalonia.Input.Key.Down); Key(Avalonia.Input.Key.Enter); W(20);
+    var ft = g.FilterOf(1)?.Text ?? "";
+    Console.WriteLine($"[v391] chọn gợi ý → lọc «{ft}», còn {g.VCount} dòng, ô gõ {(ed.IsVisible ? "mở" : "đóng")}, gợi ý {(pop.IsOpen ? "mở" : "đóng")}");
+    if (ft != "=HLSO-1620" || g.VCount != 5 || ed.IsVisible || pop.IsOpen || g.VCount == 0) Bad("chọn gợi ý không lọc đúng");
+    Snap(w, "v391c-da-loc-van-co-nut");
+    w.Close();
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v391) — ĐẠT: " : "Xong (v391) — CHƯA ĐẠT: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.139: Hẹn giờ tắt máy — SHOTS_ONLY=hg: trang ở 1366×768, trước / sau khi có hẹn giờ (chỉ ghi settings, KHÔNG gọi lệnh shutdown thật); thoát mã 1 nếu sai.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "hg")
 {

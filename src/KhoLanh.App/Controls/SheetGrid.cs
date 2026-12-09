@@ -536,11 +536,13 @@ public sealed class SheetGrid : UserControl
         if (_fCol < 0 || _fCol >= Model.ColCount) { _fEditor.IsVisible = false; return; }
         var w = Model.Columns[_fCol].Width;
         Canvas.SetLeft(_fEditor, ColX(_fCol) - 1); Canvas.SetTop(_fEditor, HeadH - 1);
-        _fEditor.Width = Math.Max(w + 2, 90); _fEditor.Height = FilterH + 1;
+        // 1.391: chừa nút lọc ▾ ở mép phải khi đang gõ (ô gõ không che nút)
+        _fEditor.Width = Filterable && w >= 46 ? Math.Max(w - SurfaceDropW + 1, 40) : Math.Max(w + 2, 90); _fEditor.Height = FilterH + 1;
     }
 
     private void HideFilterEditor(bool focusGrid)
     {
+        CloseFilterHints();
         if (!_fEditor.IsVisible) { _fCol = -1; return; }
         _fTimer.Stop();
         if (_fCol >= 0 && _fCol < Model.ColCount && (FilterOf(_fCol)?.Text ?? "") != (_fEditor.Text ?? "")) SetFilter(_fCol, _fEditor.Text ?? "");
@@ -548,6 +550,75 @@ public sealed class SheetGrid : UserControl
         if (focusGrid) _surface.Focus();
         Redraw();
     }
+
+    // ------------------------------------------------------------------ 1.391: gợi ý giá trị khi gõ ô tìm của cột (vd gõ mã hàng → các mã tương tự)
+    private const double SurfaceDropW = 18;
+    /// <summary>Gợi ý giá trị tương tự khi gõ ô tìm của cột (mặc định bật).</summary>
+    public bool FilterHints { get; set; } = true;
+    private readonly Popup _fHint = new() { Placement = PlacementMode.BottomEdgeAlignedLeft, IsLightDismissEnabled = false };
+    private readonly StackPanel _fHintList = new() { Spacing = 1 };
+    private List<GridFilter.ValueHint> _fHints = new();
+    private int _fHintSel = -1;
+
+    private void UpdateFilterHints()
+    {
+        if (!FilterHints || !_fEditor.IsVisible || _fCol < 0 || _fCol >= Model.ColCount) { CloseFilterHints(); return; }
+        var c = _fCol; var q = _fEditor.Text ?? "";
+        List<GridFilter.ValueHint> hints;
+        try
+        {
+            var others = FilterByIndex(); others.Remove(c);
+            var rows = GridFilter.Rows(Model.RowCount, CellText, others);   // chỉ giá trị còn lại sau bộ lọc các cột khác
+            hints = GridFilter.SuggestValues(rows.Take(30000).Select(r => CellText(r, c)), q);
+        }
+        catch { hints = new(); }
+        // gợi ý duy nhất trùng hẳn chữ đang gõ thì thôi không hiện
+        if (hints.Count == 1 && string.Equals(hints[0].Value, q.Trim(), StringComparison.OrdinalIgnoreCase)) hints.Clear();
+        _fHints = hints; _fHintSel = -1;
+        if (_fHints.Count == 0) { CloseFilterHints(); return; }
+        PaintFilterHints();
+        _fHint.PlacementTarget = _fEditor;
+        _fHint.IsOpen = true;
+    }
+    private void PaintFilterHints()
+    {
+        _fHintList.Children.Clear();
+        for (var i = 0; i < _fHints.Count; i++)
+        {
+            var it = _fHints[i]; var idx = i;
+            var cnt = new TextBlock { Text = $"{it.Count:N0} dòng", FontSize = 11.5, Foreground = AppTheme.Brush("#5D6B78"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            var val = new TextBlock { Text = it.Value, FontWeight = FontWeight.SemiBold, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            var dp = new DockPanel();
+            DockPanel.SetDock(cnt, Dock.Right); dp.Children.Add(cnt);
+            if (it.Near)
+            {
+                var near = new TextBlock { Text = "gần giống", FontSize = 11, Foreground = AppTheme.Brush("#9A5B00"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+                DockPanel.SetDock(near, Dock.Right); dp.Children.Add(near);
+            }
+            dp.Children.Add(val);
+            var row = new Border
+            {
+                Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(4), Cursor = new Cursor(StandardCursorType.Hand),
+                Background = i == _fHintSel ? AppTheme.Brush("#E6F0FC") : Brushes.Transparent, Child = dp,
+            };
+            row.PointerPressed += (_, e) => { e.Handled = true; PickFilterHint(idx); };
+            _fHintList.Children.Add(row);
+        }
+        _fHintList.Children.Add(new TextBlock { Text = "↑ ↓ chọn · Enter lọc theo mã này · Esc bỏ qua", FontSize = 11, Foreground = AppTheme.Brush("#7A8797"), Margin = new Thickness(8, 3, 8, 2) });
+    }
+    private void CloseFilterHints() { if (_fHint.IsOpen) _fHint.IsOpen = false; _fHints.Clear(); _fHintSel = -1; }
+    /// <summary>Chọn 1 gợi ý: lọc cột theo ĐÚNG giá trị đó (ô tìm ghi «=giá trị», không lẫn mã dài hơn có chứa nó) rồi về bảng.</summary>
+    private void PickFilterHint(int i)
+    {
+        if (i < 0 || i >= _fHints.Count || _fCol < 0) return;
+        var v = _fHints[i].Value;
+        CloseFilterHints();
+        _fEditor.Text = "=" + v;
+        CloseFilterHints();   // TextChanged vừa dựng lại gợi ý
+        HideFilterEditor(true);
+    }
+    internal IReadOnlyList<GridFilter.ValueHint> FilterHintsForTest => _fHints;
+    internal void TypeFilterForTest(int c, string text) { ShowFilterEditor(c); _fEditor.Text = text; }
 
     /// <summary>Mở danh sách lọc phân tầng của cột (nút ▾ ở tiêu đề, hoặc Alt+↓).</summary>
     internal void OpenFilterMenu(int c)
@@ -620,10 +691,22 @@ public sealed class SheetGrid : UserControl
         _overlay.Children.Add(_sug);
         _editor.TextChanged += (_, _) => UpdateSuggest();
         _fTimer.Tick += (_, _) => { _fTimer.Stop(); if (_fCol >= 0) SetFilter(_fCol, _fEditor.Text ?? ""); };
-        _fEditor.TextChanged += (_, _) => { if (_fEditor.IsVisible) { _fTimer.Stop(); _fTimer.Start(); } };
+        _fEditor.TextChanged += (_, _) => { if (_fEditor.IsVisible) { _fTimer.Stop(); _fTimer.Start(); UpdateFilterHints(); } };
+        _fHint.Child = new Border { Background = AppTheme.Card, BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(3), Child = _fHintList, MinWidth = 220, MaxWidth = 460 };
+        _overlay.Children.Add(_fHint);
         _fEditor.LostFocus += (_, _) => HideFilterEditor(false);
         _fEditor.KeyDown += (_, e) =>
         {
+            if (_fHint.IsOpen && _fHints.Count > 0)
+            {   // 1.391: ↑ ↓ chọn gợi ý, Enter lọc theo gợi ý, Esc đóng gợi ý
+                switch (e.Key)
+                {
+                    case Key.Down: _fHintSel = Math.Min(_fHints.Count - 1, _fHintSel + 1); PaintFilterHints(); e.Handled = true; return;
+                    case Key.Up: _fHintSel = Math.Max(-1, _fHintSel - 1); PaintFilterHints(); e.Handled = true; return;
+                    case Key.Enter or Key.Tab when _fHintSel >= 0: PickFilterHint(_fHintSel); e.Handled = true; return;
+                    case Key.Escape: CloseFilterHints(); e.Handled = true; return;
+                }
+            }
             if (e.Key == Key.Escape) { _fEditor.Text = ""; HideFilterEditor(true); e.Handled = true; }
             else if (e.Key is Key.Enter or Key.Down) { HideFilterEditor(true); e.Handled = true; }
             else if (e.Key == Key.Tab) { var n = _fCol + (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1); HideFilterEditor(false); if (n >= 0 && n < Model.ColCount) ShowFilterEditor(n); else _surface.Focus(); e.Handled = true; }
@@ -2019,6 +2102,7 @@ public sealed class SheetGrid : UserControl
                         var q = _g.FilterOf(c)?.Text ?? "";
                         var cell = new Rect(cx, hh, cw, SheetGrid.FilterH);
                         var fbtn = _g.Filterable && cw >= 46;   // 1.271: nút lọc ▾ nằm ở mép phải ô tìm kiếm
+                        if (q.Trim().Length > 0) dc.FillRectangle(FilterOnBg, cell);   // 1.391: tô nền TRƯỚC khi vẽ nút ▾ (trước đây tô sau → gõ chữ là mất nút lọc)
                         if (fbtn)
                         {
                             var fa = _g.FilterOf(c)?.Allowed is not null;
@@ -2037,7 +2121,6 @@ public sealed class SheetGrid : UserControl
                                 dc.DrawGeometry(Muted, null, tri);
                             }
                         }
-                        if (q.Trim().Length > 0) dc.FillRectangle(FilterOnBg, cell);
                         var ix = cx + 7; var iy = hh + SheetGrid.FilterH / 2;
                         var lens = new Pen(q.Length > 0 ? Accent : Muted, 1.3);
                         dc.DrawEllipse(null, lens, new Point(ix + 3.5, iy - 1), 3.5, 3.5);
