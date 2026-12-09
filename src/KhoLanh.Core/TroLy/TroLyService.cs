@@ -349,7 +349,7 @@ public sealed partial class TroLyService
 
     public static readonly Dictionary<string, string> DbLabels = new()
     {
-        ["ton-kho-an-an"] = "Tồn kho An An", ["ton-kho-gui"] = "Tồn kho gửi", ["ton-vi-tri-an-an"] = "Tồn kho theo vị trí", ["so-do-vi-tri"] = "Sơ đồ kho",
+        ["ton-kho-an-an"] = "Tồn kho An An", ["ton-kho-gui"] = "Tồn kho gửi", ["ton-vi-tri-an-an"] = "Tồn vị trí", ["so-do-vi-tri"] = "Sơ đồ kho",
         ["tong-hop"] = "Tổng hợp", ["bao-cao-ra-dong"] = "Báo cáo rã đông", ["so-lieu-kiem-ke"] = "Kiểm kê", ["ket-qua-khang-sinh"] = "Kết quả kháng sinh",
         ["phieu-nhap-xuat"] = "Phiếu xuất kho", ["in-chung-tu-kho"] = "In chứng từ kho", ["nxt-bot-sot"] = "NXT Bột/Sốt", ["nhap-lieu"] = "Nhập liệu",
         ["container-3d"] = "Container 3D", ["lichxuat"] = "Lịch xuất",
@@ -411,7 +411,7 @@ public sealed partial class TroLyService
         var vmeta = Cell(Read("ton-vi-tri-an-an", "ViTriMeta"));
         var vrows = Read("ton-vi-tri-an-an", "ViTri").OfType<JsonObject>().Select(r => new TroLyNghiepVu.TonRow(S(r["Mã hàng"]), S(r["Tên hàng"]),
             Z(Num(S(r["SL Tồn"]))), Z(Num(S(r["SL Tồn"]))) * Z(Num(S(r["T.Lượng"]))), S(r["Vị trí"]) + (S(r["Lô (Batch)"]) is { Length: > 0 } lo ? " · lô " + lo : ""))).ToList();
-        if (vrows.Count > 0) v = new("Tồn kho theo vị trí", TroLyNghiepVu.IsoDate(S(vmeta?["dataDate"])), vrows);
+        if (vrows.Count > 0) v = new("Tồn vị trí", TroLyNghiepVu.IsoDate(S(vmeta?["dataDate"])), vrows);
         var gmeta = Cell(Read("ton-kho-gui", "DuLieuMeta"));
         var grows = Read("ton-kho-gui", "DuLieuChinh").OfType<JsonObject>().Select(r => new TroLyNghiepVu.TonRow(S(r["Mã hàng"]), S(r["Tên hàng"]),
             Z(Num(S(r["Số kiện"]))), Z(Num(S(r["Trọng Lượng (KG)"]))), S(r["Số lô"]))).ToList();

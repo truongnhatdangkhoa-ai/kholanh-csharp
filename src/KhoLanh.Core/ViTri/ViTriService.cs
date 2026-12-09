@@ -14,7 +14,7 @@ using KhoLanh.Core.TongHop;
 namespace KhoLanh.Core.ViTri;
 
 /// <summary>
-/// Module Tồn kho theo vị trí (C#, viết lại theo "Tồn Vị Trí An An" của app cũ — ton-vi-tri-an-an.js, vt-keys.js, vt-doi-chieu.js, vt-canh-bao.js).
+/// Module Tồn vị trí (C#, viết lại theo "Tồn Vị Trí An An" của app cũ — ton-vi-tri-an-an.js, vt-keys.js, vt-doi-chieu.js, vt-canh-bao.js).
 /// Dùng CHUNG dữ liệu với app cũ (database "ton-vi-tri-an-an": ViTri = tồn hiện tại đã trừ phiếu, ViTriMeta, ViTriPhieuDienThoai = phiếu xuất).
 ///   • Nạp file "Tồn kho theo vị trí" (Mã hàng, Vị trí, SL Tồn, T.Lượng …) → đối chiếu phiếu đã trừ với file mới, phiếu HÔM NAY trừ lại vào file mới.
 ///   • Phiếu xuất: chọn dòng + SL xuất → lưu phiếu (trừ tồn ngay), loại phiếu (thay thùng / xuất xả), ngày, tiêu đề; gộp theo Size khi xem / xuất.
@@ -141,8 +141,8 @@ public sealed partial class ViTriService
     public bool CanView => _session.Can(PermKey, Perm.View);
     public bool CanEdit => _session.Can(PermKey, Perm.Edit);
     public bool CanExport => _session.Can(PermKey, Perm.Export);
-    private void RequireView() { if (!CanView) throw new BusinessException("Tài khoản không có quyền xem Tồn kho theo vị trí."); }
-    private void RequireEdit() { if (!CanEdit) throw new BusinessException("Tài khoản không có quyền sửa Tồn kho theo vị trí (nạp file, lập / sửa phiếu xuất)."); }
+    private void RequireView() { if (!CanView) throw new BusinessException("Tài khoản không có quyền xem Tồn vị trí."); }
+    private void RequireEdit() { if (!CanEdit) throw new BusinessException("Tài khoản không có quyền sửa Tồn vị trí (nạp file, lập / sửa phiếu xuất)."); }
     private string UserName => _session.CurrentUser is { } u ? (u.FullName.Length > 0 ? u.FullName : u.Username) : "PC";
     private void Log(string action, string detail) => _audit.Log(_session.Username, "Tồn theo vị trí: " + action, detail);
 
@@ -1135,7 +1135,7 @@ public sealed partial class ViTriService
     /// <summary>Excel phiếu xuất theo mẫu app cũ: dòng 1 "&lt;TIÊU ĐỀ&gt; : dd/mm/yyyy", cột Mã hàng | Vị trí | SL xuất | Trọng lượng | Đặc tính | Hợp đồng, Times New Roman 16, dòng Tổng.</summary>
     public void ExportExcel(string path, List<ViewItem> items, string title, DateTime day)
     {
-        if (!CanExport) throw new BusinessException("Tài khoản không có quyền xuất file Tồn kho theo vị trí.");
+        if (!CanExport) throw new BusinessException("Tài khoản không có quyền xuất file Tồn vị trí.");
         using var wb = new XLWorkbook();
         var ws = wb.AddWorksheet("Phieu_Xuat");
         ws.Style.Font.FontName = "Times New Roman"; ws.Style.Font.FontSize = 16;

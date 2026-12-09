@@ -188,9 +188,9 @@ KhoLanh.Core.Services.BusinessException: Không có quyền
     {
         const string A = "AAAA1111111111111111A", B = "BBBB2222222222222222B", C = "CCCC3333333333333333C";
         var an = new TroLyNghiepVu.TonTable("Tồn kho An An", "2026-11-22", new() { new(A, "a", 10, 0), new(B, "b", 5, 0) });
-        var vt = new TroLyNghiepVu.TonTable("Tồn kho theo vị trí", "2026-11-22", new() { new(A, "a", 6, 0, "TG1.A.01"), new(A, "a", 3, 0, "TG1.A.02"), new(C, "c", 2, 0), new(C, "c", -1, 0, "Z") });
+        var vt = new TroLyNghiepVu.TonTable("Tồn vị trí", "2026-11-22", new() { new(A, "a", 6, 0, "TG1.A.01"), new(A, "a", 3, 0, "TG1.A.02"), new(C, "c", 2, 0), new(C, "c", -1, 0, "Z") });
         var f = TroLyNghiepVu.CheckCheo(an, vt, null);
-        Assert.Contains(f, x => x.Title.StartsWith("Tồn âm trong bảng tồn") && x.Mod == "Tồn kho theo vị trí");
+        Assert.Contains(f, x => x.Title.StartsWith("Tồn âm trong bảng tồn") && x.Mod == "Tồn vị trí");
         Assert.Contains(f, x => x.Title.StartsWith("Mã có ở Tồn theo vị trí nhưng không có ở Tồn An An") && x.Evidence[0].StartsWith(C));
         Assert.Contains(f, x => x.Title.StartsWith("Mã còn tồn ở An An nhưng không có vị trí") && x.Evidence[0].StartsWith(B));
         Assert.Contains(f, x => x.Title.StartsWith("Tổng số lượng theo mã lệch") && x.Evidence[0].Contains("lệch -1"));

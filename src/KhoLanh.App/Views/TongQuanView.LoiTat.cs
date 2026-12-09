@@ -23,7 +23,7 @@ public sealed partial class TongQuanView
         new("m2", "Tồn kho gửi", "warehouse", new[] { "Load Data", "Báo Cáo", "Phiếu Xuất", "Phân Loại", "Đặc Tính", "Đối Soát", "Chuyển sang An An" }),
         new("m13", "Phiếu xuất kho", "truck", new[] { "Phiếu xuất khẩu", "Phiếu xuất nội địa", "List sản xuất" }),
         new("m10", "Kết quả kháng sinh", "check", new[] { "Dữ liệu", "Tra cứu nhanh", "Nhập theo lô", "Nhập từ Excel", "Nạp PDF phiếu", "Quy định kháng sinh", "Tôm nhập khẩu" }),
-        new("m7", "Tồn kho theo vị trí", "pin", new[] { "Phiếu xuất", "Lưu trữ theo ngày", "Thống kê Size", "Nạp file", "Tra cứu đã xuất", "Chuyển sang An An" }),
+        new("m7", "Tồn vị trí", "pin", new[] { "Phiếu xuất", "Lưu trữ theo ngày", "Thống kê Size", "Nạp file", "Tra cứu đã xuất", "Chuyển sang An An" }),
         new("m8", "Sơ đồ kho", "map", Array.Empty<string>()),
         new("m4", "Báo cáo rã đông", "snow", new[] { "Số liệu nạp", "Số liệu đã lưu" }),
         new("m5", "Đối chiếu hàng ngày", "compare", new[] { "Đối chiếu", "Xuất kiểm", "Liên kết file", "Lịch sử ghi file" }),

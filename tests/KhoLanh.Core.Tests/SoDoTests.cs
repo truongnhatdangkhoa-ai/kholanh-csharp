@@ -30,7 +30,7 @@ public class SoDoTests : IDisposable
     private SoDoService Sd => _s.SoDo;
     private SoDoService Fresh() { var v = new SoDoService(() => _s.Lan, _s.Session, _s.Audit, _s.Entry); v.Load(); return v; }
 
-    /// <summary>Ghi thẳng bảng tồn theo vị trí (như sau khi nạp file ở module Tồn kho theo vị trí).</summary>
+    /// <summary>Ghi thẳng bảng tồn theo vị trí (như sau khi nạp file ở module Tồn vị trí).</summary>
     private void Seed(params (string ma, string ten, string lo, string vt, double sl, double tl)[] rows)
     {
         var arr = new JsonArray(rows.Select(r => (JsonNode)new JsonObject
