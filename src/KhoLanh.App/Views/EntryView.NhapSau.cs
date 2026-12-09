@@ -47,7 +47,7 @@ public partial class EntryView
     {
         if (!CanPickSoDo) { if (_model.ReadOnly) await Ui.Message(this, "Trang đang chỉ xem (thùng rác / không có quyền sửa) — không thêm dòng được.", "Chỉ xem"); return; }
         var s = App.Services;
-        SoDoService? sd = null; List<(string Vt, string Ngay, string Ma, string Ghi)> kk = new(); NhapSauKk.Kho? store = null; var chot = "";
+        SoDoService? sd = null; List<(string Vt, string Ngay, string Ma, string Ghi, double Con, string Page)> kk = new(); NhapSauKk.Kho? store = null; var chot = "";
         if (!await Ui.RunAsync(this, () => Task.Run(() =>
         {
             var x = new SoDoService(() => s.Lan, s.Session, s.Audit, s.Entry); x.ReloadForRead(); sd = x;
@@ -61,9 +61,10 @@ public partial class EntryView
     {
         private static readonly IBrush NBg = AppTheme.Brush("#F4F7FA"), NDone = AppTheme.Brush("#E3F4EA"), NDoneText = AppTheme.Brush("#1E7B4A"), NWarn = AppTheme.Brush("#9A5B00"),
             NLine = AppTheme.Brush("#DCE3EA"), NText = AppTheme.Brush("#1A2433"), NMuted = AppTheme.Brush("#5D6B78");
-        private readonly EntryView _v; private readonly SoDoService _sd; private readonly List<(string Vt, string Ngay, string Ma, string Ghi)> _kk;
+        private readonly EntryView _v; private readonly SoDoService _sd; private readonly List<(string Vt, string Ngay, string Ma, string Ghi, double Con, string Page)> _kk;
         private NhapSauKk.Kho _store; private readonly string _chot;
         private List<NhapSauKk.Dong> _rows = new();
+        private NhapSauKk.DemNgay _dem = new();
         private readonly Dictionary<string, bool> _tick = new(StringComparer.Ordinal);
         private readonly HashSet<string> _closed = new(StringComparer.Ordinal);
         private readonly ComboBox _kho = new() { MinWidth = 110 }, _khu = new() { MinWidth = 140 };
@@ -71,6 +72,7 @@ public partial class EntryView
         private readonly WrapPanel _byRow = new() { ItemSpacing = 4, VerticalAlignment = VerticalAlignment.Center };
         private readonly TextBox _q = new() { Watermark = "Tìm mã hàng, số lệnh, vị trí", Width = 240 };
         private readonly CheckBox _onlyG = new() { Content = "Chỉ dòng gợi ý", VerticalAlignment = VerticalAlignment.Center };
+        private readonly CheckBox _onlyT = new() { Content = "Chỉ dòng nghi trùng", VerticalAlignment = VerticalAlignment.Center, Name = "nsOnlyT" };
         private readonly StackPanel _groups = new() { Spacing = 8 };
         private readonly TextBlock _info = new() { Foreground = NMuted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock _khuSt = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
@@ -84,18 +86,28 @@ public partial class EntryView
         private Window? _w;
         private static readonly string[] LoaiOrd = { "Nhập sản xuất", "Nhập gởi kho", "Nhập kiểm hàng", "Nhập khác", "Nhập mua ngoài" };
 
-        public NhapSauPicker(EntryView v, SoDoService sd, List<(string, string, string, string)> kk, NhapSauKk.Kho store, string chot)
+        public NhapSauPicker(EntryView v, SoDoService sd, List<(string, string, string, string, double, string)> kk, NhapSauKk.Kho store, string chot)
         { _v = v; _sd = sd; _kk = kk; _store = store; _chot = chot; Rebuild(); }
 
         /// <summary>Ghép lại dòng (sau khi nạp file / thêm dòng): ngày đếm xong từng khu + dòng đã thêm tính cả trang đang sửa (chưa lưu).</summary>
         private void Rebuild()
         {
             var vtC = EntryRules.VtCol(_v.PageCols); var cot = SoDoChon.Cot.Of(_v.PageCols.Select(c => c.Header));
-            var cur = Enumerable.Range(0, _v._model.RowCount).Select(r => (Vt: _v._model.Get(r, vtC), Ma: cot.Ma >= 0 ? _v._model.Get(r, cot.Ma) : "", Ghi: cot.Ghi >= 0 ? _v._model.Get(r, cot.Ghi) : "")).Where(x => x.Vt.Trim().Length > 0).ToList();
             var curNgay = KiemKeCore.NgayOf(_v._page?.Name ?? "", _v._page?.CreatedAt ?? DateTime.Today.ToString("yyyy-MM-dd"));
-            var khu = NhapSauKk.KhuDates(_kk.Select(x => (x.Vt, x.Ngay)).Concat(cur.Select(x => (x.Vt, curNgay))));
+            var ndC = NhapSauKk.NgayNhapCol(_v.PageCols.Select(c => c.Header));
+            var pc = KiemKeCore.PageCols(_v.PageCols.Select(c => c.Header));
+            string G(int r, string k) => pc.TryGetValue(k, out var ci) ? _v._model.Get(r, ci) : "";
+            var cur = Enumerable.Range(0, _v._model.RowCount).Select(r => (Vt: _v._model.Get(r, vtC), Ma: cot.Ma >= 0 ? _v._model.Get(r, cot.Ma) : "", Ghi: cot.Ghi >= 0 ? _v._model.Get(r, cot.Ghi) : "",
+                Nd: ndC >= 0 ? NhapSauKk.NgayIso(_v._model.Get(r, ndC), curNgay) : "",
+                Con: NhapSauKk.ConLai(G(r, "sk"), G(r, "xs"), G(r, "sc")))).Where(x => x.Vt.Trim().Length > 0).ToList();
+            // mốc = Ngày nhập của dòng đã đếm; bỏ dòng do chính popup này thêm («nhập sau KK · …»)
+            static bool Dem(string ghi) => !(ghi ?? "").Contains(NhapSauKk.GhiTag, StringComparison.OrdinalIgnoreCase);
+            _dem = NhapSauKk.DemNgay.Of(_kk.Where(x => Dem(x.Ghi)).Select(x => (x.Vt, x.Ngay)).Concat(cur.Where(x => Dem(x.Ghi)).Select(x => (x.Vt, x.Nd))));
             var added = NhapSauKk.AddedOf(_kk.Select(x => (x.Vt, x.Ma, x.Ghi)).Concat(cur.Select(x => (x.Vt, x.Ma, x.Ghi))));
-            _rows = NhapSauKk.Ghep(_sd.B.Pos, _store.Phieus, khu, _chot, added);
+            _rows = NhapSauKk.Ghep(_sd.B.Pos, _store.Phieus, _dem, _chot, added);
+            // 1.394: cảnh báo trùng với hàng đã đếm (trang đang sửa: dùng số trên màn hình thay cho bản đã lưu)
+            var pid = _v._page?.Id ?? "";
+            NhapSauKk.DanhTrung(_rows, _kk.Where(x => x.Page != pid).Select(x => (x.Vt, x.Ma, x.Ghi, x.Con)).Concat(cur.Select(x => (x.Vt, x.Ma, x.Ghi, x.Con))));
             foreach (var d in _rows) if (!_tick.ContainsKey(d.Key)) _tick[d.Key] = d.Tick;
         }
 
@@ -109,7 +121,7 @@ public partial class EntryView
             get
             {
                 var q = (_q.Text ?? "").Trim();
-                return Base.Where(d => (_ngay.Length == 0 || d.Ngay == _ngay) && (_onlyG.IsChecked != true || d.Tick)
+                return Base.Where(d => (_ngay.Length == 0 || d.Ngay == _ngay) && (_onlyG.IsChecked != true || d.Tick) && (_onlyT.IsChecked != true || (d.Trung.Length > 0 && !d.Added))
                         && (q.Length == 0 || (d.Code + " " + d.Ma + " " + d.So).Contains(q, StringComparison.OrdinalIgnoreCase)))
                     .OrderBy(d => d.Kho, StringComparer.Ordinal).ThenBy(d => d.Khu, StringComparer.Ordinal).ThenBy(d => d.D).ThenBy(d => d.T).ThenBy(d => d.K)
                     .ThenBy(d => d.Ma, StringComparer.Ordinal).ThenBy(d => d.Ngay, StringComparer.Ordinal).ToList();
@@ -131,6 +143,8 @@ public partial class EntryView
             qTimer.Tick += (_, _) => { qTimer.Stop(); Render(); };
             _q.TextChanged += (_, _) => { if (_loading) return; qTimer.Stop(); qTimer.Start(); };
             _onlyG.IsCheckedChanged += (_, _) => { if (!_loading) Render(); };
+            _onlyT.IsCheckedChanged += (_, _) => { if (!_loading) Render(); };
+            ToolTip.SetTip(_onlyT, "Dòng nhập có cùng mã với hàng đã đếm ở cùng tầng (lệch khoang trong tầng, ≤ 4 pallet ≈ 200–240 kiện), bỏ hàng đã xuất hết. Dòng nghi trùng không tích sẵn.");
             var openAll = new Button { Content = "Mở hết nhóm", Classes = { "ghost" } }; var closeAll = new Button { Content = "Thu gọn hết", Classes = { "ghost" } };
             openAll.Click += (_, _) => { _closed.Clear(); Render(); };
             closeAll.Click += (_, _) => { foreach (var d in Vis) _closed.Add(GroupOf(d)); Render(); };
@@ -143,7 +157,7 @@ public partial class EntryView
             hl.Children.Add(new Border { Classes = { "pill", "accent" }, Padding = new Thickness(10, 3), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = $"Thêm vào trang «{_v._page?.Name ?? "đang nhập"}»", FontWeight = FontWeight.SemiBold, FontSize = 12.5 } });
             hl.Children.Add(_info); head.Children.Add(hl);
             var sel = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Margin = new Thickness(0, 0, 0, 6) };
-            sel.Children.Add(Lbl("Kho")); sel.Children.Add(_kho); sel.Children.Add(Lbl("Khu")); sel.Children.Add(_khu); sel.Children.Add(_khuSt); sel.Children.Add(_q); sel.Children.Add(_onlyG);
+            sel.Children.Add(Lbl("Kho")); sel.Children.Add(_kho); sel.Children.Add(Lbl("Khu")); sel.Children.Add(_khu); sel.Children.Add(_khuSt); sel.Children.Add(_q); sel.Children.Add(_onlyG); sel.Children.Add(_onlyT);
             var dateRow = new WrapPanel { ItemSpacing = 6, Margin = new Thickness(0, 0, 0, 4) }; dateRow.Children.Add(Lbl("Ngày nhập")); dateRow.Children.Add(_dates);
             var grpRow = new WrapPanel { ItemSpacing = 6, Margin = new Thickness(0, 0, 0, 8) };
             grpRow.Children.Add(openAll); grpRow.Children.Add(closeAll); grpRow.Children.Add(Lbl("Nhóm theo")); grpRow.Children.Add(_byRow);
@@ -151,7 +165,7 @@ public partial class EntryView
             _msgBox.Child = _msg;
             var sum = new DockPanel { Margin = new Thickness(0, 8, 0, 0) }; DockPanel.SetDock(_add, Dock.Right); sum.Children.Add(_add); sum.Children.Add(_tot);
             var close = new Button { Content = "Đóng", IsCancel = true };
-            var hint = new TextBlock { Text = "Esc: đóng · tích sẵn = gợi ý (khu đếm xong trước ngày nhập, không sau ngày chốt tồn; cùng ngày đếm khu thì «xem lại») · dòng đã thêm không thêm lần nữa · khu Z không hiện", Foreground = NMuted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            var hint = new TextBlock { Text = "Esc: đóng · tích sẵn = gợi ý (ngày nhập sau Ngày nhập lớn nhất đã đếm ở vị trí đó trên trang kiểm kê, không sau ngày chốt tồn; cùng ngày thì «xem lại»; vị trí chưa có dòng thì xét theo dãy, rồi khu) · dòng đã thêm không thêm lần nữa · khu Z không hiện", Foreground = NMuted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
             var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0) }; DockPanel.SetDock(close, Dock.Right); foot.Children.Add(close); foot.Children.Add(hint);
             var bottom = new StackPanel(); bottom.Children.Add(sum); bottom.Children.Add(_msgBox); bottom.Children.Add(foot);
             var body = new DockPanel(); DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom);
@@ -195,8 +209,10 @@ public partial class EntryView
             _khuList = new[] { "" }.Concat(khus).ToList();
             _khu.ItemsSource = _khuList.Select(k => (k.Length == 0 ? "Tất cả khu" : "Khu " + k) + $" ({Open(k)})").ToList(); _khu.SelectedIndex = _khuList.IndexOf(_khuSel);
             _loading = false;
-            var kn = _khuSel.Length == 0 ? "" : _rows.FirstOrDefault(d => d.Kho == _khoSel && d.Khu == _khuSel)?.KhuNgay ?? "";
-            _khuSt.Text = _khuSel.Length == 0 ? "" : kn.Length > 0 ? $"đã kiểm kê xong {NhapSauKk.Dm(kn)}" : "khu chưa kiểm kê: không tích sẵn";
+            var kds = _khuSel.Length == 0 ? new List<string>() : _dem.Vt.Where(kv => kv.Key.StartsWith(_khoSel + "." + _khuSel + ".", StringComparison.Ordinal)).Select(kv => kv.Value).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+            var kn = kds.LastOrDefault() ?? "";
+            _khuSt.Text = _khuSel.Length == 0 ? "" : kds.Count == 0 ? "khu chưa kiểm kê: không tích sẵn"
+                : $"đã kiểm kê · gợi ý so với Ngày nhập của từng vị trí trên trang kiểm kê (mới nhất {NhapSauKk.Dm(kn)})";
             _khuSt.Foreground = kn.Length > 0 ? NDoneText : NWarn;
             // ngày nhập (theo Kho / Khu đang xem)
             var bs = Base.ToList();
@@ -237,7 +253,10 @@ public partial class EntryView
             void Count()
             {
                 var tk = vis.Where(Ticked).ToList();
-                _tot.Text = $"{vis.Count} dòng đang hiện · tích {tk.Count} dòng ({N(tk.Sum(d => d.Sl))} kiện/gói, {N(tk.Sum(Net))} kg)";
+                var nt = vis.Count(d => d.Trung.Length > 0 && !d.Added); var ntk = tk.Count(d => d.Trung.Length > 0);
+                _tot.Text = $"{vis.Count} dòng đang hiện · tích {tk.Count} dòng ({N(tk.Sum(d => d.Sl))} kiện/gói, {N(tk.Sum(Net))} kg)"
+                    + (nt > 0 ? $" · ⚠ {nt} dòng nghi trùng hàng đã đếm" + (ntk > 0 ? $" ({ntk} đang tích)" : "") : "");
+                _tot.Foreground = ntk > 0 ? NWarn : NMuted;
                 _add.Content = $"Thêm {tk.Count} dòng vào trang"; _add.IsEnabled = tk.Count > 0;
             }
             _counters.Add(Count);
@@ -266,7 +285,8 @@ public partial class EntryView
             {
                 var n = open.Count(Ticked);
                 gcb.IsChecked = open.Count == 0 ? false : n == open.Count ? true : n == 0 ? false : null;
-                meta.Text = $"{gr.Count} dòng · {N(gr.Sum(d => d.Sl))} kiện/gói" + (open.Count < gr.Count ? $" · đã thêm {gr.Count - open.Count}" : "");
+                var tr = open.Count(d => d.Trung.Length > 0);
+                meta.Text = $"{gr.Count} dòng · {N(gr.Sum(d => d.Sl))} kiện/gói" + (open.Count < gr.Count ? $" · đã thêm {gr.Count - open.Count}" : "") + (tr > 0 ? $" · ⚠ {tr} nghi trùng" : "");
                 pill.Text = $"tích {n}/{open.Count}";
                 pillB.Classes.Set("accent", n > 0);
                 foreach (var (d, cb) in rowBoxes) cb.IsChecked = Ticked(d);
@@ -293,15 +313,15 @@ public partial class EntryView
                     var dd = d; cb.Click += (_, _) => { _tick[dd.Key] = cb.IsChecked == true; Sync(); Recount(); };
                     rowBoxes.Add((d, cb));
                     var vals = new List<string> { d.Code, d.Ma, d.So }; if (_by != "loai") vals.Add(d.Loai);
-                    vals.AddRange(new[] { NhapSauKk.Dm(d.Ngay), N(d.Sl), N(Net(d)), d.Added ? "đã thêm" : d.Why });
+                    vals.AddRange(new[] { NhapSauKk.Dm(d.Ngay), N(d.Sl), N(Net(d)), d.Added ? "đã thêm" : d.Trung.Length > 0 ? "⚠ " + d.Trung : d.Why });
                     g.Children.Add(cb);
                     for (var i = 0; i < vals.Count; i++)
                     {
                         var last = i == vals.Count - 1; var num = i == vals.Count - 2 || i == vals.Count - 3;
                         var t = new TextBlock { Text = vals[i], FontSize = 12.5, Margin = new Thickness(4, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
                             HorizontalAlignment = num ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-                            Foreground = d.Added ? NDoneText : last && d.State == NhapSauKk.Cung ? NWarn : last ? NMuted : NText };
-                        if (last || i == 1) ToolTip.SetTip(t, vals[i]);
+                            Foreground = d.Added ? NDoneText : last && (d.State == NhapSauKk.Cung || d.Trung.Length > 0) ? NWarn : last ? NMuted : NText };
+                        if (last || i == 1) ToolTip.SetTip(t, last && d.Trung.Length > 0 ? d.Trung + "\n" + d.Why : vals[i]);
                         Grid.SetColumn(t, i + 1); g.Children.Add(t);
                     }
                     rowsPanel.Children.Add(new Border { Background = d.Added ? NDone : Brushes.Transparent, BorderBrush = NLine, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(10, 4), Child = g });

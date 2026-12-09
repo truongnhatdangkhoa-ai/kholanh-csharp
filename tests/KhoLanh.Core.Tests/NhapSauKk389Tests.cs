@@ -146,4 +146,41 @@ public class NhapSauKk389Tests
         Assert.Equal((0, 0), NhapSauKk.Merge(m, NhapSauKk.Doc(Kho07, 2026).Phieus, "f2.xlsx", "u"));   // nạp lại → không thêm
         NhapSauKk.Clear(m); Assert.Empty(NhapSauKk.Load(m).Phieus);
     }
+
+    [Theory]
+    [InlineData("05/12/2026", "2026-12-07", "2026-12-05")]
+    [InlineData("05/12", "2026-12-07", "2026-12-05")]
+    [InlineData("", "2026-12-07", "")]
+    [InlineData("abc", "2026-12-07", "")]
+    public void NgayIso_DocNgayNhapCuaDong(string raw, string near, string want) => Assert.Equal(want, NhapSauKk.NgayIso(raw, near));
+
+    [Fact]
+    public void DanhTrung_CungMaCungTang_ChoLechKhoang_BoHangDaXuat()
+    {
+        NhapSauKk.Dong D(string code, string ma, double sl) { var p = KhoLanh.Core.SoDo.SoDoCore.Parse(code)!; return new NhapSauKk.Dong { Code = code, Kho = p.Kho, Khu = p.Khu, D = p.D, T = p.T, K = p.K, Ma = ma, Sl = sl, So = "5RO-1", State = NhapSauKk.GoiY }; }
+        var a = D("TG2.E.09.3.1", "MA1", 50);   // cùng tầng 3, đã đếm ở khoang 4 → nghi trùng
+        var b = D("TG2.E.09.2.1", "MA1", 50);   // tầng khác → không
+        var c = D("TG2.E.09.3.2", "MA2", 50);   // mã khác → không
+        var e = D("TG2.E.09.4.1", "MA1", 50);   // tầng 4: hàng đã xuất hết → không
+        var kk = new[]
+        {
+            ("TG2.E.09.3.4", "MA1", "", 48.0),
+            ("TG2.E.09.4.2", "MA1", "", 0.0),
+            ("TG2.E.09.3.3", "MA2", "nhập sau KK · 5RO-9", 10.0), // dòng do popup thêm → bỏ
+        };
+        NhapSauKk.DanhTrung(new[] { a, b, c, e }, kk);
+        Assert.Contains("tầng 3", a.Trung); Assert.Equal(48, a.TrungSl); Assert.False(a.Tick);
+        Assert.Equal("", b.Trung); Assert.True(b.Tick);
+        Assert.Equal("", c.Trung); Assert.Equal("", e.Trung);
+        NhapSauKk.DanhTrung(new[] { a }, kk, maxKhoang: 1);   // chỉ cho lệch 1 khoang: khoang 1 ↔ 4 không tính
+        Assert.Equal("", a.Trung);
+    }
+
+    [Theory]
+    [InlineData("60", "20", "", 40)]
+    [InlineData("60", "60", "", 0)]
+    [InlineData("60", "", "", 60)]
+    [InlineData("60", "20", "35", 35)]
+    [InlineData("", "", "", 0)]
+    public void ConLai_SoLuongTruXuat(string sl, string xs, string sc, double want) => Assert.Equal(want, NhapSauKk.ConLai(sl, xs, sc));
 }
