@@ -675,7 +675,7 @@ public class AccountSyncService
     /// </summary>
     public async Task<LanPlan> UpdatePlanAsync(Func<LanPlan, bool> change, CancellationToken ct = default)
     {
-        if (!Enabled) throw new BusinessException("Chưa bật tài khoản dùng chung (Google Sheet) — bật ở Cài đặt máy trước.");
+        if (!Enabled) throw new BusinessException("Chưa bật tài khoản dùng chung (Google Sheet) — bật ở Hệ thống › Kết nối trước.");
         if (!CanWrite) throw new BusinessException("Máy này không có mã quản trị nên không ghi được phân vai LAN lên Google Sheet.");
         var res = await CallAsync(Url, Token, "", "list", null, ct);
         var users = res["users"]?.AsArray() ?? new JsonArray();

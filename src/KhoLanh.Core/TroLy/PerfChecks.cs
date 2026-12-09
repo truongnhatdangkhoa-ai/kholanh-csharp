@@ -39,7 +39,7 @@ public static class PerfChecks
             var lv = PerfLevel.Disk(latest.DiskFreeGb, latest.DiskTotalGb);
             if (lv > 0)
                 res.Add(TroLyChecks.Mk(Cat, lv == 2 ? "do" : "vang", Mod, $"Ổ chứa dữ liệu sắp đầy: còn {latest.DiskFreeGb:0.#} GB / {latest.DiskTotalGb:0} GB",
-                    "Hết chỗ thì không ghi được dữ liệu / sao lưu. Dọn thư mục Tải về, Thùng rác, bản sao lưu cũ (Đồng bộ & sao lưu › Sao lưu) hoặc chuyển dữ liệu sang ổ khác (Cài đặt máy › Đổi nơi lưu dữ liệu).",
+                    "Hết chỗ thì không ghi được dữ liệu / sao lưu. Dọn thư mục Tải về, Thùng rác, bản sao lưu cũ (Đồng bộ & sao lưu › Sao lưu) hoặc chuyển dữ liệu sang ổ khác (Hệ thống › Kết nối › Máy này › Đổi nơi lưu dữ liệu).",
                     null, TroLyChecks.Hash("hn|disk")));
         }
         return res;

@@ -19,7 +19,7 @@ namespace KhoLanh.App.Views;
 public sealed class KetNoiView : UserControl, IPage, IKeepFresh
 {
     public string Title => "Kết nối";
-    public string Subtitle => "Mọi kết nối của máy này ở một chỗ: Google Sheet chung (tài khoản + điện thoại), Gmail sao lưu, Gmail lịch xuất, cập nhật phần mềm. Máy khác chỉ cần đăng nhập bằng tài khoản được cấp — app tự kết nối.";
+    public string Subtitle => "Mọi kết nối và cài đặt của máy này ở một chỗ: Google Sheet chung (tài khoản + điện thoại), Gmail sao lưu, Gmail lịch xuất, GitHub cập nhật; tên kho, nơi lưu dữ liệu, khởi động cùng Windows. Máy khác chỉ cần đăng nhập bằng tài khoản được cấp — app tự kết nối.";
 
     private static KhoLanh.Core.AppServices S => App.Services;
     private static bool Admin => Roles.IsAdmin(S.Session.Role);
@@ -35,6 +35,9 @@ public sealed class KetNoiView : UserControl, IPage, IKeepFresh
         var left = new StackPanel { Spacing = 10, Margin = new Thickness(0, 0, 6, 0) };
         left.Children.Add(_banner); left.Children.Add(_cards); left.Children.Add(_msg);
         var right = new StackPanel { Spacing = 10, Width = 330 };
+        // 1.387: Cài đặt máy (đã bỏ khỏi menu) chuyển vào đây — Máy này (tên kho, nơi lưu dữ liệu) + Khởi động cùng Windows
+        if (Admin || S.Session.Can("backup")) right.Children.Add(MayNayPanel.Build(this));
+        right.Children.Add(new Border { Classes = { "card" }, Child = BootSettings.Build(this, compact: true) });
         right.Children.Add(Legend());
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,Auto") };
         var sv = new ScrollViewer { Content = left, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
