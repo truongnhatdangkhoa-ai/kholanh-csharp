@@ -146,4 +146,11 @@ public class NhapSauKk389Tests
         Assert.Equal((0, 0), NhapSauKk.Merge(m, NhapSauKk.Doc(Kho07, 2026).Phieus, "f2.xlsx", "u"));   // nạp lại → không thêm
         NhapSauKk.Clear(m); Assert.Empty(NhapSauKk.Load(m).Phieus);
     }
+
+    [Theory]
+    [InlineData("05/12/2026", "2026-12-07", "2026-12-05")]
+    [InlineData("05/12", "2026-12-07", "2026-12-05")]
+    [InlineData("", "2026-12-07", "")]
+    [InlineData("abc", "2026-12-07", "")]
+    public void NgayIso_DocNgayNhapCuaDong(string raw, string near, string want) => Assert.Equal(want, NhapSauKk.NgayIso(raw, near));
 }

@@ -152,20 +152,47 @@ public static class NhapSauKk
         return o;
     }
 
+    /// <summary>1.393 (người dùng chốt 09/12/2026): mốc so sánh = cột «Ngày nhập» của các dòng trên trang kiểm kê, theo từng VỊ TRÍ
+    /// (không phải ngày lưu / ngày tạo trang; trước đây lấy ngày trang cuối của cả khu nên gợi ý sai). Vị trí có dòng kiểm kê → Ngày nhập lớn nhất ở vị trí đó;
+    /// vị trí chưa có dòng (ô trống lúc đếm) → lớn nhất của dãy; dãy chưa có → của khu. Dòng không có Ngày nhập thì bỏ qua.</summary>
+    public sealed class DemNgay
+    {
+        public readonly Dictionary<string, string> Vt = new(StringComparer.Ordinal), Day = new(StringComparer.Ordinal), Khu = new(StringComparer.Ordinal);
+        private static void Max(Dictionary<string, string> d, string k, string ng) { if (!d.TryGetValue(k, out var c) || string.CompareOrdinal(ng, c) > 0) d[k] = ng; }
+        public static DemNgay Of(IEnumerable<(string Vt, string Ngay)> lines)
+        {
+            var o = new DemNgay();
+            foreach (var (vt, ng) in lines)
+            {
+                if (Parse(vt) is not { Z: false } p || !PhatSinh.IsoOk(ng)) continue;
+                Max(o.Vt, p.Code, ng); Max(o.Day, $"{p.Kho}.{p.Khu}.{p.D}", ng); Max(o.Khu, p.Kho + "." + p.Khu, ng);
+            }
+            return o;
+        }
+        /// <summary>(ngày đếm, cấp: «vị trí» / «dãy» / «khu») của 1 vị trí; chưa đếm → ("", "").</summary>
+        public (string Ngay, string Cap) At(string kho, string khu, int d, string code)
+        {
+            if (Vt.TryGetValue(code, out var a)) return (a, "vị trí");
+            if (Day.TryGetValue($"{kho}.{khu}.{d}", out var b)) return (b, "dãy");
+            if (Khu.TryGetValue(kho + "." + khu, out var c)) return (c, "khu");
+            return ("", "");
+        }
+    }
+
     public const string GoiY = "goiy", Truoc = "truoc", Cung = "cung", ChuaKk = "chuakk", SauChot = "sauchot", ThieuNgay = "thieungay";
 
     /// <summary>1 dòng có thể thêm: hàng của 1 số lệnh tại 1 vị trí (gộp các dòng cùng mã).</summary>
     public sealed class Dong
     {
-        public string Code = "", Kho = "", Khu = "", Ma = "", Ten = "", So = "", Ngay = "", Loai = "", Dv = "kiện", State = "", KhuNgay = "";
+        public string Code = "", Kho = "", Khu = "", Ma = "", Ten = "", So = "", Ngay = "", Loai = "", Dv = "kiện", State = "", KhuNgay = "", DemCap = "khu";
         public int D, T, K; public double Sl, Tl; public bool Added;
         public string Key => KeyOf(So, Code, Ma);
         public bool Tick => State == GoiY && !Added;
         public string Why => State switch
         {
-            GoiY => $"khu đếm xong {Dm(KhuNgay)}, nhập sau",
-            Truoc => $"nhập trước ngày đếm khu ({Dm(KhuNgay)}): đã nằm trong số đếm",
-            Cung => $"cùng ngày đếm khu ({Dm(KhuNgay)}): xem lại",
+            GoiY => $"{DemCap} đã đếm hàng nhập đến {Dm(KhuNgay)}: hàng mới",
+            Truoc => $"{DemCap} đã đếm hàng nhập đến {Dm(KhuNgay)}: đã có trong số đếm",
+            Cung => $"{DemCap} đã đếm hàng nhập {Dm(KhuNgay)}, cùng ngày: xem lại",
             ChuaKk => "khu chưa kiểm kê",
             SauChot => "sau ngày chốt tồn",
             ThieuNgay => "phiếu không có ngày",
@@ -187,6 +214,12 @@ public static class NhapSauKk
     /// <summary>Dòng hàng nhập (theo Tồn theo vị trí) của các phiếu đã nạp, bỏ khu Z. <paramref name="added"/> = khóa dòng đã thêm vào trang kiểm kê.</summary>
     public static List<Dong> Ghep(IEnumerable<Pos> pos, IReadOnlyDictionary<string, Phieu> phieus, IReadOnlyDictionary<string, string> khuNgay, string chot, IReadOnlySet<string> added)
     {
+        var dn = new DemNgay(); foreach (var kv in khuNgay) dn.Khu[kv.Key] = kv.Value;
+        return Ghep(pos, phieus, dn, chot, added);
+    }
+    /// <summary>1.393: như trên, ngày đếm theo vị trí → dãy → khu (<see cref="DemNgay"/>).</summary>
+    public static List<Dong> Ghep(IEnumerable<Pos> pos, IReadOnlyDictionary<string, Phieu> phieus, DemNgay dem, string chot, IReadOnlySet<string> added)
+    {
         var o = new Dictionary<string, Dong>(StringComparer.Ordinal);
         foreach (var p in pos)
         {
@@ -197,11 +230,11 @@ public static class NhapSauKk
                 var key = KeyOf(so, p.Code, it.Ma);
                 if (!o.TryGetValue(key, out var d))
                 {
-                    var kn = khuNgay.GetValueOrDefault(p.Kho + "." + p.Khu, "");
+                    var (kn, cap) = dem.At(p.Kho, p.Khu, p.D, p.Code);
                     o[key] = d = new Dong
                     {
                         Code = p.Code, Kho = p.Kho, Khu = p.Khu, D = p.D, T = p.T, K = p.K, Ma = it.Ma, Ten = it.Ten, Tl = it.Tl, Dv = it.Dv, So = so, Ngay = ph.Ngay, Loai = ph.Loai,
-                        KhuNgay = kn, State = StateOf(ph.Ngay, kn, chot), Added = added.Contains(key),
+                        KhuNgay = kn, DemCap = cap.Length > 0 ? cap : "khu", State = StateOf(ph.Ngay, kn, chot), Added = added.Contains(key),
                     };
                 }
                 d.Sl += it.Sl; if (d.Tl == 0) d.Tl = it.Tl;
@@ -239,19 +272,29 @@ public static class NhapSauKk
         return o;
     }
 
-    /// <summary>Vị trí · ngày trang · mã · ghi chú của mọi dòng trên các trang kiểm kê (để tính ngày đếm xong từng khu + dòng đã thêm).</summary>
+    /// <summary>Vị trí · Ngày nhập của dòng (yyyy-MM-dd, "" nếu trống — 1.393, trước là ngày trang) · mã · ghi chú của mọi dòng trên các trang kiểm kê
+    /// (để tính mốc ngày theo vị trí + dòng đã thêm).</summary>
     public static List<(string Vt, string Ngay, string Ma, string Ghi)> KkRows(Entry.EntryService entry)
     {
         var o = new List<(string, string, string, string)>();
         foreach (var p in entry.Pages().Where(KiemKeService.IsKkPage))
         {
             var c = KiemKeCore.PageCols(p.Columns.Select(x => x.Header)); if (!c.TryGetValue("vt", out var vt)) continue;
-            int ma = c.GetValueOrDefault("ma", -1), gc = c.GetValueOrDefault("gc", -1);
-            var ngay = KiemKeCore.NgayOf(p.Name, p.CreatedAt);
+            int ma = c.GetValueOrDefault("ma", -1), gc = c.GetValueOrDefault("gc", -1), nd = NgayNhapCol(p.Columns.Select(x => x.Header));
+            var near = KiemKeCore.NgayOf(p.Name, p.CreatedAt);
             string At(string[] r, int i) => i >= 0 && i < r.Length ? r[i] ?? "" : "";
-            foreach (var r in entry.Load(p)) { var v = At(r, vt).Trim(); if (v.Length > 0) o.Add((v, ngay, At(r, ma).Trim(), At(r, gc))); }
+            foreach (var r in entry.Load(p)) { var v = At(r, vt).Trim(); if (v.Length > 0) o.Add((v, NgayIso(At(r, nd), near), At(r, ma).Trim(), At(r, gc))); }
         }
         return o;
+    }
+
+    /// <summary>Ô Ngày nhập (dd/MM/yyyy, dd/MM…) → yyyy-MM-dd; trống / sai → "". <paramref name="near"/> = ngày trang (đoán năm khi thiếu).</summary>
+    public static string NgayIso(string? raw, string near)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var y = PhatSinh.IsoOk(near) ? int.Parse(near[..4]) : DateTime.Today.Year;
+        var iso = PhatSinh.ParseNgay(raw, y, PhatSinh.IsoOk(near) ? near : null).Iso;
+        return PhatSinh.IsoOk(iso) ? iso : "";
     }
 
     /// <summary>Cột «Ngày nhập» của trang (không phải Ngày xuất), -1 = không có.</summary>

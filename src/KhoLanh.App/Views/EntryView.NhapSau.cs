@@ -64,6 +64,7 @@ public partial class EntryView
         private readonly EntryView _v; private readonly SoDoService _sd; private readonly List<(string Vt, string Ngay, string Ma, string Ghi)> _kk;
         private NhapSauKk.Kho _store; private readonly string _chot;
         private List<NhapSauKk.Dong> _rows = new();
+        private NhapSauKk.DemNgay _dem = new();
         private readonly Dictionary<string, bool> _tick = new(StringComparer.Ordinal);
         private readonly HashSet<string> _closed = new(StringComparer.Ordinal);
         private readonly ComboBox _kho = new() { MinWidth = 110 }, _khu = new() { MinWidth = 140 };
@@ -91,11 +92,15 @@ public partial class EntryView
         private void Rebuild()
         {
             var vtC = EntryRules.VtCol(_v.PageCols); var cot = SoDoChon.Cot.Of(_v.PageCols.Select(c => c.Header));
-            var cur = Enumerable.Range(0, _v._model.RowCount).Select(r => (Vt: _v._model.Get(r, vtC), Ma: cot.Ma >= 0 ? _v._model.Get(r, cot.Ma) : "", Ghi: cot.Ghi >= 0 ? _v._model.Get(r, cot.Ghi) : "")).Where(x => x.Vt.Trim().Length > 0).ToList();
             var curNgay = KiemKeCore.NgayOf(_v._page?.Name ?? "", _v._page?.CreatedAt ?? DateTime.Today.ToString("yyyy-MM-dd"));
-            var khu = NhapSauKk.KhuDates(_kk.Select(x => (x.Vt, x.Ngay)).Concat(cur.Select(x => (x.Vt, curNgay))));
+            var ndC = NhapSauKk.NgayNhapCol(_v.PageCols.Select(c => c.Header));
+            var cur = Enumerable.Range(0, _v._model.RowCount).Select(r => (Vt: _v._model.Get(r, vtC), Ma: cot.Ma >= 0 ? _v._model.Get(r, cot.Ma) : "", Ghi: cot.Ghi >= 0 ? _v._model.Get(r, cot.Ghi) : "",
+                Nd: ndC >= 0 ? NhapSauKk.NgayIso(_v._model.Get(r, ndC), curNgay) : "")).Where(x => x.Vt.Trim().Length > 0).ToList();
+            // mốc = Ngày nhập của dòng đã đếm; bỏ dòng do chính popup này thêm («nhập sau KK · …»)
+            static bool Dem(string ghi) => !(ghi ?? "").Contains(NhapSauKk.GhiTag, StringComparison.OrdinalIgnoreCase);
+            _dem = NhapSauKk.DemNgay.Of(_kk.Where(x => Dem(x.Ghi)).Select(x => (x.Vt, x.Ngay)).Concat(cur.Where(x => Dem(x.Ghi)).Select(x => (x.Vt, x.Nd))));
             var added = NhapSauKk.AddedOf(_kk.Select(x => (x.Vt, x.Ma, x.Ghi)).Concat(cur.Select(x => (x.Vt, x.Ma, x.Ghi))));
-            _rows = NhapSauKk.Ghep(_sd.B.Pos, _store.Phieus, khu, _chot, added);
+            _rows = NhapSauKk.Ghep(_sd.B.Pos, _store.Phieus, _dem, _chot, added);
             foreach (var d in _rows) if (!_tick.ContainsKey(d.Key)) _tick[d.Key] = d.Tick;
         }
 
@@ -148,7 +153,7 @@ public partial class EntryView
             _msgBox.Child = _msg;
             var sum = new DockPanel { Margin = new Thickness(0, 8, 0, 0) }; DockPanel.SetDock(_add, Dock.Right); sum.Children.Add(_add); sum.Children.Add(_tot);
             var close = new Button { Content = "Đóng", IsCancel = true };
-            var hint = new TextBlock { Text = "Esc: đóng · tích sẵn = gợi ý (khu đếm xong trước ngày nhập, không sau ngày chốt tồn; cùng ngày đếm khu thì «xem lại») · dòng đã thêm không thêm lần nữa · khu Z không hiện", Foreground = NMuted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            var hint = new TextBlock { Text = "Esc: đóng · tích sẵn = gợi ý (ngày nhập sau Ngày nhập lớn nhất đã đếm ở vị trí đó trên trang kiểm kê, không sau ngày chốt tồn; cùng ngày thì «xem lại»; vị trí chưa có dòng thì xét theo dãy, rồi khu) · dòng đã thêm không thêm lần nữa · khu Z không hiện", Foreground = NMuted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
             var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0) }; DockPanel.SetDock(close, Dock.Right); foot.Children.Add(close); foot.Children.Add(hint);
             var bottom = new StackPanel(); bottom.Children.Add(sum); bottom.Children.Add(_msgBox); bottom.Children.Add(foot);
             var body = new DockPanel(); DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom);
@@ -192,8 +197,10 @@ public partial class EntryView
             _khuList = new[] { "" }.Concat(khus).ToList();
             _khu.ItemsSource = _khuList.Select(k => (k.Length == 0 ? "Tất cả khu" : "Khu " + k) + $" ({Open(k)})").ToList(); _khu.SelectedIndex = _khuList.IndexOf(_khuSel);
             _loading = false;
-            var kn = _khuSel.Length == 0 ? "" : _rows.FirstOrDefault(d => d.Kho == _khoSel && d.Khu == _khuSel)?.KhuNgay ?? "";
-            _khuSt.Text = _khuSel.Length == 0 ? "" : kn.Length > 0 ? $"đã kiểm kê xong {NhapSauKk.Dm(kn)}" : "khu chưa kiểm kê: không tích sẵn";
+            var kds = _khuSel.Length == 0 ? new List<string>() : _dem.Vt.Where(kv => kv.Key.StartsWith(_khoSel + "." + _khuSel + ".", StringComparison.Ordinal)).Select(kv => kv.Value).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+            var kn = kds.LastOrDefault() ?? "";
+            _khuSt.Text = _khuSel.Length == 0 ? "" : kds.Count == 0 ? "khu chưa kiểm kê: không tích sẵn"
+                : $"đã kiểm kê · gợi ý so với Ngày nhập của từng vị trí trên trang kiểm kê (mới nhất {NhapSauKk.Dm(kn)})";
             _khuSt.Foreground = kn.Length > 0 ? NDoneText : NWarn;
             // ngày nhập (theo Kho / Khu đang xem)
             var bs = Base.ToList();
