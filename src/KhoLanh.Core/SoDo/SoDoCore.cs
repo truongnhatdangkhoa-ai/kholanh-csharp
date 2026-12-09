@@ -364,7 +364,7 @@ public static class SoDoCore
 
     // ------------------------------------------------------------------ phiếu kiểm kê / rà soát
 
-    public sealed class KkRow { public string Code = "", Ma = "", Ten = "", Lo = ""; public int T, K; public bool Known, First; public double Sl0, Tl; public double? Sl; }
+    public sealed class KkRow { public string Code = "", Ma = "", Ten = "", Lo = "", From = ""; public int T, K; public bool Known, First; public double Sl0, Tl; public double? Sl; }
     /// <summary>Các dòng của 1 DÃY (sắp theo tầng rồi khoang). Vị trí trống = 1 dòng trống.</summary>
     public static List<KkRow> KkRows(IEnumerable<Pos> pos, string kho, string khu, int d)
     {

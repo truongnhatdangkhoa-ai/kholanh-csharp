@@ -4119,6 +4119,62 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo380")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (sodo380): " + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.386: popup «Chọn vị trí trên sơ đồ» — nút «⚡ Chuyển vị trí nhanh»: SHOTS_ONLY=sodo386 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo386")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var bfk = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    void Press(Button b) => typeof(Button).GetMethod("OnClick", bfk)!.Invoke(b, null);
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[SODO386] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    main.Navigate("m9"); W(900);
+    var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    tc.SelectedIndex = KiemKeView.TNhap; W(600);
+    var ev = main.PageHost.GetVisualDescendants().OfType<EntryView>().First(e => e.IsEffectivelyVisible);
+    var g = ev.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+    var vt = KhoLanh.Core.Entry.EntryRules.VtCol(g.Model.Columns);
+    var cGc = g.Model.Columns.FindIndex(c => c.Header == "Ghi chú");
+    var r0 = g.Model.UsedRows(); g.Select(r0, Math.Max(0, vt));
+    var n0 = main.OwnedWindows.Count;
+    Press(ev.FindControl<Button>("SoDoButton")!); W(1500);
+    var dlg = main.OwnedWindows.Count > n0 ? main.OwnedWindows.Last() : null;
+    Check(dlg is not null, "popup sơ đồ hiện");
+    if (dlg is not null)
+    {
+        Button Mv() => dlg.GetVisualDescendants().OfType<Button>().First(b => b.Name == "SdMove");
+        Check(dlg.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "SdMove"), "popup có nút «⚡ Chuyển vị trí nhanh»");
+        // tìm dãy có đề xuất chuyển (nút có số)
+        var found = Mv().IsEnabled;
+        foreach (var kh in new[] { 0, 1, 2, 3 })
+        {
+            if (found) break;
+            var khu = dlg.GetVisualDescendants().OfType<ComboBox>().ElementAt(1);
+            if (kh >= khu.ItemCount) break;
+            if (kh > 0) { khu.SelectedIndex = kh; W(300); }
+            var days = dlg.GetVisualDescendants().OfType<WrapPanel>().SelectMany(w => w.Children.OfType<Button>()).Where(b => b.Content is string t && t.Length <= 3 && int.TryParse(t, out _)).ToList();
+            foreach (var d in days) { Press(d); W(150); if (Mv().IsEnabled) { found = true; break; } }
+        }
+        Check(found, "có dãy có đề xuất chuyển");
+        if (found)
+        {
+            W(200); Snap(dlg, "386a-popup-de-xuat-chuyen");
+            Press(Mv()); W(400);
+            Snap(dlg, "386b-popup-da-chuyen-nhanh");
+            var dst = dlg.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => (ToolTip.GetTip(b) as string ?? "").Contains("Đã chuyển tới từ"));
+            Check(dst is not null && !Mv().IsEnabled, "sau khi chuyển: có ô «Đã chuyển tới», nút chuyển mờ");
+            if (dst is not null)
+            {
+                var code = (ToolTip.GetTip(dst) as string ?? "").Split('\n')[0];
+                Press(dst); W(400);
+                var rows = Enumerable.Range(0, g.Model.RowCount).Where(r => g.Model.Get(r, vt) == code).ToList();
+                Check(rows.Count > 0 && cGc >= 0 && rows.Any(r => g.Model.Get(r, cGc).StartsWith("chuyển từ ")), $"bấm ô đích {code} → dòng có Ghi chú «{(rows.Count > 0 && cGc >= 0 ? g.Model.Get(rows[0], cGc) : "")}»");
+            }
+            Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Name == "SdUndo")); W(300);
+            Check(Mv().IsEnabled && !dlg.GetVisualDescendants().OfType<Button>().Any(b => (ToolTip.GetTip(b) as string ?? "").Contains("Đã chuyển tới từ")), "Hoàn tác → ô về theo sổ, nút chuyển bật lại");
+        }
+        dlg.Close(); W(300);
+    }
+    s.Lan.Dispose(); Console.WriteLine("Xong (sodo386): " + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.258: Sơ đồ kho bố cục mới — hàng chung cố định (Kho / Khu menu, không thẻ số) + Phiếu In theo tầng: SHOTS_ONLY=sodo258 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo258")
 {
