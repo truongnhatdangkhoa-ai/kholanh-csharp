@@ -41,7 +41,7 @@ public partial class MainWindow : Window
     /// <summary>Mục "users" chỉ Quản trị; các mục khác theo phân quyền tài khoản (mức Xem trở lên).</summary>
     private static bool Allowed(NavItem i) => i.Key is "users" ? App.Services.Session.CanManageAccounts   // 1.110: Quản trị hoặc quyền "Tạo / sửa tài khoản"
         : i.Key is "troly" ? Roles.IsAdmin(App.Services.Session.Role)
-        : i.Key is "dongbo" ? App.Services.Session.CurrentUser is not null   // 1.121: tab Máy chủ cho MỌI tài khoản (nội dung theo quyền)
+        : i.Key is "dongbo" or "capnhat" ? App.Services.Session.CurrentUser is not null   // 1.121 / 1.387: mọi tài khoản (nội dung theo quyền)
         : i.Key is "ketnoi" ? Roles.IsAdmin(App.Services.Session.Role) || App.Services.Session.Can("backup") || App.Services.Session.Can("phone")
         : App.Services.Session.Can(i.Key);
 
@@ -198,7 +198,8 @@ public partial class MainWindow : Window
                 // 1.105 (phương án A): Kết nối (mọi mã / Gmail / Google) · Đồng bộ & sao lưu (thay Dữ liệu & sao lưu + Đồng bộ điện thoại) · Cài đặt máy gọn
                 new NavItem("ketnoi", "Kết nối", () => new KetNoiView()),
                 new NavItem("dongbo", "Đồng bộ & sao lưu", () => new DongBoView()),
-                new NavItem("backup", "Cài đặt máy", () => new BackupView()),
+                // 1.387: bỏ «Cài đặt máy» (Máy này + Khởi động cùng Windows → Kết nối; khóa cũ "backup" mở Kết nối) · Cập nhật phần mềm thành menu riêng
+                new NavItem("capnhat", "Cập nhật phần mềm", () => new CapNhatView()),
                 new NavItem("audit", "Nhật ký thao tác", () => new AuditView()),
                 new NavItem("troly", "Trợ lý hệ thống", () => new TroLyView()),
                 new NavItem("m11", "Phiếu xuất hệ thống", () => new PxhtView()),   // 1.179: chuyển từ nhóm Chứng từ (đã bỏ)
@@ -285,7 +286,7 @@ public partial class MainWindow : Window
             _dmTimer.Tick += (_, _) => RefreshDmBadge(onlyIfChanged: true);
             Closed += (_, _) => _dmTimer.Stop();
         }
-        Navigate(_menu.SelectMany(m => m.items).FirstOrDefault(Allowed)?.Key ?? "backup");
+        Navigate(_menu.SelectMany(m => m.items).FirstOrDefault(Allowed)?.Key ?? "capnhat");
     }
 
     private readonly Avalonia.Threading.DispatcherTimer _lanTimer = new() { Interval = TimeSpan.FromSeconds(5) };
@@ -464,7 +465,7 @@ public partial class MainWindow : Window
         ["m4"] = "snow", ["m5"] = "calendar", ["m9"] = "check", ["m7ck"] = "chart", ["m3"] = "doc", ["m3dm"] = "tag", ["m24cc"] = "calendar", ["m10"] = "ok",
         ["m13"] = "truck", ["m12"] = "print", ["m11"] = "layers",
         ["m14"] = "cube", ["m15"] = "scan", ["m19"] = "folder", ["m21"] = "tool", ["m22"] = "compare", ["hengio"] = "history",
-        ["users"] = "users", ["backup"] = "gear", ["ketnoi"] = "network", ["dongbo"] = "cloud", ["audit"] = "history", ["troly"] = "assist",
+        ["users"] = "users", ["capnhat"] = "download", ["ketnoi"] = "network", ["dongbo"] = "cloud", ["audit"] = "history", ["troly"] = "assist",
     };
     /// <summary>Biểu tượng nhóm trên tầng 2 của menu.</summary>
     private static readonly Dictionary<string, string> GroupIcons = new()
@@ -571,6 +572,7 @@ public partial class MainWindow : Window
         // 1.121: 3 tab Máy chủ · Điện thoại · Sao lưu — "lan" / "drive" / "dulieu" → Máy chủ
         if (key is "lan" or "drive" or "saoluu" or "dcn" or "dulieu" or "phone") { page ??= new DongBoView(key); key = "dongbo"; }
         // 1.304: bỏ module Nhập liệu (người dùng: "có thể xóa module nhập liệu") — khóa cũ (lối tắt, ghim, Tìm nhanh) mở Kiểm kê › Nhập kiểm kê
+        if (key == "backup") key = "ketnoi";   // 1.387: Cài đặt máy gộp vào Kết nối — khóa cũ (lối tắt, ghim, Trợ lý) mở Kết nối
         var toNhap = key == "m6";
         if (toNhap) { key = "m9"; if (page is not KiemKeView) page = null; }
         var item = _menu.SelectMany(m => m.items).FirstOrDefault(i => i.Key == key);
@@ -824,7 +826,7 @@ public partial class MainWindow : Window
     internal static TimeSpan PreloadHold = TimeSpan.FromSeconds(5);
     internal const int PreloadMax = 2;   // 1.287: mỗi trang dựng trên luồng giao diện — chỉ 2 trang hay mở nhất
     private static readonly string[] PreloadDefaults = { "m9", "m13", "m1", "m7" };
-    private static readonly HashSet<string> PreloadSkip = new(StringComparer.Ordinal) { "lx", "users", "ketnoi", "dongbo", "backup", "audit", "troly", "hengio" };
+    private static readonly HashSet<string> PreloadSkip = new(StringComparer.Ordinal) { "lx", "users", "ketnoi", "dongbo", "capnhat", "audit", "troly", "hengio" };
     private DateTime _lastInput = DateTime.UtcNow;
     private bool _closedPre;
     /// <summary>Trang đã nạp sẵn (công cụ chụp kiểm tra).</summary>

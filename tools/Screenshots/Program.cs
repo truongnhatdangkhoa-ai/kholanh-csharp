@@ -569,7 +569,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "audit")
 {
     var aw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; aw.Show();
     var rep = new System.Text.StringBuilder();
-    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m7", "m3sk", "m1vtb", "m8", "m4", "m5", "m9", "m7ck", "m3", "m3dm", "m10", "m24cc", "m12", "m11", "m14", "m15", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "backup", "audit", "troly" };
+    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m7", "m3sk", "m1vtb", "m8", "m4", "m5", "m9", "m7ck", "m3", "m3dm", "m10", "m24cc", "m12", "m11", "m14", "m15", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "audit", "troly" };
     if (Environment.GetEnvironmentVariable("SMALL_KEYS") is { Length: > 0 } ak) keys = ak.Split(',');
     var seen = new HashSet<TabControl>();
     void Wait(int n) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
@@ -1605,7 +1605,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v249")
     var ok = true;
     void P(int n = 30) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     var zw = new MainWindow { Width = int.Parse(Environment.GetEnvironmentVariable("WIN_W") ?? "1366"), Height = int.Parse(Environment.GetEnvironmentVariable("WIN_H") ?? "768"), WindowState = WindowState.Normal }; zw.Show(); P();
-    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m3sk", "m8", "m4", "m5", "m9", "m3", "m3dm", "m12", "m11", "m14", "m15", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "backup", "troly" };
+    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m3sk", "m8", "m4", "m5", "m9", "m3", "m3dm", "m12", "m11", "m14", "m15", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "troly" };
     if (Environment.GetEnvironmentVariable("SMALL_KEYS") is { Length: > 0 } zk) keys = zk.Split(',');
     var scales = (Environment.GetEnvironmentVariable("ZOOMS") ?? "1,1.1,1.2,1.3").Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
     foreach (var sc in scales)
@@ -3105,11 +3105,31 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v205")
         Console.WriteLine($"[v205] khóa cũ \"{key}\" → {h}");
         if (h != tab) Bad($"khóa {key} mở {h}, cần {tab}");
     }
-    w.Navigate("backup"); Wait();
-    CheckUnderNav(w, "v205-cai-dat-may"); Snap(w, "v205-cai-dat-may");
+    w.Navigate("capnhat"); Wait();
+    CheckUnderNav(w, "v205-cap-nhat"); Snap(w, "v205-cap-nhat");
     if (navBad.Count > 0) ok = false;
     w.Close();
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v205) — ĐẠT: " : "Xong (v205) — CHƯA ĐẠT: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
+// 1.387: bỏ Cài đặt máy — Máy này + Khởi động cùng Windows ở Kết nối; Cập nhật phần mềm menu riêng. SHOTS_ONLY=v387 (1366×768); thoát mã 1 nếu sai.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v387")
+{
+    var ok = true; void Bad(string m) { ok = false; Console.WriteLine("[v387] SAI: " + m); }
+    void W(int n = 30) { for (var i = 0; i < n; i++) { Thread.Sleep(20); Pump(); } }
+    main.Width = 1366; main.Height = 768; W();
+    string Texts() => string.Join(" | ", main.PageHost.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? ""));
+    main.Navigate("ketnoi"); W(40);
+    if (main.PageHost.Content is not KetNoiView) Bad("không mở được Kết nối");
+    foreach (var t in new[] { "Máy này", "Tên kho", "Khởi động cùng Windows" }) if (!Texts().Contains(t)) Bad("Kết nối thiếu «" + t + "»");
+    CheckUnderNav(main, "v387-ket-noi"); Snap(main, "v387a-ket-noi-may-nay");
+    main.Navigate("lx"); W(10); main.Navigate("backup"); W(30);
+    if (main.PageHost.Content is not KetNoiView) Bad("khóa cũ backup không mở Kết nối");
+    main.Navigate("capnhat"); W(40);
+    if (main.PageHost.Content is not CapNhatView) Bad("không mở được Cập nhật phần mềm");
+    foreach (var t in new[] { "Đang dùng bản", "Cập nhật phần mềm" }) if (!Texts().Contains(t)) Bad("Cập nhật thiếu «" + t + "»");
+    if (Texts().Contains("Đã chuyển đi chỗ khác")) Bad("còn khối Đã chuyển đi chỗ khác");
+    CheckUnderNav(main, "v387-cap-nhat"); Snap(main, "v387b-cap-nhat");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v387) — ĐẠT: " : "Xong (v387) — CHƯA ĐẠT: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.139: Hẹn giờ tắt máy — SHOTS_ONLY=hg: trang ở 1366×768, trước / sau khi có hẹn giờ (chỉ ghi settings, KHÔNG gọi lệnh shutdown thật); thoát mã 1 nếu sai.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "hg")
@@ -3587,7 +3607,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chayan")
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "he")
 {
     // 1.68: "dulieu" = Dữ liệu & sao lưu (tab Đồng bộ: chỉ máy này / Drive dùng chung / LAN · tab Sao lưu: trên máy / Drive cá nhân Gmail)
-    foreach (var (k, n) in new[] { ("users", "he-tai-khoan"), ("backup", "he-cai-dat"), ("ketnoi", "he-ket-noi"), ("dongbo", "he-dong-bo"), ("lan", "he-mang-lan"), ("drive", "he-drive"), ("saoluu", "he-sao-luu"), ("dcn", "he-drive-ca-nhan"), ("phone", "he-dien-thoai"), ("audit", "he-nhat-ky"), ("troly", "he-tro-ly") })
+    foreach (var (k, n) in new[] { ("users", "he-tai-khoan"), ("capnhat", "he-cap-nhat"), ("ketnoi", "he-ket-noi"), ("dongbo", "he-dong-bo"), ("lan", "he-mang-lan"), ("drive", "he-drive"), ("saoluu", "he-sao-luu"), ("dcn", "he-drive-ca-nhan"), ("phone", "he-dien-thoai"), ("audit", "he-nhat-ky"), ("troly", "he-tro-ly") })
     {
         if (k == "troly")
         {
@@ -4353,7 +4373,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dm") { DmScene(); s.Lan
 main.Navigate("troly"); for (var i = 0; i < 130; i++) { Thread.Sleep(30); Pump(); }
 Snap(main, "16-tro-ly-he-thong");
 
-foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sao-luu"), ("lan", "15-mang-lan"), ("audit", "14-nhat-ky"), ("m3", "21-tong-hop"), ("m4", "22-ra-dong"), ("m5", "23-doi-chieu"), ("m6", "20-nhap-lieu"), ("m7", "24-vi-tri"), ("m8", "25-so-do-kho"), ("m9", "26-doi-chieu-kiem-ke"), ("m10", "27-khang-sinh"), ("m11", "28-phieu-xuat-he-thong"), ("m12", "29-in-chung-tu-kho"), ("m13", "30-phieu-xuat-kho"), ("m1", "40-ton-kho-an-an"), ("m2", "41-ton-kho-gui") })
+foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-cap-nhat"), ("lan", "15-mang-lan"), ("audit", "14-nhat-ky"), ("m3", "21-tong-hop"), ("m4", "22-ra-dong"), ("m5", "23-doi-chieu"), ("m6", "20-nhap-lieu"), ("m7", "24-vi-tri"), ("m8", "25-so-do-kho"), ("m9", "26-doi-chieu-kiem-ke"), ("m10", "27-khang-sinh"), ("m11", "28-phieu-xuat-he-thong"), ("m12", "29-in-chung-tu-kho"), ("m13", "30-phieu-xuat-kho"), ("m1", "40-ton-kho-an-an"), ("m2", "41-ton-kho-gui") })
 {
     // SHOTS_KEYS=m8,m13 → chỉ chụp các module đó (kiểm nhanh một màn hình)
     if (Environment.GetEnvironmentVariable("SHOTS_KEYS") is { Length: > 0 } onlyKeys && !onlyKeys.Split(',').Contains(key)) continue;
@@ -4376,7 +4396,7 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("backup", "13-sa
         Snap(main, "15b-mang-lan-theo-tai-khoan");
         foreach (var k in new[] { "acct_url", "acct_token", "acct_admin_key", "lan_plan" }) s.Settings.Set(k, "");
     }
-    if (key == "backup")
+    if (key == "capnhat")
     {
         main.Navigate("ketnoi"); for (var i = 0; i < 40; i++) { Thread.Sleep(30); Pump(); }
         Snap(main, "13b-ket-noi");

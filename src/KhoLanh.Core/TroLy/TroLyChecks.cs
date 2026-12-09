@@ -359,7 +359,7 @@ public static class TroLyChecks
 
     /// <summary>
     /// Kiểm tra cấu hình kết nối — mỗi lỗi là 1 phát hiện có nút «Mở trang sửa»: Tài khoản dùng chung trỏ nhầm Web App điện thoại (Nặng) / tải lỗi
-    /// (Cần xem) → Cài đặt máy; PC_TOKEN sai / đồng bộ điện thoại lỗi (Cần xem) → Đồng bộ điện thoại; Gmail lịch xuất mất kết nối (Cần xem) → Tổng quan;
+    /// (Cần xem) → Kết nối; PC_TOKEN sai / đồng bộ điện thoại lỗi (Cần xem) → Đồng bộ điện thoại; Gmail lịch xuất mất kết nối (Cần xem) → Tổng quan;
     /// máy chủ từ xa không nối được qua Internet (Nặng) → Đồng bộ &amp; sao lưu › Máy chủ. (1.121: bỏ kiểm tra thư mục Drive dùng chung.)
     /// </summary>
     public static List<Finding> CheckConfig(ConfigInfo? info)

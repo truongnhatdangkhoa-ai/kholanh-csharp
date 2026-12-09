@@ -115,7 +115,7 @@ public class TroLyMayTests : IDisposable
         _s.Settings.Set("lx_mail_email", "nguyenvana@gmail.com"); _s.Settings.Set("lx_mail_pass", Secret.Protect("matkhauungdung"));
         var f = Mk("ket-noi", "do", "Tài khoản dùng chung", "Tài khoản dùng chung tải lỗi",
             "Gọi " + url + "?token=" + token + " lỗi", new[] { "người gửi nguyenvana@gmail.com", "PC_TOKEN " + pc });
-        f.Go = "backup"; f.GoLabel = "Cài đặt máy";
+        f.Go = "ketnoi"; f.GoLabel = "Kết nối";
         var txt = TroLyReport.Build(new[] { f }, "1.102.0", Now0, false, _s.TroLy.ReportExtra(new[] { f }));
         Assert.DoesNotContain(token, txt);
         Assert.DoesNotContain(pc, txt);
@@ -126,7 +126,7 @@ public class TroLyMayTests : IDisposable
         Assert.Contains("Cài đặt liên quan", txt);
         Assert.Contains("Tài khoản dùng chung — mã truy cập: có", txt);
         Assert.Contains("có (…/exec)", txt);
-        Assert.Contains("Trang sửa trong app: Cài đặt máy", txt);
+        Assert.Contains("Trang sửa trong app: Kết nối", txt);
         // chữ ký cũ vẫn dùng được
         Assert.Contains("Tài khoản dùng chung tải lỗi", TroLyReport.Build(new[] { f }, "1.102.0", Now0));
     }
