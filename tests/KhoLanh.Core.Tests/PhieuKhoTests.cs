@@ -222,4 +222,44 @@ public class PhieuKhoTests : IDisposable
         Assert.Throws<BusinessException>(() => sv.ExportThongKe("2027-01", Path.Combine(_dir, "x.xlsx")));
         Assert.Throws<BusinessException>(() => sv.ExportThongKe("abc", Path.Combine(_dir, "x.xlsx")));
     }
+    [Fact]
+    public void LoaiXe_KhongCont_FormEmailExcel()
+    {
+        var p = Sample(); p.LoaiCont = "Xe"; p.Xe.Cont = ""; p.Xe.Booking = ""; p.Xe.SoXe = "63c.06463"; p.O40 = "XK 403";
+        Assert.True(IsXe(p));
+        Assert.DoesNotContain(XeFieldsOf(p), f => f.Key is "cont" or "booking");
+        Assert.Contains(XeFieldsOf(p), f => f.Label == "Nhiệt độ cài đặt xe");
+        Assert.Equal(7, XeFieldsOf(Sample()).Count);
+        var mail = EmailText(p);
+        Assert.Contains("\nXe : 63C.06463\n", mail);
+        Assert.DoesNotContain("Cont/Xe", mail);
+        Assert.Equal("Xe 63C.06463", ContHien(p));
+
+        var c = BuildPlan(p).Cells;
+        Assert.Equal("Phương tiện xuất hàng:", c["A12"]); Assert.Equal("X", c["C12"]); Assert.Equal(" Xe: 63C.06463", c["D12"]);
+        Assert.Equal("", c["F12"]); Assert.Equal(" Mã sau nhãn:", c["G12"]); Assert.Equal("XK 403", c["J12"]);
+        Assert.Equal("Xe : 63C.06463", Assert.IsType<Forced>(c["G9"]).V);   // không còn chữ «SỐ CONT:» do RIGHT(S5,11)
+        Assert.Equal("", c["S5"]); Assert.Equal("", c["S7"]);
+        Assert.StartsWith("- Xe đến: ", (string)c["I166"]!); Assert.Equal("- Nhiệt kế tự ghi trong xe:", c["B168"]);
+
+        var sv = new PhieuKhoService(() => _s.Lan, _s.Session, _s.Audit); sv.Load();
+        var path = Path.Combine(_dir, "xe.xlsm");
+        sv.Export(p, path);
+        using var z = ZipFile.OpenRead(path);
+        var xml = new StreamReader(z.GetEntry("xl/worksheets/sheet1.xml")!.Open()).ReadToEnd();
+        Assert.Contains("Phương tiện xuất hàng:", xml);
+        Assert.Contains("Xe : 63C.06463", xml);
+        Assert.DoesNotContain("Số cont:", xml);
+    }
+
+    [Fact]
+    public void LoaiCont_TrongSoCont_G9KhongLoi()
+    {
+        var p = Sample(); p.Xe.Cont = "";
+        var c = BuildPlan(p).Cells;
+        Assert.Equal("Cont/Xe :  / 51C-12345", Assert.IsType<Forced>(c["G9"]).V);
+        Assert.Equal("X", c["F12"]); Assert.False(c.ContainsKey("A12"));
+        Assert.False(BuildPlan(Sample()).Cells.ContainsKey("G9"));   // có số cont: giữ công thức của mẫu
+        Assert.Contains("Cont/Xe : MSKU1234567 / 51C-12345", EmailText(Sample()));
+    }
 }

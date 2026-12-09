@@ -127,6 +127,22 @@ public static class PhieuKhoCore
         ("nhietDo", "S8", "Nhiệt độ cài đặt cont: ", "Nhiệt độ cài đặt cont"),
     };
 
+    /// <summary>1.384: phiếu xuất bằng XE (không có cont) — Loại cont = "Xe".</summary>
+    public static bool IsXe(Phieu p) => string.Equals(p.LoaiCont.Trim(), "Xe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Mục thông tin xe dùng cho phiếu: loại Xe bỏ Số cont + Số booking (chỉ của cont / hãng tàu), nhãn nhiệt độ thành «Nhiệt độ cài đặt xe».</summary>
+    public static List<(string Key, string Cell, string Pre, string Label)> XeFieldsOf(Phieu p) => !IsXe(p)
+        ? XeFields.ToList()
+        : XeFields.Where(f => f.Key is not ("cont" or "booking")).Select(f => f.Key == "nhietDo" ? (f.Key, f.Cell, "Nhiệt độ cài đặt xe: ", "Nhiệt độ cài đặt xe") : f).ToList();
+
+    /// <summary>Dòng «Cont/Xe» (email + ô G9 mẫu Excel): loại Xe → "Xe : 63C06463"; cont → "Cont/Xe : CONT / XE".</summary>
+    public static string ContXeLine(Phieu p) => IsXe(p)
+        ? "Xe : " + p.Xe.SoXe.Trim().ToUpperInvariant()
+        : "Cont/Xe : " + p.Xe.Cont.Trim().ToUpperInvariant() + " / " + p.Xe.SoXe.Trim().ToUpperInvariant();
+
+    /// <summary>Cột «Số cont» của danh sách phiếu: loại Xe hiện "Xe 63C06463".</summary>
+    public static string ContHien(Phieu p) => IsXe(p) ? "Xe " + p.Xe.SoXe.Trim().ToUpperInvariant() : p.Xe.Cont;
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.Never,
@@ -455,7 +471,7 @@ public static class PhieuKhoCore
         L.Add("Dear Anh Chị,");
         L.Add("BP Kho An An gửi List xuất hàng ngày " + Dm(p.Ngay) + " " + LyDoOf(p) + (p.Kho == "An An" || p.Kho.Length == 0 ? " - An An sản xuất " : ""));
         L.Add("Người nhận hàng : " + x.TaiXe + " ( " + x.Sdt + " ) ");
-        L.Add("Cont/Xe : " + x.Cont.ToUpperInvariant() + " / " + x.SoXe.ToUpperInvariant());
+        L.Add(ContXeLine(p));
         L.Add("Seal : " + x.Seal);
         L.Add("");
         var n = 0;
@@ -553,10 +569,19 @@ public static class PhieuKhoCore
         var nx = NgayXuat(p); var ld = LyDoLines(p);
         c["G7"] = nx.Text; c["G8"] = "Số : " + p.SoPhieu; c["A9"] = "Lý do xuất : " + ld.Head; c["A10"] = ld.Lsx;
         c["A11"] = "Theo hợp đồng số : " + p.HopDong; c["G11"] = "Kiểu xuất : " + p.KieuXuat;
-        c["C12"] = p.LoaiCont == "20RF" ? "X" : ""; c["F12"] = p.LoaiCont == "40RF" ? "X" : ""; c["J12"] = p.O40;
+        var xe = IsXe(p);
+        if (xe)
+        {   // 1.384: xuất bằng xe — dòng 12 thành «Phương tiện xuất hàng: X Xe: <số xe>», không có 20RF / 40RF
+            c["A12"] = "Phương tiện xuất hàng:"; c["C12"] = "X"; c["D12"] = " Xe: " + p.Xe.SoXe.Trim().ToUpperInvariant();
+            c["F12"] = ""; c["G12"] = " Mã sau nhãn:"; c["J12"] = p.O40;
+        }
+        else { c["C12"] = p.LoaiCont == "20RF" ? "X" : ""; c["F12"] = p.LoaiCont == "40RF" ? "X" : ""; c["J12"] = p.O40; }
         c["N1"] = new Forced(nx.Serial);
         c["S1"] = "Thông tin xe:";
         foreach (var (k, cell, pre, _) in XeFields) c[cell] = pre + p.Xe.Get(k);
+        if (xe) { c["S5"] = ""; c["S7"] = ""; c["S8"] = "Nhiệt độ cài đặt xe: " + p.Xe.NhietDo; }
+        // ô G9 của mẫu = RIGHT(S5,11): trống số cont thì ra chữ «SỐ CONT:» — ghi thẳng giá trị đúng khi là Xe hoặc chưa có số cont
+        if (xe || p.Xe.Cont.Trim().Length == 0) c["G9"] = new Forced(ContXeLine(p));
         var used = p.Mh.Where(UsedBlock).ToList();
         for (var bi = 0; bi < lay.Blocks.Length; bi++)
         {
@@ -582,7 +607,9 @@ public static class PhieuKhoCore
         c["C" + (b0 + 4)] = "Bắt đầu xuất: " + g.NdBatDau; c["F" + (b0 + 4)] = "Khi rời nhà máy:   " + g.NdRoi;
         c["C" + (b0 + 6)] = g.Sole == "co" ? "X" : ""; c["F" + (b0 + 6)] = g.Sole == "khong" ? "X" : "";
         c["C" + (b0 + 8)] = g.NhietKe == "co" ? "X" : ""; c["F" + (b0 + 8)] = g.NhietKe == "khong" ? "X" : "";
-        c["C" + (b0 + 12)] = g.MaNhietKe; c["I" + (b0 + 6)] = "- Cont đến: " + g.ContDen; c["I" + (b0 + 8)] = "- Cont đi: " + g.ContDi; c["I" + (b0 + 12)] = "- Cửa XH: " + g.CuaXH;
+        var ct = xe ? "Xe" : "Cont";
+        c["C" + (b0 + 12)] = g.MaNhietKe; c["I" + (b0 + 6)] = "- " + ct + " đến: " + g.ContDen; c["I" + (b0 + 8)] = "- " + ct + " đi: " + g.ContDi; c["I" + (b0 + 12)] = "- Cửa XH: " + g.CuaXH;
+        if (xe) { c["B" + (b0 + 4)] = "- Nhiệt độ xe:"; c["B" + (b0 + 8)] = "- Nhiệt kế tự ghi trong xe:"; }
         c["N" + (b0 + 3)] = "- Người báo: " + g.NguoiBao;
         var hasTP = used.Any(m => SideOf(m) == "TP");   // cột TP (H) bị ẩn sẵn trong mẫu; có hàng Thuận Phước thì hiện
         var o = new FillOptions
