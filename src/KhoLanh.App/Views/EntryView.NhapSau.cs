@@ -126,7 +126,10 @@ public partial class EntryView
             clear.Click += async (_, _) => await ClearFiles();
             _kho.SelectionChanged += (_, e) => { if (_loading || !ReferenceEquals(e.Source, _kho) || _kho.SelectedItem is not string k) return; Avalonia.Threading.Dispatcher.UIThread.Post(() => { _khoSel = Khos.FirstOrDefault(x => KhoLabel(x) == k) ?? _khoSel; _khuSel = ""; Render(); }); };
             _khu.SelectionChanged += (_, e) => { if (_loading || !ReferenceEquals(e.Source, _khu) || _khu.SelectedIndex < 0 || _khu.SelectedIndex >= _khuList.Count) return; var k = _khuList[_khu.SelectedIndex]; Avalonia.Threading.Dispatcher.UIThread.Post(() => { _khuSel = k; Render(); }); };
-            _q.TextChanged += (_, _) => { if (!_loading) Render(); };
+            // 1.393: gõ tìm → chờ 250 ms ngừng gõ mới dựng lại danh sách (trước: dựng lại cả danh sách mỗi phím)
+            var qTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            qTimer.Tick += (_, _) => { qTimer.Stop(); Render(); };
+            _q.TextChanged += (_, _) => { if (_loading) return; qTimer.Stop(); qTimer.Start(); };
             _onlyG.IsCheckedChanged += (_, _) => { if (!_loading) Render(); };
             var openAll = new Button { Content = "Mở hết nhóm", Classes = { "ghost" } }; var closeAll = new Button { Content = "Thu gọn hết", Classes = { "ghost" } };
             openAll.Click += (_, _) => { _closed.Clear(); Render(); };
@@ -216,6 +219,7 @@ public partial class EntryView
         }
 
         private const string RowCols = "28,130,*,100,62,72,80,230";
+        private const int PageRows = 150;
         private const string RowColsLoai = "28,130,*,100,110,62,72,80,230";
 
         private void RenderGroups()
@@ -275,7 +279,14 @@ public partial class EntryView
                 var hs = new List<string> { "", "Vị trí", "Mã hàng", "Số lệnh" }; if (_by != "loai") hs.Add("Loại"); hs.AddRange(new[] { "Ngày nhập", "Số lượng", "Net(kg)", "Gợi ý" });
                 for (var i = 0; i < hs.Count; i++) { var t = new TextBlock { Text = hs[i], FontSize = 12, Foreground = NMuted, FontWeight = FontWeight.SemiBold, HorizontalAlignment = hs[i] is "Số lượng" or "Net(kg)" ? HorizontalAlignment.Right : HorizontalAlignment.Left, Margin = new Thickness(4, 0) }; Grid.SetColumn(t, i); hd.Children.Add(t); }
                 rowsPanel.Children.Add(hd);
-                foreach (var d in gr)
+                AddRowsUi(0);
+            }
+            // 1.393: nhóm lớn chỉ dựng trước PageRows dòng (mỗi dòng ~10 control) + nút «Hiện thêm» — tích cả nhóm vẫn tính đủ mọi dòng
+            void AddRowsUi(int from)
+            {
+                var cols = _by == "loai" ? RowCols : RowColsLoai;
+                var to = Math.Min(gr.Count, from + PageRows);
+                foreach (var d in gr.Skip(from).Take(to - from))
                 {
                     var g = new Grid { ColumnDefinitions = new ColumnDefinitions(cols) };
                     var cb = new CheckBox { Name = "nsRow", IsChecked = Ticked(d), IsEnabled = !d.Added, VerticalAlignment = VerticalAlignment.Center, Tag = d.Key };
@@ -294,6 +305,12 @@ public partial class EntryView
                         Grid.SetColumn(t, i + 1); g.Children.Add(t);
                     }
                     rowsPanel.Children.Add(new Border { Background = d.Added ? NDone : Brushes.Transparent, BorderBrush = NLine, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(10, 4), Child = g });
+                }
+                if (to < gr.Count)
+                {
+                    var more = new Button { Content = $"Hiện thêm {Math.Min(PageRows, gr.Count - to)} dòng (còn {gr.Count - to})", Classes = { "ghost" }, Margin = new Thickness(10, 4) };
+                    more.Click += (_, _) => { rowsPanel.Children.Remove(more); AddRowsUi(to); Sync(); };
+                    rowsPanel.Children.Add(more);
                 }
             }
             if (!isClosed) Fill();
