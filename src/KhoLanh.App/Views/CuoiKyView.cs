@@ -17,7 +17,7 @@ namespace KhoLanh.App.Views;
 /// Tồn kho = Tồn An An + Tồn kho gửi; Chênh lệch = Tồn kho − Kế toán. Mỗi mã lệch có nguyên nhân (xác định / nghi ngờ + độ tin cậy),
 /// gợi ý mã nhầm, chứng từ nghi ngờ; người dùng xác nhận, sửa mã / điều chỉnh, hoàn tác. Dữ liệu dùng chung database "so-lieu-cuoi-ky".
 /// </summary>
-public sealed class CuoiKyView : UserControl, IPage
+public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Số liệu cuối kỳ";
     public string Subtitle => "Đối chiếu tồn cuối kỳ kho (An An + Kho gửi) với kế toán theo mã, kg — tìm nguyên nhân lệch, gợi ý mã nhầm, chứng từ nghi ngờ.";

@@ -874,6 +874,57 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "perf")
         }
     s.Lan.Dispose(); Console.WriteLine("Xong (perf)"); return;
 }
+// 1.388: SHOTS_ONLY=giu-trang — chuyển module rồi quay lại: dữ liệu trang đọc đã đổi (máy khác / chính trang vừa lưu) vẫn DÙNG LẠI trang
+// (đọc lại tại chỗ) → giữ tab con, ô tìm; trang công cụ không đọc database giữ nguyên khi dữ liệu đổi. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giu-trang")
+{
+    var ok = true;
+    void Fail(string m) { ok = false; Console.WriteLine("[GIU-TRANG] HỎNG: " + m); }
+    void J() { Dispatcher.UIThread.RunJobs(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); Dispatcher.UIThread.RunJobs(); }
+    void Wait(int ms) { var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < ms) { Thread.Sleep(20); J(); } }
+    var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "giutrang-" + Guid.NewGuid().ToString("N")[..6]); Directory.CreateDirectory(tmp);
+    var fp = System.IO.Path.Combine(tmp, "Ton theo vi tri 21.11.xlsx");
+    using (var wbk = new ClosedXML.Excel.XLWorkbook())
+    {
+        var ws = wbk.AddWorksheet("Sheet1"); var hV = new[] { "Mã hàng", "Tên hàng", "Lô (Batch)", "Vị trí", "SL Tồn", "T.Lượng" };
+        for (var c = 0; c < hV.Length; c++) ws.Cell(1, c + 1).Value = hV[c];
+        for (var i = 0; i < 40; i++) { ws.Cell(i + 2, 1).Value = $"VRHLBTNXECR00{1000 + i}IME1"; ws.Cell(i + 2, 2).Value = "Tôm thẻ " + i; ws.Cell(i + 2, 3).Value = "01.05.26 L" + i; ws.Cell(i + 2, 4).Value = $"TG1.A.{i % 30 + 1:00}.1.1"; ws.Cell(i + 2, 5).Value = 5 + i; ws.Cell(i + 2, 6).Value = 10; }
+        wbk.SaveAs(fp);
+    }
+    var vf = s.ViTri.ReadFile(fp); vf.Sha = "giu-1"; s.ViTri.Import(vf);
+    KhoLanh.App.MainWindow.CacheEnabled = true;
+    KhoLanh.App.MainWindow.DepWindow = TimeSpan.FromMilliseconds(500);
+    main.ClearPageCache(); main.Navigate("lx"); Wait(500);
+    foreach (var k in new[] { "m7", "m9", "m13" })
+    {
+        main.Navigate(k); Wait(1500);
+        var page = main.PageHost.Content as Control;
+        var tabs = page?.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => t.ItemCount > 1);
+        var tabIdx = tabs is null ? -1 : tabs.ItemCount - 1;
+        if (tabs is not null) { tabs.SelectedIndex = tabIdx; Wait(600); }
+        var box = page?.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.IsEffectivelyVisible && t.IsEnabled && !t.IsReadOnly && (t.Watermark ?? "").Contains("Tìm", StringComparison.OrdinalIgnoreCase));   // ô tìm / lọc
+        if (box is not null) { box.Text = "giu-tim-" + k; Wait(300); }
+        main.Navigate("lx"); Wait(400);
+        vf.Sha = "giu-" + k + DateTime.Now.Ticks; s.ViTri.Import(vf); Wait(300);
+        main.Navigate(k); Wait(1500);
+        var same = ReferenceEquals(main.PageHost.Content, page);
+        Console.WriteLine($"[GIU-TRANG] {k}: cùng trang = {same} · dùng lại = {main.LastShowReused} · đọc lại tại chỗ = {main.LastShowReloaded} · tab {tabs?.SelectedIndex}/{tabIdx} · ô tìm «{box?.Text}»");
+        if (!same) Fail($"{k}: quay lại bị dựng trang mới (mất thao tác đang làm)");
+        if (tabs is not null && tabs.SelectedIndex != tabIdx) Fail($"{k}: mất tab con đang chọn");
+        if (box is not null && box.Text != "giu-tim-" + k) Fail($"{k}: mất chữ đang gõ");
+    }
+    // Trang công cụ không đọc database module: dữ liệu đổi vẫn giữ nguyên trang
+    main.Navigate("m21"); Wait(1200);
+    var tool = main.PageHost.Content;
+    main.Navigate("lx"); Wait(300);
+    vf.Sha = "giu-tool"; s.ViTri.Import(vf); Wait(300);
+    main.Navigate("m21"); Wait(500);
+    Console.WriteLine($"[GIU-TRANG] m21: cùng trang = {ReferenceEquals(main.PageHost.Content, tool)}");
+    if (!ReferenceEquals(main.PageHost.Content, tool)) Fail("m21: trang công cụ bị dựng lại khi dữ liệu kho đổi");
+    Console.WriteLine(ok ? "[GIU-TRANG] ĐẠT" : "[GIU-TRANG] HỎNG");
+    if (!ok) Environment.ExitCode = 1;
+    s.Lan.Dispose(); return;
+}
 // 1.181: SHOTS_ONLY=napsan — nạp sẵn trang lúc rảnh: dữ liệu lớn (NAPSAN_ROWS, mặc định 8000) rồi so mở Tồn kho An An / Tồn theo vị trí
 // lần đầu KHÔNG nạp sẵn với CÓ nạp sẵn (trang đã nạp phải được dùng lại, có dữ liệu, nhanh hơn); vòng nạp sẵn tự chọn trang hay mở;
 // dữ liệu đổi sau khi nạp sẵn → dựng lại. Thoát mã 1 nếu hỏng.

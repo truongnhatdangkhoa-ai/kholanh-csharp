@@ -16,7 +16,7 @@ namespace KhoLanh.App.Views;
 /// Bảng tồn (bỏ dòng SL = 0, tìm chung + lọc), gõ SL xuất ngay trên lưới → "Tạo phiếu xuất" (lưu và trừ ngay cột SL);
 /// danh sách phiếu (PC / điện thoại): hủy trừ / trừ lại / xóa. Dữ liệu dùng chung database "ton-kho-an-an" (ViTriBot*).
 /// </summary>
-public sealed class VtbView : UserControl, IPage
+public sealed class VtbView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Vị Trí Bột";
     public string Subtitle => "Tồn bột / sốt theo vị trí (đưa lên từ NXT Bột/Sốt) — lập phiếu xuất trừ tồn, hủy trừ / trừ lại / xóa phiếu PC và điện thoại.";

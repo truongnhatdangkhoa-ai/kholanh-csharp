@@ -16,7 +16,7 @@ namespace KhoLanh.App.Views;
 /// Module Tồn kho An An viết lại bằng C# (thay bản WebView2) — cùng nghiệp vụ, cùng số liệu, dùng chung database "ton-kho-an-an" với app cũ.
 /// Tab: Load Data · Phân Loại (8 bảng + điều kiện lọc) · Báo Cáo · Theo Dõi Tồn · Đặc Tính · Tổng Hợp (Xuất Hàng, Báo cáo ngoài sổ sách).
 /// </summary>
-public sealed class AnAnView : UserControl, IPage
+public sealed class AnAnView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Tồn kho An An";
     public string Subtitle => "Nạp file tồn gốc, phân loại 8 nhóm, báo cáo Tổng Tồn / HLSO, theo dõi tồn, đặc tính, phiếu xuất — dùng chung dữ liệu với app cũ.";

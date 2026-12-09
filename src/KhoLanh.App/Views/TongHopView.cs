@@ -15,7 +15,7 @@ using KhoLanh.Core.TongHop;
 namespace KhoLanh.App.Views;
 
 /// <summary>Module Tổng hợp (C#): Mã hóa sản phẩm, Danh sách mã hàng, Dữ liệu tổng hợp (Bảng 1 / Bảng 2), Ánh xạ tên hàng.</summary>
-public sealed class TongHopView : UserControl, IPage
+public sealed class TongHopView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Tổng hợp";
     public string Subtitle => "Mã hóa sản phẩm 21 ký tự, danh sách mã hàng, gộp dữ liệu theo Tên sản phẩm + Size, ánh xạ tên hàng.";

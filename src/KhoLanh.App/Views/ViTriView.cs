@@ -17,7 +17,7 @@ namespace KhoLanh.App.Views;
 /// Module Tồn kho theo vị trí (C#, nghiệp vụ theo "Tồn Vị Trí An An" của app cũ — không dùng WebView2; dùng chung dữ liệu với app cũ).
 /// Giao diện mới: lưới tồn có cột "SL xuất" gõ / dán thẳng ("x" = lấy hết), khung "Phiếu đang soạn" bên phải luôn thấy trước khi lưu.
 /// </summary>
-public sealed partial class ViTriView : UserControl, IPage
+public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Tồn kho theo vị trí";
     public string Subtitle => "Lập phiếu xuất: chọn hàng từ tồn theo ô vị trí, sửa SL ngay trên phiếu (trừ tồn khi lưu), gộp theo Size, lưu trữ theo ngày — dùng chung dữ liệu với app cũ.";

@@ -18,7 +18,7 @@ using KhoLanh.Core.TongHop;
 namespace KhoLanh.App.Views;
 
 /// <summary>Module Báo cáo rã đông (C#): nạp file báo cáo kho → Bảng 2 gộp theo Ngày + Tên sản phẩm + Size (sửa tay được) → Bảng 3 lưu theo ngày → Excel năm / ảnh ngày.</summary>
-public sealed class RaDongView : UserControl, IPage
+public sealed class RaDongView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Báo cáo rã đông";
     public string Subtitle => "Nạp file Nhập xuất trong ngày, gộp theo Ngày + Tên sản phẩm + Size, lưu số liệu theo ngày, xuất Excel năm và ảnh từng ngày.";

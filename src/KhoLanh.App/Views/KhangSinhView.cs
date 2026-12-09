@@ -18,7 +18,7 @@ namespace KhoLanh.App.Views;
 /// Nhập theo lô trên lưới, Nhập từ Excel (mỗi sheet = 1 ngày), Nạp PDF phiếu kết quả (lần 1 / kiểm lại, đối soát 2 cách đọc),
 /// Quy định kháng sinh sửa trên lưới.
 /// </summary>
-public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved
+public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved, IReloadOnShow
 {
     public string Title => "Kết quả kháng sinh";
     public string Subtitle => "Kết quả kiểm kháng sinh theo lô (lần 1 và kiểm lại), tra cứu Đạt / Không đạt theo thị trường, nhập theo lô hoặc từ Excel, quy định kháng sinh.";

@@ -18,7 +18,7 @@ namespace KhoLanh.App.Views;
 /// Module Đối chiếu kiểm kê (C#, nghiệp vụ theo "Số liệu kiểm kê" của app cũ — không dùng WebView2).
 /// Số liệu kiểm kê = các trang Nhập liệu (mẫu Kiểm kê); đối chiếu với Tồn kho An An theo mã, với Kế toán theo kg, với Tồn theo vị trí trên sơ đồ; lệnh đếm; chốt kỳ.
 /// </summary>
-public sealed partial class KiemKeView : UserControl, IPage, IUnsaved
+public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOnShow
 {
     public string Title => "Kiểm kê";
     public string Subtitle => "1.302: nhập số liệu kiểm kê (từng trang) · số liệu tổng hợp ↔ Tồn kho An An, Kế toán (+ Tồn kho gửi) — nguồn số liệu nạp riêng ở tab Nguồn dữ liệu; gợi ý nguyên nhân lệch, chốt kỳ kiểm kê.";

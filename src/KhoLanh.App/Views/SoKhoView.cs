@@ -17,7 +17,7 @@ namespace KhoLanh.App.Views;
 /// (Vị trí · Mã hàng · Size · Hạn dùng · Ngày nhập), xuất không chỉ định lô thì trừ FIFO. Tab: Phiếu nhập · Phiếu xuất · Chuyển vị trí ·
 /// Tồn kho (theo mã / vị trí / lô, NXT trong kỳ, sắp hết hạn, tồn âm, chốt tồn) · Kiểm kê · Định mức · Sổ cái & lịch sử (hoàn tác) · Cấu hình.
 /// </summary>
-public sealed class SoKhoView : UserControl, IPage
+public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "NXT Bột/Sốt";
     public string Subtitle => "Sổ kho bột / sốt theo lô (vị trí · mã · size · hạn dùng · ngày nhập) — xuất không chỉ định lô thì trừ FIFO. Dùng chung dữ liệu với app cũ.";
