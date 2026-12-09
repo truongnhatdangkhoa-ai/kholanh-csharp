@@ -173,7 +173,7 @@ public partial class MainWindow : Window
             {
                 new NavItem("m1", "Tồn kho An An", () => new AnAnView()),
                 new NavItem("m2", "Tồn kho gửi", () => new GuiView()),
-                new NavItem("m7", "Tồn kho theo vị trí", () => new ViTriView()),
+                new NavItem("m7", "Tồn vị trí", () => new ViTriView()),
                 new NavItem("m3sk", "NXT Bột/Sốt", () => new SoKhoView()),
                 new NavItem("m1vtb", "Vị Trí Bột", () => new VtbView()),
                 new NavItem("m8", "Sơ đồ kho", () => new SoDoView()),
@@ -626,7 +626,7 @@ public partial class MainWindow : Window
         else PageHost.Content = page;
         if (toNhap && page is KiemKeView kvn) kvn.ShowNhap();
         // 1.62: bỏ dòng mô tả cạnh tiêu đề ở mọi module (gọn) — mô tả chuyển vào nút ⓘ Hướng dẫn
-        if (page is IPage p) { PageTitle.Text = _layout.Labels.TryGetValue(key, out var customTitle) ? customTitle : p.Title; PageSubtitle.Text = ""; }   // 1.344: tên module do người dùng đặt
+        if (page is IPage p) { PageTitle.Text = _layout.Labels.TryGetValue(key, out var customTitle) && !(key == "m7" && customTitle == "Tồn kho theo vị trí") ? customTitle : p.Title; PageSubtitle.Text = ""; }   // 1.344: tên module do người dùng đặt
         foreach (var b in _buttons.Values) b.Classes.Remove("active");
         if (_buttons.TryGetValue(key, out var act)) act.Classes.Add("active");
         foreach (var (k, mi) in _menuItems) mi.Classes.Set("current", k == key);
@@ -699,7 +699,7 @@ public partial class MainWindow : Window
     private void TitleOnly()
     {
         PageSep.IsVisible = false;
-        PageHost.Margin = new Thickness(12, 42, 12, 8);
+        PageHost.Margin = new Thickness(12, 36, 12, 8);
         InvalidateVisual();
     }
 

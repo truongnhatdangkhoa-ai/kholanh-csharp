@@ -130,13 +130,13 @@
   <Style Selector="Button.navtab">
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Foreground" Value="{DynamicResource NavFg}"/>
-    <Setter Property="Padding" Value="11,0"/>
-    <Setter Property="Height" Value="43"/>
-    <Setter Property="MinHeight" Value="43"/>
+    <Setter Property="Padding" Value="9,0"/>
+    <Setter Property="Height" Value="35"/>
+    <Setter Property="MinHeight" Value="35"/>
     <Setter Property="CornerRadius" Value="0"/>
-    <Setter Property="BorderThickness" Value="0,0,0,3"/>
+    <Setter Property="BorderThickness" Value="0,0,0,2"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
-    <Setter Property="FontSize" Value="13.5"/>
+    <Setter Property="FontSize" Value="12.5"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
   </Style>
@@ -182,8 +182,8 @@
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
   </Style>
   <Style Selector="MenuItem.navitem">
-    <Setter Property="FontSize" Value="13.5"/>
-    <Setter Property="MinHeight" Value="34"/>
+    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="MinHeight" Value="30"/>
   </Style>
   <Style Selector="MenuItem.navitem.current">
     <Setter Property="FontWeight" Value="SemiBold"/>
@@ -228,9 +228,9 @@
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="Foreground" Value="{DynamicResource NavFg}"/>
-    <Setter Property="Padding" Value="8,4"/>
+    <Setter Property="Padding" Value="7,3"/>
     <Setter Property="CornerRadius" Value="7"/>
-    <Setter Property="FontSize" Value="13.5"/>
+    <Setter Property="FontSize" Value="12.5"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style Selector="Button.topnav:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -289,25 +289,25 @@
   </Style>
   <!-- 1.83: tab cấp 1 của trang nằm chung hàng tên trang (36px, MainWindow.AlignPageTabs) -->
   <Style Selector="TabControl.pagetabs > TabItem">
-    <Setter Property="MinHeight" Value="36"/>
-    <Setter Property="Height" Value="36"/>
-    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="FontSize" Value="12"/>
     <Setter Property="Padding" Value="2,0"/>
-    <Setter Property="Margin" Value="0,0,18,0"/>
+    <Setter Property="Margin" Value="0,0,14,0"/>
   </Style>
   <Style Selector="TabControl.pagetabs /template/ ContentPresenter#PART_SelectedContentHost">
-    <Setter Property="Margin" Value="0,8,0,0"/>
+    <Setter Property="Margin" Value="0,6,0,0"/>
   </Style>
   <Style Selector="TabControl.pagetabs > TabItem:selected /template/ Border#PART_SelectedPipe">
     <Setter Property="Margin" Value="0"/>
   </Style>
   <!-- 1.84 mẫu chuẩn: tab cấp 2 trở xuống (TabControl lồng / class seg) = NÚT GẠT, nằm đầu thanh công cụ (ToolRow tự kéo vào) -->
   <Style Selector="TabControl TabControl > TabItem, TabControl.seg > TabItem">
-    <Setter Property="MinHeight" Value="28"/>
-    <Setter Property="Height" Value="28"/>
-    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="FontSize" Value="12"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Padding" Value="10,0"/>
+    <Setter Property="Padding" Value="9,0"/>
     <Setter Property="Margin" Value="0"/>
     <Setter Property="Background" Value="{DynamicResource CardBg}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>

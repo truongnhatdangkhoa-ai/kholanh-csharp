@@ -14,12 +14,12 @@ using static KhoLanh.Core.ViTri.ViTriService;
 namespace KhoLanh.App.Views;
 
 /// <summary>
-/// Module Tồn kho theo vị trí (C#, nghiệp vụ theo "Tồn Vị Trí An An" của app cũ — không dùng WebView2; dùng chung dữ liệu với app cũ).
+/// Module Tồn vị trí (C#, nghiệp vụ theo "Tồn Vị Trí An An" của app cũ — không dùng WebView2; dùng chung dữ liệu với app cũ).
 /// Giao diện mới: lưới tồn có cột "SL xuất" gõ / dán thẳng ("x" = lấy hết), khung "Phiếu đang soạn" bên phải luôn thấy trước khi lưu.
 /// </summary>
 public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
 {
-    public string Title => "Tồn kho theo vị trí";
+    public string Title => "Tồn vị trí";
     public string Subtitle => "Lập phiếu xuất: chọn hàng từ tồn theo ô vị trí, sửa SL ngay trên phiếu (trừ tồn khi lưu), gộp theo Size, lưu trữ theo ngày — dùng chung dữ liệu với app cũ.";
 
     private static ViTriService Svc => App.Services.ViTri;
@@ -271,7 +271,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         Svc.DropStale(_draft);
         var i = Svc.Info;
         _fileInfo.Text = Svc.Rows.Count == 0
-            ? "Chưa có dữ liệu vị trí — mở tab “Nạp file” để nạp file Tồn kho theo vị trí."
+            ? "Chưa có dữ liệu vị trí — mở tab “Nạp file” để nạp file Tồn vị trí."
             : $"File: {i.FileName} · Ngày dữ liệu: {(i.DataDate.Length > 0 ? i.DataDate : "—")} · {Svc.Rows.Count:#,0} dòng · nạp lúc {Nap(i.ImportedAt)} · {Svc.Slips.Count} phiếu";
         RenderStock(); RenderDraft(); RenderTab();
     }
@@ -1120,7 +1120,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         var btns = new ToolRow { Margin = new Thickness(0, 6, 0, 0) };
         if (_edit)
         {
-            btns.Children.Add(Btn("📂 Nạp file Tồn kho theo vị trí…", async () => await ImportFile(), primary: true));
+            btns.Children.Add(Btn("📂 Nạp file Tồn vị trí…", async () => await ImportFile(), primary: true));
             if (Svc.Rows.Count > 0) btns.Children.Add(Btn("Sửa ngày dữ liệu…", async () => await EditDataDate()));
         }
         btns.Children.Add(Btn("Tải file mẫu…", async () =>
@@ -1152,7 +1152,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
 
     private async Task ImportFile(string? known = null)
     {
-        var path = known ?? await Ui.OpenFile(this, "Chọn file Tồn kho theo vị trí", "xlsx", "Excel");
+        var path = known ?? await Ui.OpenFile(this, "Chọn file Tồn vị trí", "xlsx", "Excel");
         if (path is null) return;
         if (known is null && !await Ui.ConfirmChangedFile(this, "vitri", path)) return;   // 1.72: đúng file đã nạp, chưa đổi → hỏi trước
         FileData? f = null;

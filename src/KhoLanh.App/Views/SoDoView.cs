@@ -15,7 +15,7 @@ namespace KhoLanh.App.Views;
 
 /// <summary>
 /// Module Sơ đồ kho (C#, nghiệp vụ theo "Sơ đồ kho" của app cũ — không dùng WebView2; dùng chung dữ liệu với app cũ).
-/// Tồn lấy từ Tồn kho theo vị trí (chỉ đọc); cấu hình kho, quy cách, khóa kiểm kê lưu ở database so-do-vi-tri.
+/// Tồn lấy từ Tồn vị trí (chỉ đọc); cấu hình kho, quy cách, khóa kiểm kê lưu ở database so-do-vi-tri.
 /// Giao diện mới: sơ đồ trực quan từng dãy (tầng × khoang), bấm ô xem chi tiết; phiếu in vị trí sửa thẳng trên bảng.
 /// </summary>
 public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnShow
@@ -261,7 +261,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         {
             var live = Svc.Live.Count;
             _info.Text = live == 0
-                ? "Chưa có tồn theo vị trí — nạp file ở module “Tồn kho theo vị trí” trước (sơ đồ dưới đây là các ô trống theo cấu hình)."
+                ? "Chưa có tồn theo vị trí — nạp file ở module “Tồn vị trí” trước (sơ đồ dưới đây là các ô trống theo cấu hình)."
                 : $"Tồn theo vị trí: {(Svc.FileName.Length > 0 ? Svc.FileName : "—")} · Ngày dữ liệu: {(Svc.DataDate.Length > 0 ? Svc.DataDate : "—")} · {live:#,0} dòng"
                   + (Svc.B.Notes.Count > 0 ? " · " + Svc.B.Notes.Count + " ghi chú cấu hình" : "")
                   + (Svc.B.Unparsed.Count > 0 ? $" · {Svc.B.Unparsed.Count} dòng vị trí sai định dạng" : "");

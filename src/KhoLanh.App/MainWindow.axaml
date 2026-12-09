@@ -4,12 +4,12 @@
         Title="Kho Lạnh" Width="1360" Height="820" MinWidth="880" MinHeight="460"
         WindowStartupLocation="CenterScreen" WindowState="Maximized" Icon="/Assets/app.ico"
         Background="{DynamicResource PageBg}">
-  <!-- 1.83 "header gọn": 1 thanh 44px (logo · menu · LAN / Trợ lý / cập nhật · tài khoản), rồi 1 hàng 36px tên trang + tab cấp 1 của trang
+  <!-- 1.83 "header gọn" (1.389 thu nhỏ: 36px + hàng tên trang 30px): 1 thanh 44px (logo · menu · LAN / Trợ lý / cập nhật · tài khoản), rồi 1 hàng 36px tên trang + tab cấp 1 của trang
        (TabControl đầu trang được kéo lên chung hàng — AlignPageTabs). Bỏ "Nhóm ›", mô tả (vào ⓘ), phiên bản vào menu tài khoản. -->
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="{DynamicResource NavBg}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="10,0,8,0" Height="44">
+    <Border DockPanel.Dock="Top" Background="{DynamicResource NavBg}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="10,0,8,0" Height="36">
       <Grid ColumnDefinitions="Auto,*,Auto">
-        <Image x:Name="LogoImage" Source="/Assets/logo.png" Width="26" Height="26" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <Image x:Name="LogoImage" Source="/Assets/logo.png" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,6,0"/>
         <ScrollViewer x:Name="NavScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
           <StackPanel x:Name="NavPanel" Orientation="Horizontal"/>
         </ScrollViewer>
@@ -44,15 +44,15 @@
 
     <Panel x:Name="PageArea">
       <!-- nền hàng tên trang (tab đầu trang nằm đè lên dải này) -->
-      <Border x:Name="PageBand" Height="36" VerticalAlignment="Top" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1"/>
-      <ContentControl x:Name="PageHost" Margin="12,42,12,8"/>
+      <Border x:Name="PageBand" Height="30" VerticalAlignment="Top" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1"/>
+      <ContentControl x:Name="PageHost" Margin="12,36,12,8"/>
       <!-- tên trang · vạch · (tab của trang nằm bên dưới lớp này) · ⓘ — lớp không nền nên bấm xuyên xuống tab -->
-      <Grid x:Name="PageHead" Height="36" VerticalAlignment="Top" ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,0,6,0">
-        <TextBlock x:Name="PageTitle" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
-        <Rectangle Grid.Column="1" x:Name="PageSep" Width="1" Height="18" Fill="{DynamicResource BorderStrong}" Margin="14,0,0,0" VerticalAlignment="Center"/>
+      <Grid x:Name="PageHead" Height="30" VerticalAlignment="Top" ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,0,6,0">
+        <TextBlock x:Name="PageTitle" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+        <Rectangle Grid.Column="1" x:Name="PageSep" Width="1" Height="16" Fill="{DynamicResource BorderStrong}" Margin="14,0,0,0" VerticalAlignment="Center"/>
         <TextBlock Grid.Column="2" x:Name="PageSubtitle" Classes="muted" VerticalAlignment="Center" Margin="14,0,12,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
-        <Border Grid.Column="2" x:Name="PageExtra" HorizontalAlignment="Right" VerticalAlignment="Center" MaxWidth="620" MaxHeight="36" ClipToBounds="True" Margin="0,0,6,0"/>
-        <Button Grid.Column="3" x:Name="HelpButton" Classes="ghost" MinHeight="28" Padding="6,2" Click="OnHelpClick" VerticalAlignment="Center" ToolTip.Tip="Hướng dẫn màn hình này (các ghi chú đã thu gọn để bảng có thêm chỗ)"/>
+        <Border Grid.Column="2" x:Name="PageExtra" HorizontalAlignment="Right" VerticalAlignment="Center" MaxWidth="620" MaxHeight="30" ClipToBounds="True" Margin="0,0,6,0"/>
+        <Button Grid.Column="3" x:Name="HelpButton" Classes="ghost" MinHeight="24" Padding="5,1" Click="OnHelpClick" VerticalAlignment="Center" ToolTip.Tip="Hướng dẫn màn hình này (các ghi chú đã thu gọn để bảng có thêm chỗ)"/>
       </Grid>
     </Panel>
   </DockPanel>

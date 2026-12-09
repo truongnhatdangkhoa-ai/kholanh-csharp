@@ -107,7 +107,7 @@ public static class TroLyChuY
         // 2) Phiếu xuất vị trí đang trừ tồn nhưng CHƯA chọn loại (Thay thùng / Xuất xả) — 7 ngày gần đây
         var from = inp.Today.AddDays(-7);
         var noLoai = inp.VtSlips.Where(s => s.Deducted && s.Loai.Trim().Length == 0 && s.CreatedAt is { } d && d.Date >= from).ToList();
-        if (noLoai.Count > 0) items.Add(new("vt-chua-loai", "vang", "Tồn kho theo vị trí", $"{noLoai.Count} phiếu xuất vị trí chưa chọn loại",
+        if (noLoai.Count > 0) items.Add(new("vt-chua-loai", "vang", "Tồn vị trí", $"{noLoai.Count} phiếu xuất vị trí chưa chọn loại",
             "Chọn «Phiếu thay thùng» hoặc «Phiếu xuất xả» để phiếu vào đúng bản lưu trữ ngày: " + string.Join(", ", noLoai.Take(8).Select(s => s.MaPhieu.Length > 0 ? s.MaPhieu : s.Id)) + (noLoai.Count > 8 ? " …" : ""), "m7"));
 
         // 3) Mạng LAN: mất máy chủ, sổ chờ tồn đọng, xung đột chờ Quản trị
