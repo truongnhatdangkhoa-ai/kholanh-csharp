@@ -23,19 +23,58 @@ public static class SoDoChon
     }
 
     /// <summary>Dòng theo sổ của các vị trí đã chọn, sắp Kho › Khu › Dãy › Tầng › Khoang. Ô có nhiều mã → nhiều dòng; ô trống (hoặc không kèm sổ) → 1 dòng chỉ có vị trí.
-    /// Mã không có trong sơ đồ vẫn ra 1 dòng chỉ có vị trí.</summary>
-    public static List<KkRow> RowsOf(IReadOnlyDictionary<string, Pos> byCode, IEnumerable<string> codes, bool withSo)
+    /// Mã không có trong sơ đồ vẫn ra 1 dòng chỉ có vị trí.
+    /// 1.386: <paramref name="moved"/> = hàng sau «Chuyển vị trí nhanh» (<see cref="Apply"/>) — vị trí có trong đó dùng hàng đã chuyển thay cho sổ.</summary>
+    public static List<KkRow> RowsOf(IReadOnlyDictionary<string, Pos> byCode, IEnumerable<string> codes, bool withSo, IReadOnlyDictionary<string, List<Moved>>? moved = null)
     {
         var o = new List<KkRow>();
         foreach (var code in codes.Distinct(StringComparer.Ordinal).OrderBy(c => Key(byCode, c)))
         {
             var p = byCode.GetValueOrDefault(code);
-            if (!withSo || p is null || p.It.Count == 0) { o.Add(new KkRow { Code = code, T = p?.T ?? 0, K = p?.K ?? 0, First = true }); continue; }
-            for (var j = 0; j < p.It.Count; j++)
+            var its = moved is not null && moved.TryGetValue(code, out var mv) ? mv : p?.It.Select(x => new Moved(x, "")).ToList() ?? new();
+            if (!withSo || p is null || its.Count == 0) { o.Add(new KkRow { Code = code, T = p?.T ?? 0, K = p?.K ?? 0, First = true }); continue; }
+            for (var j = 0; j < its.Count; j++)
             {
-                var x = p.It[j];
-                o.Add(new KkRow { Code = p.Code, T = p.T, K = p.K, Known = true, Ma = x.Ma, Ten = x.Ten, Lo = x.Lo, Sl0 = x.Sl, Tl = x.Tl, First = j == 0 });
+                var x = its[j].It;
+                o.Add(new KkRow { Code = p.Code, T = p.T, K = p.K, Known = true, Ma = x.Ma, Ten = x.Ten, Lo = x.Lo, Sl0 = x.Sl, Tl = x.Tl, First = j == 0, From = its[j].From });
             }
+        }
+        return o;
+    }
+
+    // ------------------------------------------------------------------ 1.386: «Chuyển vị trí nhanh» trong popup (giống Sơ đồ kho › Phiếu In vị trí)
+
+    /// <summary>1 hàng trong ô sau khi chuyển: <see cref="From"/> = vị trí gốc ("" = hàng vốn ở ô này).</summary>
+    public sealed record Moved(Item It, string From);
+    /// <summary>1 đề xuất chuyển: nhóm <see cref="Grp"/> (size) của ô <see cref="From"/> sang ô trống <see cref="To"/> cùng tầng.</summary>
+    public sealed record Chuyen(string From, string To, string Grp, List<Item> Items);
+
+    /// <summary>Đề xuất chuyển của 1 dãy — CÙNG quy tắc phiếu In vị trí (<see cref="SoDoService.BuildKk"/> → <see cref="MoveSug"/>):
+    /// duyệt tầng › khoang, ô ≥ 2 nhóm → nhóm ngoài nhóm nhiều hàng nhất sang ô trống cùng tầng gần nhất (mỗi ô trống nhận 1 nhóm).</summary>
+    public static List<Chuyen> Sugs(IEnumerable<Pos> dayPos, Func<string, string, string> grpOf)
+    {
+        var all = dayPos.Where(p => !p.Z).ToList(); var taken = new HashSet<string>(); var o = new List<Chuyen>();
+        foreach (var p in all.OrderBy(p => p.T).ThenBy(p => p.K))
+        {
+            if (p.It.Count == 0) continue;
+            var sug = MoveSug(p, all, taken, grpOf);
+            foreach (var (g, to) in sug)
+                o.Add(new Chuyen(p.Code, to, g, p.It.Where(x => (grpOf(x.Ma, x.Ten) is { Length: > 0 } gg ? gg : x.Ma) == g).ToList()));
+        }
+        return o;
+    }
+
+    /// <summary>Hàng từng ô của dãy sau khi áp các đề xuất chuyển (ô không đổi vẫn có mặt, giữ thứ tự hàng theo sổ).</summary>
+    public static Dictionary<string, List<Moved>> Apply(IEnumerable<Pos> dayPos, IEnumerable<Chuyen> moves)
+    {
+        var o = new Dictionary<string, List<Moved>>(StringComparer.Ordinal);
+        foreach (var p in dayPos) o[p.Code] = p.It.Select(x => new Moved(x, "")).ToList();
+        foreach (var m in moves)
+        {
+            if (!o.TryGetValue(m.From, out var src)) continue;
+            src.RemoveAll(x => x.From.Length == 0 && m.Items.Contains(x.It));
+            if (!o.TryGetValue(m.To, out var dst)) o[m.To] = dst = new();
+            dst.AddRange(m.Items.Select(x => new Moved(x, m.From)));
         }
         return o;
     }
@@ -55,6 +94,7 @@ public static class SoDoChon
         Put(c.Sl, r.Sl0.ToString("R", CultureInfo.InvariantCulture));
         if (r.Tl != 0) Put(c.Tl, r.Tl.ToString("R", CultureInfo.InvariantCulture));
         if (DacTinh(r.Ten) is { Length: > 0 } dt) Put(c.Dt, dt);
+        if (r.From.Length > 0) Put(c.Ghi, "chuyển từ " + r.From);   // 1.386: như dòng đã chuyển trên Phiếu In vị trí
         return o;
     }
 
@@ -91,11 +131,12 @@ public static class SoDoChon
     }
 
     /// <summary>Chữ ngắn trong ô popup: «trống», size của nhóm duy nhất, hoặc «n mã».</summary>
-    public static string CellLabel(Pos p, Func<string, string, string> sizeOf)
+    public static string CellLabel(Pos p, Func<string, string, string> sizeOf) => CellLabel(p.It, sizeOf);
+    public static string CellLabel(IReadOnlyList<Item> it, Func<string, string, string> sizeOf)
     {
-        if (p.It.Count == 0) return "trống";
-        var sz = p.It.Select(x => sizeOf(x.Ma, x.Ten)).Where(s => s.Length > 0).Distinct().ToList();
-        if (p.It.Count == 1) return sz.Count == 1 ? sz[0] : "1 mã";
-        return sz.Count == 1 ? $"{sz[0]} ×{p.It.Count}" : $"{p.It.Count} mã";
+        if (it.Count == 0) return "trống";
+        var sz = it.Select(x => sizeOf(x.Ma, x.Ten)).Where(s => s.Length > 0).Distinct().ToList();
+        if (it.Count == 1) return sz.Count == 1 ? sz[0] : "1 mã";
+        return sz.Count == 1 ? $"{sz[0]} ×{it.Count}" : $"{it.Count} mã";
     }
 }

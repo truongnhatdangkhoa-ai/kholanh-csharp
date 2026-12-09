@@ -378,6 +378,48 @@ public class SoDoTests : IDisposable
         Assert.True(two == "2 mã" || two.EndsWith(" ×2", StringComparison.Ordinal), two);
     }
 
+    [Fact]
+    public void Popup_chuyen_vi_tri_nhanh_giong_phieu_in_386()
+    {
+        // ô 1 tầng 1 có 2 nhóm (size 26/30 × 10 kiện, 16/20 × 40 kiện) → nhóm ít hơn sang ô trống cùng tầng gần nhất
+        static Item It(string ma, double sl) => new() { Ma = ma, Ten = ma, Sl = sl };
+        Pos P(int t, int k, params Item[] it) => new() { Kho = "TG1", Khu = "A", D = 1, T = t, K = k, Code = $"TG1.A.01.{t}.{k}", It = it.ToList() };
+        var a = It("X2630", 10); var b = It("X1620", 40);
+        var day = new List<Pos> { P(1, 1, a, b), P(1, 2), P(1, 3), P(2, 1), P(2, 2, It("X1620", 5)) };
+        string Grp(string ma, string _) => ma[1..];
+        var mv = SoDoChon.Sugs(day, Grp);
+        var m = Assert.Single(mv);
+        Assert.Equal(("TG1.A.01.1.1", "TG1.A.01.1.2", "2630"), (m.From, m.To, m.Grp));
+        Assert.Same(a, Assert.Single(m.Items));
+        var view = SoDoChon.Apply(day, mv);
+        Assert.Same(b, Assert.Single(view["TG1.A.01.1.1"]).It);
+        var to = Assert.Single(view["TG1.A.01.1.2"]); Assert.Same(a, to.It); Assert.Equal("TG1.A.01.1.1", to.From);
+        Assert.Empty(view["TG1.A.01.1.3"]); Assert.Single(view["TG1.A.01.2.2"]);
+        // kèm sổ sau khi chuyển: ô đích ra hàng đã chuyển + Ghi chú «chuyển từ …» như Phiếu In vị trí
+        var byCode = day.ToDictionary(x => x.Code);
+        var rows = SoDoChon.RowsOf(byCode, new[] { "TG1.A.01.1.1", "TG1.A.01.1.2" }, true, view);
+        Assert.Equal(new[] { ("TG1.A.01.1.1", "X1620", ""), ("TG1.A.01.1.2", "X2630", "TG1.A.01.1.1") }, rows.Select(r => (r.Code, r.Ma, r.From)));
+        var moi = SoDoChon.Cot.Of(new[] { "Vị trí", "Mã hàng", "Số lượng", "Ghi chú" });
+        Assert.Equal("chuyển từ TG1.A.01.1.1", SoDoChon.Cells(moi, rows[1], (_, _) => "").ToDictionary(x => x.C, x => x.V)[3]);
+        Assert.False(SoDoChon.Cells(moi, rows[0], (_, _) => "").Any(x => x.C == 3));
+        // ô hết chỗ trống cùng tầng → không đề xuất
+        Assert.Empty(SoDoChon.Sugs(new List<Pos> { P(1, 1, It("X2630", 1), It("X1620", 2)), P(2, 1) }, Grp));
+    }
+
+    [Fact]
+    public void Popup_chuyen_nhanh_khop_de_xuat_phieu_in_386()
+    {
+        Seed(Base()); Small();
+        var sd = new SoDoService(() => _s.Lan, _s.Session, _s.Audit, _s.Entry); sd.ReloadForRead();
+        foreach (var d in sd.DayList("TG1", "A"))
+        {
+            var k = sd.BuildKk("TG1", "A", d, "so");
+            var want = k.All().Where(x => x.L.Mv.Length > 0).Select(x => (x.L.Pos, x.L.Mv)).Distinct().OrderBy(x => x).ToList();
+            var got = SoDoChon.Sugs(sd.B.Pos.Where(p => p.Kho == "TG1" && p.Khu == "A" && p.D == d), sd.GrpOf).Select(m => (m.From, m.To)).Distinct().OrderBy(x => x).ToList();
+            Assert.Equal(want, got);
+        }
+    }
+
     /// <summary>Trang kiểm kê (mẫu Kiểm kê) dãy 01 khu A, số theo sổ — như khi lấy vị trí bằng popup sơ đồ «kèm hàng theo sổ» (1.380).</summary>
     private KhoLanh.Core.Entry.EntryService.PageInfo KkPageDay1()
     {
