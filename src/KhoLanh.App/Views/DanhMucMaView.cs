@@ -15,7 +15,7 @@ namespace KhoLanh.App.Views;
 /// rời tay là tự lưu; chỉ hiện tối đa 2.000 dòng khớp ô tìm / bộ lọc. Cột Size / Trọng lượng / Đang dùng ở / Kiểm tra tự tính từ mã.
 /// Tab "Cần xử lý": mã đang dùng chưa có trong danh mục (thêm hàng loạt), mã trùng, mã nghi gõ sai, mã có đoạn chưa khai báo.
 /// </summary>
-public sealed class DanhMucMaView : UserControl, IPage
+public sealed class DanhMucMaView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Danh mục mã hàng";
     public string Subtitle => "Danh sách mã hàng dùng chung (Tổng hợp › Danh sách mã hàng): đọc mã 21 ký tự theo 10 đoạn, báo trùng / nghi gõ sai / đoạn chưa khai báo, nơi đang dùng mã.";

@@ -18,7 +18,7 @@ namespace KhoLanh.App.Views;
 /// Module Tồn kho gửi viết lại bằng C# (thay bản WebView2 ton-kho-gui.html) — cùng nghiệp vụ, dùng chung database "ton-kho-gui" với app cũ.
 /// Tab: Load Data (nạp file + bảng dữ liệu đang lưu, như Tồn kho An An) · Phiếu Xuất · Phân Loại (6 nhóm + Điều kiện lọc) · Đặc Tính · Báo Cáo · Đối Soát.
 /// </summary>
-public sealed partial class GuiView : UserControl, IPage
+public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Tồn kho gửi";
     public string Subtitle => "Nạp file tồn kho gửi, phân loại 6 nhóm, đặc tính, Bảng Tổng Hợp, đối soát, phiếu xuất — dùng chung dữ liệu với app cũ.";

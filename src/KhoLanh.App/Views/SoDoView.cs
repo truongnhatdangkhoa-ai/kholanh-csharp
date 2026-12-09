@@ -18,7 +18,7 @@ namespace KhoLanh.App.Views;
 /// Tồn lấy từ Tồn kho theo vị trí (chỉ đọc); cấu hình kho, quy cách, khóa kiểm kê lưu ở database so-do-vi-tri.
 /// Giao diện mới: sơ đồ trực quan từng dãy (tầng × khoang), bấm ô xem chi tiết; phiếu in vị trí sửa thẳng trên bảng.
 /// </summary>
-public sealed partial class SoDoView : UserControl, IPage, IUnsaved
+public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnShow
 {
     public string Title => "Sơ đồ kho";
     public string Subtitle => "Sơ đồ từng dãy (tầng × khoang) theo tồn vị trí; pallet theo tầng, quy cách, phiếu in vị trí, kiểm kê và khóa kiểm kê — dùng chung dữ liệu với app cũ.";

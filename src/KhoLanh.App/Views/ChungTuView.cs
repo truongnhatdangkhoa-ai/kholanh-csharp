@@ -17,7 +17,7 @@ namespace KhoLanh.App.Views;
 /// Nạp Excel xuất kho → mỗi ngày chứng từ là 1 Phiếu xuất (DISPATCHING NOTE, BM02/QT23); gộp nhiều ngày, tách dòng sang phiếu riêng,
 /// bổ sung tên hàng bị cắt từ Mã hóa sản phẩm, người ký, in / lưu PDF qua trình duyệt, xuất Excel theo mẫu.
 /// </summary>
-public sealed class ChungTuView : UserControl, IPage
+public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "In chứng từ kho";
     public string Subtitle => "Nạp file Excel xuất kho (Xuất TBB / Xuất Xả / Xuất Kiểm) → Phiếu xuất theo ngày, gộp / tách phiếu, in hoặc xuất Excel theo mẫu BM02/QT23.";

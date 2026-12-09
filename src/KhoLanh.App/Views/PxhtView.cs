@@ -14,7 +14,7 @@ namespace KhoLanh.App.Views;
 /// Gom phiếu xuất của Tồn kho An An, Tồn theo vị trí, Tồn kho gửi, NXT Bột/Sốt: lọc theo ngày / module / nguồn / người tạo,
 /// tìm cả mã hàng bên trong phiếu, sắp xếp, xem chi tiết, mở module gốc, xuất Excel.
 /// </summary>
-public sealed class PxhtView : UserControl, IPage
+public sealed class PxhtView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Phiếu xuất hệ thống";
     public string Subtitle => "Tất cả phiếu xuất của các module (Tồn kho An An, Tồn theo vị trí, Tồn kho gửi, NXT Bột/Sốt) — chỉ xem, không sửa dữ liệu.";

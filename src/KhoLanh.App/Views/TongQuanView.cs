@@ -20,7 +20,7 @@ namespace KhoLanh.App.Views;
 /// • Việc cần làm (tab 2 của khung Lịch xuất trong ngày: việc đến hạn, chuẩn bị còn thiếu, việc cho LSX chưa có lịch),
 ///   Lịch xuất gần đây / dự kiến (lọc An An / Thuận Phước, tìm). Tab Lịch tháng (danh sách theo ngày) và Thống kê (theo tháng trong năm).
 /// </summary>
-public sealed partial class TongQuanView : UserControl, IPage
+public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Tổng quan";
     public string Subtitle => _sub;

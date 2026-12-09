@@ -15,7 +15,7 @@ namespace KhoLanh.App.Views;
 /// người không có mã máy chép giờ người khác; xuất Excel (Bảng công + Chi tiết).
 /// Tab: Bảng công · Chi tiết ngày · Nhân viên · Cấu hình.
 /// </summary>
-public sealed partial class ChamCongView : UserControl, IPage
+public sealed partial class ChamCongView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Chấm công";
     public string Subtitle => "Nạp file máy chấm công, tự tính giờ theo quy tắc kho (làm tròn, nghỉ trưa theo bộ phận), sửa tay từng ngày, bảng công tháng + xuất Excel.";

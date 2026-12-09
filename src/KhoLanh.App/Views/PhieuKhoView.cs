@@ -17,7 +17,7 @@ namespace KhoLanh.App.Views;
 /// Module Phiếu xuất kho (C#, theo "Phiếu nhập/xuất kho" của app cũ — không dùng WebView2). Giai đoạn 1: Phiếu XUẤT KHẨU.
 /// Soạn phiếu (mặt hàng × dòng DATE · size · kiện · MKS), dán email "Thông tin xe", nội dung email gửi kèm, xuất Excel điền thẳng vào file mẫu .xlsm.
 /// </summary>
-public sealed class PhieuKhoView : UserControl, IPage
+public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
 {
     public string Title => "Phiếu xuất kho";
     public string Subtitle => "Phiếu xuất khẩu theo LSX (List sản xuất, email thông tin xe, xuất .xlsm) và Phiếu xuất nội địa (Cargo list) cho Thuận Phước · Gia công · Gửi kho (tra kháng sinh, phiếu theo thị trường, xuất Excel).";
@@ -30,6 +30,8 @@ public sealed class PhieuKhoView : UserControl, IPage
 
     private readonly bool _edit, _export;
     private bool _loading, _dirty;
+    /// <summary>1.388: phiếu đang soạn chưa lưu → chuyển module rồi quay lại vẫn giữ nguyên trang (không đọc lại đè phiếu đang soạn).</summary>
+    public bool HasUnsaved => _dirty && _cur is not null;
     private Phieu? _cur;
     private List<Phieu> _shown = new();
     // 1.82: danh sách nhóm theo tháng; mở phiếu → khung soạn phiếu chiếm cả trang (phương án B), "← Danh sách" / ESC để về.

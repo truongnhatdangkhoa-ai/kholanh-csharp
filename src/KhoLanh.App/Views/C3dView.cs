@@ -16,7 +16,7 @@ namespace KhoLanh.App.Views;
 /// 3 bảng: Hàng hóa · Loại container · Mô phỏng 3D &amp; Báo cáo; lưu phương án, danh mục loại thùng, Tính CBM / Pallet, Xuất Excel, Lưu ảnh 3D.
 /// Dữ liệu dùng chung database "container-3d" với app cũ.
 /// </summary>
-public sealed class C3dView : UserControl, IPage
+public sealed class C3dView : UserControl, IPage, IReloadOnShow
 {
     public string Title => "Container 3D";
     public string Subtitle => "Mô phỏng xếp hàng vào container lạnh: tự sắp thứ tự đóng, hướng đặt, hàng mẫu hải quan, kiểm tra độc lập từng thùng.";

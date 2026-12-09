@@ -31,6 +31,13 @@ public interface IKeepFresh { }
 /// </summary>
 public interface IUnsaved { bool HasUnsaved { get; } }
 
+/// <summary>
+/// 1.388: màn hình TỰ đọc lại dữ liệu mỗi lần gắn vào cửa sổ (<c>AttachedToVisualTree</c> + <see cref="Ui.SkipReload"/>). Quay lại khi dữ liệu
+/// đã đổi (kể cả do chính trang vừa lưu / máy khác gửi qua LAN) → DÙNG LẠI trang cũ và đọc lại tại chỗ thay vì dựng trang mới — giữ nguyên
+/// tab con, phiếu đang mở, bộ lọc, ô tìm, vị trí cuộn (trước: dựng lại là mất hết thao tác đang làm khi chuyển module).
+/// </summary>
+public interface IReloadOnShow { }
+
 public partial class MainWindow : Window
 {
     public event Action? LoggedOut;
@@ -585,9 +592,16 @@ public partial class MainWindow : Window
         var reused = false;
         if (Environment.GetEnvironmentVariable("KL_DEBUG_CACHE") == "1" && _cache.TryGetValue(key, out var cd) && cd.Vers is not null && vers is not null)
             Console.WriteLine($"[CACHE] {key} seq {cd.Seq}/{seq} deps [{string.Join(",", DepsOf(key))}] đổi [{string.Join(",", DepsOf(key).Where(k => (cd.Vers.TryGetValue(k, out var a) ? a : 0) != (vers.TryGetValue(k, out var b) ? b : 0)))}]");
+        var reloadHere = false;
         if (page is null && CacheEnabled && _cache.TryGetValue(key, out var c0)
-            && (c0.Seq == seq || (vers is not null && c0.Vers is not null && ReadTrack.Fresh(DepsOf(key), c0.Vers, vers)) || c0.Page is IUnsaved { HasUnsaved: true }))
+            && (c0.Seq == seq || (vers is not null && c0.Vers is not null && ReadTrack.Fresh(DepsOf(key), c0.Vers, vers)) || c0.Page is IUnsaved { HasUnsaved: true }
+                || ReadsNothing(key)))   // 1.388: trang công cụ không đọc database module (Scan, PDF & Excel, So sánh bảng…) → dữ liệu đổi không liên quan, giữ nguyên
         { page = c0.Page; reused = true; _cache[key] = (c0.Page, seq, vers, DateTime.Now); }
+        else if (page is null && CacheEnabled && _cache.TryGetValue(key, out var c1) && c1.Page is IReloadOnShow)
+        {
+            // 1.388: dữ liệu trang đọc đã đổi nhưng trang tự đọc lại khi gắn → dùng lại trang, đọc lại tại chỗ (giữ thao tác đang làm)
+            page = c1.Page; reloadHere = true; _cache[key] = (c1.Page, seq, vers, DateTime.Now);
+        }
         else if (_cache.TryGetValue(key, out var stale)) DropPre(stale.Page);   // 1.181: bản nạp sẵn đã cũ → gỡ khỏi chỗ nạp ngầm
         if (page is not null) DropPre(page);   // 1.181: trang nạp sẵn còn đang gắn ở chỗ nạp ngầm → gỡ ra trước khi hiện
         if (page is null)
@@ -602,6 +616,7 @@ public partial class MainWindow : Window
         lock (_deps) _shownAt[key] = DateTime.UtcNow;
         PageHost.IsVisible = true;
         LastShowReused = reused;
+        LastShowReloaded = reloadHere;
         if (reused)
         {
             Ui.Reusing = page;   // màn hình con tự nạp lúc gắn (Ui.SkipReload) biết là không cần đọc lại
@@ -787,7 +802,7 @@ public partial class MainWindow : Window
     private string? _building;
     private string? _preloading;   // 1.181: trang đang nạp sẵn ở khung ẩn
     private DateTime _lastRead;
-    private static readonly TimeSpan DepWindow = TimeSpan.FromSeconds(20);
+    internal static TimeSpan DepWindow = TimeSpan.FromSeconds(20);
     private void OnModuleRead(string db)
     {
         lock (_deps)
@@ -797,6 +812,13 @@ public partial class MainWindow : Window
                 if (k == _building || k == _current || k == _preloading || (_shownAt.TryGetValue(k, out var at) && now - at < DepWindow)) set.Add(db);
             _lastRead = now;
         }
+    }
+    /// <summary>1.388: trang đã dựng xong, đã mở ≥ 20 s (hết thời gian nạp nền) mà không đọc database module nào.</summary>
+    private bool ReadsNothing(string key)
+    {
+        lock (_deps)
+            return _deps.TryGetValue(key, out var d) && d.Count == 0 && key != _building
+                && _shownAt.TryGetValue(key, out var at) && DateTime.UtcNow - at >= DepWindow;
     }
     private IReadOnlyCollection<string> DepsOf(string key) { lock (_deps) return _deps.TryGetValue(key, out var d) ? d.ToArray() : Array.Empty<string>(); }
     private static Dictionary<string, long>? DbVersions() { try { return App.Services.Modules.DbVersions(); } catch { return null; } }
@@ -833,6 +855,8 @@ public partial class MainWindow : Window
     internal readonly List<string> Preloaded = new();
     /// <summary>Trang lấy từ bộ giữ màn hình ở lần mở gần nhất (công cụ chụp kiểm tra).</summary>
     internal bool LastShowReused { get; private set; }
+    /// <summary>1.388: lần mở gần nhất dùng lại trang cũ và để trang tự đọc lại dữ liệu tại chỗ (<see cref="IReloadOnShow"/>).</summary>
+    internal bool LastShowReloaded { get; private set; }
 
     private static string UseKey => "ui_mo:" + (App.Services.Session.Username ?? "").ToLowerInvariant();
     private Dictionary<string, int>? _use;
