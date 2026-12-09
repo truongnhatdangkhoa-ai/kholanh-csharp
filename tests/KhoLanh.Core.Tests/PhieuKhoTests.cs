@@ -236,8 +236,9 @@ public class PhieuKhoTests : IDisposable
         Assert.Equal("Xe 63C.06463", ContHien(p));
 
         var c = BuildPlan(p).Cells;
-        Assert.Equal("Phương tiện xuất hàng:", c["A12"]); Assert.Equal("X", c["C12"]); Assert.Equal(" Xe: 63C.06463", c["D12"]);
-        Assert.Equal("", c["F12"]); Assert.Equal(" Mã sau nhãn:", c["G12"]); Assert.Equal("XK 403", c["J12"]);
+        Assert.Equal("Loại xe xuất hàng:", c["A12"]); Assert.Equal("X", c["C12"]); Assert.Equal(" Xe", c["D12"]);
+        Assert.Equal("", c["F12"]); Assert.Equal("", c["G12"]); Assert.Equal("", c["J12"]);
+        Assert.Contains(("F12", "E12"), BuildPlan(p).Options.StyleFrom);
         Assert.Equal("Xe : 63C.06463", Assert.IsType<Forced>(c["G9"]).V);   // không còn chữ «SỐ CONT:» do RIGHT(S5,11)
         Assert.Equal("", c["S5"]); Assert.Equal("", c["S7"]);
         Assert.StartsWith("- Xe đến: ", (string)c["I166"]!); Assert.Equal("- Nhiệt kế tự ghi trong xe:", c["B168"]);
@@ -247,7 +248,9 @@ public class PhieuKhoTests : IDisposable
         sv.Export(p, path);
         using var z = ZipFile.OpenRead(path);
         var xml = new StreamReader(z.GetEntry("xl/worksheets/sheet1.xml")!.Open()).ReadToEnd();
-        Assert.Contains("Phương tiện xuất hàng:", xml);
+        Assert.Contains("Loại xe xuất hàng:", xml);
+        Assert.DoesNotContain("Mã sau nhãn", xml); Assert.DoesNotContain("XK 403", xml);
+        Assert.Matches(@"<c r=""F12"" s=""2""", xml);   // ô tick bỏ khung = kiểu của E12
         Assert.Contains("Xe : 63C.06463", xml);
         Assert.DoesNotContain("Số cont:", xml);
     }
