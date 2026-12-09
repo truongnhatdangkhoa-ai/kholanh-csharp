@@ -4274,32 +4274,38 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau389")
         if (dlg is not null)
         {
             W(300);
-            var cells = dlg.GetVisualDescendants().OfType<Button>().Where(b => (ToolTip.GetTip(b) as string ?? "").StartsWith("TG", StringComparison.Ordinal) || (ToolTip.GetTip(b) as string ?? "").Contains('.')).Where(b => b.Content is TextBlock tb && (tb.Text ?? "").StartsWith("+")).ToList();
-            Check(cells.Count > 0, $"sơ đồ có {cells.Count} ô hàng nhập mới");
+            // 1.392: popup dạng danh sách, nhóm theo loại nhập
+            CheckBox[] Grps() => dlg.GetVisualDescendants().OfType<CheckBox>().Where(x => x.Name == "nsGrp").ToArray();
+            CheckBox[] RowsCb() => dlg.GetVisualDescendants().OfType<CheckBox>().Where(x => x.Name == "nsRow" && x.IsEffectivelyVisible).ToArray();
+            Button Btn(string t) => dlg.GetVisualDescendants().OfType<Button>().First(x => x.Content as string == t);
+            Button AddBtn() => dlg.GetVisualDescendants().OfType<Button>().First(x => x.Name == "nsAdd");
+            Check(Grps().Length > 0, $"danh sách có {Grps().Length} nhóm loại nhập");
+            Check(RowsCb().Length > 0, $"danh sách hiện {RowsCb().Length} dòng nhập");
             Snap(dlg, "389a-nhap-sau-kk-popup");
-            // 1.391: lọc từng Ngày nhập → dãy đang xem luôn có ô hàng nhập (không còn sơ đồ trắng)
             foreach (var lbl in dlg.GetVisualDescendants().OfType<Button>().Select(x => x.Content as string ?? "").Where(x => System.Text.RegularExpressions.Regex.IsMatch(x, @"^\d\d/\d\d \(")).ToList())
             {
                 Press(dlg.GetVisualDescendants().OfType<Button>().First(x => x.Content as string == lbl)); W(300);
-                var nc = dlg.GetVisualDescendants().OfType<Button>().Count(x => x.Content is TextBlock tb && (tb.Text ?? "").StartsWith("+"));
-                Check(nc > 0, $"lọc ngày {lbl} → dãy đang xem có {nc} ô hàng nhập");
+                Check(RowsCb().Length > 0, $"lọc ngày {lbl} → hiện {RowsCb().Length} dòng");
             }
-            Press(dlg.GetVisualDescendants().OfType<Button>().First(x => (x.Content as string ?? "").StartsWith("Tất cả"))); W(300);
-            Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Chọn cả khu")); W(400);
+            Press(dlg.GetVisualDescendants().OfType<Button>().First(x => (x.Content as string ?? "").StartsWith("Tất cả ("))); W(300);
+            Press(Btn("Số lệnh")); W(300);
+            Check(Grps().Length > 0, $"nhóm theo Số lệnh: {Grps().Length} nhóm");
+            Press(Btn("Loại nhập")); W(300);
+            Press(Btn("Thu gọn hết")); W(300);
+            Check(RowsCb().Length == 0, "Thu gọn hết → không còn dòng hiện");
+            Press(Btn("Mở hết nhóm")); W(300);
+            // tích cả nhóm đầu tiên (bấm ô tích nhóm: chưa tích hết → tích hết)
+            var g0 = Grps()[0]; if (g0.IsChecked != true) { g0.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(300); }
             Snap(dlg, "389b-nhap-sau-kk-chon-ca-khu");
-            var add = dlg.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string ?? "").StartsWith("Thêm ") && (b.Content as string ?? "").EndsWith("vào trang"));
-            var before = g.Model.UsedRows(); var want = add.IsEnabled;
-            if (!want) { Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Tích hết")); W(300); }
-            Press(add); W(500);
+            var before = g.Model.UsedRows();
+            Press(AddBtn()); W(500);
             var after = g.Model.UsedRows();
             Check(after > before, $"thêm {after - before} dòng vào trang");
             Check(cGc >= 0 && Enumerable.Range(before, after - before).All(r => g.Model.Get(r, cGc).StartsWith(KhoLanh.Core.KiemKe.NhapSauKk.GhiTag)), "dòng thêm có Ghi chú «nhập sau KK · 5RO-…»");
             Check(Enumerable.Range(before, after - before).All(r => g.Model.Get(r, vt).Length > 0), "dòng thêm có Vị trí");
             Snap(dlg, "389c-nhap-sau-kk-da-them");
-            var add2 = dlg.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string ?? "").StartsWith("Thêm ") && (b.Content as string ?? "").EndsWith("vào trang"));
-            Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Chọn cả khu")); W(300);
-            Press(dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Tích hết")); W(300);
-            var mid = g.Model.UsedRows(); if (add2.IsEnabled) { Press(add2); W(300); }
+            foreach (var gc in Grps().Where(x => x.IsEnabled && x.IsChecked != true)) { gc.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(100); }
+            if (AddBtn().IsEnabled) { Press(AddBtn()); W(300); }
             var dupe = Enumerable.Range(0, g.Model.RowCount).Where(r => cGc >= 0 && g.Model.Get(r, cGc).StartsWith(KhoLanh.Core.KiemKe.NhapSauKk.GhiTag))
                 .GroupBy(r => g.Model.Get(r, vt) + "|" + g.Model.Get(r, cGc) + "|" + g.Model.Get(r, g.Model.Columns.FindIndex(c => c.Header == "Mã hàng"))).Any(x => x.Count() > 1);
             Check(!dupe, "dòng đã thêm không bị thêm lần nữa");
