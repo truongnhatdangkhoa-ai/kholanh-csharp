@@ -90,77 +90,29 @@ public static class BoCucList
 }
 
 /// <summary>
-/// 1.329: bố cục theo tài khoản (khóa <c>bocuc.*</c> ở <see cref="UserPrefs"/>) + MẪU theo vai / công việc do Quản trị đặt.
-/// Ba lớp: mặc định phần mềm → mẫu (gán cho tài khoản; chưa gán thì mẫu trùng tên vai: «Quản trị» / «Quản lý» / «Nhân viên») → của tôi.
-/// Mẫu lưu ở sheet <see cref="MauSheet"/> (dòng {mau, khoa, giaTri}) cùng db với UserPrefs nên LAN / máy xem từ xa thấy chung.
+/// 1.329: bố cục theo tài khoản (khóa <c>bocuc.*</c> ở <see cref="UserPrefs"/>, đi theo tài khoản sang mọi máy).
+/// 1.399: bỏ «Mẫu bố cục theo vai» — chỉ còn 2 lớp: bố cục riêng của tài khoản → mặc định phần mềm (sheet MauBoCuc cũ không còn đọc).
 /// </summary>
 public sealed class BoCuc
 {
-    public const string KTq = "bocuc.tq", KMenu = "bocuc.menu", KMenu2 = "bocuc.menu2", PinKey = "ui_ghim_menu", KCot = "bocuc.cot:", KMau = "bocuc.mau", MauSheet = "MauBoCuc";
-    private readonly UserPrefs _prefs; private readonly Func<ISheetSource> _src;
-    public BoCuc(UserPrefs prefs, Func<ISheetSource> src) { _prefs = prefs; _src = src; }
+    public const string KTq = "bocuc.tq", KMenu = "bocuc.menu", KMenu2 = "bocuc.menu2", PinKey = "ui_ghim_menu", KCot = "bocuc.cot:";
+    /// <summary>Khóa gán mẫu theo vai cũ (1.329–1.398) — chỉ để <see cref="ResetOwn"/> không coi là bố cục.</summary>
+    private const string KMauCu = "bocuc.mau";
+    private readonly UserPrefs _prefs;
+    public BoCuc(UserPrefs prefs) { _prefs = prefs; }
 
-    private static string Str(JsonNode? n) => n is null ? "" : (n is JsonValue v && v.TryGetValue<string>(out var s) ? s : n.ToJsonString().Trim('"'));
-    private List<JsonObject> MauRows()
-    {
-        try { return (JsonNode.Parse(_src().Read(UserPrefs.Db, MauSheet)) as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList(); } catch { return new(); }
-    }
-
-    /// <summary>Giá trị riêng của tài khoản (rỗng = chưa tự sắp xếp).</summary>
+    /// <summary>Giá trị riêng của tài khoản (rỗng = chưa tự sắp xếp → mặc định phần mềm).</summary>
     public string Own(string user, string key) => _prefs.Get(user, key);
     public void SetOwn(string user, string key, string value) => _prefs.Set(user, key, value);
-
-    /// <summary>Tên mẫu áp cho tài khoản: đã được Quản trị gán → mẫu đó; chưa → mẫu trùng tên vai.</summary>
-    public string MauOf(string user, string role) { var m = _prefs.Get(user, KMau); return m.Length > 0 ? m : Roles.Label(role); }
-    public void AssignMau(string user, string mau) => _prefs.Set(user, KMau, mau);
-
-    /// <summary>Giá trị hiệu lực: của tôi → mẫu → "" (mặc định phần mềm).</summary>
-    public string Get(string user, string role, string key)
-    {
-        var own = Own(user, key); if (own.Length > 0) return own;
-        return MauValue(MauOf(user, role), key);
-    }
     public bool HasOwn(string user, string key) => Own(user, key).Length > 0;
 
-    public string MauValue(string mau, string key) =>
-        MauRows().LastOrDefault(r => Str(r["mau"]) == mau && Str(r["khoa"]) == key) is { } r ? Str(r["giaTri"]) : "";
-    public List<string> MauNames()
-    {
-        var l = Roles.All.Select(Roles.Label).ToList();
-        foreach (var r in MauRows()) { var m = Str(r["mau"]); if (m.Length > 0 && !l.Contains(m)) l.Add(m); }
-        return l;
-    }
-    public void SetMau(string mau, string key, string value)
-    {
-        var rows = MauRows().Where(r => !(Str(r["mau"]) == mau && Str(r["khoa"]) == key)).ToList();
-        if (value.Length > 0) rows.Add(new JsonObject { ["mau"] = mau, ["khoa"] = key, ["giaTri"] = value });
-        _src().Write(UserPrefs.Db, new Dictionary<string, JsonArray?> { [MauSheet] = new JsonArray(rows.Select(r => (JsonNode)r.DeepClone()).ToArray()) });
-    }
-    public void DeleteMau(string mau)
-    {
-        var rows = MauRows().Where(r => Str(r["mau"]) != mau).ToList();
-        _src().Write(UserPrefs.Db, new Dictionary<string, JsonArray?> { [MauSheet] = new JsonArray(rows.Select(r => (JsonNode)r.DeepClone()).ToArray()) });
-    }
-
-    /// <summary>Quản trị: chép bố cục RIÊNG của <paramref name="user"/> (Tổng quan, menu, mọi bảng) làm nội dung mẫu — thay hẳn mẫu cũ.</summary>
-    public int SaveAsMau(string user, string mau)
-    {
-        var mine = _prefs.Entries(user, "bocuc.").Where(e => e.Key != KMau).ToList();
-        var rows = MauRows().Where(r => Str(r["mau"]) != mau).ToList();
-        foreach (var (k, v) in mine) rows.Add(new JsonObject { ["mau"] = mau, ["khoa"] = k, ["giaTri"] = v });
-        // mẫu rỗng vẫn phải «tồn tại» để hiện trong danh sách
-        if (mine.Count == 0) rows.Add(new JsonObject { ["mau"] = mau, ["khoa"] = "_", ["giaTri"] = "1" });
-        _src().Write(UserPrefs.Db, new Dictionary<string, JsonArray?> { [MauSheet] = new JsonArray(rows.Select(r => (JsonNode)r.DeepClone()).ToArray()) });
-        return mine.Count;
-    }
-
-    /// <summary>«Về mặc định của mẫu»: xóa mọi bố cục riêng của tài khoản (không đụng việc gán mẫu), kể cả module đã ghim kiểu cũ.</summary>
-    public void ResetOwn(string user) { foreach (var (k, _) in _prefs.Entries(user, "bocuc.")) if (k != KMau) _prefs.Set(user, k, ""); ClearPins(user); }
+    /// <summary>Xóa mọi bố cục riêng của tài khoản (kể cả module đã ghim kiểu cũ) → mặc định phần mềm.</summary>
+    public void ResetOwn(string user) { foreach (var (k, _) in _prefs.Entries(user, "bocuc.")) if (k != KMauCu) _prefs.Set(user, k, ""); ClearPins(user); }
     private void ClearPins(string user) { try { if (_prefs.Get(user, PinKey).Length > 0) _prefs.Set(user, PinKey, ""); } catch { } }
 
     // ---- 1.344: menu đầy đủ (thanh chính + cụm + đổi tên)
-    /// <summary>Bố cục menu hiệu lực: của tôi (mới) → của tôi (kiểu cũ 1.329 + ghim) → mẫu (mới) → mẫu (cũ) → mặc định. Nguồn nào hỏng thì bỏ qua; KHÔNG BAO GIỜ ném lỗi, luôn đủ mọi module đúng 1 lần.</summary>
-    public MenuPlan.Layout EffectiveMenu(string user, string role, MenuPlan.Layout def)
+    /// <summary>Bố cục menu hiệu lực: của tôi (mới) → của tôi (kiểu cũ 1.329 + ghim) → mặc định. Nguồn nào hỏng thì bỏ qua; KHÔNG BAO GIỜ ném lỗi, luôn đủ mọi module đúng 1 lần.</summary>
+    public MenuPlan.Layout EffectiveMenu(string user, MenuPlan.Layout def)
     {
         try
         {
@@ -171,10 +123,8 @@ public sealed class BoCuc
                 {
                     var pins = _prefs.Get(user, PinKey).Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
                     if (Own(user, KMenu).Length == 0 && pins.Count == 0) return null;
-                    return MenuPlan.FromLegacy(def, BoCucList.ParseMenu(Get(user, role, KMenu)), pins);
+                    return MenuPlan.FromLegacy(def, BoCucList.ParseMenu(Own(user, KMenu)), pins);
                 },
-                () => MenuPlan.Parse(MauValue(MauOf(user, role), KMenu2)),
-                () => { var v = MauValue(MauOf(user, role), KMenu); return v.Length == 0 ? null : MenuPlan.FromLegacy(def, BoCucList.ParseMenu(v), Array.Empty<string>()); },
             };
             foreach (var c in cand) { MenuPlan.Layout? l = null; try { l = c(); } catch { } if (l is not null) return MenuPlan.Resolve(def, l); }
         }
@@ -188,7 +138,7 @@ public sealed class BoCuc
         if (Own(user, KMenu).Length > 0) SetOwn(user, KMenu, "");
         ClearPins(user);
     }
-    /// <summary>Chỉ bỏ bố cục MENU riêng (Tổng quan / cột bảng giữ nguyên) → quay về mẫu của vai / mặc định.</summary>
+    /// <summary>Chỉ bỏ bố cục MENU riêng → mặc định phần mềm.</summary>
     public void ResetMenu(string user)
     {
         if (Own(user, KMenu2).Length > 0) SetOwn(user, KMenu2, "");

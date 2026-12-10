@@ -205,7 +205,13 @@ public static class MenuPlan
         return l;
     }
 
-    // ---------------------------------------------------------------- lưu / đọc JSON  {"v":2,"t":[{"k":"m","i":"m9"},{"k":"g","i":"TỒN KHO","n":"","m":["m1"]}],"l":{"m9":"Tên"}}
+    /// <summary>Phiên bản định dạng hiện tại của bản lưu (2 = 1.344; 3 = 1.399 sau khi chuyển module ở <see cref="Moved"/>).</summary>
+    public const int FormatVersion = 3;
+    /// <summary>1.399: module đổi cụm mặc định — bản lưu cũ hơn (v &lt; 3) đang đặt module này ở đâu cũng bỏ vị trí cũ để <see cref="Resolve"/> đưa về cụm mặc định mới
+    /// (Gia công: nút riêng → cụm Tồn kho). Bản lưu từ 1.399 trở đi giữ đúng chỗ người dùng xếp. Tên tự đặt (Labels) giữ nguyên.</summary>
+    public static readonly string[] Moved = { "m25gc" };
+
+    // ---------------------------------------------------------------- lưu / đọc JSON  {"v":3,"t":[{"k":"m","i":"m9"},{"k":"g","i":"TỒN KHO","n":"","m":["m1"]}],"l":{"m9":"Tên"}}
 
     public static string ToJson(Layout l)
     {
@@ -214,7 +220,7 @@ public static class MenuPlan
             t.Add(x is ModTop m ? new JsonObject { ["k"] = "m", ["i"] = m.Key }
                  : new JsonObject { ["k"] = "g", ["i"] = ((GrpTop)x).Id, ["n"] = ((GrpTop)x).Name, ["m"] = new JsonArray(((GrpTop)x).Keys.Select(y => (JsonNode)JsonValue.Create(y)!).ToArray()) });
         var lab = new JsonObject(); foreach (var kv in l.Labels) lab[kv.Key] = kv.Value;
-        return new JsonObject { ["v"] = 2, ["t"] = t, ["l"] = lab }.ToJsonString();
+        return new JsonObject { ["v"] = FormatVersion, ["t"] = t, ["l"] = lab }.ToJsonString();
     }
 
     /// <summary>Đọc bản lưu; sai định dạng → null (người gọi dùng nguồn kế tiếp / mặc định). Không ném lỗi.</summary>
@@ -233,6 +239,12 @@ public static class MenuPlan
                 else if (k == "g") l.Tops.Add(new GrpTop(id, Str(x["n"]), (x["m"] as JsonArray)?.Select(Str).Where(s => s.Length > 0).ToList() ?? new()));
             }
             if (o["l"] is JsonObject lo) foreach (var kv in lo) { var s = Str(kv.Value); if (s.Length > 0) l.Labels[kv.Key] = s; }
+            var ver = 0; try { ver = o["v"]?.GetValue<int>() ?? 0; } catch { }
+            if (ver < FormatVersion)
+            {
+                l.Tops.RemoveAll(t => t is ModTop m && Moved.Contains(m.Key));
+                foreach (var g in l.Tops.OfType<GrpTop>()) g.Keys.RemoveAll(k => Moved.Contains(k));
+            }
             return l;
         }
         catch { return null; }

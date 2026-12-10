@@ -5,7 +5,7 @@ using Xunit;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.329 — sắp xếp thẻ / menu / cột + mẫu theo vai: chỉ đổi chỗ, hợp nhất không làm mất mục, 3 lớp mặc định → mẫu → của tôi.</summary>
+/// <summary>1.329 — sắp xếp thẻ / menu / cột (1.399 bỏ mẫu theo vai): chỉ đổi chỗ, hợp nhất không làm mất mục, 2 lớp mặc định → của tôi.</summary>
 public class BoCuc329Tests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-bc-" + Guid.NewGuid().ToString("N"));
@@ -50,34 +50,14 @@ public class BoCuc329Tests : IDisposable
     }
 
     [Fact]
-    public void Ba_lop_mac_dinh_mau_cua_toi_va_mau_theo_vai_hoac_do_quan_tri_gan()
+    public void Bo_cuc_chi_theo_tai_khoan_khong_con_mau_theo_vai()
     {
+        // 1.399: bỏ mẫu theo vai — tài khoản chưa tự sắp xếp = mặc định; bố cục riêng giữ nguyên, tài khoản khác không bị ảnh hưởng
         var b = _a.BoCuc;
-        Assert.Equal("", b.Get("kho1", Roles.Staff, BoCuc.KTq));                    // mặc định phần mềm
-        b.SetMau("Nhân viên", BoCuc.KTq, "[\"b\",\"a\"]");
-        Assert.Equal("[\"b\",\"a\"]", b.Get("kho1", Roles.Staff, BoCuc.KTq));       // tự theo mẫu trùng tên vai
-        Assert.Equal("", b.Get("ql", Roles.Manager, BoCuc.KTq));                    // vai khác không bị ảnh hưởng
-        b.SetMau("Kho đêm", BoCuc.KTq, "[\"a\"]"); b.AssignMau("kho1", "Kho đêm");   // Quản trị gán mẫu riêng
-        Assert.Equal("[\"a\"]", b.Get("kho1", Roles.Staff, BoCuc.KTq));
-        b.SetOwn("kho1", BoCuc.KTq, "[\"x\"]");                                      // của tôi thắng
-        Assert.Equal("[\"x\"]", b.Get("kho1", Roles.Staff, BoCuc.KTq));
-        b.ResetOwn("kho1");                                                          // «Về mẫu của vai trò»
-        Assert.Equal("[\"a\"]", b.Get("kho1", Roles.Staff, BoCuc.KTq));
-        Assert.Equal("Kho đêm", b.MauOf("kho1", Roles.Staff));                       // ResetOwn không bỏ việc gán mẫu
-        Assert.Contains("Kho đêm", b.MauNames());
-    }
-
-    [Fact]
-    public void Luu_bo_cuc_cua_toi_thanh_mau_chep_moi_khoa_bocuc_va_thay_mau_cu()
-    {
-        var b = _a.BoCuc;
-        b.SetOwn("qt", BoCuc.KTq, "[\"a\"]"); b.SetOwn("qt", BoCuc.KCot + "m1", "{\"o\":[\"X\"],\"p\":0}");
-        Assert.Equal(2, b.SaveAsMau("qt", "Văn phòng"));
-        Assert.Equal("[\"a\"]", b.MauValue("Văn phòng", BoCuc.KTq));
-        Assert.Equal("{\"o\":[\"X\"],\"p\":0}", b.MauValue("Văn phòng", BoCuc.KCot + "m1"));
-        b.SetOwn("qt", BoCuc.KCot + "m1", ""); b.SetOwn("qt", BoCuc.KTq, "");
-        Assert.Equal(0, b.SaveAsMau("qt", "Văn phòng"));                             // thay hẳn: mẫu rỗng nhưng vẫn còn tên
-        Assert.Equal("", b.MauValue("Văn phòng", BoCuc.KTq)); Assert.Contains("Văn phòng", b.MauNames());
-        b.DeleteMau("Văn phòng"); Assert.DoesNotContain("Văn phòng", b.MauNames());
+        Assert.Equal("", b.Own("kho1", BoCuc.KTq));
+        b.SetOwn("kho1", BoCuc.KTq, "[\"x\"]");
+        Assert.Equal("[\"x\"]", b.Own("kho1", BoCuc.KTq)); Assert.True(b.HasOwn("kho1", BoCuc.KTq));
+        Assert.False(b.HasOwn("kho2", BoCuc.KTq));
+        b.ResetOwn("kho1"); Assert.False(b.HasOwn("kho1", BoCuc.KTq));
     }
 }

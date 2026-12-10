@@ -177,10 +177,7 @@ public partial class MainWindow : Window
                 new NavItem("m3sk", "NXT Bột/Sốt", () => new SoKhoView()),
                 new NavItem("m1vtb", "Vị Trí Bột", () => new VtbView()),
                 new NavItem("m8", "Sơ đồ kho", () => new SoDoView()),
-            }),
-            ("GIA CÔNG", new[]
-            {
-                new NavItem("m25gc", "Gia công", () => new GiaCongView()),   // 1.395
+                new NavItem("m25gc", "Gia công", () => new GiaCongView()),   // 1.395 · 1.399: chuyển vào cụm Tồn kho (bố cục cũ có nút riêng → MenuPlan.Moved)
             }),
             ("CHỨC NĂNG", new[]
             {
@@ -481,7 +478,7 @@ public partial class MainWindow : Window
     /// <summary>Biểu tượng nhóm trên tầng 2 của menu.</summary>
     private static readonly Dictionary<string, string> GroupIcons = new()
     {
-        ["TỒN KHO"] = "box", ["GIA CÔNG"] = "layers", ["CHỨC NĂNG"] = "chart", ["CÔNG CỤ"] = "tool", ["HỆ THỐNG"] = "gear",
+        ["TỒN KHO"] = "box", ["CHỨC NĂNG"] = "chart", ["CÔNG CỤ"] = "tool", ["HỆ THỐNG"] = "gear",
     };
     private sealed class NavGroup
     {
