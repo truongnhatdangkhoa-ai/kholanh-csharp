@@ -257,7 +257,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         tk.Children.Add(KhoLine("An An", "#1F6FD6", a, "m1")); tk.Children.Add(KhoLine("Kho gửi", "#7FB0EC", g, "m2"));
         Box(tk, 0);
 
-        // 2) Xuất tháng — 1.395: tách Cont / Xe (phiếu xuất khẩu loại «Xe»), mỗi loại số + % + thanh riêng
+        // 2) Xuất tháng — 1.396: tách Cont / Xe (phiếu xuất khẩu loại «Xe»), mỗi loại số + % + thanh riêng
         var mk = MonthSplit(Svc.Rows, DateTime.Today.ToString("yyyy-MM"), Svc.IsXe);
         var ct = new StackPanel { Spacing = 2 };
         ct.Children.Add(Eyebrow($"Xuất tháng {DateTime.Today:MM/yyyy}"));
@@ -598,7 +598,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         _monthBody.Children.Clear();
         var m = _month.ToString("yyyy-MM"); var t = Iso(DateTime.Today); var tm = Iso(DateTime.Today.AddDays(1));
         var all = Svc.Rows.Where(r => MonthOf(r.Ngay) == m).ToList();
-        var mk = MonthSplit(Svc.Rows, m, Svc.IsXe);   // 1.395: tách Cont / Xe
+        var mk = MonthSplit(Svc.Rows, m, Svc.IsXe);   // 1.396: tách Cont / Xe
         var (kd, kp) = (mk.KgDone, mk.KgPlan);
         _monthBody.Children.Add(new TextBlock { Text = $"{all.Count} lịch · {mk.Cont} cont (đã xuất {mk.ContDone} · dự kiến {mk.ContPlan}) · {mk.Xe} xe (đã xuất {mk.XeDone} · dự kiến {mk.XePlan}) · {Tan(kd + kp)} tấn (đã xuất {Tan(kd)})", Foreground = Muted, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 6) });
         if (all.Count == 0) { _monthBody.Children.Add(new TextBlock { Text = "Tháng này chưa có lịch xuất.", Foreground = Muted }); return; }
@@ -649,7 +649,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         if (!_loaded) return;
         _yearLb.Text = "Năm " + _year; _stats.Children.Clear();
         var rows = Svc.Rows.Where(r => r.Ngay.StartsWith(_year + "-", StringComparison.Ordinal)).ToList();
-        // 1.395: tách Cont / Xe (phiếu xuất khẩu loại «Xe»); An An / Thuận Phước đếm số chuyến đã xuất (cont + xe)
+        // 1.396: tách Cont / Xe (phiếu xuất khẩu loại «Xe»); An An / Thuận Phước đếm số chuyến đã xuất (cont + xe)
         string[] hs = { "Tháng", "Cont đã xuất", "Cont dự kiến", "Xe đã xuất", "Xe dự kiến", "Tấn đã xuất", "An An (chuyến)", "Thuận Phước (chuyến)", "" };
         var ms = Enumerable.Range(1, 12).Select(mm => MonthSplit(rows, $"{_year}-{mm:00}", Svc.IsXe)).ToList();
         var maxKg = ms.Select(k => k.KgDone).DefaultIfEmpty(0).Max();

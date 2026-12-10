@@ -66,7 +66,7 @@ public sealed class Viec
 public sealed record ContRow(List<string> Ids, string Ngay, string Gio, string Khach, string Lsx, List<string> Codes, string Cont, string Xe, double Kg,
     string St, string Co, ViecBadge? Viec, bool HasList, bool HasPhieu, string PhieuCont, string PhieuCu = "", bool LaXe = false)
 {
-    /// <summary>1.395: ô «Cont» hiển thị — chuyến xe hiện «Xe &lt;số xe&gt;».</summary>
+    /// <summary>1.396: ô «Cont» hiển thị — chuyến xe hiện «Xe &lt;số xe&gt;».</summary>
     public string ContHien => LaXe ? ("Xe " + Xe.Trim().ToUpperInvariant()).Trim() : Cont;
 }
 
@@ -236,7 +236,7 @@ public static class LichXuatCore
         return (done, plan, kd, kp);
     }
 
-    /// <summary>1.395: chuyến xuất của 1 tháng TÁCH Cont / Xe (<paramref name="isXe"/> = nhóm lịch đi bằng xe — phiếu xuất khẩu loại «Xe»).</summary>
+    /// <summary>1.396: chuyến xuất của 1 tháng TÁCH Cont / Xe (<paramref name="isXe"/> = nhóm lịch đi bằng xe — phiếu xuất khẩu loại «Xe»).</summary>
     public sealed record MonthKind(int ContDone, int ContPlan, int XeDone, int XePlan, double KgDone, double KgPlan)
     {
         public int Cont => ContDone + ContPlan;

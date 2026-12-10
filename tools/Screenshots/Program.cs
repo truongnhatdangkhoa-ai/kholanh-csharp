@@ -2550,7 +2550,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v384")
     Snap(main, "v384-phieu-xuat-doi-ve-40rf");
     s.Lan.Dispose(); Console.WriteLine((ok && ok2 ? "Xong (v384) — ĐẠT: " : "Xong (v384) — HỎNG: ") + outDir); if (!(ok && ok2)) Environment.Exit(1); return;
 }
-// 1.395: SHOTS_ONLY=v395 — Lịch xuất: thống kê tách Cont / Xe (thẻ Xuất tháng ở Tổng quan, Lịch xuất theo tháng, Thống kê năm). Thoát mã 1 nếu hỏng.
+// 1.396: SHOTS_ONLY=v395 — Lịch xuất: thống kê tách Cont / Xe (thẻ Xuất tháng ở Tổng quan, Lịch xuất theo tháng, Thống kê năm). Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v395")
 {
     void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }

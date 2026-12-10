@@ -185,7 +185,7 @@ public sealed partial class LichXuatService
         return Phieus.Where(p => PhieuKhoCore.LsxList(p.Lsx).Any(c => codes.Contains(PhieuKhoCore.LsxNorm(c)))).OrderBy(p => Math.Abs(DayDiff(p.Ngay, g[0].Ngay)));
     }
     public Phieu? PhieuOf(List<Lich> g) => PhieuLsx(g).FirstOrDefault(p => PhieuCuaLich(p, g));
-    /// <summary>1.395: chuyến này đi bằng XE (phiếu xuất khẩu đúng chuyến có Loại cont = «Xe»); chưa có phiếu → tính là cont.</summary>
+    /// <summary>1.396: chuyến này đi bằng XE (phiếu xuất khẩu đúng chuyến có Loại cont = «Xe»); chưa có phiếu → tính là cont.</summary>
     public bool IsXe(List<Lich> g) => PhieuOf(g) is { } p && PhieuKhoCore.IsXe(p);
     /// <summary>Phiếu của chuyến KHÁC (cùng LSX) — chỉ để tham khảo, không tính «Đã có phiếu».</summary>
     public Phieu? PhieuTruoc(List<Lich> g) => PhieuOf(g) is null ? PhieuLsx(g).FirstOrDefault() : null;
