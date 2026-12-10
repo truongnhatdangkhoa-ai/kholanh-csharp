@@ -4345,6 +4345,59 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong395")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (giacong395): " + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.402: Gia công lấy số liệu từ tồn kho An An (gợi ý mã + tự điền tên / đặc tính / hợp đồng / vị trí): SHOTS_ONLY=giacong402 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong402")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[GIACONG402] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    s.ViTri.Load();
+    var vr = s.ViTri.Rows.Where(r => r.Ma.Length > 0 && r.Sl > 0 && r.Vt.Length > 0).ToList();
+    Check(vr.Count > 0, $"dữ liệu mẫu có Tồn theo vị trí ({vr.Count} dòng)");
+    var pick = vr.First();
+    main.Navigate("m25gc"); W(900);
+    for (var i = 0; i < 200 && GiaCongView.Src.Count == 0; i++) W(60);
+    Check(GiaCongView.Src.Count > 0, $"nạp nguồn tồn kho An An ({GiaCongView.Src.Count} dòng)");
+    var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    KhoLanh.App.Controls.SheetGrid Vis() => tc.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+    tc.SelectedIndex = 0; W(500);
+    var g = Vis();
+    Check(string.Join("|", g.Model.Columns.Select(c => c.Header)) == "Mã nguyên liệu|Tên hàng|Đặc tính|Hợp đồng|Kiện|Net (kg)|Vị trí|Ghi chú", "tab Nhập: cột " + string.Join(" · ", g.Model.Columns.Select(c => c.Header)));
+    var pop = (Avalonia.Controls.Primitives.Popup)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_sug", bf)!.GetValue(g)!;
+    var ed = (TextBox)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_editor", bf)!.GetValue(g)!;
+    List<KhoLanh.App.Controls.SheetGrid.GridSuggestion> Sug() => (List<KhoLanh.App.Controls.SheetGrid.GridSuggestion>)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_sugItems", bf)!.GetValue(g)!;
+    var typed = KhoLanh.Core.TimNhanh.Gs.MaKey(pick.Ma); typed = typed[..Math.Min(typed.Length, 8)];
+    g.Select(0, 0); g.BeginEdit(typed); W(300);
+    Console.WriteLine("[GIACONG402] gõ " + typed + ": " + string.Join(" | ", Sug().Take(4).Select(x => x.Label + " (" + x.Detail + ")")));
+    Check(pop.IsOpen && Sug().Count > 0, "gõ mã → mở gợi ý từ tồn kho An An");
+    var tn = KhoLanh.Core.TimNhanh.Gs.Cmp(KhoLanh.Core.TimNhanh.Gs.Norm(typed));
+    Check(Sug().All(x => x.Tag is KhoLanh.Core.GiaCong.GcSrc z && KhoLanh.Core.TimNhanh.Gs.Cmp(KhoLanh.Core.TimNhanh.Gs.Norm(string.Join(" ", z.Ma, z.Ten, z.Size, z.Dt, z.Hd, z.Vt))).Contains(tn)), "gợi ý chỉ khớp đúng chuỗi gõ");
+    if (pop.IsOpen && pop.Child is Control ch) SnapPopup(main, ch, ed, "402a-goi-y-ma-tu-ton-an-an");
+    var sel = (KhoLanh.Core.GiaCong.GcSrc)Sug()[0].Tag!;
+    typeof(KhoLanh.App.Controls.SheetGrid).GetMethod("PickSuggest", bf)!.Invoke(g, new object[] { 0 }); W(200);
+    Check(g.Model.Get(0, 0) == sel.Ma && g.Model.Get(0, 1) == sel.Ten && g.Model.Get(0, 2) == sel.Dt && g.Model.Get(0, 3) == sel.Hd && g.Model.Get(0, 6) == sel.Vt,
+        $"chọn gợi ý → điền mã / tên / đặc tính / hợp đồng / vị trí ({g.Model.Get(0, 0)} · {g.Model.Get(0, 1)} · {g.Model.Get(0, 2)} · {g.Model.Get(0, 3)} · {g.Model.Get(0, 6)})");
+    g.Model.Set(0, 4, "10"); W(100);
+    if (sel.Tl > 0) Check(KhoLanh.Core.GiaCong.GiaCongCore.ParseNum(g.Model.Get(0, 5)) is { } nn && Math.Abs(nn - 10 * sel.Tl) < 0.01, $"gõ 10 kiện → Net = 10 × {sel.Tl} ({g.Model.Get(0, 5)})");
+    g.Model.Set(1, 0, "MA-KHONG-CO"); W(100);
+    Check(g.CellBackground?.Invoke(1, 0) is not null && g.CellBackground?.Invoke(0, 0) is null, "mã lạ tô vàng, mã có tồn không tô");
+    Snap(main, "402b-nhap-da-dien-tu-ton");
+    g.Model.DeleteRows(1, 1); W(100);
+    // lưu phiếu → Xuất (xả) thấy tên / đặc tính / hợp đồng
+    var save = tc.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("Lưu phiếu") == true) || b.IsEffectivelyVisible && b.Content?.ToString()?.Contains("Lưu phiếu") == true);
+    typeof(Button).GetMethod("OnClick", bf)!.Invoke(save, null); W(1200);
+    var saved = s.GiaCong.Lines.LastOrDefault(l => l.Loai == "nhap");
+    Check(saved is not null && saved.Ten == sel.Ten && saved.Hd == sel.Hd && saved.Dt == sel.Dt, "lưu phiếu nhập giữ tên / đặc tính / hợp đồng");
+    tc.SelectedIndex = 1; W(500); g = Vis();
+    Check(g.Model.Columns.Select(c => c.Header).Take(4).SequenceEqual(new[] { "Mã nguyên liệu", "Tên hàng", "Đặc tính", "Hợp đồng" }) && Enumerable.Range(0, g.Model.RowCount).Any(r => g.Model.Get(r, 0) == sel.Ma && g.Model.Get(r, 1) == sel.Ten && g.Model.Get(r, 3) == sel.Hd), "tab Xuất: bảng tồn có tên / đặc tính / hợp đồng");
+    Snap(main, "402c-xuat-co-hop-dong");
+    tc.SelectedIndex = 2; W(500); g = Vis();
+    Check(g.Model.Columns[1].Header == "Mã thành phẩm" && g.Model.Columns[2].Header == "Tên hàng", "tab Nhập TP: mã thành phẩm + tên hàng");
+    tc.SelectedIndex = 4; W(500); g = Vis();
+    Check(g.Model.Columns.Any(c => c.Header == "Hợp đồng"), "tab Tồn Kho có cột Hợp đồng");
+    Snap(main, "402d-ton-kho");
+    s.Lan.Dispose(); Console.WriteLine("Xong (giacong402): " + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.389: Nhập kiểm kê › «Thêm hàng nhập sau kiểm kê (F6)»: SHOTS_ONLY=nhapsau389 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau389")
 {
