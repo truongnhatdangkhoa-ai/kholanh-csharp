@@ -4303,7 +4303,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong395")
     for (var i = 0; i < names.Length; i++)
     {
         tc.SelectedIndex = i; W(500);
-        if (i == 0) { var lb = tc.GetVisualDescendants().OfType<ListBox>().First(x => x.IsEffectivelyVisible); lb.SelectedIndex = 0; W(300); }
+        if (i == 0) Check(!tc.GetVisualDescendants().OfType<ListBox>().Any(x => x.IsEffectivelyVisible), "1.398: tab Nhập không còn danh sách phiếu bên trái");
         Snap(main, names[i]);
         var g = Vis();
         if (i == 1) Check(g.Model.RowCount == 2 && g.Model.Columns[^1].Header == "Xả (kiện)", $"Xuất: bảng tồn NL còn 2 dòng ({g.Model.RowCount})");
@@ -4321,6 +4321,16 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong395")
         typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(save, null); W(1200);
         Check(gc.Lines.Any(l => l.Loai == "xuat" && l.Lsx == "LSX 25-131"), "lưu phiếu xả từ bảng tồn");
         Check(KhoLanh.Core.GiaCong.GiaCongCore.TonNl(gc.Lines).Count == 1, "sau khi xả hết 1 dòng, tồn NL còn 1 dòng");
+        {   // 1.398: mở phiếu từ tab Danh sách phiếu → sang đúng tab, nạp phiếu đó
+            tc.SelectedIndex = 6; W(400); var dg = Vis();
+            var row = Enumerable.Range(0, dg.Model.RowCount).First(r => dg.Model.Get(r, 1) == "NNL-" + d0.ToString("yyMM") + "-001");
+            dg.Select(row, 1); W(100);
+            var open = tc.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.Content?.ToString() == "Mở phiếu" || b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Mở phiếu")));
+            typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(open, null); W(600);
+            var hd = tc.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text?.Contains("NNL-" + d0.ToString("yyMM") + "-001") == true);
+            Check(tc.SelectedIndex == 0 && hd && Vis().Model.Get(0, 0) == "HLSO 26/30", "mở phiếu từ Danh sách phiếu → tab Nhập, nạp đúng phiếu");
+            Snap(main, "398-mo-tu-danh-sach");
+        }
         tc.SelectedIndex = 4; W(400);
         var sub = tc.GetVisualDescendants().OfType<TabControl>().First(x => !ReferenceEquals(x, tc) && x.IsEffectivelyVisible); sub.SelectedIndex = 1; W(400);
         Snap(main, "395i-ton-theo-ngay");

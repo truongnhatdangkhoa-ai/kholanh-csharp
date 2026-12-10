@@ -68,8 +68,6 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow
     {
         private readonly string _loai;
         private bool IsOut => _loai is Xuat or XuatKhau;
-        private readonly ListBox _list = new();
-        private readonly TextBox _q = new() { Watermark = "Tìm số phiếu, mã, LSX…" };
         private readonly CalendarDatePicker _ngay = Date();
         private readonly TextBox _so = new() { Width = 140 }, _ct = new() { Width = 160, Watermark = "Số tờ khai / hóa đơn" }, _cont = new() { Width = 150, Watermark = "Số cont / xe" };
         private readonly ComboBox _nguon = new() { ItemsSource = Nguons, SelectedIndex = 0, Width = 120 };
@@ -77,7 +75,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow
         private readonly GridModel _m = new(); private readonly SheetGrid _g;
         private readonly TextBlock _msg = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock _head = new() { FontSize = 15, FontWeight = FontWeight.Bold };
-        private List<GcPhieu> _all = new(), _shown = new();
+        private List<GcPhieu> _all = new();
         private GcPhieu? _cur;
         private List<string> _ids = new();          // phiếu nhập: id dòng theo hàng lưới
         private List<GcTon> _ton = new();           // phiếu xuất: dòng tồn theo hàng lưới
@@ -90,24 +88,17 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow
             // 1.397: phiếu đang soạn dở → quay lại module (dữ liệu vừa đổi) KHÔNG mở lại phiếu đã lưu / phiếu mới đè lên
             _m.Changed += () => { if (!_filling) _edited = true; };
             _ct.TextChanged += (_, _) => { if (!_filling) _edited = true; }; _cont.TextChanged += (_, _) => { if (!_filling) _edited = true; };
-            _list.SelectionChanged += (_, e) => { e.Handled = true; if (_filling) return; if (_list.SelectedIndex >= 0 && _list.SelectedIndex < _shown.Count) Open(_shown[_list.SelectedIndex]); };
-            _q.TextChanged += (_, _) => FillList();
             _ngay.SelectedDateChanged += (_, _) => { if (_cur is null) _so.Text = NextSo(Svc.Lines, _loai, IsoOf(_ngay)); };
             _m.Changed += () => { if (IsOut) Total(); };
 
-            var left = new DockPanel { Width = 270 };
-            var lt = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };
-            if (Svc.CanEdit) lt.Children.Add(Btn("➕ Phiếu " + Ten + " mới", New, primary: true));
-            lt.Children.Add(_q);
-            DockPanel.SetDock(lt, Dock.Top); left.Children.Add(lt); left.Children.Add(Framed(_list));
-
+            // 1.398: bỏ cột danh sách phiếu bên trái (người dùng) — tìm / mở phiếu ở tab «Danh sách phiếu»; phiếu chiếm hết chiều ngang.
             var bar = new ToolRow();
             bar.Children.Add(Lb("Ngày")); bar.Children.Add(_ngay); bar.Children.Add(Lb("Số phiếu")); bar.Children.Add(_so);
             if (loai == Nhap) { bar.Children.Add(Lb("Nguồn")); bar.Children.Add(_nguon); bar.Children.Add(_ct); }
             if (loai == Xuat) { bar.Children.Add(Lb("Xả cho")); bar.Children.Add(_lsx); }
             if (loai == XuatKhau) bar.Children.Add(_cont);
             bar.Children.Add(ToolRow.Gap());
-            if (Svc.CanEdit) { bar.Children.Add(ToolRow.More(Btn("Xóa phiếu", Delete))); bar.Children.Add(Btn("💾 Lưu phiếu", Save, primary: true)); }
+            if (Svc.CanEdit) { bar.Children.Add(ToolRow.More(Btn("Xóa phiếu", Delete))); bar.Children.Add(Btn("➕ Phiếu mới", New, "Lập phiếu " + Ten + " mới (phiếu cũ mở lại ở tab Danh sách phiếu)")); bar.Children.Add(Btn("💾 Lưu phiếu", Save, primary: true)); }
             var top = new StackPanel { Spacing = 6 }; top.Children.Add(_head); top.Children.Add(bar);
             top.Children.Add(Muted(loai switch
             {
@@ -120,10 +111,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow
             editor.Children.Add(top);
             var gf = Framed(_g); gf.Margin = new Thickness(0, 6); Grid.SetRow(gf, 1); editor.Children.Add(gf);
             var ms = new ScrollViewer { Content = _msg, MaxHeight = 110 }; Grid.SetRow(ms, 2); editor.Children.Add(ms);
-            var root = new DockPanel();
-            DockPanel.SetDock(left, Dock.Left); root.Children.Add(left);
-            root.Children.Add(new Border { Padding = new Thickness(10, 0, 0, 0), Child = editor });
-            Content = root;
+            Content = editor;
         }
         private string Ten => _loai switch { Nhap => "nhập nguyên liệu", Xuat => "xả nguyên liệu", NhapTp => "nhập thành phẩm", _ => "xuất khẩu" };
 
@@ -131,30 +119,10 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow
         {
             _all = Phieus(Svc.Lines, _loai);
             _lsx.ItemsSource = Svc.LsxMatHang().Keys.OrderByDescending(x => x, StringComparer.Ordinal).ToList();
-            _filling = true; try { FillList(); } finally { _filling = false; }
             if (_edited) return;   // 1.397: giữ phiếu đang soạn dở
             if (_cur is not null && _all.FirstOrDefault(p => p.So == _cur.So) is { } again) Open(again); else New();
         }
         public void OpenSo(string so) { if (_all.FirstOrDefault(p => p.So == so) is { } p) Open(p); }
-        private void FillList()
-        {
-            var q = Core.ChungTu.ChungTuService.StripAccents(_q.Text ?? "");
-            _shown = _all.Where(p => q.Length == 0 || Core.ChungTu.ChungTuService.StripAccents(p.So + " " + string.Join(" ", p.Lines.Select(l => l.Ma + " " + l.Lsx + " " + l.ChungTu + " " + l.Cont))).Contains(q)).ToList();
-            var sel = _cur?.So;
-            _list.ItemsSource = _shown.Select(p => $"{p.So} · {Dmy(p.Ngay)}\n{p.Lines.Count} dòng · {F(p.Kien, 0)} kiện · {N(p.Net)} kg{Extra(p)}").ToList();
-            _list.SelectedIndex = sel is null ? -1 : _shown.FindIndex(p => p.So == sel);
-        }
-        private static string Extra(GcPhieu p)
-        {
-            var l = p.Lines[0];
-            return p.Loai switch
-            {
-                Nhap => (l.Nguon.Length > 0 ? " · " + l.Nguon : "") + (l.ChungTu.Length > 0 ? " · " + l.ChungTu : ""),
-                Xuat or NhapTp => " · " + string.Join(", ", p.Lines.Select(x => x.Lsx).Distinct()),
-                _ => l.Cont.Length > 0 ? " · " + l.Cont : "",
-            };
-        }
-
         private bool _filling, _edited;
         /// <summary>1.397: phiếu đang soạn có thay đổi chưa lưu.</summary>
         internal bool Edited => _edited;
@@ -162,7 +130,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow
         private void Open(GcPhieu p) { _filling = true; try { OpenCore(p); } finally { _filling = false; _edited = false; } }
         private void NewCore()
         {
-            _cur = null; _list.SelectedIndex = -1; _ngay.SelectedDate = DateTime.Today;
+            _cur = null; _ngay.SelectedDate = DateTime.Today;
             _so.Text = NextSo(Svc.Lines, _loai, Core.SoKho.SoKhoCore.Iso(DateTime.Today)); _ct.Text = ""; _cont.Text = ""; _lsx.Text = ""; _nguon.SelectedIndex = 0;
             _head.Text = "Phiếu " + Ten + " mới"; Fill(null); _msg.Text = "";
         }
