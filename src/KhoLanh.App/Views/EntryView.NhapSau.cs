@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using KhoLanh.Core.Entry;
@@ -147,6 +148,9 @@ public partial class EntryView
             ToolTip.SetTip(_onlyT, "Dòng nhập có cùng mã với hàng đã đếm ở cùng tầng (lệch khoang trong tầng, ≤ 4 pallet ≈ 200–240 kiện), bỏ hàng đã xuất hết. Dòng nghi trùng không tích sẵn.");
             var openAll = new Button { Content = "Mở hết nhóm", Classes = { "ghost" } }; var closeAll = new Button { Content = "Thu gọn hết", Classes = { "ghost" } };
             openAll.Click += (_, _) => { _closed.Clear(); Render(); };
+            var copyAll = new Button { Content = "Chép danh sách", Classes = { "ghost" }, Name = "nsCopy" };
+            ToolTip.SetTip(copyAll, "Chép các dòng đang hiện (kèm tiêu đề, tách bằng Tab) để dán vào Excel. Bấm 1 dòng rồi Ctrl+C = chép dòng đó; chuột phải dòng = chép ô / dòng / dòng đang tích; kéo chuột trên chữ để bôi đen.");
+            copyAll.Click += (_, _) => { var v = Vis; Copy(TableOf(v), $"{v.Count} dòng đang hiện (kèm tiêu đề, dán được vào Excel)"); };
             closeAll.Click += (_, _) => { foreach (var d in Vis) _closed.Add(GroupOf(d)); Render(); };
             _add.Click += (_, _) => AddRows();
 
@@ -160,7 +164,7 @@ public partial class EntryView
             sel.Children.Add(Lbl("Kho")); sel.Children.Add(_kho); sel.Children.Add(Lbl("Khu")); sel.Children.Add(_khu); sel.Children.Add(_khuSt); sel.Children.Add(_q); sel.Children.Add(_onlyG); sel.Children.Add(_onlyT);
             var dateRow = new WrapPanel { ItemSpacing = 6, Margin = new Thickness(0, 0, 0, 4) }; dateRow.Children.Add(Lbl("Ngày nhập")); dateRow.Children.Add(_dates);
             var grpRow = new WrapPanel { ItemSpacing = 6, Margin = new Thickness(0, 0, 0, 8) };
-            grpRow.Children.Add(openAll); grpRow.Children.Add(closeAll); grpRow.Children.Add(Lbl("Nhóm theo")); grpRow.Children.Add(_byRow);
+            grpRow.Children.Add(openAll); grpRow.Children.Add(closeAll); grpRow.Children.Add(Lbl("Nhóm theo")); grpRow.Children.Add(_byRow); grpRow.Children.Add(copyAll);
             var top = new StackPanel(); top.Children.Add(sel); top.Children.Add(dateRow); top.Children.Add(grpRow);
             _msgBox.Child = _msg;
             var sum = new DockPanel { Margin = new Thickness(0, 8, 0, 0) }; DockPanel.SetDock(_add, Dock.Right); sum.Children.Add(_add); sum.Children.Add(_tot);
@@ -172,6 +176,7 @@ public partial class EntryView
             body.Children.Add(head); body.Children.Add(top); body.Children.Add(bottom);
             body.Children.Add(new ScrollViewer { Content = _groups, Height = 430, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
             _w = Ui.Dialog("Thêm hàng nhập sau kiểm kê", body, 1060);
+            _w.AddHandler(InputElement.KeyDownEvent, OnCopyKey, RoutingStrategies.Bubble);
             close.Click += (_, _) => _w.Close();
             _w.Closed += (_, _) => _v._grid.Focus();
             Render();
@@ -264,6 +269,67 @@ public partial class EntryView
 
         private void Recount() { foreach (var a in _counters) a(); }
 
+        // ------------------------------------------------------------------ 1.401: chép (người dùng: «các giá trị không copy được»)
+        // Bôi đen chữ bằng chuột (TextSelect chung toàn app) vẫn dùng được; thêm: bấm 1 dòng → Ctrl+C chép cả dòng; chuột phải → chép ô / dòng / dòng đã tích /
+        // cả danh sách (tách bằng Tab, dán thẳng vào Excel); nút «Chép danh sách». Chữ dài bị cắt «…» vẫn chép đủ.
+        private NhapSauKk.Dong? _cur; private Border? _curB;
+        private static readonly IBrush NCur = AppTheme.Brush("#E8F1FD");
+        private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+        private const string CopyHead = "Vị trí\tMã hàng\tTên hàng\tSố lệnh\tLoại\tNgày nhập\tSố lượng\tĐơn vị\tNet(kg)\tGợi ý";
+        private static string GoiYOf(NhapSauKk.Dong d) => d.Added ? "đã thêm" : d.Trung.Length > 0 ? "⚠ " + d.Trung + " · " + d.Why : d.Why;
+        internal static string LineOf(NhapSauKk.Dong d) => string.Join("\t", d.Code, d.Ma, d.Ten, d.So, d.Loai,
+            PhatSinhIso(d.Ngay), d.Sl.ToString("0.####", Inv), d.Dv, Net(d).ToString("0.####", Inv), GoiYOf(d));
+        private static string PhatSinhIso(string iso) => iso.Length == 10 ? $"{iso[8..10]}/{iso[5..7]}/{iso[..4]}" : iso;
+        internal static string TableOf(IEnumerable<NhapSauKk.Dong> rows) => CopyHead + "\n" + string.Join("\n", rows.Select(LineOf));
+
+        private void Copy(string text, string what)
+        {
+            if (_w?.Clipboard is not { } cb || text.Length == 0) return;
+            _ = cb.SetTextAsync(text);
+            Say($"Đã chép {what}.", "ok"); _msgBox.Tag = "keep";
+        }
+
+        private void HookCopy(Border rb, NhapSauKk.Dong d)
+        {
+            rb.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
+            {
+                if (!e.GetCurrentPoint(rb).Properties.IsLeftButtonPressed && !e.GetCurrentPoint(rb).Properties.IsRightButtonPressed) return;
+                if (_curB is not null && _curB != rb && _curB.Tag is NhapSauKk.Dong od) _curB.Background = od.Added ? NDone : Brushes.Transparent;
+                _cur = d; _curB = rb; if (!d.Added) rb.Background = NCur;
+                if (e.Source is not CheckBox && (e.Source as Visual)?.FindAncestorOfType<CheckBox>(true) is null) rb.Focus();   // rời ô tìm → Ctrl+C về dòng này
+            }, RoutingStrategies.Tunnel, handledEventsToo: true);
+            rb.AddHandler(Control.ContextRequestedEvent, (_, e) =>
+            {
+                var items = new List<MenuItem>();
+                MenuItem It(string h, Action a) { var m = new MenuItem { Header = h }; m.Click += (_, _) => a(); return m; }
+                var sel = KhoLanh.App.Controls.TextSelect.SelectedText();
+                if (sel.Length > 0) items.Add(It("Chép đoạn đã bôi đen", () => Copy(sel, "đoạn đã bôi đen")));
+                if (e.Source is Visual sv && (sv as TextBlock ?? sv.FindAncestorOfType<TextBlock>(true)) is { } tb && rb.IsVisualAncestorOf(tb) && !string.IsNullOrEmpty(tb.Text))
+                {
+                    var full = tb.Text!.StartsWith("⚠ ", StringComparison.Ordinal) || tb.Text == d.Why ? GoiYOf(d) : tb.Text;
+                    items.Add(It($"Chép «{(full.Length > 40 ? full[..40] + "…" : full)}»", () => Copy(full, "ô")));
+                }
+                items.Add(It("Chép cả dòng", () => Copy(LineOf(d), "1 dòng")));
+                var tk = Vis.Where(Ticked).ToList();
+                if (tk.Count > 0) items.Add(It($"Chép các dòng đang tích ({tk.Count})", () => Copy(TableOf(tk), $"{tk.Count} dòng đang tích (kèm tiêu đề, dán được vào Excel)")));
+                var all = Vis;
+                items.Add(It($"Chép cả danh sách đang hiện ({all.Count} dòng)", () => Copy(TableOf(all), $"{all.Count} dòng (kèm tiêu đề, dán được vào Excel)")));
+                new ContextMenu { ItemsSource = items, Placement = PlacementMode.Pointer }.Open(rb);
+                e.Handled = true;
+            }, RoutingStrategies.Tunnel | RoutingStrategies.Bubble);
+        }
+
+        /// <summary>Ctrl+C khi chưa bôi đen chữ: chép dòng đang chọn (bấm vào dòng).</summary>
+        private void OnCopyKey(object? _, KeyEventArgs e)
+        {
+            if (e.Handled || e.Key != Key.C || (e.KeyModifiers & KeyModifiers.Control) == 0 || (e.KeyModifiers & (KeyModifiers.Alt | KeyModifiers.Shift)) != 0) return;
+            if (_w?.FocusManager?.GetFocusedElement() is TextBox) return;
+            if (KhoLanh.App.Controls.TextSelect.HasSelection) return;
+            if (_cur is null) return;
+            Copy(LineOf(_cur), "1 dòng (Vị trí, Mã hàng, Số lệnh, Ngày nhập, Số lượng, Net, Gợi ý — tách bằng Tab)");
+            e.Handled = true;
+        }
+
         private Control Group(string nm, List<NhapSauKk.Dong> gr)
         {
             var open = gr.Where(d => !d.Added).ToList(); var isClosed = _closed.Contains(nm);
@@ -324,7 +390,9 @@ public partial class EntryView
                         if (last || i == 1) ToolTip.SetTip(t, last && d.Trung.Length > 0 ? d.Trung + "\n" + d.Why : vals[i]);
                         Grid.SetColumn(t, i + 1); g.Children.Add(t);
                     }
-                    rowsPanel.Children.Add(new Border { Background = d.Added ? NDone : Brushes.Transparent, BorderBrush = NLine, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(10, 4), Child = g });
+                    var rb = new Border { Background = d.Added ? NDone : Brushes.Transparent, BorderBrush = NLine, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(10, 4), Child = g, Tag = d, Name = "nsLine", Focusable = true };
+                    HookCopy(rb, d);
+                    rowsPanel.Children.Add(rb);
                 }
                 if (to < gr.Count)
                 {

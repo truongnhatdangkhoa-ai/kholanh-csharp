@@ -4405,6 +4405,32 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau389")
             Check(Grps().Length > 0, $"danh sách có {Grps().Length} nhóm loại nhập");
             Check(RowsCb().Length > 0, $"danh sách hiện {RowsCb().Length} dòng nhập");
             Snap(dlg, "389a-nhap-sau-kk-popup");
+            // 1.401: bôi đen / chép chữ trong danh sách (người dùng: «các giá trị không copy được»)
+            {
+                var cell = dlg.GetVisualDescendants().OfType<TextBlock>().First(x => x.IsEffectivelyVisible && (x.Text ?? "").StartsWith("5RO-"));
+                var p0 = cell.TranslatePoint(new Avalonia.Point(2, cell.Bounds.Height / 2), dlg)!.Value; var p1 = cell.TranslatePoint(new Avalonia.Point(cell.Bounds.Width - 1, cell.Bounds.Height / 2), dlg)!.Value;
+                var nn = Avalonia.Input.RawInputModifiers.None; var lbm = Avalonia.Input.RawInputModifiers.LeftMouseButton;
+                dlg.MouseMove(p0, nn); dlg.MouseDown(p0, Avalonia.Input.MouseButton.Left, nn); W(60); dlg.MouseMove(new Avalonia.Point((p0.X + p1.X) / 2, p0.Y), lbm); W(60); dlg.MouseMove(p1, lbm); W(60); dlg.MouseUp(p1, Avalonia.Input.MouseButton.Left, nn); W(100);
+                var selT = KhoLanh.App.Controls.TextSelect.SelectedText();
+                Console.WriteLine($"[NHAPSAU389] (thông tin) kéo bôi đen ô «{cell.Text}» → «{selT}»");
+                Check(selT.Length > 0 && cell.Text!.StartsWith(selT[..Math.Min(4, selT.Length)]), "kéo chuột bôi đen được chữ trong danh sách");
+                KhoLanh.App.Controls.TextSelect.Clear();
+                // bấm 1 dòng rồi Ctrl+C → chép cả dòng; nút «Chép danh sách»
+                var line = dlg.GetVisualDescendants().OfType<Border>().First(x => x.Name == "nsLine" && x.IsEffectivelyVisible);
+                var lp = line.TranslatePoint(new Avalonia.Point(line.Bounds.Width - 20, line.Bounds.Height / 2), dlg)!.Value;
+                dlg.MouseMove(lp, nn); dlg.MouseDown(lp, Avalonia.Input.MouseButton.Left, nn); dlg.MouseUp(lp, Avalonia.Input.MouseButton.Left, nn); W(100);
+                KhoLanh.App.Controls.TextSelect.Clear();
+                dlg.KeyPress(Avalonia.Input.Key.C, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.C, "c"); dlg.KeyRelease(Avalonia.Input.Key.C, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.C, "c"); W(200);
+                string Msg() => string.Join(" ", dlg.GetVisualDescendants().OfType<TextBlock>().Where(x => x.IsEffectivelyVisible && (x.Text ?? "").StartsWith("Đã chép")).Select(x => x.Text));
+                string Clip() { try { return dlg.Clipboard?.GetTextAsync().GetAwaiter().GetResult() ?? ""; } catch { return "(không đọc được)"; } }
+                Console.WriteLine($"[NHAPSAU389] (thông tin) Ctrl+C: «{Msg()}» · bộ nhớ tạm: «{Clip().Replace("\t", "→")}»");
+                Check(Msg().StartsWith("Đã chép 1 dòng"), "bấm 1 dòng rồi Ctrl+C chép được cả dòng");
+                Snap(dlg, "401-nhap-sau-kk-chep");
+                Press(dlg.GetVisualDescendants().OfType<Button>().First(x => x.Name == "nsCopy")); W(200);
+                var clip = Clip();
+                Console.WriteLine($"[NHAPSAU389] (thông tin) «Chép danh sách»: «{Msg()}» · {clip.Split('\n').Length} dòng trong bộ nhớ tạm");
+                Check(Msg().Contains("dòng đang hiện"), "nút «Chép danh sách» chép các dòng đang hiện");
+            }
             // 1.394: cảnh báo trùng hàng đã đếm (cùng mã, cùng tầng)
             var oT = dlg.GetVisualDescendants().OfType<CheckBox>().First(x => x.Name == "nsOnlyT"); oT.IsChecked = true; W(400);
             var nT = RowsCb().Length;
