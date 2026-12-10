@@ -216,6 +216,11 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         _status.Text = "Đang tải…";
         var seq = DataSeq();
         // 1.90: Svc.Load thay Svc.Rows ở luồng nền — trong lúc đó không vẽ (chỉ số trong _draft / _rowIdx thuộc bản cũ)
+        // 1.397: đọc lại khi quay về trang (dữ liệu vừa đổi: máy khác, Kiểm kê, Sơ đồ…) GIỮ phiếu đang soạn / đang sửa — trước đây xóa hết
+        // các vị trí đã chọn. Chỉ số dòng có thể đổi sau khi đọc lại → nhớ theo khóa dòng (Mã|Lô|Vị trí#n) rồi gắn lại.
+        var first = _loadedSeq < 0;
+        var keep = first ? null : SnapshotDraft();
+        var editId = _editing?.Id;
         _reloading++;
         try { await Task.Run(Svc.Load); }
         catch (Exception ex) { _status.Text = ""; await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return; }
@@ -223,10 +228,18 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         _loadedSeq = seq;
         _status.Text = "";
         _draft.Clear(); _editing = null;
+        var lost = 0;
+        if (editId is not null)
+        {
+            try { _editing = Svc.BeginEdit(editId); }
+            catch (Exception ex) { _status.Text = "Không giữ được phiếu đang sửa sau khi tải lại: " + (ex is BusinessException ? ex.Message : Ui.Describe(ex)); }
+        }
+        if (keep is not null) lost = RestoreDraft(keep);
         _loading = true;
         if (_loai.ItemsSource is null) _loai.ItemsSource = new[] { "— Chưa chọn loại —" }.Concat(ViTriService.Loai.Select(l => l.Label)).ToList();
-        _loai.SelectedIndex = 0; _ngay.SelectedDate = DateTime.Today; _title.Text = ""; _gop.IsChecked = false;
+        if (first) { _loai.SelectedIndex = 0; _ngay.SelectedDate = DateTime.Today; _title.Text = ""; _gop.IsChecked = false; }
         _loading = false;
+        if (lost > 0) _status.Text = $"Đã tải lại số liệu vị trí — {lost} dòng đã chọn không còn trong dữ liệu mới nên bị bỏ khỏi phiếu đang soạn.";
         RenderAll();
         if (Svc.Rows.Count == 0) _tabs.SelectedIndex = TNap;
         if (OpenSlipId is { } id)
@@ -237,6 +250,26 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
             if (i >= 0) _sg.Select(i, 0); else _status.Text = $"Phiếu {id} không còn trong danh sách phiếu đang mở (xem tab Lưu trữ theo ngày).";
         }
     }
+
+    /// <summary>1.397: phiếu đang soạn theo khóa dòng (không theo chỉ số) để gắn lại sau khi đọc lại dữ liệu.</summary>
+    private List<(string Key, double Qty)> SnapshotDraft()
+    {
+        var keys = ViTriService.RowKeys(Svc.Rows);
+        return _draft.Where(kv => kv.Key >= 0 && kv.Key < keys.Count && keys[kv.Key].Length > 0).Select(kv => (keys[kv.Key], kv.Value)).ToList();
+    }
+    /// <summary>Gắn lại phiếu đang soạn vào dữ liệu vừa đọc; trả số dòng không còn trong dữ liệu mới.</summary>
+    private int RestoreDraft(List<(string Key, double Qty)> keep)
+    {
+        var keys = ViTriService.RowKeys(Svc.Rows); var idx = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < keys.Count; i++) if (keys[i].Length > 0) idx[keys[i]] = i;
+        var lost = 0;
+        foreach (var (k, q) in keep) { if (idx.TryGetValue(k, out var i)) _draft[i] = q; else lost++; }
+        return lost;
+    }
+    /// <summary>Công cụ chụp / kiểm tra: số ô đang chọn trong phiếu đang soạn.</summary>
+    internal int DraftCount => _draft.Count;
+    /// <summary>Công cụ chụp / kiểm tra: chọn sẵn n dòng còn hàng đầu tiên vào phiếu đang soạn.</summary>
+    internal void PickForTest(int n) { foreach (var i in Enumerable.Range(0, Svc.Rows.Count).Where(i => Svc.Rows[i].Sl > 0).Take(n)) _draft[i] = 1; RenderAll(); }
 
     /// <summary>Mở thẳng 1 phiếu (từ Tìm nhanh).</summary>
     public string? OpenSlipId { get; set; }

@@ -125,8 +125,26 @@ public sealed class VtbView : UserControl, IPage, IReloadOnShow
     private async void Reload()
     {
         if (!Svc.CanView) { Content = new TextBlock { Text = "Tài khoản chưa được cấp quyền xem Vị Trí Bột.", Classes = { "muted" } }; return; }
+        // 1.397: đọc lại khi quay về trang GIỮ các dòng đang chọn xuất (trước: xóa hết) — nhớ theo khóa dòng vì chỉ số có thể đổi
+        var keep = PickKeys();
         if (!await Ui.Run(this, Svc.Load)) return;
-        _picks.Clear(); Paint(); PaintSlips();
+        _picks.Clear();
+        var keys = RowKeys(); var idx = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < keys.Count; i++) idx[keys[i]] = i;
+        foreach (var (k, v) in keep) if (idx.TryGetValue(k, out var i) && Svc.Rows[i].Sl > 0) _picks[i] = Math.Min(v, Svc.Rows[i].Sl);
+        Paint(); PaintSlips();
+    }
+    private List<string> RowKeys()
+    {
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal); var o = new List<string>(Svc.Rows.Count);
+        foreach (var r in Svc.Rows) { var b = string.Join("|", r.Nguon, r.Vt, r.Ma, r.Nsx, r.Hsd, r.Nhap); var n = seen.GetValueOrDefault(b); seen[b] = n + 1; o.Add(b + "#" + n); }
+        return o;
+    }
+    private List<(string Key, double Qty)> PickKeys()
+    {
+        if (_picks.Count == 0) return new();
+        var keys = RowKeys();
+        return _picks.Where(kv => kv.Key >= 0 && kv.Key < keys.Count).Select(kv => (keys[kv.Key], kv.Value)).ToList();
     }
 
     private void Paint()

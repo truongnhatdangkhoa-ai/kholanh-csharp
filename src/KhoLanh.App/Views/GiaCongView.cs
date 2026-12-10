@@ -87,7 +87,10 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow
         {
             _loai = loai;
             _g = new SheetGrid(_m) { SpareRows = IsOut ? 0 : 12 };
-            _list.SelectionChanged += (_, e) => { e.Handled = true; if (_list.SelectedIndex >= 0 && _list.SelectedIndex < _shown.Count) Open(_shown[_list.SelectedIndex]); };
+            // 1.397: phiếu đang soạn dở → quay lại module (dữ liệu vừa đổi) KHÔNG mở lại phiếu đã lưu / phiếu mới đè lên
+            _m.Changed += () => { if (!_filling) _edited = true; };
+            _ct.TextChanged += (_, _) => { if (!_filling) _edited = true; }; _cont.TextChanged += (_, _) => { if (!_filling) _edited = true; };
+            _list.SelectionChanged += (_, e) => { e.Handled = true; if (_filling) return; if (_list.SelectedIndex >= 0 && _list.SelectedIndex < _shown.Count) Open(_shown[_list.SelectedIndex]); };
             _q.TextChanged += (_, _) => FillList();
             _ngay.SelectedDateChanged += (_, _) => { if (_cur is null) _so.Text = NextSo(Svc.Lines, _loai, IsoOf(_ngay)); };
             _m.Changed += () => { if (IsOut) Total(); };
@@ -128,7 +131,8 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow
         {
             _all = Phieus(Svc.Lines, _loai);
             _lsx.ItemsSource = Svc.LsxMatHang().Keys.OrderByDescending(x => x, StringComparer.Ordinal).ToList();
-            FillList();
+            _filling = true; try { FillList(); } finally { _filling = false; }
+            if (_edited) return;   // 1.397: giữ phiếu đang soạn dở
             if (_cur is not null && _all.FirstOrDefault(p => p.So == _cur.So) is { } again) Open(again); else New();
         }
         public void OpenSo(string so) { if (_all.FirstOrDefault(p => p.So == so) is { } p) Open(p); }
@@ -151,13 +155,18 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow
             };
         }
 
-        private void New()
+        private bool _filling, _edited;
+        /// <summary>1.397: phiếu đang soạn có thay đổi chưa lưu.</summary>
+        internal bool Edited => _edited;
+        private void New() { _filling = true; try { NewCore(); } finally { _filling = false; _edited = false; } }
+        private void Open(GcPhieu p) { _filling = true; try { OpenCore(p); } finally { _filling = false; _edited = false; } }
+        private void NewCore()
         {
             _cur = null; _list.SelectedIndex = -1; _ngay.SelectedDate = DateTime.Today;
             _so.Text = NextSo(Svc.Lines, _loai, Core.SoKho.SoKhoCore.Iso(DateTime.Today)); _ct.Text = ""; _cont.Text = ""; _lsx.Text = ""; _nguon.SelectedIndex = 0;
             _head.Text = "Phiếu " + Ten + " mới"; Fill(null); _msg.Text = "";
         }
-        private void Open(GcPhieu p)
+        private void OpenCore(GcPhieu p)
         {
             _cur = p; var l = p.Lines[0];
             _ngay.SelectedDate = DateTime.TryParseExact(p.Ngay, "yyyy-MM-dd", Ic, DateTimeStyles.None, out var d) ? d : DateTime.Today;
@@ -264,7 +273,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow
             string? so = null;
             if (await Ui.RunAsync(this, () => Task.Run(() => { so = Svc.SavePhieu(d, rep); })))
             {
-                _cur = new GcPhieu(_loai, so!, "", new()); RaiseChanged();
+                _cur = new GcPhieu(_loai, so!, "", new()); _edited = false; RaiseChanged();
                 _msg.Text = $"✓ Đã lưu phiếu {so} ({d.Count} dòng · {N(d.Sum(l => l.Net))} kg)."; _msg.Foreground = AppTheme.Brush("#1E7B4A");
             }
         }

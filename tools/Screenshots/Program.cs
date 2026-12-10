@@ -913,6 +913,19 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giu-trang")
         if (tabs is not null && tabs.SelectedIndex != tabIdx) Fail($"{k}: mất tab con đang chọn");
         if (box is not null && box.Text != "giu-tim-" + k) Fail($"{k}: mất chữ đang gõ");
     }
+    // 1.397 (người dùng): chọn vị trí xuất ở Tồn kho theo vị trí → sang Kiểm kê → quay lại: các vị trí đang chọn phải còn
+    main.Navigate("m7"); Wait(1200);
+    if (main.PageHost.Content is KhoLanh.App.Views.ViTriView vtv)
+    {
+        vtv.PickForTest(5); var before = vtv.DraftCount;
+        main.Navigate("m9"); Wait(800);
+        vf.Sha = "giu-pick" + DateTime.Now.Ticks; s.ViTri.Import(vf); Wait(300);   // dữ liệu vị trí đổi trong lúc ở Kiểm kê
+        main.Navigate("m7"); Wait(1500);
+        var after = (main.PageHost.Content as KhoLanh.App.Views.ViTriView)?.DraftCount ?? -1;
+        Console.WriteLine($"[GIU-TRANG] m7 chọn vị trí: trước {before} · sau khi quay lại {after} · đọc lại tại chỗ = {main.LastShowReloaded}");
+        if (before == 0 || after != before) Fail("m7: mất các vị trí đang chọn sau khi sang Kiểm kê rồi quay lại");
+    }
+    else Fail("m7: không mở được Tồn kho theo vị trí");
     // Trang công cụ không đọc database module: dữ liệu đổi vẫn giữ nguyên trang
     main.Navigate("m21"); Wait(1200);
     var tool = main.PageHost.Content;
