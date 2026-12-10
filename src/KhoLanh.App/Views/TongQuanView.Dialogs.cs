@@ -161,7 +161,7 @@ public sealed partial class TongQuanView
             // chuẩn bị
             var prep = new WrapPanel { ItemSpacing = 6 };
             prep.Children.Add(new TextBlock { Text = "Chuẩn bị:", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            foreach (var (t, ok) in new[] { ("List", x.HasList), ("Phiếu xuất kho", x.HasPhieu), ("Số cont", x.Cont.Length > 0 && !x.Cont.StartsWith("ghép")) })
+            foreach (var (t, ok) in new[] { ("List", x.HasList), ("Phiếu xuất kho", x.HasPhieu), (x.LaXe ? "Xe (không cont)" : "Số cont", x.LaXe || x.Cont.Length > 0 && !x.Cont.StartsWith("ghép")) })
                 prep.Children.Add(ok ? Pill("✔ " + t, "#E6F4EA", "#1E7B34") : Pill("✖ " + t, "#FDE7E7", "#B42318"));
             body.Children.Add(prep);
             // thao tác

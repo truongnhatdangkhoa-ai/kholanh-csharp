@@ -124,6 +124,12 @@ public class LichXuatTests : IDisposable
         Assert.Equal("2026-11-25", h.Upcoming.Single().Ngay);
         var (done, plan, _, _) = MonthCont(rows, "2026-11");
         Assert.Equal(2, done); Assert.Equal(2, plan);
+        // 1.395: tách Cont / Xe — nhóm ghép c1 là xe (chưa xuất), «b» là xe đã xuất
+        var k = MonthSplit(rows, "2026-11", g => g.Any(z => z.Id is "a1" or "b"));
+        Assert.Equal((1, 1, 1, 1), (k.ContDone, k.ContPlan, k.XeDone, k.XePlan));
+        Assert.Equal(2, k.Cont); Assert.Equal(2, k.Xe); Assert.Equal(50, MonthKind.Pct(k.XeDone, k.Xe));
+        var k0 = MonthSplit(rows, "2026-11", null);
+        Assert.Equal((done, plan, 0), (k0.ContDone, k0.ContPlan, k0.Xe));
     }
 
     [Fact]
@@ -318,6 +324,14 @@ public class LichXuatTests : IDisposable
         // lịch dời ngày sau khi tạo phiếu vẫn khớp nhờ nhãn mã lịch
         Lx.Mutate(l => l.First(z => z.Id == b.Id).Ngay = "2026-11-29");
         Assert.Equal(p2.Id, Lx.PhieuOf(Lx.Group(new[] { b.Id }))!.Id);
+
+        // 1.395: phiếu chuyến 2 đổi loại «Xe» → thống kê tháng tách Xe riêng, chuyến 1 vẫn là cont
+        Assert.False(Lx.IsXe(Lx.Group(new[] { b.Id })));
+        var pk = _s.PhieuKho; pk.Load(); var px = pk.List.First(z => z.Id == p2.Id); px.LoaiCont = "Xe"; pk.Save(px);
+        Lx.Load();
+        Assert.True(Lx.IsXe(Lx.Group(new[] { b.Id }))); Assert.False(Lx.IsXe(Lx.Group(new[] { a.Id })));
+        var mk = MonthSplit(Lx.Rows, "2026-11", Lx.IsXe);
+        Assert.Equal(1, mk.Xe); Assert.Equal(mk.Cont + mk.Xe, MonthCont(Lx.Rows, "2026-11").Done + MonthCont(Lx.Rows, "2026-11").Plan);
 
         // List sản xuất: quét tồn kho → tạo List cho LSX còn tồn chưa có List (26.11.077)
         var sc = Lx.ScanStockLists();

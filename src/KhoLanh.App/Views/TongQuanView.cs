@@ -257,27 +257,29 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         tk.Children.Add(KhoLine("An An", "#1F6FD6", a, "m1")); tk.Children.Add(KhoLine("Kho gửi", "#7FB0EC", g, "m2"));
         Box(tk, 0);
 
-        // 2) Container xuất tháng
-        var m = DateTime.Today.ToString("yyyy-MM"); var (done, plan, _, _) = MonthCont(Svc.Rows, m);
-        var total = done + plan; var pct = total > 0 ? (int)Math.Round(100.0 * done / total) : 0;
-        var ct = new StackPanel { Spacing = 3 };
-        var chead = new DockPanel();
-        var pill = Pill(pct + "%", "#E3F4EA", "#1E7B4A", 10.5); DockPanel.SetDock(pill, Dock.Right); chead.Children.Add(pill);
-        chead.Children.Add(Eyebrow($"Cont xuất tháng {DateTime.Today:MM/yyyy}"));
-        ct.Children.Add(chead);
-        ct.Children.Add(Num(done.ToString(), $"/ {total} cont"));
-        ct.Children.Add(total > 0 ? Bar(done, plan, "#3FB950", "#F0B75A") : new Border { Height = 7, CornerRadius = new CornerRadius(3), Background = B("#DCE6F2"), Margin = new Thickness(0, 2, 0, 2) });
-        var tri = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 6 };
-        void Cell(int c, string lb, string val, string fg)
+        // 2) Xuất tháng — 1.395: tách Cont / Xe (phiếu xuất khẩu loại «Xe»), mỗi loại số + % + thanh riêng
+        var mk = MonthSplit(Svc.Rows, DateTime.Today.ToString("yyyy-MM"), Svc.IsXe);
+        var ct = new StackPanel { Spacing = 2 };
+        ct.Children.Add(Eyebrow($"Xuất tháng {DateTime.Today:MM/yyyy}"));
+        void Kind(string name, string unit, int done, int plan, string c1)
         {
-            var cs = new StackPanel { Spacing = 0 };
-            cs.Children.Add(new TextBlock { Text = lb, FontSize = 10.5, Foreground = Muted, TextTrimming = TextTrimming.CharacterEllipsis });
-            cs.Children.Add(new TextBlock { Text = val, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = B(fg) });
-            var bd = new Border { BorderBrush = Line_, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 3), Child = cs };
-            Grid.SetColumn(bd, c); tri.Children.Add(bd);
+            var total = done + plan; var pct = MonthKind.Pct(done, total);
+            var hd = new DockPanel { Margin = new Thickness(0, 3, 0, 0) };
+            var pill = Pill(total > 0 ? pct + "%" : "—", total > 0 ? "#E3F4EA" : "#EEF2F6", total > 0 ? "#1E7B4A" : "#5D6B78", 10.5); DockPanel.SetDock(pill, Dock.Right); hd.Children.Add(pill);
+            var l = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            l.Children.Add(new TextBlock { Text = name, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Dark, Width = 34, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 2) });
+            l.Children.Add(new TextBlock { Text = done.ToString(), FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Dark });
+            l.Children.Add(new TextBlock { Text = $"/ {total} {unit}", FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 3) });
+            hd.Children.Add(l);
+            ct.Children.Add(hd);
+            ct.Children.Add(total > 0 ? Bar(done, plan, c1, "#F0B75A") : new Border { Height = 7, CornerRadius = new CornerRadius(3), Background = B("#DCE6F2"), Margin = new Thickness(0, 2, 0, 2) });
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            foreach (var (lb, v, fg) in new[] { ("Đã xuất", done, "#1E7B4A"), ("Dự kiến", plan, "#9A5B00"), ("Tổng dự kiến", total, "#1F6FD6") })
+                sp.Children.Add(new TextBlock { Inlines = new Avalonia.Controls.Documents.InlineCollection { new Avalonia.Controls.Documents.Run(lb + " ") { Foreground = Muted }, new Avalonia.Controls.Documents.Run(v.ToString()) { Foreground = B(fg), FontWeight = FontWeight.SemiBold } }, FontSize = 11.5 });
+            ct.Children.Add(sp);
         }
-        Cell(0, "Đã xuất", done.ToString(), "#1E7B4A"); Cell(1, "Dự kiến", plan.ToString(), "#9A5B00"); Cell(2, "Tổng dự kiến", total.ToString(), "#1F6FD6");
-        ct.Children.Add(tri);
+        Kind("Cont", "cont", mk.ContDone, mk.ContPlan, "#3FB950");
+        Kind("Xe", "xe", mk.XeDone, mk.XePlan, "#3FB950");
         Box(ct, 1, () => { nav?.OpenTab("lx", "Lịch xuất theo tháng"); return Task.CompletedTask; });
 
         // 3) Thao tác nhanh (dài gấp đôi)
@@ -327,7 +329,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
             s.Children.Add(new TextBlock { Text = val.Length > 0 ? val : "—", FontSize = 13, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             Grid.SetColumn(s, col); return s;
         }
-        g.Children.Add(Cell("Cont", x.Cont, 3 + cb)); g.Children.Add(Cell("Xe", x.Xe, 4 + cb)); g.Children.Add(Cell("Khối lượng", x.Kg > 0 ? Tan(x.Kg) + " tấn" : "", 5 + cb));
+        g.Children.Add(Cell("Cont", x.ContHien, 3 + cb)); g.Children.Add(Cell("Xe", x.Xe, 4 + cb)); g.Children.Add(Cell("Khối lượng", x.Kg > 0 ? Tan(x.Kg) + " tấn" : "", 5 + cb));
         var sp = StPill(x.St); sp.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(sp, 6 + cb); g.Children.Add(sp);
         var ac = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(8, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         var px = Svc.CanEdit && Svc.CanPnx;
@@ -400,7 +402,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         var h = Svc.BuildHome(Iso(DateTime.Today));
         ((ToggleButton)_rSeg.Children[0]).Content = $"Lịch xuất gần đây ({h.Recent.Count})"; ((ToggleButton)_rSeg.Children[1]).Content = $"Lịch xuất dự kiến ({h.Upcoming.Count})";
         var q = Core.ChungTu.ChungTuService.StripAccents(_rq.Text ?? "");
-        var list = (_rTab == "up" ? h.Upcoming : h.Recent).Where(x => (_rCo == "all" || x.Co == _rCo) && (q.Length == 0 || Core.ChungTu.ChungTuService.StripAccents(x.Lsx + " " + x.Khach + " " + x.Cont).Contains(q))).ToList();
+        var list = (_rTab == "up" ? h.Upcoming : h.Recent).Where(x => (_rCo == "all" || x.Co == _rCo) && (q.Length == 0 || Core.ChungTu.ChungTuService.StripAccents(x.Lsx + " " + x.Khach + " " + x.ContHien).Contains(q))).ToList();
         var pages = LichXuatCore.PageCount(list.Count, RPageSize); _rPage = Math.Clamp(_rPage, 0, pages - 1);
         var from = _rPage * RPageSize; var shown = list.Skip(from).Take(RPageSize).ToList();
         _recentNote.Text = list.Count > 0 ? $"Dòng {from + 1}–{from + shown.Count} / {list.Count} · " + (_rTab == "up" ? "chưa xuất, ngày gần nhất trước" : "tháng này, đã xuất / đang đóng hàng, mới nhất trước") + " · # đếm từ dưới lên" : "";
@@ -414,7 +416,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         foreach (var x in shown)
         {
             var first = x.Ngay != prev; if (first) { band++; prev = x.Ngay; }
-            var r = Row(new[] { LichXuatCore.Stt(list.Count, i++).ToString(), first ? Dm(x.Ngay) : "″", x.Lsx, "", x.Khach, x.Kg > 0 ? Tan(x.Kg) : "—", x.Cont.Length > 0 ? x.Cont : "—", "" }, false, band % 2 == 1 ? "#F7FAFC" : null);
+            var r = Row(new[] { LichXuatCore.Stt(list.Count, i++).ToString(), first ? Dm(x.Ngay) : "″", x.Lsx, "", x.Khach, x.Kg > 0 ? Tan(x.Kg) : "—", x.ContHien.Length > 0 ? x.ContHien : "—", "" }, false, band % 2 == 1 ? "#F7FAFC" : null);
             var g = (Grid)r.Child!;
             var co = CoBadge(x.Co); co.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(co, 3); g.Children.Add(co);
             var sp = StPill(x.St); sp.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(sp, 7); g.Children.Add(sp);
@@ -446,7 +448,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         // 2) chuẩn bị còn thiếu (List / Phiếu / Cont) cho cont xuất hôm nay + ngày mai
         var prep = Svc.BuildHome(t).Upcoming.Concat(Svc.BuildHome(t).Today.Where(x => x.St != "ok")).Where(x => string.CompareOrdinal(x.Ngay, Iso(now.AddDays(1))) <= 0)
             .GroupBy(x => string.Join(",", x.Ids)).Select(g => g.First())
-            .Select(x => (x, thieu: new[] { x.HasList ? "" : "List", x.HasPhieu ? "" : "Phiếu xuất kho", x.Cont.Length > 0 && !x.Cont.StartsWith("ghép") ? "" : "Số cont" }.Where(s => s.Length > 0).ToList()))
+            .Select(x => (x, thieu: new[] { x.HasList ? "" : "List", x.HasPhieu ? "" : "Phiếu xuất kho", x.LaXe || x.Cont.Length > 0 && !x.Cont.StartsWith("ghép") ? "" : "Số cont" }.Where(s => s.Length > 0).ToList()))
             .Where(x => x.thieu.Count > 0).ToList();
         // 1.90: LSX có từ 2 lịch chưa xuất (thường do sửa tay rồi email / nhập nhanh tạo thêm) — xử lý tay: gộp hoặc đánh dấu hợp lệ
         List<DupGroup> dups = new();
@@ -596,8 +598,9 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         _monthBody.Children.Clear();
         var m = _month.ToString("yyyy-MM"); var t = Iso(DateTime.Today); var tm = Iso(DateTime.Today.AddDays(1));
         var all = Svc.Rows.Where(r => MonthOf(r.Ngay) == m).ToList();
-        var (done, plan, kd, kp) = MonthCont(Svc.Rows, m);
-        _monthBody.Children.Add(new TextBlock { Text = $"{all.Count} lịch · {done + plan} container (đã xuất {done} · dự kiến {plan}) · {Tan(kd + kp)} tấn (đã xuất {Tan(kd)})", Foreground = Muted, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 6) });
+        var mk = MonthSplit(Svc.Rows, m, Svc.IsXe);   // 1.395: tách Cont / Xe
+        var (kd, kp) = (mk.KgDone, mk.KgPlan);
+        _monthBody.Children.Add(new TextBlock { Text = $"{all.Count} lịch · {mk.Cont} cont (đã xuất {mk.ContDone} · dự kiến {mk.ContPlan}) · {mk.Xe} xe (đã xuất {mk.XeDone} · dự kiến {mk.XePlan}) · {Tan(kd + kp)} tấn (đã xuất {Tan(kd)})", Foreground = Muted, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 6) });
         if (all.Count == 0) { _monthBody.Children.Add(new TextBlock { Text = "Tháng này chưa có lịch xuất.", Foreground = Muted }); return; }
         // Số thứ tự đếm theo từng LSX / container, liên tục trong cả tháng từ ngày cũ nhất (1) → mới nhất;
         // ngày mới nhất hiện ở trên cùng. Mỗi lịch (kể cả lịch ghép nhiều LSX) = 1 số.
@@ -610,13 +613,15 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
             var hd = new DockPanel();
             var hv = new TextBlock { Text = DayLabel(day.Key) + tag, FontWeight = FontWeight.Bold, Foreground = Dark, FontSize = 13 };
             if (Svc.CanEdit) { var add = Btn("+", async () => await EditDialog(null, day.Key), "Thêm lịch ngày này", fs: 11.5); DockPanel.SetDock(add, Dock.Right); hd.Children.Add(add); }
-            var cont = day.GroupBy(ContKey).Count();
-            hd.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { hv, new TextBlock { Text = $"{cont} cont · {Tan(day.Sum(r => r.Kg))} tấn", Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } } });
+            var nXe = day.GroupBy(ContKey).Count(g => Svc.IsXe(g.ToList())); var cont = day.GroupBy(ContKey).Count() - nXe;
+            var dem = string.Join(" · ", new[] { cont > 0 || nXe == 0 ? $"{cont} cont" : "", nXe > 0 ? $"{nXe} xe" : "" }.Where(z => z.Length > 0));
+            hd.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { hv, new TextBlock { Text = $"{dem} · {Tan(day.Sum(r => r.Kg))} tấn", Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } } });
             _monthBody.Children.Add(new Border { Background = B(bg), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 5), Margin = new Thickness(0, 6, 0, 2), Child = hd });
             foreach (var g in day.OrderBy(r => r.Id, StringComparer.Ordinal).GroupBy(ContKey))
             {
                 var x = Mk(g.ToList(), DateTime.Now, Svc.StateOf);
-                var r = Row(new[] { stt[day.Key + "|" + g.Key].ToString(), x.Gio.Length > 0 ? GioVn(x.Gio) : "", x.Lsx, "", x.Khach, x.Kg > 0 ? Tan(x.Kg) : "—", x.Cont.Length > 0 ? x.Cont : "—", "" }, false, null);
+                var cx = x.ContHien.Length > 0 ? x.ContHien : "—";
+                var r = Row(new[] { stt[day.Key + "|" + g.Key].ToString(), x.Gio.Length > 0 ? GioVn(x.Gio) : "", x.Lsx, "", x.Khach, x.Kg > 0 ? Tan(x.Kg) : "—", cx.Trim(), "" }, false, null);
                 var gr = (Grid)r.Child!;
                 var co = CoBadge(x.Co); co.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(co, 3); gr.Children.Add(co);
                 var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 }; sp.Children.Add(StPill(x.St)); if (x.Viec is { } v) sp.Children.Add(new TextBlock { Text = v.Level == "red" ? "⚠" : v.Level == "amber" ? "⏰" : "○", VerticalAlignment = VerticalAlignment.Center });
@@ -644,32 +649,33 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         if (!_loaded) return;
         _yearLb.Text = "Năm " + _year; _stats.Children.Clear();
         var rows = Svc.Rows.Where(r => r.Ngay.StartsWith(_year + "-", StringComparison.Ordinal)).ToList();
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("90,110,110,110,120,120,*") };
-        string[] hs = { "Tháng", "Cont đã xuất", "Cont dự kiến", "Tấn đã xuất", "An An (cont)", "Thuận Phước (cont)", "" };
-        var maxKg = Enumerable.Range(1, 12).Select(mm => MonthCont(rows, $"{_year}-{mm:00}").KgDone).DefaultIfEmpty(0).Max();
+        // 1.395: tách Cont / Xe (phiếu xuất khẩu loại «Xe»); An An / Thuận Phước đếm số chuyến đã xuất (cont + xe)
+        string[] hs = { "Tháng", "Cont đã xuất", "Cont dự kiến", "Xe đã xuất", "Xe dự kiến", "Tấn đã xuất", "An An (chuyến)", "Thuận Phước (chuyến)", "" };
+        var ms = Enumerable.Range(1, 12).Select(mm => MonthSplit(rows, $"{_year}-{mm:00}", Svc.IsXe)).ToList();
+        var maxKg = ms.Select(k => k.KgDone).DefaultIfEmpty(0).Max();
         _stats.Children.Add(StatRow(hs, true, 0, maxKg));
-        int td = 0, tp = 0; double tk = 0;
+        int cd = 0, cp = 0, xd = 0, xp = 0; double tk = 0;
         for (var mm = 1; mm <= 12; mm++)
         {
-            var m = $"{_year}-{mm:00}"; var (d, p, kd, _) = MonthCont(rows, m);
+            var m = $"{_year}-{mm:00}"; var k = ms[mm - 1];
             var byCo = rows.Where(r => MonthOf(r.Ngay) == m).GroupBy(ContKey).Where(g => g.All(z => z.TrangThai == "ok")).GroupBy(g => CoOf(g.First())).ToDictionary(g => g.Key, g => g.Count());
-            td += d; tp += p; tk += kd;
-            _stats.Children.Add(StatRow(new[] { $"{mm:00}/{_year}", d.ToString(), p.ToString(), Tan(kd), byCo.GetValueOrDefault("an").ToString(), byCo.GetValueOrDefault("tp").ToString(), "" }, false, kd, maxKg));
+            cd += k.ContDone; cp += k.ContPlan; xd += k.XeDone; xp += k.XePlan; tk += k.KgDone;
+            _stats.Children.Add(StatRow(new[] { $"{mm:00}/{_year}", k.ContDone.ToString(), k.ContPlan.ToString(), k.XeDone.ToString(), k.XePlan.ToString(), Tan(k.KgDone), byCo.GetValueOrDefault("an").ToString(), byCo.GetValueOrDefault("tp").ToString(), "" }, false, k.KgDone, maxKg));
         }
-        _stats.Children.Add(StatRow(new[] { "Cả năm", td.ToString(), tp.ToString(), Tan(tk), "", "", "" }, true, 0, maxKg));
-        var top = rows.Where(r => r.TrangThai == "ok" && r.Khach.Length > 0).GroupBy(r => r.Khach.Split(" · ")[0]).Select(g => (g.Key, Kg: g.Sum(r => r.Kg), N: g.GroupBy(ContKey).Count())).OrderByDescending(x => x.Kg).Take(8).ToList();
+        _stats.Children.Add(StatRow(new[] { "Cả năm", cd.ToString(), cp.ToString(), xd.ToString(), xp.ToString(), Tan(tk), "", "", "" }, true, 0, maxKg));
+        var top = rows.Where(r => r.TrangThai == "ok" && r.Khach.Length > 0).GroupBy(r => r.Khach.Split(" · ")[0]).Select(g => (g.Key, Kg: g.Sum(r => r.Kg), N: g.GroupBy(ContKey).Count(), X: g.GroupBy(ContKey).Count(c => Svc.IsXe(c.ToList())))).OrderByDescending(x => x.Kg).Take(8).ToList();
         if (top.Count > 0)
         {
             _stats.Children.Add(H2("Khách hàng xuất nhiều nhất năm " + _year).Also(t => t.Margin = new Thickness(0, 14, 0, 4)));
-            foreach (var x in top) _stats.Children.Add(new TextBlock { Text = $"{x.Key} — {Tan(x.Kg)} tấn · {x.N} cont", FontSize = 12.5 });
+            foreach (var x in top) _stats.Children.Add(new TextBlock { Text = $"{x.Key} — {Tan(x.Kg)} tấn · {x.N - x.X} cont" + (x.X > 0 ? $" · {x.X} xe" : ""), FontSize = 12.5 });
         }
     }
 
     private static Control StatRow(string[] c, bool head, double kg, double max)
     {
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("90,110,110,110,120,120,*") };
-        for (var i = 0; i < 6; i++) { var t = new TextBlock { Text = c[i], FontSize = head ? 11.5 : 12.5, FontWeight = head ? FontWeight.SemiBold : FontWeight.Normal, Foreground = head ? Muted : AppTheme.Text, Margin = new Thickness(4, 0) }; Grid.SetColumn(t, i); g.Children.Add(t); }
-        if (!head && max > 0) { var b = new Border { Background = B("#3FB950"), Height = 10, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, 260 * kg / max), VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(b, 6); g.Children.Add(b); }
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("80,96,96,84,84,96,110,140,*") };
+        for (var i = 0; i < 8; i++) { var t = new TextBlock { Text = c[i], FontSize = head ? 11.5 : 12.5, FontWeight = head ? FontWeight.SemiBold : FontWeight.Normal, Foreground = head ? Muted : AppTheme.Text, Margin = new Thickness(4, 0) }; Grid.SetColumn(t, i); g.Children.Add(t); }
+        if (!head && max > 0) { var b = new Border { Background = B("#3FB950"), Height = 10, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, 200 * kg / max), VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(b, 8); g.Children.Add(b); }
         return new Border { Child = g, Padding = new Thickness(0, 5), BorderBrush = Line_, BorderThickness = new Thickness(0, 0, 0, 1) };
     }
 

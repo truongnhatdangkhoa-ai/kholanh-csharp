@@ -148,7 +148,8 @@ public sealed partial class LichXuatService
         var p0 = ph.FirstOrDefault();
         var xe = p0?.Xe.SoXe.Trim() ?? "";
         if (xe.Length == 0) xe = XeFromMail(codes, ngay);   // 1.184: chưa có phiếu / phiếu chưa có số xe → lấy số xe từ thư «Thông tin xe» đã nhận
-        return new PnxState(list, p0 is not null, p0?.Xe.Cont.Trim().ToUpperInvariant() ?? "", xe, cu is null ? "" : (cu.SoPhieu.Length > 0 ? cu.SoPhieu : "phiếu") + (IsIso(cu.Ngay) ? " · " + DateOf(cu.Ngay).ToString("dd/MM") : ""));
+        return new PnxState(list, p0 is not null, p0?.Xe.Cont.Trim().ToUpperInvariant() ?? "", xe, cu is null ? "" : (cu.SoPhieu.Length > 0 ? cu.SoPhieu : "phiếu") + (IsIso(cu.Ngay) ? " · " + DateOf(cu.Ngay).ToString("dd/MM") : ""),
+            p0 is not null && PhieuKhoCore.IsXe(p0));
     }
 
     // 1.184: số xe theo thư «Thông tin xe» (Đã duyệt, 14 ngày) — nhớ ngắn để vẽ Tổng quan không đọc / tách lại thư cho từng dòng
@@ -184,6 +185,8 @@ public sealed partial class LichXuatService
         return Phieus.Where(p => PhieuKhoCore.LsxList(p.Lsx).Any(c => codes.Contains(PhieuKhoCore.LsxNorm(c)))).OrderBy(p => Math.Abs(DayDiff(p.Ngay, g[0].Ngay)));
     }
     public Phieu? PhieuOf(List<Lich> g) => PhieuLsx(g).FirstOrDefault(p => PhieuCuaLich(p, g));
+    /// <summary>1.395: chuyến này đi bằng XE (phiếu xuất khẩu đúng chuyến có Loại cont = «Xe»); chưa có phiếu → tính là cont.</summary>
+    public bool IsXe(List<Lich> g) => PhieuOf(g) is { } p && PhieuKhoCore.IsXe(p);
     /// <summary>Phiếu của chuyến KHÁC (cùng LSX) — chỉ để tham khảo, không tính «Đã có phiếu».</summary>
     public Phieu? PhieuTruoc(List<Lich> g) => PhieuOf(g) is null ? PhieuLsx(g).FirstOrDefault() : null;
 
