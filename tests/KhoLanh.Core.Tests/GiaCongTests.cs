@@ -130,4 +130,59 @@ public class GiaCongTests : IDisposable
         Gc.SaveChuan(new Dictionary<string, double?> { ["LSX 25-118"] = null });
         Assert.Empty(Gc.Chuan);
     }
+
+    // ------------------------------------------------------------------ 1.402: số liệu từ tồn kho An An
+
+    private static KhoLanh.Core.TimNhanh.GsRow G(string src, string ma, string vt, string dt, string hd, double ton, double? kg, string ten = "Tôm HLSO") =>
+        new() { Src = src, Ma = ma, Vt = vt, Dt = dt, Hd = hd, Ton = ton, Kg = kg, Ten = ten };
+
+    [Fact]
+    public void Nguon_ton_an_an_goi_y_va_tu_dien()
+    {
+        var src = GcNguon.Build(new[]
+        {
+            G("M01VT", "1HLSO2630A", "TG2.C.03.2", "Không KS", "HD 01", 100, 1000),
+            G("M01VT", "1HLSO2630A", "TG2.C.03.2", "Không KS", "HD 01", 50, 500),   // cùng khóa → cộng
+            G("M01VT", "1HLSO2630A", "TG2.C.04.1", "Không KS", "HD 02", 20, 300),
+            G("M01", "2PD3140B", "", "MKS", "HD 09", 30, 300, "Tôm PD"),
+            G("M02", "9GUI", "", "", "", 5, 50),                                   // kho gửi: không lấy
+        }, new[] { ("3TPMOI", "Thành phẩm mới"), ("2PD3140B", "trùng") });
+        Assert.Equal(4, src.Count);
+        var a = src.First(x => x.Vt == "TG2.C.03.2");
+        Assert.Equal(150, a.Ton); Assert.Equal(1500, a.Kg); Assert.Equal(10, a.Tl);
+        Assert.DoesNotContain(src, x => x.Ma == "9GUI");
+
+        // gợi ý: khớp đúng chuỗi gõ (bỏ dấu, bỏ khoảng trắng), không gần giống
+        Assert.Equal(2, GcNguon.Search(src, "hlso 2630").Count);
+        Assert.Single(GcNguon.Search(src, "hd 02"));
+        Assert.Empty(GcNguon.Search(src, "HLSO2631"));
+        Assert.Equal("Tôm PD", GcNguon.Search(src, "tom pd").Single().Ten);
+        // không dòng tồn nào khớp → Danh mục mã hàng
+        Assert.Equal("3TPMOI", GcNguon.Search(src, "3tpm").Single().Ma);
+
+        var idx = GcNguon.Index(src);
+        // mã 2 vị trí / 2 hợp đồng → chỉ điền tên + đặc tính (duy nhất); vị trí / hợp đồng để trống cho chọn gợi ý
+        Assert.Equal(("Tôm HLSO", "Không KS", "", ""), GcNguon.Fill(idx, "1hlso2630a"));
+        Assert.Equal(("Tôm PD", "MKS", "HD 09", ""), GcNguon.Fill(idx, "2PD3140B"));
+        Assert.Equal(10, GcNguon.TlOf(idx, "1HLSO2630A", "tg2.c.03.2"));
+        Assert.Equal(0, GcNguon.TlOf(idx, "1HLSO2630A", ""));                 // 2 trọng lượng (10 / 15) mà không rõ vị trí → không đoán
+        Assert.True(GcNguon.Known(idx, "3TPMOI")); Assert.False(GcNguon.Known(idx, "XYZ"));
+    }
+
+    [Fact]
+    public void Ton_tach_theo_dac_tinh_hop_dong()
+    {
+        GcLine X(string loai, double k, string hd, string lsx = "") { var l = L(loai, "2026-12-02", "M1", k, k * 10, lsx: lsx); l.Hd = hd; l.Dt = "KS"; l.Ten = "Tôm"; return l; }
+        var ls = new List<GcLine> { X(Nhap, 10, "HD1"), X(Nhap, 5, "HD2"), X(Xuat, 4, "HD1", "LSX1") };
+        var ton = TonNl(ls);
+        Assert.Equal(2, ton.Count);
+        Assert.Equal(6, ton.Single(t => t.Hd == "HD1").Kien); Assert.Equal("Tôm", ton[0].Ten); Assert.Equal("KS", ton[0].Dt);
+        // xả vượt tồn của đúng hợp đồng → chặn (dù tổng mã còn đủ)
+        var errs = Check(ls, new List<GcLine> { X(Xuat, 7, "HD1", "LSX1") });
+        Assert.Contains(errs, e => e.Contains("HĐ HD1"));
+        Assert.Empty(Check(ls, new List<GcLine> { X(Xuat, 5, "HD2", "LSX1") }));
+        // lưu / đọc lại giữ tên / đặc tính / hợp đồng
+        var back = FromStore(ToStore(ls[1]));
+        Assert.Equal(("Tôm", "KS", "HD2"), (back.Ten, back.Dt, back.Hd));
+    }
 }

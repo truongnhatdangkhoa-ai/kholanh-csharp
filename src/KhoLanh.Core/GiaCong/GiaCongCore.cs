@@ -7,12 +7,14 @@ namespace KhoLanh.Core.GiaCong;
 public sealed class GcLine
 {
     public string Id = "", Loai = "nhap", So = "", Ngay = "", Nguon = "", ChungTu = "", Lsx = "", Ma = "", ViTri = "", Cont = "", GhiChu = "", Nguoi = "", Luc = "";
+    /// <summary>1.402: Tên hàng · Đặc tính · Hợp đồng — lấy từ tồn kho An An (Tồn vị trí / Load Data) khi gõ / chọn mã.</summary>
+    public string Ten = "", Dt = "", Hd = "";
     public double Kien, Net;
     public GcLine Clone() => (GcLine)MemberwiseClone();
 }
 
-/// <summary>Tồn theo (mã · vị trí) — nguyên liệu; hoặc (LSX · mã · vị trí) — thành phẩm.</summary>
-public sealed record GcTon(string Lsx, string Ma, string ViTri, string ChungTu, double Kien, double Net);
+/// <summary>Tồn theo (mã · vị trí · đặc tính · hợp đồng) — nguyên liệu; hoặc thêm LSX — thành phẩm. Ten = tên hàng (dòng đầu có chữ).</summary>
+public sealed record GcTon(string Lsx, string Ma, string ViTri, string ChungTu, double Kien, double Net, string Ten = "", string Dt = "", string Hd = "");
 public sealed record GcNgay(string Ngay, double Dau, double Nhap, double Xuat, double Cuoi);
 public sealed record GcPhieu(string Loai, string So, string Ngay, List<GcLine> Lines)
 {
@@ -65,12 +67,13 @@ public static class GiaCongCore
     {
         Id = S(o["id"]), Loai = S(o["loai"]) is { Length: > 0 } l ? l : Nhap, So = S(o["so"]), Ngay = ParseDate(S(o["ngay"])), Nguon = S(o["nguon"]), ChungTu = S(o["chungTu"]),
         Lsx = S(o["lsx"]), Ma = S(o["ma"]), ViTri = S(o["viTri"]), Cont = S(o["cont"]), GhiChu = S(o["ghiChu"]), Nguoi = S(o["nguoi"]), Luc = S(o["luc"]),
+        Ten = S(o["ten"]), Dt = S(o["dt"]), Hd = S(o["hd"]),
         Kien = Num(o["kien"]), Net = Num(o["net"]),
     };
     public static JsonObject ToStore(GcLine l) => new()
     {
         ["id"] = l.Id, ["loai"] = l.Loai, ["so"] = l.So, ["ngay"] = l.Ngay, ["nguon"] = l.Nguon, ["chungTu"] = l.ChungTu, ["lsx"] = l.Lsx, ["ma"] = l.Ma,
-        ["viTri"] = l.ViTri, ["kien"] = l.Kien, ["net"] = l.Net, ["cont"] = l.Cont, ["ghiChu"] = l.GhiChu, ["nguoi"] = l.Nguoi, ["luc"] = l.Luc,
+        ["viTri"] = l.ViTri, ["ten"] = l.Ten, ["dt"] = l.Dt, ["hd"] = l.Hd, ["kien"] = l.Kien, ["net"] = l.Net, ["cont"] = l.Cont, ["ghiChu"] = l.GhiChu, ["nguoi"] = l.Nguoi, ["luc"] = l.Luc,
     };
 
     // ------------------------------------------------------------------ phiếu
@@ -91,37 +94,32 @@ public static class GiaCongCore
 
     // ------------------------------------------------------------------ tồn
 
-    /// <summary>Tồn nguyên liệu theo (mã · vị trí): nhập − xuất (xả). Kiện / net âm vẫn trả về (để thấy lệch).</summary>
-    public static List<GcTon> TonNl(IEnumerable<GcLine> lines, string? upTo = null)
-    {
-        var m = new Dictionary<(string, string), (double K, double N, SortedSet<string> Ct)>();
-        foreach (var l in lines)
-        {
-            if (upTo is not null && string.CompareOrdinal(l.Ngay, upTo) > 0) continue;
-            var sign = l.Loai == Nhap ? 1 : l.Loai == Xuat ? -1 : 0; if (sign == 0) continue;
-            var k = (l.Ma, l.ViTri); var r = m.TryGetValue(k, out var x) ? x : (0, 0, new SortedSet<string>(StringComparer.Ordinal));
-            if (sign > 0 && l.ChungTu.Length > 0) r.Ct.Add(l.ChungTu);
-            m[k] = (r.K + sign * l.Kien, r.N + sign * l.Net, r.Ct);
-        }
-        return m.Where(kv => Math.Abs(kv.Value.K) > Eps || Math.Abs(kv.Value.N) > Eps)
-            .Select(kv => new GcTon("", kv.Key.Item1, kv.Key.Item2, string.Join(", ", kv.Value.Ct), R(kv.Value.K), R(kv.Value.N)))
-            .OrderBy(t => t.Ma, StringComparer.Ordinal).ThenBy(t => t.ViTri, StringComparer.Ordinal).ToList();
-    }
+    /// <summary>Khóa tồn của 1 dòng: (LSX nếu thành phẩm) · mã · vị trí · đặc tính · hợp đồng.</summary>
+    public static (string Lsx, string Ma, string ViTri, string Dt, string Hd) TonKey(GcLine l, bool tp) => (tp ? l.Lsx : "", l.Ma, l.ViTri, l.Dt, l.Hd);
+    public static bool SameTon(GcLine l, GcTon t, bool tp) => l.Ma == t.Ma && l.ViTri == t.ViTri && l.Dt == t.Dt && l.Hd == t.Hd && (!tp || l.Lsx == t.Lsx);
 
-    /// <summary>Tồn thành phẩm theo (LSX · mã · vị trí): nhập TP − xuất khẩu.</summary>
-    public static List<GcTon> TonTp(IEnumerable<GcLine> lines, string? upTo = null)
+    /// <summary>Tồn nguyên liệu theo (mã · vị trí · đặc tính · hợp đồng): nhập − xuất (xả). Kiện / net âm vẫn trả về (để thấy lệch).</summary>
+    public static List<GcTon> TonNl(IEnumerable<GcLine> lines, string? upTo = null) => Ton(lines, false, upTo);
+
+    /// <summary>Tồn thành phẩm theo (LSX · mã · vị trí · đặc tính · hợp đồng): nhập TP − xuất khẩu.</summary>
+    public static List<GcTon> TonTp(IEnumerable<GcLine> lines, string? upTo = null) => Ton(lines, true, upTo);
+
+    private static List<GcTon> Ton(IEnumerable<GcLine> lines, bool tp, string? upTo)
     {
-        var m = new Dictionary<(string, string, string), (double K, double N)>();
+        string inL = tp ? NhapTp : Nhap, outL = tp ? XuatKhau : Xuat;
+        var m = new Dictionary<(string, string, string, string, string), (double K, double N, SortedSet<string> Ct, string Ten)>();
         foreach (var l in lines)
         {
             if (upTo is not null && string.CompareOrdinal(l.Ngay, upTo) > 0) continue;
-            var sign = l.Loai == NhapTp ? 1 : l.Loai == XuatKhau ? -1 : 0; if (sign == 0) continue;
-            var k = (l.Lsx, l.Ma, l.ViTri); var r = m.GetValueOrDefault(k);
-            m[k] = (r.K + sign * l.Kien, r.N + sign * l.Net);
+            var sign = l.Loai == inL ? 1 : l.Loai == outL ? -1 : 0; if (sign == 0) continue;
+            var k = TonKey(l, tp); var r = m.TryGetValue(k, out var x) ? x : (0, 0, new SortedSet<string>(StringComparer.Ordinal), "");
+            if (!tp && sign > 0 && l.ChungTu.Length > 0) r.Ct.Add(l.ChungTu);
+            m[k] = (r.K + sign * l.Kien, r.N + sign * l.Net, r.Ct, r.Ten.Length > 0 ? r.Ten : l.Ten);
         }
         return m.Where(kv => Math.Abs(kv.Value.K) > Eps || Math.Abs(kv.Value.N) > Eps)
-            .Select(kv => new GcTon(kv.Key.Item1, kv.Key.Item2, kv.Key.Item3, "", R(kv.Value.K), R(kv.Value.N)))
-            .OrderBy(t => t.Lsx, StringComparer.Ordinal).ThenBy(t => t.Ma, StringComparer.Ordinal).ThenBy(t => t.ViTri, StringComparer.Ordinal).ToList();
+            .Select(kv => new GcTon(kv.Key.Item1, kv.Key.Item2, kv.Key.Item3, string.Join(", ", kv.Value.Ct), R(kv.Value.K), R(kv.Value.N), kv.Value.Ten, kv.Key.Item4, kv.Key.Item5))
+            .OrderBy(t => t.Lsx, StringComparer.Ordinal).ThenBy(t => t.Ma, StringComparer.Ordinal).ThenBy(t => t.ViTri, StringComparer.Ordinal)
+            .ThenBy(t => t.Dt, StringComparer.Ordinal).ThenBy(t => t.Hd, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>Tồn theo từng ngày (kg net) của nguyên liệu (tp = false) hoặc thành phẩm. key = mã NL (nguyên liệu) / LSX (thành phẩm), rỗng = tất cả.</summary>
@@ -190,12 +188,16 @@ public static class GiaCongCore
         {
             var baseLines = all.Where(l => !rep.Contains(l.Id)).ToList();
             var ton = loai == Xuat ? TonNl(baseLines) : TonTp(baseLines);
-            foreach (var g in draft.GroupBy(l => loai == Xuat ? (l.Ma, l.ViTri, "") : (l.Ma, l.ViTri, l.Lsx)))
+            var tp = loai == XuatKhau;
+            foreach (var g in draft.GroupBy(l => TonKey(l, tp)))
             {
-                var t = ton.FirstOrDefault(x => x.Ma == g.Key.Item1 && x.ViTri == g.Key.Item2 && (loai == Xuat || x.Lsx == g.Key.Item3));
+                var t = ton.FirstOrDefault(x => SameTon(g.First(), x, tp));
                 var k = g.Sum(l => l.Kien); var n = g.Sum(l => l.Net);
                 if (t is null || k > t.Kien + Eps || n > t.Net + 0.01)
-                    errs.Add($"{(loai == Xuat ? "" : g.Key.Item3 + " · ")}{g.Key.Item1} ({(g.Key.Item2.Length > 0 ? g.Key.Item2 : "không vị trí")}): {(loai == Xuat ? "xả" : "xuất")} {k:#,0.##} kiện / {n:#,0.##} kg, tồn chỉ {t?.Kien ?? 0:#,0.##} kiện / {t?.Net ?? 0:#,0.##} kg.");
+                {
+                    var extra = string.Join(" · ", new[] { g.Key.ViTri.Length > 0 ? g.Key.ViTri : "không vị trí", g.Key.Dt, g.Key.Hd.Length > 0 ? "HĐ " + g.Key.Hd : "" }.Where(x => x.Length > 0));
+                    errs.Add($"{(tp ? g.Key.Lsx + " · " : "")}{g.Key.Ma} ({extra}): {(tp ? "xuất" : "xả")} {k:#,0.##} kiện / {n:#,0.##} kg, tồn chỉ {t?.Kien ?? 0:#,0.##} kiện / {t?.Net ?? 0:#,0.##} kg.");
+                }
             }
         }
         return errs;
