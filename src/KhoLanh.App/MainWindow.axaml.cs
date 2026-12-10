@@ -178,6 +178,10 @@ public partial class MainWindow : Window
                 new NavItem("m1vtb", "Vị Trí Bột", () => new VtbView()),
                 new NavItem("m8", "Sơ đồ kho", () => new SoDoView()),
             }),
+            ("GIA CÔNG", new[]
+            {
+                new NavItem("m25gc", "Gia công", () => new GiaCongView()),   // 1.395
+            }),
             ("CHỨC NĂNG", new[]
             {
                 new NavItem("m4", "Báo cáo rã đông", () => new RaDongView()),
@@ -470,14 +474,14 @@ public partial class MainWindow : Window
         ["lx"] = "home", ["m6"] = "edit",
         ["m1"] = "box", ["m2"] = "warehouse", ["m7"] = "pin", ["m3sk"] = "list", ["m1vtb"] = "map", ["m8"] = "grid",
         ["m4"] = "snow", ["m5"] = "calendar", ["m9"] = "check", ["m7ck"] = "chart", ["m3"] = "doc", ["m3dm"] = "tag", ["m24cc"] = "calendar", ["m10"] = "ok",
-        ["m13"] = "truck", ["m12"] = "print", ["m11"] = "layers",
+        ["m13"] = "truck", ["m25gc"] = "layers", ["m12"] = "print", ["m11"] = "layers",
         ["m14"] = "cube", ["m15"] = "scan", ["m19"] = "folder", ["m21"] = "tool", ["m22"] = "compare", ["hengio"] = "history",
         ["users"] = "users", ["capnhat"] = "download", ["ketnoi"] = "network", ["dongbo"] = "cloud", ["audit"] = "history", ["troly"] = "assist",
     };
     /// <summary>Biểu tượng nhóm trên tầng 2 của menu.</summary>
     private static readonly Dictionary<string, string> GroupIcons = new()
     {
-        ["TỒN KHO"] = "box", ["CHỨC NĂNG"] = "chart", ["CÔNG CỤ"] = "tool", ["HỆ THỐNG"] = "gear",
+        ["TỒN KHO"] = "box", ["GIA CÔNG"] = "layers", ["CHỨC NĂNG"] = "chart", ["CÔNG CỤ"] = "tool", ["HỆ THỐNG"] = "gear",
     };
     private sealed class NavGroup
     {
