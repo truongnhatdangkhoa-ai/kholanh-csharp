@@ -2751,7 +2751,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu344")
     Snap(dlg, "03i-sap-xep-menu-sau-keo");
     var save = dlg.GetVisualDescendants().OfType<Button>().First(b => Convert.ToString(b.Content) == "Lưu");
     save.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(25);
-    var lay = bc.EffectiveMenu(me, s.Session.Role, (KhoLanh.Core.Services.MenuPlan.Layout)T.GetMethod("DefaultLayout", bf)!.Invoke(main, null)!);
+    var lay = bc.EffectiveMenu(me, (KhoLanh.Core.Services.MenuPlan.Layout)T.GetMethod("DefaultLayout", bf)!.Invoke(main, null)!);
     var keys0 = lay.Tops.Select(t => t is KhoLanh.Core.Services.MenuPlan.ModTop m ? m.Key : "[" + ((KhoLanh.Core.Services.MenuPlan.GrpTop)t).Id + "]").ToList(); Console.WriteLine("[menu344] bố cục đã lưu: " + string.Join(" ", keys0));
     Chk(keys0[0] == "m2" && keys0[1] == "lx", "Tồn kho gửi ra thanh chính trước Tổng quan");
     Chk(lay.Tops.OfType<KhoLanh.Core.Services.MenuPlan.GrpTop>().First(g => g.Id == "TỒN KHO").Keys[0] == "m13", "Phiếu xuất kho vào đầu cụm Tồn kho");
@@ -4128,31 +4128,6 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loitat")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (loitat): " + outDir); if (!good) Environment.Exit(1); return;
 }
-// 1.329: sắp xếp thẻ Tổng quan + menu theo tài khoản, mẫu theo vai: SHOTS_ONLY=bocuc329 (tự kiểm, thoát mã 1)
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "bocuc329")
-{
-    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
-    var me = App.Services.Session.Username; var role = App.Services.Session.Role; var bc = App.Services.BoCuc;
-    List<string> Heads() => main.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("navtab") && b.IsEffectivelyVisible).Select(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).Trim()).ToList();
-    int PosY(Avalonia.Visual v) => (int)v.TranslatePoint(new Avalonia.Point(0, 0), main)!.Value.Y;
-    main.Navigate("lx"); W(1200); var before = Heads(); Snap(main, "05e-bo-cuc-mac-dinh");
-    var kpi0 = main.PageHost.GetVisualDescendants().OfType<Grid>().First(g => g.ColumnDefinitions.Count == 3 && g.IsEffectivelyVisible);
-    var recent0 = main.PageHost.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => (Convert.ToString(t.Content) ?? "").StartsWith("Lịch xuất gần đây"));
-    var okDef = PosY(kpi0) < PosY(recent0);
-    bc.SetOwn(me, KhoLanh.Core.Services.BoCuc.KTq, KhoLanh.Core.Services.BoCucList.ToJson(new[] { "gan", "kpi", "ngay" }));
-    bc.SetOwn(me, KhoLanh.Core.Services.BoCuc.KMenu, KhoLanh.Core.Services.BoCucList.ToJson(new KhoLanh.Core.Services.BoCucList.MenuLayout(new() { "HỆ THỐNG", "TỒN KHO" }, new())));
-    main.RefreshBoCuc(); W(1500); Snap(main, "05f-bo-cuc-da-xep");
-    var after = Heads();
-    var kpi1 = main.PageHost.GetVisualDescendants().OfType<Grid>().First(g => g.ColumnDefinitions.Count == 3 && g.IsEffectivelyVisible);
-    var recent1 = main.PageHost.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => (Convert.ToString(t.Content) ?? "").StartsWith("Lịch xuất gần đây"));
-    var okTq = PosY(recent1) < PosY(kpi1);
-    var okMenu = before.Count == after.Count && before.Order().SequenceEqual(after.Order()) && after.IndexOf(after.First(x => x.StartsWith("Hệ thống", StringComparison.OrdinalIgnoreCase))) < after.IndexOf(after.First(x => x.StartsWith("Tồn kho", StringComparison.OrdinalIgnoreCase)));
-    Console.WriteLine($"[BOCUC] mặc định đúng thứ tự={okDef} · Tổng quan đã xếp (gần đây lên trước)={okTq} · menu đủ {after.Count}/{before.Count} mục và Hệ thống trước Tồn kho={okMenu}");
-    bc.ResetOwn(me); main.RefreshBoCuc(); W(900);
-    var okBack = Heads().SequenceEqual(before);
-    Console.WriteLine($"[BOCUC] về mặc định khôi phục đủ: {okBack}");
-    s.Lan.Dispose(); Console.WriteLine("Xong (bocuc329): " + outDir); if (!(okDef && okTq && okMenu && okBack)) Environment.Exit(1); return;
-}
 // 1.191: Tồn theo vị trí — ô đã xuất hết ở phiếu trước vẫn hiện, KHÓA, SL tồn 0, SL xuất = SL đã xuất: SHOTS_ONLY=vtkhoa (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "vtkhoa")
 {
@@ -4274,6 +4249,38 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo380")
         Snap(main, "26t-kiem-ke-sau-khi-lay-vi-tri");
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (sodo380): " + outDir); if (!ok) Environment.Exit(1); return;
+}
+// 1.400: SHOTS_ONLY=menu400 — bỏ «Mẫu bố cục theo vai»; Gia công nằm trong cụm Tồn kho; bố cục riêng cũ (v2) có Gia công là nút riêng → tự về Tồn kho. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu400")
+{
+    void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var T = typeof(KhoLanh.App.MainWindow); var ok = true; var bc = s.BoCuc; var me = s.Session.Username;
+    void Chk(bool c, string msg) { Console.WriteLine((c ? "[menu400] đạt: " : "[menu400] HỎNG: ") + msg); if (!c) ok = false; }
+    void Rebuild() { T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(6); }
+    List<string[]> Entries() => ((System.Collections.IEnumerable)T.GetField("_navEntries", bf)!.GetValue(main)!).Cast<object>()
+        .Select(e => (string[])e.GetType().GetProperty("Keys")!.GetValue(e)!).ToList();
+    bool InTonKho() => Entries().Any(k => k.Contains("m25gc") && k.Contains("m1")) && !Entries().Any(k => k.Length == 1 && k[0] == "m25gc");
+    main.Navigate("lx"); P(30); bc.ResetOwn(me); Rebuild();
+    Chk(InTonKho(), "mặc định: Gia công trong cụm Tồn kho, không còn nút riêng");
+    var acc = main.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "UserButton");
+    var accItems = (acc?.Flyout as MenuFlyout)?.Items.OfType<MenuItem>().Select(m => m.Header?.ToString() ?? "").ToList() ?? new();
+    Chk(accItems.Contains("Sắp xếp menu…") && !accItems.Any(h => h.Contains("Mẫu bố cục")), "menu tài khoản: còn «Sắp xếp menu…», không còn «Mẫu bố cục theo vai…»");
+    // bố cục riêng lưu ở 1.395–1.398: Gia công là nút riêng, Tồn kho đã đổi tên + xếp lại
+    var cu = "{\"v\":2,\"t\":[{\"k\":\"m\",\"i\":\"lx\"},{\"k\":\"m\",\"i\":\"m25gc\"},{\"k\":\"m\",\"i\":\"m13\"},{\"k\":\"g\",\"i\":\"TỒN KHO\",\"n\":\"Kho của tôi\",\"m\":[\"m8\",\"m1\",\"m2\"]}],\"l\":{}}";
+    bc.SetOwn(me, KhoLanh.Core.Services.BoCuc.KMenu2, cu); Rebuild();
+    Chk(InTonKho(), "bố cục cũ có Gia công ở nút riêng → tự vào cụm Tồn kho, không lỗi");
+    var tk = Entries().First(k => k.Contains("m25gc"));
+    Chk(tk.Take(3).SequenceEqual(new[] { "m8", "m1", "m2" }), "thứ tự đã xếp trong cụm giữ nguyên: " + string.Join(",", tk));
+    main.Navigate("m25gc"); P(40);
+    Chk(main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.GiaCongView>().Any(), "mở được Gia công từ cụm Tồn kho");
+    main.Navigate("lx"); P(20);
+    var head = main.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("navtab") && b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).Contains("Kho của tôi"));
+    Chk(head is not null, "cụm đổi tên «Kho của tôi» vẫn giữ");
+    bc.ResetOwn(me); Rebuild();
+    var head2 = main.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("navtab") && b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).Trim().StartsWith("Tồn kho", StringComparison.OrdinalIgnoreCase));
+    if (head2 is not null) { head2.Flyout!.ShowAt(head2); P(10); SnapFlyout(main, head2, "400-gia-cong-trong-ton-kho"); head2.Flyout.Hide(); }
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (menu400) — ĐẠT: " : "Xong (menu400) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.395: module Gia công (7 tab Nhập · Xuất · Nhập TP · Xuất Khẩu · Tồn Kho · Định mức · Danh sách phiếu): SHOTS_ONLY=giacong395 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong395")

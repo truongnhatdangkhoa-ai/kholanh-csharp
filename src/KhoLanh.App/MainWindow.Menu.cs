@@ -27,7 +27,7 @@ public partial class MainWindow
     };
     private void LoadLayout()
     {
-        try { var s = App.Services; _layout = s.BoCuc.EffectiveMenu(s.Session.Username, s.Session.Role, DefaultLayout()); }
+        try { var s = App.Services; _layout = s.BoCuc.EffectiveMenu(s.Session.Username, DefaultLayout()); }
         catch { _layout = DefaultLayout(); }
     }
     // 1.390: «Tồn kho theo vị trí» đổi tên thành «Tồn vị trí» — bố cục đã lưu còn tên mặc định cũ thì dùng tên mới (tên tự đặt khác vẫn giữ).
@@ -151,7 +151,7 @@ public partial class MainWindow
 
     private async void OnSapXepMenu(object? sender, RoutedEventArgs e)
     {
-        var s = App.Services; var user = s.Session.Username; var role = s.Session.Role; var bc = s.BoCuc; var def = DefaultLayout();
+        var s = App.Services; var user = s.Session.Username; var bc = s.BoCuc; var def = DefaultLayout();
         var byKey = _menu.SelectMany(g => g.items).GroupBy(i => i.Key).ToDictionary(g => g.Key, g => g.First());
         var defGroups = def.Tops.OfType<GrpTop>().Select(g => g.Id).ToHashSet();
         var work = _layout.Clone(); var collapsed = new HashSet<string>();
@@ -350,7 +350,7 @@ public partial class MainWindow
         right.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Classes = { "muted" }, Text = "Thanh hết chỗ thì các nút cuối tự vào «⋯ Thêm» — không bao giờ tràn." });
         right.Children.Add(new Border { Background = AppTheme.Brush("#EEEBFC"), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Child = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = AppTheme.Brush("#5B4BC4"), Text = "Kéo ⠿ để đổi chỗ: thả lên một cụm = chuyển module vào cụm đó; thả giữa các nút = đưa ra thanh chính. Không muốn kéo: bấm ⋮ ở cuối dòng (Lên / Xuống / Đưa ra thanh chính / Chuyển tới cụm / Đổi tên)." } });
         right.Children.Add(new TextBlock { Text = "QUY TẮC", FontWeight = FontWeight.SemiBold, FontSize = 11.5, Classes = { "muted" }, Margin = new Thickness(0, 8, 0, 0) });
-        right.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Text = "• Chỉ đổi chỗ và đặt tên — không xóa, không ẩn module (ẩn: «Ẩn / hiện module…»).\n• Quyền vẫn theo phân quyền: module chưa được cấp không hiện dù đã xếp.\n• Cụm trống tự biến mất; cụm chỉ còn 1 module hiện như nút.\n• Xóa cụm: module về cụm gốc (hoặc thành nút) — không mất module nào.\n• Module mới của bản cập nhật tự vào cụm gốc của nó (cuối cụm).\n• Đi theo tài khoản sang mọi máy; thay cho «Ghim module»." });
+        right.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Text = "• Chỉ đổi chỗ và đặt tên — không xóa, không ẩn module (ẩn: «Ẩn / hiện module…»).\n• Quyền vẫn theo phân quyền: module chưa được cấp không hiện dù đã xếp.\n• Cụm trống tự biến mất; cụm chỉ còn 1 module hiện như nút.\n• Xóa cụm: module về cụm gốc (hoặc thành nút) — không mất module nào.\n• Module mới của bản cập nhật tự vào cụm gốc của nó (cuối cụm).\n• Riêng từng tài khoản, đi theo tài khoản sang mọi máy. Tài khoản chưa sắp xếp dùng bố cục mặc định của phần mềm." });
 
         var add = new Button { Content = "＋ Thêm cụm" };
         add.Click += async (_, _) => { var n = await Ui.Prompt(w!, "Tên cụm mới:", "Thêm cụm", ""); if (n is null) return; Apply(AddGroup(work, n).Item1); scroll.ScrollToEnd(); };
@@ -372,13 +372,8 @@ public partial class MainWindow
         if (!saved) return;
         try
         {
-            // bằng mặc định → bỏ bố cục riêng (theo mẫu của vai nếu có); mẫu của vai có menu thì lưu rõ để không bị mẫu đè
-            if (ToJson(work) == ToJson(def))
-            {
-                var mau = bc.MauOf(user, role);
-                if (bc.MauValue(mau, BoCuc.KMenu2).Length > 0 || bc.MauValue(mau, BoCuc.KMenu).Length > 0) bc.SaveMenu(user, work); else bc.ResetMenu(user);
-            }
-            else bc.SaveMenu(user, work);
+            // 1.400: chỉ theo tài khoản — bằng mặc định thì bỏ bố cục riêng (tài khoản dùng mặc định phần mềm, tự có module mới của bản cập nhật)
+            if (ToJson(work) == ToJson(def)) bc.ResetMenu(user); else bc.SaveMenu(user, work);
         }
         catch (Exception ex) { await Ui.Message(this, "Chưa lưu được menu: " + ex.Message, "Sắp xếp menu"); return; }
         BuildNav();

@@ -170,27 +170,48 @@ public class MenuPlan344Tests : IDisposable
     }
 
     [Fact]
-    public void Dich_vu_ba_lop_cua_toi_mau_mac_dinh_nap_cu_va_dat_lai()
+    public void Dich_vu_theo_tai_khoan_cua_toi_mac_dinh_nap_cu_va_dat_lai()
     {
         var bc = _a.BoCuc; var def = Def();
-        Assert.Equal(ToJson(def), ToJson(bc.EffectiveMenu("u1", "NhanVien", def)));
+        Assert.Equal(ToJson(def), ToJson(bc.EffectiveMenu("u1", def)));
         // ghim kiểu cũ + bố cục 1.329 của tài khoản
         _a.UserPrefs.Set("u1", "ui_ghim_menu", "c1,h2");
         bc.SetOwn("u1", BoCuc.KMenu, BoCucList.ToJson(new BoCucList.MenuLayout(new() { "CN" }, new())));
-        var cu = bc.EffectiveMenu("u1", "NhanVien", def); Invariant(cu);
+        var cu = bc.EffectiveMenu("u1", def); Invariant(cu);
         Assert.Equal("CN", ((GrpTop)cu.Tops[0]).Id); Assert.Equal("c1", ((ModTop)cu.Tops[1]).Key);
         // lưu kiểu mới → thay hẳn: ghim + menu cũ bị xóa (không chồng 2 nguồn)
         var mới = RenameModule(MoveToBar(def, "t2", 0), "t2", "Kiểm kê"); bc.SaveMenu("u1", mới);
         Assert.Equal("", _a.UserPrefs.Get("u1", "ui_ghim_menu")); Assert.Equal("", bc.Own("u1", BoCuc.KMenu));
-        var now = bc.EffectiveMenu("u1", "NhanVien", def); Invariant(now);
+        var now = bc.EffectiveMenu("u1", def); Invariant(now);
         Assert.Equal("t2", ((ModTop)now.Tops[0]).Key); Assert.Equal("Kiểm kê", now.Labels["t2"]);
-        // Quản trị lưu làm mẫu → tài khoản khác chưa tự sắp xếp nhận mẫu, tự sắp xếp thì dùng của mình
-        bc.SaveAsMau("u1", "Kho đêm"); bc.AssignMau("u2", "Kho đêm");
-        Assert.Equal("t2", ((ModTop)bc.EffectiveMenu("u2", "NhanVien", def).Tops[0]).Key);
-        bc.SaveMenu("u2", def); Assert.Equal("lx", ((ModTop)bc.EffectiveMenu("u2", "NhanVien", def).Tops[0]).Key);
-        // dữ liệu hỏng ở bản riêng → bỏ qua, rơi về nguồn kế (mẫu / mặc định)
-        bc.SetOwn("u3", BoCuc.KMenu2, "{hỏng"); var f = bc.EffectiveMenu("u3", "NhanVien", def); Invariant(f); Assert.Equal(ToJson(def), ToJson(f));
+        // 1.400: mỗi tài khoản riêng — u1 sắp xếp không ảnh hưởng u2 (chưa sắp xếp = mặc định phần mềm)
+        Assert.Equal(ToJson(def), ToJson(bc.EffectiveMenu("u2", def)));
+        // dữ liệu hỏng ở bản riêng → bỏ qua, rơi về mặc định
+        bc.SetOwn("u3", BoCuc.KMenu2, "{hỏng"); var f = bc.EffectiveMenu("u3", def); Invariant(f); Assert.Equal(ToJson(def), ToJson(f));
         // đặt lại
-        bc.ResetMenu("u1"); Assert.Equal(ToJson(def), ToJson(bc.EffectiveMenu("u1", "NhanVien", def)));
+        bc.ResetMenu("u1"); Assert.Equal(ToJson(def), ToJson(bc.EffectiveMenu("u1", def)));
+    }
+
+    [Fact]
+    public void Ban_luu_cu_co_Gia_cong_o_nut_rieng_tu_ve_cum_Ton_kho_ban_luu_moi_giu_nguyen()
+    {
+        // mặc định 1.400: Gia công (m25gc) ở cuối cụm TỒN KHO
+        void Du(Layout x) => Assert.Equal(new[] { "lx", "m1", "m25gc", "m8", "m9" }, AllKeys(x).Order());
+        var def = new Layout { Tops = new() { new ModTop("lx"), new GrpTop("TỒN KHO", "", new() { "m1", "m8", "m25gc" }), new GrpTop("CN", "", new() { "m9" }) } };
+        // bản lưu v2 (1.395–1.398): Gia công là nút riêng, có tên tự đặt; module khác đã xếp lại
+        var cu = "{\"v\":2,\"t\":[{\"k\":\"m\",\"i\":\"m25gc\"},{\"k\":\"m\",\"i\":\"lx\"},{\"k\":\"g\",\"i\":\"TỒN KHO\",\"n\":\"Kho\",\"m\":[\"m8\",\"m1\"]},{\"k\":\"g\",\"i\":\"CN\",\"n\":\"\",\"m\":[\"m9\"]}],\"l\":{\"m25gc\":\"GC\"}}";
+        var l = Resolve(def, Parse(cu)); Du(l);
+        Assert.Equal("lx", ((ModTop)l.Tops[0]).Key);
+        Assert.Equal(new[] { "m8", "m1", "m25gc" }, l.Tops.OfType<GrpTop>().First(g => g.Id == "TỒN KHO").Keys);   // xếp cũ giữ nguyên, Gia công vào cuối cụm
+        Assert.Equal("Kho", l.Tops.OfType<GrpTop>().First(g => g.Id == "TỒN KHO").Name);
+        Assert.Equal("GC", l.Labels["m25gc"]);
+        Assert.DoesNotContain(l.Tops, t => t is ModTop m && m.Key == "m25gc");
+        // bản lưu mới (v3): người dùng chủ động đưa Gia công ra thanh chính → giữ nguyên
+        var moi = MoveToBar(l, "m25gc", 0); var back = Resolve(def, Parse(ToJson(moi)));
+        Assert.Equal("m25gc", ((ModTop)back.Tops[0]).Key);
+        // dịch vụ: bản lưu cũ của tài khoản đọc êm
+        _a.BoCuc.SetOwn("u9", BoCuc.KMenu2, cu);
+        var eff = _a.BoCuc.EffectiveMenu("u9", def); Du(eff);
+        Assert.Contains("m25gc", eff.Tops.OfType<GrpTop>().First(g => g.Id == "TỒN KHO").Keys);
     }
 }
