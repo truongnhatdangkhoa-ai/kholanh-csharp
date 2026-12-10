@@ -205,10 +205,10 @@ public static class MenuPlan
         return l;
     }
 
-    /// <summary>Phiên bản định dạng hiện tại của bản lưu (2 = 1.344; 3 = 1.399 sau khi chuyển module ở <see cref="Moved"/>).</summary>
+    /// <summary>Phiên bản định dạng hiện tại của bản lưu (2 = 1.344; 3 = 1.400 sau khi chuyển module ở <see cref="Moved"/>).</summary>
     public const int FormatVersion = 3;
-    /// <summary>1.399: module đổi cụm mặc định — bản lưu cũ hơn (v &lt; 3) đang đặt module này ở đâu cũng bỏ vị trí cũ để <see cref="Resolve"/> đưa về cụm mặc định mới
-    /// (Gia công: nút riêng → cụm Tồn kho). Bản lưu từ 1.399 trở đi giữ đúng chỗ người dùng xếp. Tên tự đặt (Labels) giữ nguyên.</summary>
+    /// <summary>1.400: module đổi cụm mặc định — bản lưu cũ hơn (v &lt; 3) đang đặt module này ở đâu cũng bỏ vị trí cũ để <see cref="Resolve"/> đưa về cụm mặc định mới
+    /// (Gia công: nút riêng → cụm Tồn kho). Bản lưu từ 1.400 trở đi giữ đúng chỗ người dùng xếp. Tên tự đặt (Labels) giữ nguyên.</summary>
     public static readonly string[] Moved = { "m25gc" };
 
     // ---------------------------------------------------------------- lưu / đọc JSON  {"v":3,"t":[{"k":"m","i":"m9"},{"k":"g","i":"TỒN KHO","n":"","m":["m1"]}],"l":{"m9":"Tên"}}

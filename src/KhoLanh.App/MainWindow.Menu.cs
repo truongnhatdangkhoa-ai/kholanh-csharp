@@ -372,7 +372,7 @@ public partial class MainWindow
         if (!saved) return;
         try
         {
-            // 1.399: chỉ theo tài khoản — bằng mặc định thì bỏ bố cục riêng (tài khoản dùng mặc định phần mềm, tự có module mới của bản cập nhật)
+            // 1.400: chỉ theo tài khoản — bằng mặc định thì bỏ bố cục riêng (tài khoản dùng mặc định phần mềm, tự có module mới của bản cập nhật)
             if (ToJson(work) == ToJson(def)) bc.ResetMenu(user); else bc.SaveMenu(user, work);
         }
         catch (Exception ex) { await Ui.Message(this, "Chưa lưu được menu: " + ex.Message, "Sắp xếp menu"); return; }

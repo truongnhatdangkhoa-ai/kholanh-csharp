@@ -177,7 +177,7 @@ public partial class MainWindow : Window
                 new NavItem("m3sk", "NXT Bột/Sốt", () => new SoKhoView()),
                 new NavItem("m1vtb", "Vị Trí Bột", () => new VtbView()),
                 new NavItem("m8", "Sơ đồ kho", () => new SoDoView()),
-                new NavItem("m25gc", "Gia công", () => new GiaCongView()),   // 1.395 · 1.399: chuyển vào cụm Tồn kho (bố cục cũ có nút riêng → MenuPlan.Moved)
+                new NavItem("m25gc", "Gia công", () => new GiaCongView()),   // 1.395 · 1.400: chuyển vào cụm Tồn kho (bố cục cũ có nút riêng → MenuPlan.Moved)
             }),
             ("CHỨC NĂNG", new[]
             {

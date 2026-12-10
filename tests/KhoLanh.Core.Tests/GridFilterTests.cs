@@ -92,26 +92,23 @@ public class GridFilterTests
     }
 
     [Fact]
-    public void SuggestValues_ranks_exact_prefix_contains_then_near()
+    public void SuggestValues_only_values_the_filter_keeps()
     {
-        var cells = new[] { "ABC-12", "XABC12Y", "ABC12", "ABC123", "ABD12", "ZZZ", "ABC12", "", "abc 12 kg" };
-        var r = GridFilter.SuggestValues(cells, "abc12");
-        Assert.Equal("ABC12", r[0].Value); Assert.Equal(2, r[0].Count);   // trùng hẳn trước (2 dòng)
-        Assert.Contains(r.Take(4), x => x.Value == "ABC-12");             // bỏ qua gạch nối
-        Assert.Contains(r, x => x.Value == "ABC123" && !x.Near);           // bắt đầu bằng
-        Assert.Contains(r, x => x.Value == "XABC12Y" && !x.Near);          // chứa
-        Assert.Contains(r, x => x.Value == "ABD12" && x.Near);             // gõ sai 1 ký tự → gần giống, xếp cuối
-        Assert.Equal("ABD12", r[^1].Value);
-        Assert.DoesNotContain(r, x => x.Value == "ZZZ");
+        var cells = new[] { "TG2.E.04.2.1", "TG2.E.04.2.3", "TG2.E.04.2.3", "TG2.E.01.2.1", "E.04.2", "XE.04.2Y", "" };
+        var r = GridFilter.SuggestValues(cells, "E.04.2");
+        Assert.Equal(new[] { "E.04.2", "XE.04.2Y", "TG2.E.04.2.1", "TG2.E.04.2.3" }, r.Select(x => x.Value));   // trùng hẳn → bắt đầu bằng / chứa
+        Assert.Equal(2, r.Single(x => x.Value == "TG2.E.04.2.3").Count);
+        Assert.DoesNotContain(r, x => x.Value == "TG2.E.01.2.1");   // 1.399: không còn gợi ý «gần giống»
+        Assert.Empty(GridFilter.SuggestValues(new[] { "HLSO-1620" }, "HLS0 1620"));   // gõ sai → không đoán
     }
 
     [Fact]
-    public void SuggestValues_skips_operators_empty_and_short_typos()
+    public void SuggestValues_skips_operators_empty()
     {
         var cells = new[] { "100", "200", "AB" };
         Assert.Empty(GridFilter.SuggestValues(cells, ""));
         Assert.Empty(GridFilter.SuggestValues(cells, ">100"));
-        Assert.Empty(GridFilter.SuggestValues(cells, "AC"));   // chữ ngắn không đoán gần giống
+        Assert.Empty(GridFilter.SuggestValues(cells, "AC"));
         Assert.Single(GridFilter.SuggestValues(new[] { "Tôm thẻ" }, "tom the"));
         Assert.Equal(3, GridFilter.SuggestValues(Enumerable.Range(0, 10).Select(i => "M" + i), "m", 3).Count);
     }

@@ -184,7 +184,7 @@ public class MenuPlan344Tests : IDisposable
         Assert.Equal("", _a.UserPrefs.Get("u1", "ui_ghim_menu")); Assert.Equal("", bc.Own("u1", BoCuc.KMenu));
         var now = bc.EffectiveMenu("u1", def); Invariant(now);
         Assert.Equal("t2", ((ModTop)now.Tops[0]).Key); Assert.Equal("Kiểm kê", now.Labels["t2"]);
-        // 1.399: mỗi tài khoản riêng — u1 sắp xếp không ảnh hưởng u2 (chưa sắp xếp = mặc định phần mềm)
+        // 1.400: mỗi tài khoản riêng — u1 sắp xếp không ảnh hưởng u2 (chưa sắp xếp = mặc định phần mềm)
         Assert.Equal(ToJson(def), ToJson(bc.EffectiveMenu("u2", def)));
         // dữ liệu hỏng ở bản riêng → bỏ qua, rơi về mặc định
         bc.SetOwn("u3", BoCuc.KMenu2, "{hỏng"); var f = bc.EffectiveMenu("u3", def); Invariant(f); Assert.Equal(ToJson(def), ToJson(f));
@@ -195,7 +195,7 @@ public class MenuPlan344Tests : IDisposable
     [Fact]
     public void Ban_luu_cu_co_Gia_cong_o_nut_rieng_tu_ve_cum_Ton_kho_ban_luu_moi_giu_nguyen()
     {
-        // mặc định 1.399: Gia công (m25gc) ở cuối cụm TỒN KHO
+        // mặc định 1.400: Gia công (m25gc) ở cuối cụm TỒN KHO
         void Du(Layout x) => Assert.Equal(new[] { "lx", "m1", "m25gc", "m8", "m9" }, AllKeys(x).Order());
         var def = new Layout { Tops = new() { new ModTop("lx"), new GrpTop("TỒN KHO", "", new() { "m1", "m8", "m25gc" }), new GrpTop("CN", "", new() { "m9" }) } };
         // bản lưu v2 (1.395–1.398): Gia công là nút riêng, có tên tự đặt; module khác đã xếp lại

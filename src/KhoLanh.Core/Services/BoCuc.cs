@@ -91,7 +91,7 @@ public static class BoCucList
 
 /// <summary>
 /// 1.329: bố cục theo tài khoản (khóa <c>bocuc.*</c> ở <see cref="UserPrefs"/>, đi theo tài khoản sang mọi máy).
-/// 1.399: bỏ «Mẫu bố cục theo vai» — chỉ còn 2 lớp: bố cục riêng của tài khoản → mặc định phần mềm (sheet MauBoCuc cũ không còn đọc).
+/// 1.400: bỏ «Mẫu bố cục theo vai» — chỉ còn 2 lớp: bố cục riêng của tài khoản → mặc định phần mềm (sheet MauBoCuc cũ không còn đọc).
 /// </summary>
 public sealed class BoCuc
 {

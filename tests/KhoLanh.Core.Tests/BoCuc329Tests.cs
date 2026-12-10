@@ -5,7 +5,7 @@ using Xunit;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.329 — sắp xếp thẻ / menu / cột (1.399 bỏ mẫu theo vai): chỉ đổi chỗ, hợp nhất không làm mất mục, 2 lớp mặc định → của tôi.</summary>
+/// <summary>1.329 — sắp xếp thẻ / menu / cột (1.400 bỏ mẫu theo vai): chỉ đổi chỗ, hợp nhất không làm mất mục, 2 lớp mặc định → của tôi.</summary>
 public class BoCuc329Tests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-bc-" + Guid.NewGuid().ToString("N"));
@@ -52,7 +52,7 @@ public class BoCuc329Tests : IDisposable
     [Fact]
     public void Bo_cuc_chi_theo_tai_khoan_khong_con_mau_theo_vai()
     {
-        // 1.399: bỏ mẫu theo vai — tài khoản chưa tự sắp xếp = mặc định; bố cục riêng giữ nguyên, tài khoản khác không bị ảnh hưởng
+        // 1.400: bỏ mẫu theo vai — tài khoản chưa tự sắp xếp = mặc định; bố cục riêng giữ nguyên, tài khoản khác không bị ảnh hưởng
         var b = _a.BoCuc;
         Assert.Equal("", b.Own("kho1", BoCuc.KTq));
         b.SetOwn("kho1", BoCuc.KTq, "[\"x\"]");

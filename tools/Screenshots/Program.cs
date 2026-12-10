@@ -3255,9 +3255,10 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v391")
     if (ed.Bounds.Width > gm.Columns[1].Width - 10) Bad($"ô gõ còn che nút lọc ▾ (rộng {ed.Bounds.Width:0})");
     if (pop.IsOpen && pop.Child is Control ch1) SnapPopup(w, ch1, ed, "v391a-go-ma-goi-y"); else Snap(w, "v391a-go-ma-goi-y");
     g.TypeFilterForTest(1, "HLS0 1620"); W(20);   // gõ nhầm chữ O thành số 0
-    Console.WriteLine("[v391] gõ HLS0 1620 → " + string.Join(", ", g.FilterHintsForTest.Select(h => $"{h.Value}{(h.Near ? "~" : "")}")));
-    if (!g.FilterHintsForTest.Any(h => h.Value == "HLSO-1620" && h.Near)) Bad("không gợi ý mã gần giống HLSO-1620");
-    if (pop.IsOpen && pop.Child is Control ch2) SnapPopup(w, ch2, ed, "v391b-go-sai-gan-giong"); else Snap(w, "v391b-go-sai-gan-giong");
+    Console.WriteLine("[v391] gõ HLS0 1620 → " + string.Join(", ", g.FilterHintsForTest.Select(h => h.Value)));
+    if (g.FilterHintsForTest.Count > 0 || pop.IsOpen) Bad("1.399: gõ sai vẫn hiện gợi ý gần giống");
+    g.TypeFilterForTest(1, "HLSO-1620"); W(20);
+    if (pop.IsOpen && pop.Child is Control ch2) SnapPopup(w, ch2, ed, "v391b-go-ma-dung"); else Snap(w, "v391b-go-ma-dung");
     Key(Avalonia.Input.Key.Down); Key(Avalonia.Input.Key.Enter); W(20);
     var ft = g.FilterOf(1)?.Text ?? "";
     Console.WriteLine($"[v391] chọn gợi ý → lọc «{ft}», còn {g.VCount} dòng, ô gõ {(ed.IsVisible ? "mở" : "đóng")}, gợi ý {(pop.IsOpen ? "mở" : "đóng")}");
@@ -4249,13 +4250,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo380")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (sodo380): " + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.399: SHOTS_ONLY=menu399 — bỏ «Mẫu bố cục theo vai»; Gia công nằm trong cụm Tồn kho; bố cục riêng cũ (v2) có Gia công là nút riêng → tự về Tồn kho. Thoát mã 1 nếu hỏng.
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu399")
+// 1.400: SHOTS_ONLY=menu400 — bỏ «Mẫu bố cục theo vai»; Gia công nằm trong cụm Tồn kho; bố cục riêng cũ (v2) có Gia công là nút riêng → tự về Tồn kho. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu400")
 {
     void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
     var T = typeof(KhoLanh.App.MainWindow); var ok = true; var bc = s.BoCuc; var me = s.Session.Username;
-    void Chk(bool c, string msg) { Console.WriteLine((c ? "[menu399] đạt: " : "[menu399] HỎNG: ") + msg); if (!c) ok = false; }
+    void Chk(bool c, string msg) { Console.WriteLine((c ? "[menu400] đạt: " : "[menu400] HỎNG: ") + msg); if (!c) ok = false; }
     void Rebuild() { T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(6); }
     List<string[]> Entries() => ((System.Collections.IEnumerable)T.GetField("_navEntries", bf)!.GetValue(main)!).Cast<object>()
         .Select(e => (string[])e.GetType().GetProperty("Keys")!.GetValue(e)!).ToList();
@@ -4278,8 +4279,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu399")
     Chk(head is not null, "cụm đổi tên «Kho của tôi» vẫn giữ");
     bc.ResetOwn(me); Rebuild();
     var head2 = main.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("navtab") && b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).Trim().StartsWith("Tồn kho", StringComparison.OrdinalIgnoreCase));
-    if (head2 is not null) { head2.Flyout!.ShowAt(head2); P(10); SnapFlyout(main, head2, "399-gia-cong-trong-ton-kho"); head2.Flyout.Hide(); }
-    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (menu399) — ĐẠT: " : "Xong (menu399) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+    if (head2 is not null) { head2.Flyout!.ShowAt(head2); P(10); SnapFlyout(main, head2, "400-gia-cong-trong-ton-kho"); head2.Flyout.Hide(); }
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (menu400) — ĐẠT: " : "Xong (menu400) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.395: module Gia công (7 tab Nhập · Xuất · Nhập TP · Xuất Khẩu · Tồn Kho · Định mức · Danh sách phiếu): SHOTS_ONLY=giacong395 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong395")
