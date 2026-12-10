@@ -590,11 +590,6 @@ public sealed class SheetGrid : UserControl
             var val = new TextBlock { Text = it.Value, FontWeight = FontWeight.SemiBold, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             var dp = new DockPanel();
             DockPanel.SetDock(cnt, Dock.Right); dp.Children.Add(cnt);
-            if (it.Near)
-            {
-                var near = new TextBlock { Text = "gần giống", FontSize = 11, Foreground = AppTheme.Brush("#9A5B00"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-                DockPanel.SetDock(near, Dock.Right); dp.Children.Add(near);
-            }
             dp.Children.Add(val);
             var row = new Border
             {

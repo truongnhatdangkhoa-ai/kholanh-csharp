@@ -159,24 +159,20 @@ public static class GridFilter
 
     // ------------------------------------------------------------------ 1.391: gợi ý khi gõ ô tìm của cột
 
-    /// <summary>Một gợi ý của ô tìm: giá trị trong cột, số dòng có giá trị đó, <see cref="Near"/> = chỉ gần giống (không chứa chữ đang gõ).</summary>
-    public sealed record ValueHint(string Value, int Count, bool Near);
+    /// <summary>Một gợi ý của ô tìm: giá trị trong cột và số dòng có giá trị đó.</summary>
+    public sealed record ValueHint(string Value, int Count);
 
     /// <summary>
-    /// 1.391: các giá trị trong cột giống chữ đang gõ ở ô tìm (vd gõ mã hàng → các mã tương tự để chọn).
-    /// Thứ tự: trùng hẳn → bắt đầu bằng → chứa → có đủ các từ → gần giống (gõ sai / thiếu 1–2 ký tự).
-    /// So không phân biệt hoa thường / dấu, bỏ qua dấu cách, gạch, chấm… (vd "abc12" khớp "ABC-12").
-    /// Chữ bắt đầu bằng phép so (&gt; &lt; =) hoặc rỗng → không gợi ý.
+    /// 1.391: các giá trị trong cột KHỚP chữ đang gõ ở ô tìm (vd gõ một phần mã → các mã có chứa đoạn đó).
+    /// 1.399: chỉ giữ giá trị khớp đúng như bộ lọc (<see cref="MatchText"/>) — bỏ gợi ý «gần giống» (sai 1–2 ký tự).
+    /// Thứ tự: trùng hẳn → bắt đầu bằng → chứa nguyên chuỗi → có đủ các từ. Chữ rỗng / phép so (&gt; &lt; =) → không gợi ý.
     /// </summary>
     public static List<ValueHint> SuggestValues(IEnumerable<string> cells, string query, int max = 8)
     {
         var res = new List<ValueHint>();
         var q = (query ?? "").Trim();
         if (q.Length == 0 || max <= 0 || q[0] is '>' or '<' or '=') return res;
-        var fq = Fold(q); var cq = Compact(fq);
-        if (cq.Length == 0) return res;
-        var words = fq.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var tol = cq.Length <= 3 ? 0 : cq.Length <= 6 ? 1 : 2;
+        var fq = Fold(q);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var raw in cells)
         {
@@ -184,48 +180,16 @@ public static class GridFilter
             if (v.Length == 0) continue;
             counts[v] = counts.GetValueOrDefault(v) + 1;
         }
-        var scored = new List<(int Rank, int Dist, string V, int N)>();
+        var scored = new List<(int Rank, string V, int N)>();
         foreach (var (v, n) in counts)
         {
-            var fv = Fold(v); var cv = Compact(fv);
-            int rank, dist = 0;
-            if (cv == cq) rank = 0;
-            else if (cv.StartsWith(cq, StringComparison.Ordinal)) rank = 1;
-            else if (cv.Contains(cq, StringComparison.Ordinal)) rank = 2;
-            else if (words.Length > 1 && words.All(w => fv.Contains(w, StringComparison.Ordinal))) rank = 3;
-            else if (tol > 0 && (dist = SubstringDistance(cq, cv, tol)) <= tol) rank = 4;
-            else continue;
-            scored.Add((rank, dist, v, n));
+            if (!MatchText(v, q)) continue;   // đúng như bộ lọc sẽ giữ lại
+            var fv = Fold(v);
+            var rank = fv == fq ? 0 : fv.StartsWith(fq, StringComparison.Ordinal) ? 1 : fv.Contains(fq, StringComparison.Ordinal) ? 2 : 3;
+            scored.Add((rank, v, n));
         }
-        foreach (var x in scored.OrderBy(x => x.Rank).ThenBy(x => x.Dist).ThenBy(x => x.V.Length).ThenBy(x => x.V, StringComparer.Ordinal).Take(max))
-            res.Add(new ValueHint(x.V, x.N, x.Rank == 4));
+        foreach (var x in scored.OrderBy(x => x.Rank).ThenBy(x => x.V.Length).ThenBy(x => x.V, StringComparer.Ordinal).Take(max))
+            res.Add(new ValueHint(x.V, x.N));
         return res;
-    }
-
-    /// <summary>Chỉ giữ chữ cái / chữ số (đã Fold).</summary>
-    private static string Compact(string folded)
-    {
-        var sb = new StringBuilder(folded.Length);
-        foreach (var ch in folded) if (char.IsLetterOrDigit(ch)) sb.Append(ch);
-        return sb.ToString();
-    }
-
-    /// <summary>Số lần sửa ít nhất (thêm / bớt / đổi 1 ký tự) để <paramref name="q"/> thành một đoạn con của <paramref name="t"/>; vượt <paramref name="cap"/> thì trả cap + 1.</summary>
-    internal static int SubstringDistance(string q, string t, int cap)
-    {
-        var m = q.Length;
-        if (m == 0) return 0;
-        var prev = new int[m + 1]; var cur = new int[m + 1];
-        for (var i = 0; i <= m; i++) prev[i] = i;
-        var best = prev[m];
-        foreach (var ch in t)
-        {
-            cur[0] = 0;   // đoạn con bắt đầu ở bất kỳ đâu
-            for (var i = 1; i <= m; i++)
-                cur[i] = Math.Min(Math.Min(cur[i - 1] + 1, prev[i] + 1), prev[i - 1] + (q[i - 1] == ch ? 0 : 1));
-            best = Math.Min(best, cur[m]);
-            (prev, cur) = (cur, prev);
-        }
-        return best > cap ? cap + 1 : best;
     }
 }
