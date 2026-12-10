@@ -569,7 +569,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "audit")
 {
     var aw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; aw.Show();
     var rep = new System.Text.StringBuilder();
-    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m7", "m3sk", "m1vtb", "m8", "m4", "m5", "m9", "m7ck", "m3", "m3dm", "m10", "m24cc", "m12", "m11", "m14", "m15", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "audit", "troly" };
+    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m7", "m3sk", "m1vtb", "m8", "m4", "m5", "m9", "m7ck", "m3", "m3dm", "m10", "m24cc", "m25gc", "m12", "m11", "m14", "m15", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "audit", "troly" };
     if (Environment.GetEnvironmentVariable("SMALL_KEYS") is { Length: > 0 } ak) keys = ak.Split(',');
     var seen = new HashSet<TabControl>();
     void Wait(int n) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
@@ -4221,6 +4221,59 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo380")
         Snap(main, "26t-kiem-ke-sau-khi-lay-vi-tri");
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (sodo380): " + outDir); if (!ok) Environment.Exit(1); return;
+}
+// 1.395: module Gia công (7 tab Nhập · Xuất · Nhập TP · Xuất Khẩu · Tồn Kho · Định mức · Danh sách phiếu): SHOTS_ONLY=giacong395 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong395")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[GIACONG395] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var gc = s.GiaCong; gc.Load();
+    KhoLanh.Core.GiaCong.GcLine G(string loai, string ngay, string ma, double k, double n, string vt, string lsx = "", string nguon = "", string ct = "", string cont = "") =>
+        new() { Loai = loai, Ngay = ngay, Ma = ma, Kien = k, Net = n, ViTri = vt, Lsx = lsx, Nguon = nguon, ChungTu = ct, Cont = cont };
+    var d0 = DateTime.Today.AddDays(-8); string D(int i) => d0.AddDays(i).ToString("yyyy-MM-dd");
+    gc.SavePhieu(new List<KhoLanh.Core.GiaCong.GcLine> { G("nhap", D(0), "HLSO 26/30", 600, 12000, "TG2.C.03.2", nguon: "Nhập khẩu", ct: "TK 107000451230"), G("nhap", D(0), "HLSO 26/30", 400, 8000, "TG2.C.04.1", nguon: "Nhập khẩu", ct: "TK 107000451230") }, null);
+    gc.SavePhieu(new List<KhoLanh.Core.GiaCong.GcLine> { G("nhap", D(2), "HLSO 31/40", 300, 6000, "TG2.B.01.1", nguon: "Nội địa", ct: "HĐ 0001873") }, null);
+    gc.SavePhieu(new List<KhoLanh.Core.GiaCong.GcLine> { G("xuat", D(1), "HLSO 26/30", 450, 9000, "TG2.C.03.2", "LSX 25-118") }, null);
+    gc.SavePhieu(new List<KhoLanh.Core.GiaCong.GcLine> { G("xuat", D(3), "HLSO 26/30", 250, 5000, "TG2.C.04.1", "LSX 25-121") }, null);
+    gc.SavePhieu(new List<KhoLanh.Core.GiaCong.GcLine> { G("xuat", D(3), "HLSO 31/40", 300, 6000, "TG2.B.01.1", "LSX 25-122") }, null);
+    gc.SavePhieu(new List<KhoLanh.Core.GiaCong.GcLine> { G("nhaptp", D(4), "PD 31/40", 300, 3000, "TG1.F.02.3", "LSX 25-118"), G("nhaptp", D(4), "PD 31/40", 390, 3900, "TG1.F.02.4", "LSX 25-118") }, null);
+    gc.SavePhieu(new List<KhoLanh.Core.GiaCong.GcLine> { G("nhaptp", D(6), "PTO 26/30", 420, 4200, "TG1.F.03.1", "LSX 25-121"), G("nhaptp", D(6), "PD 41/50", 450, 4500, "TG1.E.05.2", "LSX 25-122") }, null);
+    gc.SavePhieu(new List<KhoLanh.Core.GiaCong.GcLine> { G("xuatkhau", D(7), "PD 31/40", 300, 3000, "TG1.F.02.3", "LSX 25-118", cont: "TCLU 5512309") }, null);
+    gc.SaveChuan(new Dictionary<string, double?> { ["LSX 25-118"] = 1.30, ["LSX 25-121"] = 1.18, ["LSX 25-122"] = 1.30 });
+    main.Navigate("m25gc"); W(900);
+    var view = main.PageHost.GetVisualDescendants().OfType<GiaCongView>().FirstOrDefault();
+    Check(view is not null, "mở được module Gia công");
+    var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    var heads = tc.Items.OfType<TabItem>().Select(t => t.Header?.ToString()).ToList();
+    Check(string.Join("|", heads) == "Nhập|Xuất|Nhập TP|Xuất Khẩu|Tồn Kho|Định mức|Danh sách phiếu", "tên + thứ tự tab: " + string.Join(" · ", heads));
+    string[] names = { "395a-nhap", "395b-xuat", "395c-nhap-tp", "395d-xuat-khau", "395e-ton-kho", "395f-dinh-muc", "395g-danh-sach-phieu" };
+    KhoLanh.App.Controls.SheetGrid Vis() => tc.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+    for (var i = 0; i < names.Length; i++)
+    {
+        tc.SelectedIndex = i; W(500);
+        if (i == 0) { var lb = tc.GetVisualDescendants().OfType<ListBox>().First(x => x.IsEffectivelyVisible); lb.SelectedIndex = 0; W(300); }
+        Snap(main, names[i]);
+        var g = Vis();
+        if (i == 1) Check(g.Model.RowCount == 2 && g.Model.Columns[^1].Header == "Xả (kiện)", $"Xuất: bảng tồn NL còn 2 dòng ({g.Model.RowCount})");
+        if (i == 3) Check(g.Model.RowCount == 3, $"Xuất Khẩu: bảng tồn TP 3 dòng ({g.Model.RowCount})");
+        if (i == 4) Check(Enumerable.Range(0, g.Model.RowCount).Sum(r => KhoLanh.Core.GiaCong.GiaCongCore.ParseNum(g.Model.Get(r, g.Model.ColCount - 1)) ?? 0) == 6000, "Tồn Kho: tồn NL 6,000 kg");
+        if (i == 5) Check(g.Model.RowCount == 3 && g.Model.Get(0, 0) == "LSX 25-118", "Định mức: 3 LSX");
+        if (i == 6) Check(g.Model.RowCount == 8, $"Danh sách phiếu: 8 phiếu ({g.Model.RowCount})");
+    }
+    {   // Xuất: tích dòng đầu (xả hết) + LSX → lưu phiếu
+        tc.SelectedIndex = 1; W(400);
+        var g = Vis(); g.SetChecked(new[] { 0 }, true); W(100);
+        var ac = tc.GetVisualDescendants().OfType<AutoCompleteBox>().First(x => x.IsEffectivelyVisible); ac.Text = "LSX 25-131"; W(100);
+        Snap(main, "395h-xuat-chon-ton");
+        var save = tc.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.Content?.ToString()?.Contains("Lưu phiếu") == true || b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("Lưu phiếu") == true)));
+        typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(save, null); W(1200);
+        Check(gc.Lines.Any(l => l.Loai == "xuat" && l.Lsx == "LSX 25-131"), "lưu phiếu xả từ bảng tồn");
+        Check(KhoLanh.Core.GiaCong.GiaCongCore.TonNl(gc.Lines).Count == 1, "sau khi xả hết 1 dòng, tồn NL còn 1 dòng");
+        tc.SelectedIndex = 4; W(400);
+        var sub = tc.GetVisualDescendants().OfType<TabControl>().First(x => !ReferenceEquals(x, tc) && x.IsEffectivelyVisible); sub.SelectedIndex = 1; W(400);
+        Snap(main, "395i-ton-theo-ngay");
+    }
+    s.Lan.Dispose(); Console.WriteLine("Xong (giacong395): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.389: Nhập kiểm kê › «Thêm hàng nhập sau kiểm kê (F6)»: SHOTS_ONLY=nhapsau389 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau389")

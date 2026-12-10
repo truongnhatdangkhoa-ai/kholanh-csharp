@@ -351,7 +351,7 @@ public sealed partial class TroLyService
     {
         ["ton-kho-an-an"] = "Tồn kho An An", ["ton-kho-gui"] = "Tồn kho gửi", ["ton-vi-tri-an-an"] = "Tồn vị trí", ["so-do-vi-tri"] = "Sơ đồ kho",
         ["tong-hop"] = "Tổng hợp", ["bao-cao-ra-dong"] = "Báo cáo rã đông", ["so-lieu-kiem-ke"] = "Kiểm kê", ["ket-qua-khang-sinh"] = "Kết quả kháng sinh",
-        ["phieu-nhap-xuat"] = "Phiếu xuất kho", ["in-chung-tu-kho"] = "In chứng từ kho", ["nxt-bot-sot"] = "NXT Bột/Sốt", ["nhap-lieu"] = "Nhập liệu",
+        ["phieu-nhap-xuat"] = "Phiếu xuất kho", ["in-chung-tu-kho"] = "In chứng từ kho", ["nxt-bot-sot"] = "NXT Bột/Sốt", ["gia-cong"] = "Gia công", ["nhap-lieu"] = "Nhập liệu",
         ["container-3d"] = "Container 3D", ["lichxuat"] = "Lịch xuất",
     };
     public static string DbLabel(string k) => DbLabels.GetValueOrDefault(k, k);

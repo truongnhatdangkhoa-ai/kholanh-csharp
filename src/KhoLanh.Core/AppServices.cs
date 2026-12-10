@@ -63,6 +63,7 @@ public class AppServices
     public KhoLanh.Core.Lan.HeThongService HeThong { get; }
     public KhoLanh.Core.LichXuat.LichXuatService LichXuat { get; }
     public KhoLanh.Core.SoKho.SoKhoService SoKho { get; }
+    public KhoLanh.Core.GiaCong.GiaCongService GiaCong { get; }
     public KhoLanh.Core.DanhMuc.DanhMucService DanhMuc { get; }
     public KhoLanh.Core.CuoiKy.CkService CuoiKy { get; }
     public KhoLanh.Core.SoKho.VtbService Vtb { get; }
@@ -145,6 +146,7 @@ public class AppServices
         ChungTu = new ChungTuService(() => Lan, Session, Audit, new TongHopService(() => Lan, Session, Audit, Settings));
         DoiChieu = new DoiChieuService(() => Lan, Session, Audit, Settings, Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".");
         SoKho = new KhoLanh.Core.SoKho.SoKhoService(() => Lan, Session, Audit);
+        GiaCong = new KhoLanh.Core.GiaCong.GiaCongService(() => Lan, Session, Audit);
         DanhMuc = new KhoLanh.Core.DanhMuc.DanhMucService(() => Lan, Session, Audit, () => TongHop);
         CuoiKy = new KhoLanh.Core.CuoiKy.CkService(() => Lan, Session, Settings);
         Vtb = new KhoLanh.Core.SoKho.VtbService(() => Lan, Session, Audit);
