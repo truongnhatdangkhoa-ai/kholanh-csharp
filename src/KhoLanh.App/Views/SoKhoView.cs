@@ -124,7 +124,10 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             };
             ApplyMau();
             _g = new SheetGrid(_m) { SpareRows = 12 };
-            _list.SelectionChanged += (_, _) => { if (_list.SelectedIndex >= 0 && _list.SelectedIndex < Shown.Count) Open(Shown[_list.SelectedIndex]); };
+            // 1.397: phiếu đang soạn dở (gõ lưới / số CT / HĐ) → quay lại module (dữ liệu vừa đổi) KHÔNG mở lại phiếu đã lưu / phiếu mới đè lên
+            _m.Changed += () => { if (!_filling) _edited = true; };
+            _ct.TextChanged += (_, _) => { if (!_filling) _edited = true; }; _hd.TextChanged += (_, _) => { if (!_filling) _edited = true; };
+            _list.SelectionChanged += (_, _) => { if (_filling) return; if (_list.SelectedIndex >= 0 && _list.SelectedIndex < Shown.Count) Open(Shown[_list.SelectedIndex]); };
             _q.TextChanged += (_, _) => FillList();
             _ngay.SelectedDateChanged += (_, _) => { if (_cur is null) _ct.Text = NextSo(Svc.Lines, IsoOf(_ngay), _loai == "nhap" ? "NK" : _loai == "chuyen" ? "CV" : "BS"); };
             var left = new DockPanel { Width = 290 };
@@ -179,6 +182,7 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             _groups = Groups(Svc.Lines, _loai);
             FillList();
             _lots = Compute(Svc.Lines).Lots.Where(l => l.Sl > Eps || l.Net > Eps).OrderBy(l => l.MaHang).ThenBy(l => l.ViTri).ThenBy(l => l.NgayNhap).ToList();
+            if (_edited && !tplChanged) return;   // 1.397: giữ phiếu đang soạn dở
             if (_cur is not null && _groups.FirstOrDefault(g => g.Key == _cur.Key) is { } again) Open(again); else if (_cur is null && (_m.ColCount == 0 || tplChanged)) New();
         }
         private void FillList()
@@ -199,13 +203,26 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             _m.Load(_keys.Select(k => new GridColumn(k, _def[k].H, _def[k].W, _def[k].T)), list.Select(l => _keys.Select(k => V(l, k))));
             _g.Refresh(); _msg.Text = "";
         }
+        private bool _filling, _edited;
+        /// <summary>1.397: phiếu đang soạn có thay đổi chưa lưu.</summary>
+        internal bool Edited => _edited;
         private void New()
         {
+            _filling = true;
+            try
+            {
             _cur = null; _list.SelectedIndex = -1; _ngay.SelectedDate = DateTime.Today; _hd.Text = "";
             _ct.Text = NextSo(Svc.Lines, Iso(DateTime.Today), _loai == "nhap" ? "NK" : _loai == "chuyen" ? "CV" : "BS");
             _head.Text = "Phiếu " + Ten + " mới"; Load(Array.Empty<SkLine>());
+            }
+            finally { _filling = false; _edited = false; }
         }
         private void Open(PGroup g)
+        {
+            _filling = true;
+            try { OpenCore(g); } finally { _filling = false; _edited = false; }
+        }
+        private void OpenCore(PGroup g)
         {
             _cur = g; _ngay.SelectedDate = DateTime.ParseExact(g.Ngay.Length == 10 ? g.Ngay : Iso(DateTime.Today), "yyyy-MM-dd", Ic); _ct.Text = g.Ct;
             _hd.Text = g.Lines.Select(l => l.HopDong).Distinct().Count() == 1 ? g.Lines[0].HopDong : "";
@@ -272,6 +289,7 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             {
                 var key = ct.Length > 0 ? ct : "#" + IsoOf(_ngay);
                 _cur = Groups(Svc.Lines, _loai).FirstOrDefault(g => g.Key == key);
+                _edited = false;   // 1.397: đã lưu → Reload mở lại phiếu vừa lưu
                 RaiseChanged();
                 _msg.Text = "✓ Đã lưu phiếu " + ct + "."; _msg.Foreground = AppTheme.Brush("#1E7B34");
             }

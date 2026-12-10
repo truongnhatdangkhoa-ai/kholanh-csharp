@@ -91,12 +91,14 @@ public sealed class TongHopView : UserControl, IPage, IReloadOnShow
 
     private async Task LoadAsync()
     {
+        if (_dirty) { await SaveAsync(); if (_dirty) return; }   // 1.397: còn phần sửa chưa lưu → lưu trước khi đọc lại (trước: đọc lại đè mất)
         _saveState.Text = "Đang đọc dữ liệu…";
         try { await Task.Run(Svc.Load); }
         catch (Exception ex) { _saveState.Text = ""; await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return; }
         _saveState.Text = "";
-        _segList.SelectedIndex = 0;
-        ShowSegment(1);
+        var seg = _seg >= 1 && _seg <= TongHopService.Segs.Length ? _seg : 1;   // 1.397: giữ phần đang xem
+        _segList.SelectedIndex = seg - 1;
+        ShowSegment(seg);
         ShowTab2();
         ShowAnhXa();
     }
