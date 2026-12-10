@@ -2550,6 +2550,45 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v384")
     Snap(main, "v384-phieu-xuat-doi-ve-40rf");
     s.Lan.Dispose(); Console.WriteLine((ok && ok2 ? "Xong (v384) — ĐẠT: " : "Xong (v384) — HỎNG: ") + outDir); if (!(ok && ok2)) Environment.Exit(1); return;
 }
+// 1.396: SHOTS_ONLY=v395 — Lịch xuất: thống kê tách Cont / Xe (thẻ Xuất tháng ở Tổng quan, Lịch xuất theo tháng, Thống kê năm). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v395")
+{
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var lx = s.LichXuat; lx.Load();
+    var t0 = DateTime.Today; string D(int d) => KhoLanh.Core.LichXuat.LichXuatCore.Iso(new DateTime(t0.Year, t0.Month, Math.Clamp(t0.Day + d, 1, DateTime.DaysInMonth(t0.Year, t0.Month))));
+    lx.Add(new() { Ngay = D(-3), Lsx = "26.12.101", ContSo = "IAAU8692960" });
+    lx.Add(new() { Ngay = D(-2), Lsx = "26.12.102", ContSo = "SEGU9001234" });
+    var xe1 = lx.Add(new() { Ngay = D(-1), Lsx = "26.12.103" });
+    var xe2 = lx.Add(new() { Ngay = D(1), Lsx = "26.12.104" });
+    lx.Add(new() { Ngay = D(2), Lsx = "26.12.105" });
+    lx.Mutate(l => { foreach (var r in l) if (string.CompareOrdinal(r.Ngay, KhoLanh.Core.LichXuat.LichXuatCore.Iso(t0)) < 0) r.TrangThai = "ok"; });
+    lx.Load();
+    foreach (var id in new[] { xe1.Id, xe2.Id })
+    {
+        var (p0, _, _) = lx.CreatePhieu(new[] { id });
+        s.PhieuKho.Load(); var px = s.PhieuKho.List.First(z => z.Id == p0.Id); px.LoaiCont = "Xe"; px.Xe.Cont = ""; px.Xe.SoXe = "63C.06463"; s.PhieuKho.Save(px);
+    }
+    lx.Load();
+    var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P(30);
+    hw.Navigate("lx"); P(60);
+    var tqv = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.TongQuanView>().First();
+    string Txt() => string.Join(" | ", tqv.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? ""));
+    var k = Txt();
+    var ok = k.Contains("XUẤT THÁNG") && k.Contains(" cont") && k.Contains("/ 2 xe");
+    Console.WriteLine($"[v395] thẻ Xuất tháng: {(ok ? "đạt" : "HỎNG")}");
+    Snap(hw, "v395a-tong-quan-cont-xe");
+    var tabs = tqv.GetVisualDescendants().OfType<TabControl>().First();
+    tabs.SelectedIndex = 1; P(30);
+    var m = Txt(); var ok2 = m.Contains("2 xe (đã xuất 1 · dự kiến 1)") && m.Contains("Xe 63C.06463");
+    Console.WriteLine($"[v395] Lịch xuất theo tháng: {(ok2 ? "đạt" : "HỎNG")}");
+    Snap(hw, "v395b-lich-thang-cont-xe");
+    tabs.SelectedIndex = 2; P(30);
+    var st = Txt(); var ok3 = st.Contains("Xe đã xuất") && st.Contains("Xe dự kiến");
+    Console.WriteLine($"[v395] Thống kê năm: {(ok3 ? "đạt" : "HỎNG")}");
+    Snap(hw, "v395c-thong-ke-cont-xe");
+    ok = ok && ok2 && ok3;
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v395) — ĐẠT: " : "Xong (v395) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.96: SHOTS_ONLY=v196 — Phiếu xuất kho: tab Phiếu xuất nội địa đứng thứ 2 (mở theo số tab cũ vẫn đúng); Tồn kho An An › Báo Cáo: bấm dòng Bột + Sốt + Bếp / Tồn Kho Gửi → Tổng Hợp › Báo cáo ngoài sổ sách. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v196")
 {

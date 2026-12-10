@@ -64,12 +64,16 @@ public sealed class Viec
 
 /// <summary>Một nhóm container (các LSX chung 1 cont gộp 1 dòng) để hiện ở Trang Tổng quan.</summary>
 public sealed record ContRow(List<string> Ids, string Ngay, string Gio, string Khach, string Lsx, List<string> Codes, string Cont, string Xe, double Kg,
-    string St, string Co, ViecBadge? Viec, bool HasList, bool HasPhieu, string PhieuCont, string PhieuCu = "");
+    string St, string Co, ViecBadge? Viec, bool HasList, bool HasPhieu, string PhieuCont, string PhieuCu = "", bool LaXe = false)
+{
+    /// <summary>1.396: ô «Cont» hiển thị — chuyến xe hiện «Xe &lt;số xe&gt;».</summary>
+    public string ContHien => LaXe ? ("Xe " + Xe.Trim().ToUpperInvariant()).Trim() : Cont;
+}
 
 public sealed record ViecBadge(string Level, string Text, string All);
 
 /// <summary>Trạng thái chuẩn bị của 1 nhóm LSX lấy từ Phiếu xuất kho (List / phiếu / cont / xe).</summary>
-public sealed record PnxState(bool List, bool Phieu, string Cont, string Xe, string PhieuCu = "")
+public sealed record PnxState(bool List, bool Phieu, string Cont, string Xe, string PhieuCu = "", bool LaXe = false)
 {
     public static readonly PnxState None = new(false, false, "", "");
 }
@@ -218,7 +222,7 @@ public static class LichXuatCore
             if (s.Length > 0 && (vb is null || rk[s] > rk[vb.Level])) vb = new ViecBadge(s, open[0].T + (open.Count > 1 ? " +" + (open.Count - 1) : ""), string.Join("; ", open.Select(v => v.T)));
         }
         return new ContRow(g.Select(z => z.Id).ToList(), f.Ngay, f.Gio, string.Join(" · ", Uq(g.Select(z => z.Khach))), string.Join(", ", Uq(g.Select(z => Label(z.Lsx)))),
-            g.SelectMany(z => Codes(z.Lsx)).Distinct().ToList(), cont, st.Xe, g.Sum(z => z.Kg), stt, CoOf(f), vb, st.List, st.Phieu, st.Cont, st.PhieuCu);
+            g.SelectMany(z => Codes(z.Lsx)).Distinct().ToList(), cont, st.Xe, g.Sum(z => z.Kg), stt, CoOf(f), vb, st.List, st.Phieu, st.Cont, st.PhieuCu, st.LaXe);
     }
 
     /// <summary>Cont đã xuất / dự kiến của 1 tháng (cont ghép chỉ "đã xuất" khi mọi LSX đã xuất).</summary>
@@ -230,6 +234,25 @@ public static class LichXuatCore
             if (g.All(z => z.TrangThai == "ok")) { done++; kd += g.Sum(z => z.Kg); } else { plan++; kp += g.Sum(z => z.Kg); }
         }
         return (done, plan, kd, kp);
+    }
+
+    /// <summary>1.396: chuyến xuất của 1 tháng TÁCH Cont / Xe (<paramref name="isXe"/> = nhóm lịch đi bằng xe — phiếu xuất khẩu loại «Xe»).</summary>
+    public sealed record MonthKind(int ContDone, int ContPlan, int XeDone, int XePlan, double KgDone, double KgPlan)
+    {
+        public int Cont => ContDone + ContPlan;
+        public int Xe => XeDone + XePlan;
+        public static int Pct(int done, int total) => total > 0 ? (int)Math.Round(100.0 * done / total) : 0;
+    }
+
+    public static MonthKind MonthSplit(IEnumerable<Lich> rows, string month, Func<List<Lich>, bool>? isXe)
+    {
+        int cd = 0, cp = 0, xd = 0, xp = 0; double kd = 0, kp = 0;
+        foreach (var g0 in rows.Where(r => Keep(r) && MonthOf(r.Ngay) == month).GroupBy(ContKey))
+        {
+            var g = g0.ToList(); var ok = g.All(z => z.TrangThai == "ok"); var xe = isXe?.Invoke(g) ?? false;
+            if (ok) { if (xe) xd++; else cd++; kd += g.Sum(z => z.Kg); } else { if (xe) xp++; else cp++; kp += g.Sum(z => z.Kg); }
+        }
+        return new MonthKind(cd, cp, xd, xp, kd, kp);
     }
 
     /// <summary>Lịch của ngày đã qua tự chuyển "Đã xuất" (như app cũ mỗi lần ghi).</summary>
