@@ -3255,9 +3255,10 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v391")
     if (ed.Bounds.Width > gm.Columns[1].Width - 10) Bad($"ô gõ còn che nút lọc ▾ (rộng {ed.Bounds.Width:0})");
     if (pop.IsOpen && pop.Child is Control ch1) SnapPopup(w, ch1, ed, "v391a-go-ma-goi-y"); else Snap(w, "v391a-go-ma-goi-y");
     g.TypeFilterForTest(1, "HLS0 1620"); W(20);   // gõ nhầm chữ O thành số 0
-    Console.WriteLine("[v391] gõ HLS0 1620 → " + string.Join(", ", g.FilterHintsForTest.Select(h => $"{h.Value}{(h.Near ? "~" : "")}")));
-    if (!g.FilterHintsForTest.Any(h => h.Value == "HLSO-1620" && h.Near)) Bad("không gợi ý mã gần giống HLSO-1620");
-    if (pop.IsOpen && pop.Child is Control ch2) SnapPopup(w, ch2, ed, "v391b-go-sai-gan-giong"); else Snap(w, "v391b-go-sai-gan-giong");
+    Console.WriteLine("[v391] gõ HLS0 1620 → " + string.Join(", ", g.FilterHintsForTest.Select(h => h.Value)));
+    if (g.FilterHintsForTest.Count > 0 || pop.IsOpen) Bad("1.399: gõ sai vẫn hiện gợi ý gần giống");
+    g.TypeFilterForTest(1, "HLSO-1620"); W(20);
+    if (pop.IsOpen && pop.Child is Control ch2) SnapPopup(w, ch2, ed, "v391b-go-ma-dung"); else Snap(w, "v391b-go-ma-dung");
     Key(Avalonia.Input.Key.Down); Key(Avalonia.Input.Key.Enter); W(20);
     var ft = g.FilterOf(1)?.Text ?? "";
     Console.WriteLine($"[v391] chọn gợi ý → lọc «{ft}», còn {g.VCount} dòng, ô gõ {(ed.IsVisible ? "mở" : "đóng")}, gợi ý {(pop.IsOpen ? "mở" : "đóng")}");
