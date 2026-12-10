@@ -6,7 +6,7 @@ using static KhoLanh.Core.GiaCong.GiaCongCore;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.395: module Gia công — tồn nguyên liệu / thành phẩm, tồn theo ngày, định mức theo LSX, chặn xả / xuất vượt tồn, lưu / sửa / xóa phiếu.</summary>
+/// <summary>1.403: Gia công rút gọn — danh sách NL / TP chọn từ Tồn kho An An (số tồn đọc sống), dán mã, nhật ký xuất, định mức theo LSX.</summary>
 public class GiaCongTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-gc-" + Guid.NewGuid().ToString("N"));
@@ -20,118 +20,6 @@ public class GiaCongTests : IDisposable
         Gc.Now = () => new DateTime(2026, 12, 10, 9, 0, 0);
     }
     public void Dispose() { SqliteConnection.ClearAllPools(); try { Directory.Delete(_dir, true); } catch { } }
-
-    private static GcLine L(string loai, string ngay, string ma, double kien, double net, string vt = "TG2.C.03.2", string lsx = "", string so = "") =>
-        new() { Id = NewId(), Loai = loai, Ngay = ngay, Ma = ma, Kien = kien, Net = net, ViTri = vt, Lsx = lsx, So = so };
-
-    private static List<GcLine> Mau() => new()
-    {
-        L(Nhap, "2026-12-02", "HLSO 26/30", 600, 12000, so: "NNL-2612-001"),
-        L(Nhap, "2026-12-04", "HLSO 26/30", 400, 8000, "TG2.C.04.1", so: "NNL-2612-002"),
-        L(Xuat, "2026-12-03", "HLSO 26/30", 300, 6000, lsx: "LSX 25-118", so: "XNL-2612-001"),
-        L(Xuat, "2026-12-05", "HLSO 26/30", 150, 3000, lsx: "LSX 25-118", so: "XNL-2612-002"),
-        L(Xuat, "2026-12-06", "HLSO 26/30", 100, 2000, "TG2.C.04.1", lsx: "LSX 25-121", so: "XNL-2612-003"),
-        L(NhapTp, "2026-12-06", "PD 31/40", 300, 3000, "TG1.F.02.3", "LSX 25-118", "NTP-2612-001"),
-        L(NhapTp, "2026-12-08", "PD 31/40", 390, 3900, "TG1.F.02.4", "LSX 25-118", "NTP-2612-002"),
-        L(XuatKhau, "2026-12-09", "PD 31/40", 300, 3000, "TG1.F.02.3", "LSX 25-118", "XK-2612-001"),
-    };
-
-    [Fact]
-    public void Ton_nguyen_lieu_va_thanh_pham()
-    {
-        var ls = Mau();
-        var nl = TonNl(ls);
-        Assert.Equal(2, nl.Count);
-        Assert.Equal(150, nl.Single(t => t.ViTri == "TG2.C.03.2").Kien); Assert.Equal(3000, nl.Single(t => t.ViTri == "TG2.C.03.2").Net);
-        Assert.Equal(6000, nl.Single(t => t.ViTri == "TG2.C.04.1").Net);
-        var tp = TonTp(ls);
-        Assert.Single(tp);   // TG1.F.02.3 đã xuất hết
-        Assert.Equal(("LSX 25-118", "TG1.F.02.4", 3900.0), (tp[0].Lsx, tp[0].ViTri, tp[0].Net));
-        Assert.Equal(20000 - 6000, TonNl(ls, "2026-12-04").Sum(t => t.Net));   // tồn tại ngày 04/12
-    }
-
-    [Fact]
-    public void Ton_theo_ngay()
-    {
-        var r = TonTheoNgay(Mau(), false, "", "2026-12-01", "2026-12-10");
-        Assert.Equal(new[] { "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06" }, r.Select(x => x.Ngay));
-        Assert.Equal((0.0, 12000.0, 0.0, 12000.0), (r[0].Dau, r[0].Nhap, r[0].Xuat, r[0].Cuoi));
-        Assert.Equal(9000, r[^1].Cuoi);
-        var all = TonTheoNgay(Mau(), false, "", "2026-12-01", "2026-12-10", caNgayTrong: true);
-        Assert.Equal(9, all.Count);   // 02/12 → 10/12 (trước ngày phát sinh đầu không hiện)
-        Assert.Equal(9000, all[^1].Cuoi);
-        var tp = TonTheoNgay(Mau(), true, "LSX 25-118", "2026-12-07", "2026-12-10");
-        Assert.Equal(3000, tp[0].Dau);   // phát sinh trước «từ ngày» cộng vào tồn đầu
-        Assert.Equal(3900, tp[^1].Cuoi);
-    }
-
-    [Fact]
-    public void Dinh_muc_theo_lsx_va_mat_hang()
-    {
-        var ls = Mau(); ls.Add(L(NhapTp, "2026-12-09", "PTO 26/30", 160, 1700, "TG1.F.03.1", "LSX 25-121", "NTP-2612-003"));
-        var chuan = new Dictionary<string, double> { ["LSX 25-118"] = 1.30, ["LSX 25-121"] = 1.18 };
-        var r = DinhMuc(ls, chuan);
-        var a = r.Single(x => x.Key == "LSX 25-118");
-        Assert.Equal(("PD 31/40", 9000.0, 6900.0), (a.Phu, a.NlXa, a.TpLen));
-        Assert.Equal(Math.Round(9000.0 / 6900, 4), a.DmThucTe);
-        Assert.Equal(Math.Round((1 - 6900.0 / 9000) * 100, 2), a.HhThucTe);
-        Assert.Equal(Math.Round((1 - 1 / 1.30) * 100, 2), a.HhChuan);
-        Assert.True(a.Chenh > 0);
-        var mh = DinhMuc(ls, chuan, theoMatHang: true);
-        Assert.Equal(new[] { "PD 31/40", "PTO 26/30" }, mh.Select(x => x.Key));
-        Assert.Equal(1.18, mh[1].DmChuan);
-        // LSX mới chỉ có xả, chưa lên TP: không có định mức thực tế
-        ls.Add(L(Xuat, "2026-12-10", "HLSO 26/30", 10, 200, lsx: "LSX 25-130"));
-        Assert.Null(DinhMuc(ls, chuan).Single(x => x.Key == "LSX 25-130").DmThucTe);
-    }
-
-    [Fact]
-    public void Chan_xa_va_xuat_vuot_ton()
-    {
-        var ls = Mau();
-        Assert.Empty(Check(ls, new[] { L(Xuat, "2026-12-10", "HLSO 26/30", 150, 3000, lsx: "LSX 25-121") }));
-        Assert.Single(Check(ls, new[] { L(Xuat, "2026-12-10", "HLSO 26/30", 151, 3020, lsx: "LSX 25-121") }));
-        Assert.Contains(Check(ls, new[] { L(Xuat, "2026-12-10", "HLSO 26/30", 10, 200) }), e => e.Contains("LSX"));
-        Assert.Single(Check(ls, new[] { L(XuatKhau, "2026-12-10", "PD 31/40", 391, 3910, "TG1.F.02.4", "LSX 25-118") }));
-        // sửa phiếu xuất: không tính chính phiếu cũ vào tồn
-        var old = ls.Single(l => l.So == "XNL-2612-002");
-        Assert.Empty(Check(ls, new[] { L(Xuat, "2026-12-05", "HLSO 26/30", 300, 6000, lsx: "LSX 25-118") }, new[] { old.Id }));
-        Assert.Equal(3000, NetOf(new GcTon("", "x", "", "", 150, 3000), 150));
-        Assert.Equal(1000, NetOf(new GcTon("", "x", "", "", 150, 3000), 50));
-    }
-
-    [Fact]
-    public void So_phieu_ke_tiep()
-    {
-        Assert.Equal("NNL-2612-003", NextSo(Mau(), Nhap, "2026-12-20"));
-        Assert.Equal("XK-2701-001", NextSo(Mau(), XuatKhau, "2027-01-02"));
-    }
-
-    [Fact]
-    public void Luu_sua_xoa_phieu()
-    {
-        Gc.Load();
-        var so = Gc.SavePhieu(new[] { L(Nhap, "2026-12-02", "HLSO 26/30", 100, 2000), L(Nhap, "2026-12-02", "HLSO 31/40", 50, 1000) }.Select(l => { l.Id = ""; return l; }).ToList(), null);
-        Assert.Equal("NNL-2612-001", so);
-        Assert.Equal(2, Gc.Lines.Count);
-        var x = Gc.SavePhieu(new List<GcLine> { new() { Loai = Xuat, Ngay = "2026-12-03", Ma = "HLSO 26/30", ViTri = "TG2.C.03.2", Kien = 40, Net = 800, Lsx = "LSX 25-118" } }, null);
-        Assert.Throws<BusinessException>(() => Gc.SavePhieu(new List<GcLine> { new() { Loai = Xuat, Ngay = "2026-12-03", Ma = "HLSO 26/30", ViTri = "TG2.C.03.2", Kien = 61, Net = 1220, Lsx = "LSX 25-118" } }, null));
-        // không xóa được phiếu nhập đã xả
-        Assert.Throws<BusinessException>(() => Gc.DeletePhieu(Nhap, so));
-        // sửa phiếu nhập: đổi số kiện dòng 2 → giữ id, dòng 1 không đổi
-        var lines = Gc.Lines.Where(l => l.So == so).Select(l => l.Clone()).ToList(); lines.Single(l => l.Ma == "HLSO 31/40").Kien = 60;
-        Gc.SavePhieu(lines, lines.Select(l => l.Id).ToList());
-        Assert.Equal(60, Gc.Lines.Single(l => l.Ma == "HLSO 31/40").Kien);
-        Assert.Equal(3, Gc.Lines.Count);
-        Gc.DeletePhieu(Xuat, x); Gc.DeletePhieu(Nhap, so);
-        Assert.Empty(Gc.Lines);
-        Gc.SaveChuan(new Dictionary<string, double?> { ["LSX 25-118"] = 1.3 });
-        Assert.Equal(1.3, Gc.Chuan["LSX 25-118"]);
-        Gc.SaveChuan(new Dictionary<string, double?> { ["LSX 25-118"] = null });
-        Assert.Empty(Gc.Chuan);
-    }
-
-    // ------------------------------------------------------------------ 1.402: số liệu từ tồn kho An An
 
     private static KhoLanh.Core.TimNhanh.GsRow G(string src, string ma, string vt, string dt, string hd, double ton, double? kg, string ten = "Tôm HLSO") =>
         new() { Src = src, Ma = ma, Vt = vt, Dt = dt, Hd = hd, Ton = ton, Kg = kg, Ten = ten };
@@ -169,20 +57,87 @@ public class GiaCongTests : IDisposable
         Assert.True(GcNguon.Known(idx, "3TPMOI")); Assert.False(GcNguon.Known(idx, "XYZ"));
     }
 
-    [Fact]
-    public void Ton_tach_theo_dac_tinh_hop_dong()
+    private static Dictionary<string, GcLive> LiveMau() => Live(GcNguon.Build(new[]
     {
-        GcLine X(string loai, double k, string hd, string lsx = "") { var l = L(loai, "2026-12-02", "M1", k, k * 10, lsx: lsx); l.Hd = hd; l.Dt = "KS"; l.Ten = "Tôm"; return l; }
-        var ls = new List<GcLine> { X(Nhap, 10, "HD1"), X(Nhap, 5, "HD2"), X(Xuat, 4, "HD1", "LSX1") };
-        var ton = TonNl(ls);
-        Assert.Equal(2, ton.Count);
-        Assert.Equal(6, ton.Single(t => t.Hd == "HD1").Kien); Assert.Equal("Tôm", ton[0].Ten); Assert.Equal("KS", ton[0].Dt);
-        // xả vượt tồn của đúng hợp đồng → chặn (dù tổng mã còn đủ)
-        var errs = Check(ls, new List<GcLine> { X(Xuat, 7, "HD1", "LSX1") });
-        Assert.Contains(errs, e => e.Contains("HĐ HD1"));
-        Assert.Empty(Check(ls, new List<GcLine> { X(Xuat, 5, "HD2", "LSX1") }));
-        // lưu / đọc lại giữ tên / đặc tính / hợp đồng
-        var back = FromStore(ToStore(ls[1]));
-        Assert.Equal(("Tôm", "KS", "HD2"), (back.Ten, back.Dt, back.Hd));
+        G("M01VT", "1100235", "A1-03", "Block 2kg", "GC-118", 50, 1000, "Tôm thẻ NL"),
+        G("M01VT", "1100235", "A1-04", "Block 2kg", "GC-118", 25, 500, "Tôm thẻ NL"),     // khác vị trí, cùng khóa → cộng
+        G("M01VT", "1100235", "A1-05", "Block 2kg", "GC-124", 10, 200, "Tôm thẻ NL"),     // khác hợp đồng → dòng riêng
+        G("M01", "1100410", "", "Block", "GC-121", 30, 540, "Tôm sú NL"),
+        G("M01VT", "2200871", "D1-01", "IQF", "2612-07", 64, 640, "Tôm PD IQF"),
+        G("M01VT", "2200872", "D1-02", "IQF", "2612-07", 26, 260, "Tôm PD IQF"),
+        G("M01VT", "2200915", "D2-05", "PTO", "2612-09", 28, 280, "Tôm sú PTO"),
+    }));
+
+    [Fact]
+    public void Ton_an_an_gom_theo_ma_dac_tinh_hop_dong()
+    {
+        var live = LiveMau();
+        Assert.Equal(6, live.Count);
+        var a = live[KeyOf("1100235", "block 2kg", " GC-118 ")];          // khóa không phân biệt hoa thường / khoảng trắng
+        Assert.Equal(75, a.Kien); Assert.Equal(1500, a.Kg); Assert.Equal(20, a.Tl); Assert.Equal("A1-03, A1-04", a.Vt);
+        Assert.Equal(20, KgOf(a, 1)); Assert.Equal(1500, KgOf(a, 75)); Assert.Equal(0, KgOf(null, 5));
+        var tp = ItemOf(live[KeyOf("2200871", "IQF", "2612-07")], Tp);
+        Assert.Equal(("2612-07", 64.0, 640.0, true), (tp.Lsx, tp.Kien, tp.Kg, tp.Tinh));
+        Assert.Equal(0, ItemOf(a, Nl).Kg);
+    }
+
+    [Fact]
+    public void Dan_danh_sach_ma_khong_doan()
+    {
+        var live = LiveMau();
+        var (f, miss) = ParsePaste("Mã hàng\tHợp đồng\n1100235\tGC-118\n1100410\n1100999\n1100235\tGC-999\n1100235\tgc-118\n", live);
+        Assert.Equal(new[] { "1100235|GC-118", "1100410|GC-121" }, f.Select(x => x.Ma + "|" + x.Hd));
+        Assert.Equal(new[] { "1100999", "1100235 · GC-999" }, miss);
+        // không ghi hợp đồng → lấy mọi hợp đồng của mã
+        Assert.Equal(2, ParsePaste("1100235", live).Found.Count);
+    }
+
+    [Fact]
+    public void Danh_sach_nhat_ky_va_dinh_muc_theo_lsx()
+    {
+        var live = LiveMau();
+        Gc.Load();
+        Assert.Equal(2, Gc.AddItems(new[] { ItemOf(live[KeyOf("1100235", "Block 2kg", "GC-118")], Nl), ItemOf(live[KeyOf("1100410", "Block", "GC-121")], Nl) }));
+        Assert.Equal(0, Gc.AddItems(new[] { ItemOf(live[KeyOf("1100235", "Block 2kg", "GC-118")], Nl) }));   // trùng → bỏ
+        Assert.Equal(2, Gc.NlItems.Count());
+
+        GcXuat X(string ngay, string lsx, string ma, string dt, string hd, double k) { var l = live[KeyOf(ma, dt, hd)]; return new GcXuat { Ngay = ngay, Lsx = lsx, Ma = l.Ma, Dt = l.Dt, Hd = l.Hd, Ten = l.Ten, Kien = k, Kg = KgOf(l, k) }; }
+        Assert.Throws<BusinessException>(() => Gc.GhiXuat(new List<GcXuat> { X("2026-12-05", "", "1100235", "Block 2kg", "GC-118", 30) }));   // thiếu LSX
+        Gc.GhiXuat(new List<GcXuat> { X("2026-12-05", "2612-07", "1100235", "Block 2kg", "GC-118", 30) });
+        Gc.Now = () => new DateTime(2026, 12, 8, 9, 0, 0);
+        Gc.GhiXuat(new List<GcXuat> { X("2026-12-08", "2612-07", "1100235", "Block 2kg", "GC-118", 35) });
+        Gc.GhiXuat(new List<GcXuat> { X("2026-12-09", "2612-09", "1100410", "Block", "GC-121", 22) });
+        Assert.Equal(3, Gc.Xuats.Count);
+        Assert.Equal((65.0, 1300.0), DaXuat(Gc.Xuats)[KeyOf("1100235", "Block 2kg", "GC-118")]);
+
+        // đề xuất thành phẩm theo Hợp đồng = LSX đã xuất
+        var goiY = GoiYTp(live, Gc.Xuats, Gc.Items);
+        Assert.Equal(new[] { "2200871", "2200872", "2200915" }, goiY.Select(x => x.Ma));
+        Gc.AddItems(goiY.Select(x => ItemOf(x, Tp)));
+        Assert.Empty(GoiYTp(live, Gc.Xuats, Gc.Items));
+
+        var dm = DinhMuc(Gc.Xuats, Gc.Items);
+        var a = dm.Single(d => d.Lsx == "2612-07");
+        Assert.Equal((1300.0, 900.0, 2), (a.NlKg, a.TpKg, a.LanXuat));
+        Assert.Equal(1.4444, a.DinhMuc); Assert.Equal(30.77, a.HaoHut); Assert.Equal(69.23, a.ThuHoi);
+        Assert.Equal(("2026-12-05", "2026-12-08"), (a.NgayTu, a.NgayDen));
+        var b = dm.Single(d => d.Lsx == "2612-09");
+        Assert.Equal(396, b.NlKg); Assert.Equal(280, b.TpKg);
+
+        // bỏ tích 1 dòng TP → không tính; đổi LSX dòng TP
+        var t72 = Gc.TpItems.Single(i => i.Ma == "2200872");
+        Gc.UpdateTp(new Dictionary<string, (string?, bool?, double?, double?)> { [t72.Id] = (null, false, null, null) }, "Bỏ tính");
+        Assert.Equal(640, DinhMuc(Gc.Xuats, Gc.Items).Single(d => d.Lsx == "2612-07").TpKg);
+        Gc.UpdateTp(new Dictionary<string, (string?, bool?, double?, double?)> { [t72.Id] = ("LSX-MOI", true, 20, 200) }, "Đổi LSX");
+        var moi = DinhMuc(Gc.Xuats, Gc.Items).Single(d => d.Lsx == "LSX-MOI");
+        Assert.Equal((0.0, 200.0, (double?)null), (moi.NlKg, moi.TpKg, moi.DinhMuc));   // chưa xuất NL → không có định mức
+
+        // xóa nhật ký / bỏ dòng; đọc lại từ đĩa giữ nguyên
+        Gc.XoaXuat(new[] { Gc.Xuats.First(x => x.Lsx == "2612-09").Id });
+        Gc.RemoveItems(new[] { Gc.NlItems.First(i => i.Ma == "1100410").Id });
+        Gc.Load();
+        Assert.Equal(2, Gc.Xuats.Count); Assert.Single(Gc.NlItems); Assert.Equal(3, Gc.TpItems.Count());
+        Assert.False(Gc.TpItems.Single(i => i.Ma == "2200871").Tinh is false);
+        Assert.Equal("LSX-MOI", Gc.TpItems.Single(i => i.Ma == "2200872").Lsx);
     }
 }
