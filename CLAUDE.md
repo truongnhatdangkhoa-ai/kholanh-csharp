@@ -75,6 +75,7 @@ Chi tiết từng bản: lịch sử commit / PR và bảng module trong `README
 
 - 1.406: **quy tắc phân bổ tự lập** (tab «Điều kiện lọc» ở Tồn kho An An / gửi, mặc định khóa): `TonKho/QuyTacPhanBo` (sheet `QuyTacPhanBo`), `AnAnData.BaseRows` = `DefaultRows` + quy tắc, `GuiData.GroupRows` = `DefaultGroupRows` + quy tắc, `PhanLoaiM1.Classify(..., rules)` cho Sơ đồ / Kiểm kê / Phiếu kho; quyền `dkpl`. Kiểm: `SHOTS_ONLY=dkpl406`.
 - 1.408: cột điều kiện «Mã hàng · <tổ hợp> (ký tự …)» = đoạn ký tự của Mã hàng theo 10 tổ hợp Tổng hợp (`QuyTacPhanBo.SegCols`, `SegPred`, bảng `tong-hop/MaHoa` nạp vào `AnAnData.MaHoa` / `GuiData.MaHoa` / `PhanLoaiM1.Classify(..., maHoa)`); giá trị ký hiệu hoặc tên.
+- 1.409: An An — quy tắc «Đưa vào» vẫn phải thỏa điều kiện mặc định của nhóm đích ở cột quy tắc KHÔNG nhắc tới (`AnAnData.RuleGate`, `PhanLoaiM1` `Matcher2`, `QuyTacPhanBo.RuleCols`); Kho gửi không áp (điều kiện nhóm gửi là chính danh tính nhóm).
 
 ## Còn mở
 1. **Chưa thử trên Windows thật** (công cụ chụp chạy không màn hình): khay hệ thống khi máy chủ chạy ẩn (`ChayAn`), bôi đen chữ (`TextSelect`), các bản 1.363–1.375 (Đối chiếu hàng ngày, Lịch xuất nhiều chuyến).

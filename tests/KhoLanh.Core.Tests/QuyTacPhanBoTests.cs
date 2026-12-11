@@ -66,7 +66,7 @@ public class QuyTacPhanBoTests
         d.ManualAssign[3] = "bm";
         d.SetRules(new()
         {
-            new QuyTac { Id = "1", Target = "tomgs", Conds = { C("Mã hàng", "startswith", "AXXX0001") } },
+            new QuyTac { Id = "1", Target = "tomgs", Conds = { C("Mã hàng", "startswith", "AXXX0001"), C("Mạ băng", "empty", "") } },
             new QuyTac { Id = "2", Target = "tomnk", Conds = { C("Khách hàng", "eq", "HÀN QUỐC") } },
         });
         Assert.Equal("tomgs", GroupOf(d, 2));
@@ -152,10 +152,10 @@ public class QuyTacPhanBoTests
 
     // 1.407: ví dụ người dùng — ĐK1 = Khách hàng XAI, ĐK2 = Mạ băng XTC. Phân loại 1: XAI không XTC; phân loại 2: XAI và XTC.
     private static AnAnData XaiData() => Data(
-        R("Tạm", "AXXX0001", "XAI", ""),       // 0 chỉ XAI → nhóm 1
-        R("Tạm", "AXXX0002", "XAI", "XTC"),    // 1 XAI + XTC → nhóm 2
-        R("Tạm", "AXXX0003", "XAI", "XTC"),    // 2 XAI + XTC → nhóm 2
-        R("Tạm", "AXXX0004", "KHÁC", "XTC"));  // 3 không XAI → giữ mặc định
+        R("Tạm", "ARHL0001", "XAI", ""),       // 0 chỉ XAI → nhóm 1 (mã RHL, Tạm: đúng mặc định Gia Công ở cột khác)
+        R("Tạm", "ARHL0002", "XAI", "XTC"),    // 1 XAI + XTC → nhóm 2
+        R("Tạm", "ARHL0003", "XAI", "XTC"),    // 2 XAI + XTC → nhóm 2
+        R("Tạm", "ARHL0004", "KHÁC", "XTC"));  // 3 không XAI → giữ mặc định
 
     [Fact]
     public void XAI_XTC_quy_tac_chung_dung_tren_che_quy_tac_cu_the_va_bao_bi_che()
@@ -197,7 +197,7 @@ public class QuyTacPhanBoTests
         new System.Text.Json.Nodes.JsonObject { ["Tổ hợp"] = 7, ["Mã"] = "TGC", ["Tên"] = "Tôm gia công" },
         new System.Text.Json.Nodes.JsonObject { ["Tổ hợp"] = "7", ["Mã"] = "XTC", ["Tên"] = "Xuất tiêu chuẩn" },
         new System.Text.Json.Nodes.JsonObject { ["Tổ hợp"] = 6, ["Mã"] = "AD", ["Tên"] = "Ấn Độ" }));
-    private const string MaTgc = "HLSO1234ADTGC08101006", MaXtc = "HLSO1234XYXTC08101006";
+    private const string MaTgc = "VRHLBTNXADTGC08101006", MaXtc = "VRHLBTNXXYXTC08101006";
     private static string MbCol => QuyTacPhanBo.SegCols.First(c => c.Seg == 7).Label;
 
     [Fact]
@@ -226,11 +226,36 @@ public class QuyTacPhanBoTests
     public void QuyTac_DoanMa_SoDungDoanCuaMaHang_KhongPhaiCotMaBang()
     {
         // cột «Mạ băng» của file ghi khác hẳn, quy tắc đoạn mã vẫn so ký tự 11–13 của Mã hàng
-        var d = Data(R("Tồn", MaTgc, "XAI", "khác"), R("Tồn", MaXtc, "XAI", "TGC"));
+        var d = Data(R("Tạm", MaTgc, "XAI", "khác"), R("Tạm", MaXtc, "XAI", "TGC"));
         d.MaHoa = MaHoa();
         d.SetRules(new() { new QuyTac { Id = "q1", Target = "tomgc", Conds = { C(MbCol, "eq", "Tôm gia công") } } });
+        Assert.Empty(d.BaseRows("tomgc"));   // 1.409: quy tắc không nhắc Khách hàng → vẫn phải đúng khách mặc định (TÂN PHONG PHÚ)
+        d.SetRules(new() { new QuyTac { Id = "q1", Target = "tomgc", Conds = { C(MbCol, "eq", "Tôm gia công"), C("Khách hàng", "eq", "XAI") } } });
         Assert.Equal(new[] { 0 }, d.BaseRows("tomgc"));
         d.SetRules(new() { new QuyTac { Id = "q1", Target = "tomgc", Conds = { C(MbCol, "neq", "TGC"), C("Khách hàng", "eq", "XAI") } } });
         Assert.Equal(new[] { 1 }, d.BaseRows("tomgc"));
+    }
+
+    // ---------------- 1.409: «Đưa vào» vẫn giữ điều kiện mặc định của nhóm đích ở cột quy tắc không nhắc tới
+
+    [Fact]
+    public void QuyTac_GiuDieuKienMacDinh_CotKhac()
+    {
+        var d = Data(
+            R("Tạm", "ARHL0001", "XAI"),          // 0 đúng mặc định Gia Công ở cột khác (Tạm + RHL) → vào
+            R("Thành phẩm", "ARHL0002", "XAI"),   // 1 Thành phẩm → không vào (mặc định Gia Công cần Tạm), ở lại Thành phẩm
+            R("Tạm", "AXXX0003", "XAI"));         // 2 mã không RHL → không vào
+        d.SetRules(new() { new QuyTac { Id = "q", Target = "tomgc", Conds = { C("Khách hàng", "eq", "XAI") } } });
+        Assert.Equal(new[] { 0 }, d.BaseRows("tomgc"));
+        Assert.Contains(1, d.BaseRows("tpc"));
+        Assert.Equal(new[] { 0 }, d.Preview(d.Rules[0])!.Value.Rows);   // «Thử ngay» cũng tính như vậy
+        // quy tắc tự đặt điều kiện ở cột Tình trạng / Mã hàng → thay điều kiện mặc định của cột đó
+        d.SetRules(new() { new QuyTac { Id = "q", Target = "tomgc", Conds = { C("Khách hàng", "eq", "XAI"), C("Tình trạng", "notempty", "") } } });
+        Assert.Equal(new[] { 0, 1 }, d.BaseRows("tomgc").OrderBy(i => i));
+        d.SetRules(new() { new QuyTac { Id = "q", Target = "tomgc", Conds = { C("Khách hàng", "eq", "XAI"), C("Mã hàng", "startswith", "A") } } });
+        Assert.Equal(new[] { 0, 2 }, d.BaseRows("tomgc").OrderBy(i => i));
+        // phân loại dùng chung (Sơ đồ / Kiểm kê / Phiếu kho) cho cùng kết quả
+        var pl = PhanLoaiM1.Classify(d.Headers, d.Rows, rules: d.Rules);
+        Assert.Equal("tomgc", pl.Primary[0]); Assert.Equal("tomgc", pl.Primary[2]); Assert.NotEqual("tomgc", pl.Primary[1]);
     }
 }

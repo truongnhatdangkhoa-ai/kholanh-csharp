@@ -194,13 +194,17 @@ public sealed class AnAnData
         return Guess(new[] { "thanh pham" }, new[] { "tam" }) ?? Guess(new[] { "thanh pham" }, Array.Empty<string>()) ?? vals.FirstOrDefault() ?? "";
     }
 
-    private Func<string[], bool> Matcher(string id)
+    private Func<string[], bool> Matcher(string id) => Matcher(id, null);
+    /// <summary>Điều kiện mặc định của 1 bảng; skip = cột bỏ qua (cột mà quy tắc phân bổ tự đặt điều kiện — 1.409).</summary>
+    private Func<string[], bool> Matcher(string id, ISet<string>? skip)
     {
         var cfg = Cfgs[id];
+        bool Skip(int ci) => skip is not null && ci >= 0 && ci < Headers.Count && skip.Any(x => HeadersMatch(Headers[ci], x));
         var pci = cfg.Primary is not null ? Col("Tình trạng") : -1;
+        if (Skip(pci)) pci = -1;
         int dci = -1; var dval = "";
-        if (cfg.Primary is null && !cfg.ExcludeAllOthers) { dci = TpcCol(); if (dci != -1) dval = TpcVal(dci); }
-        var extras = cfg.Extras.Select(e => (Ci: Col(e.Col), e.Test)).Where(e => e.Ci != -1).ToArray();
+        if (cfg.Primary is null && !cfg.ExcludeAllOthers) { dci = TpcCol(); if (Skip(dci)) dci = -1; if (dci != -1) dval = TpcVal(dci); }
+        var extras = cfg.Extras.Select(e => (Ci: Col(e.Col), e.Test)).Where(e => e.Ci != -1 && !Skip(e.Ci)).ToArray();
         var ndval = Norm(dval);
         return row =>
         {
@@ -234,7 +238,7 @@ public sealed class AnAnData
         lock (_base) { if (_rulesRes is { } c) return c; }
         var def = FilterOrder.ToDictionary(g => g, DefaultRows);
         var locked = ManualAssign.Keys.Where(i => i >= 0 && i < Rows.Count).ToHashSet();
-        var r = QuyTacPhanBo.Apply(FilterOrder, "tptam", def, Rows.Count, locked, Rules, CompileCond);
+        var r = QuyTacPhanBo.Apply(FilterOrder, "tptam", def, Rows.Count, locked, Rules, CompileCond, RuleGate);
         lock (_base) _rulesRes = r;
         return r;
     }
@@ -254,15 +258,25 @@ public sealed class AnAnData
         return i => PhanLoaiM1.TestCustom(C(Rows[i], ci), cf);
     }
 
+    /// <summary>1.409: dòng «Đưa vào» bằng quy tắc vẫn phải thỏa điều kiện mặc định của nhóm đích ở các cột quy tắc không nhắc tới
+    /// (vd quy tắc chỉ xét Khách hàng thì vẫn phải đúng Tình trạng «Tạm» + mã RHL như mặc định của Tôm Gia Công).</summary>
+    public Func<int, bool>? RuleGate(QuyTac r)
+    {
+        if (!Cfgs.TryGetValue(r.Target, out var cfg) || cfg.ExcludeAllOthers) return null;
+        var m = Matcher(r.Target, QuyTacPhanBo.RuleCols(r));
+        return i => i >= 0 && i < Rows.Count && m(Rows[i]);
+    }
+
     /// <summary>Thử 1 quy tắc (chưa lưu) trên dữ liệu hiện có: số dòng khớp + theo mặc định đang ở bảng nào. null = có cột không thấy trong file.</summary>
     public (List<int> Rows, List<(string Group, int Count)> From)? Preview(QuyTac r)
     {
         var ps = new List<Func<int, bool>>();
         foreach (var c in r.Conds) { var p = CompileCond(c); if (p is null) return null; ps.Add(p); }
         if (ps.Count == 0) return (new(), new());
+        var gate = r.IsIn ? RuleGate(r) : null;
         var cur = new Dictionary<int, string>();
         foreach (var g in Enumerable.Reverse(FilterOrder)) foreach (var i in DefaultRows(g)) cur[i] = g;   // nhóm THEO MẶC ĐỊNH (dòng nằm 2 bảng → lấy bảng đứng trước)
-        var rows = Enumerable.Range(0, Rows.Count).Where(i => !ManualAssign.ContainsKey(i) && (r.Any ? ps.Any(p => p(i)) : ps.All(p => p(i)))).ToList();
+        var rows = Enumerable.Range(0, Rows.Count).Where(i => !ManualAssign.ContainsKey(i) && (gate is null || gate(i)) && (r.Any ? ps.Any(p => p(i)) : ps.All(p => p(i)))).ToList();
         var from = rows.GroupBy(i => cur.GetValueOrDefault(i, "")).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ToList();
         return (rows, from);
     }

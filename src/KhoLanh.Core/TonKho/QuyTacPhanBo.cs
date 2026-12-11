@@ -88,6 +88,8 @@ public static class QuyTacPhanBo
 
     /// <summary>Ô giá trị chọn từ gợi ý «TGC — Tôm gia công» → chỉ giữ ký hiệu.</summary>
     public static string CleanSegValue(string v) => string.Join("; ", System.Text.RegularExpressions.Regex.Split(v ?? "", @"[;|\n]").Select(x => { var t = x.Trim(); var k = t.IndexOf(" — ", StringComparison.Ordinal); return k > 0 ? t[..k].Trim() : t; }).Where(x => x.Length > 0));
+    /// <summary>1.409: cột quy tắc nhắc tới — điều kiện mặc định của nhóm đích ở cột này được thay bằng điều kiện của quy tắc, cột khác vẫn giữ.</summary>
+    public static HashSet<string> RuleCols(QuyTac r) => r.Conds.Select(c => c.ColLabel.Trim()).Where(c => c.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
     public const string Sheet = "QuyTacPhanBo";
     /// <summary>Mục quyền «Điều kiện phân loại» (Xem / Sửa) — dùng chung cho 2 module.</summary>
     public const string PermKey = "dkpl";
@@ -212,7 +214,8 @@ public static class QuyTacPhanBo
     /// compile(điều kiện) = hàm thử 1 dòng theo chỉ số, null khi không thấy cột. rest = nhóm nhận dòng bị «Loại khỏi nhóm» mà không còn thuộc nhóm nào.
     /// </summary>
     public static Result Apply(IReadOnlyList<string> order, string rest, IReadOnlyDictionary<string, List<int>> def, int rowCount,
-        IReadOnlySet<int> locked, IEnumerable<QuyTac> rules, Func<PhanLoaiM1.CustomFilter, Func<int, bool>?> compile)
+        IReadOnlySet<int> locked, IEnumerable<QuyTac> rules, Func<PhanLoaiM1.CustomFilter, Func<int, bool>?> compile,
+        Func<QuyTac, Func<int, bool>?>? gate = null)
     {
         var res = new Result();
         var active = rules.Where(r => r.On && r.Conds.Count > 0 && order.Contains(r.Target)).ToList();
@@ -220,7 +223,10 @@ public static class QuyTacPhanBo
         {
             var ps = new List<Func<int, bool>>();
             foreach (var c in r.Conds) { var p = compile(c); if (p is null) return null; ps.Add(p); }
-            return r.Any ? i => ps.Any(p => p(i)) : i => ps.All(p => p(i));
+            Func<int, bool> m = r.Any ? i => ps.Any(p => p(i)) : i => ps.All(p => p(i));
+            // 1.409: «Đưa vào» vẫn phải thỏa điều kiện mặc định của nhóm đích ở các cột quy tắc không nhắc tới
+            if (r.IsIn && gate?.Invoke(r) is { } g) return i => g(i) && m(i);
+            return m;
         }
         var ins = new List<(QuyTac R, Func<int, bool> P)>(); var outs = new List<(QuyTac R, Func<int, bool> P)>();
         foreach (var r in active)
