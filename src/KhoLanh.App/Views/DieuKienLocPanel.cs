@@ -22,6 +22,8 @@ public sealed class DieuKienLocPanel : DockPanel
     public sealed class Adapter
     {
         public string Module = "", Rest = "";
+        /// <summary>1.409: «Đưa vào» giữ điều kiện mặc định của nhóm đích ở cột quy tắc không nhắc tới (Tồn kho An An).</summary>
+        public bool KeepDefault;
         public List<(string Id, string Label)> Groups = new();
         public Func<string, int> Count = _ => 0;
         public Func<string, List<Step>> Steps = _ => new();
@@ -293,6 +295,7 @@ public sealed class DieuKienLocPanel : DockPanel
         addC.Click += (_, _) => AddRow(null);
         body.Children.Add(addC);
         body.Children.Add(FieldL(tgtLbl, tgt));
+        if (_a.KeepDefault) body.Children.Add(Muted("«Đưa vào nhóm»: dòng vẫn phải đúng điều kiện mặc định của nhóm đích ở những cột quy tắc không nhắc tới (vd Tình trạng «Tạm», mã RHL). Muốn bỏ điều kiện mặc định ở cột nào thì thêm điều kiện của chính cột đó.", true));
         var tryB = new Button { Content = "Thử ngay", HorizontalAlignment = HorizontalAlignment.Left }; tryB.Click += async (_, _) => await Try();
         body.Children.Add(tryB);
         body.Children.Add(prevBox);

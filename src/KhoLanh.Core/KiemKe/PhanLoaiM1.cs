@@ -138,13 +138,16 @@ public static class PhanLoaiM1
             tpcVal = vals.FirstOrDefault(v => { var f = Fuzzy(v); return f.Contains("thanh pham") && !f.Contains("tam"); }) ?? vals.FirstOrDefault(v => Fuzzy(v).Contains("thanh pham")) ?? vals.FirstOrDefault() ?? "";
         }
         List<(int Ci, Func<string, bool> Test)> Extras(string id) => C[id].Extras.Select(e => (Ci: ColOf(e.Col), e.Test)).Where(e => e.Ci != -1).ToList();
-        Func<string[], bool> Matcher(string id)
+        Func<string[], bool> Matcher(string id) => Matcher2(id, null);
+        Func<string[], bool> Matcher2(string id, ISet<string>? skip)   // 1.409: skip = cột quy tắc phân bổ tự đặt điều kiện
         {
-            var c = C[id]; var ex = Extras(id); var pci = c.Primary is not null ? ColOf(c.PrimaryCol!) : -1;
+            bool Skip(int ci) => skip is not null && ci >= 0 && ci < headers.Count && skip.Any(x => HeadersMatch(headers[ci], x));
+            var c = C[id]; var ex = Extras(id).Where(e => !Skip(e.Ci)).ToList(); var pci = c.Primary is not null ? ColOf(c.PrimaryCol!) : -1;
+            var tci = Skip(tpcCi) ? -1 : tpcCi;
             return row =>
             {
-                if (c.Primary is not null) { if (pci != -1 && !c.Primary(Cell(row, pci))) return false; }
-                else if (!c.ExcludeAllOthers && tpcCi >= 0 && tpcVal.Length > 0 && Norm(Cell(row, tpcCi)) != Norm(tpcVal)) return false;
+                if (c.Primary is not null) { if (pci != -1 && !Skip(pci) && !c.Primary(Cell(row, pci))) return false; }
+                else if (!c.ExcludeAllOthers && tci >= 0 && tpcVal.Length > 0 && Norm(Cell(row, tci)) != Norm(tpcVal)) return false;
                 foreach (var e in ex) if (!e.Test(Cell(row, e.Ci))) return false;
                 return true;
             };
@@ -190,7 +193,8 @@ public static class PhanLoaiM1
                 {
                     if (KhoLanh.Core.TonKho.QuyTacPhanBo.SegOf(cf.ColLabel) is not null) { var mc = ColOf("Mã hàng"); return KhoLanh.Core.TonKho.QuyTacPhanBo.SegPred(cf, maHoa, mc == -1 ? null : i => Cell(rows[i], mc)); }
                     var ci = ColOf(cf.ColLabel); return ci == -1 ? null : i => TestCustom(Cell(rows[i], ci), cf);
-                });
+                },
+                r => C.TryGetValue(r.Target, out var cg) && !cg.ExcludeAllOthers ? (Matcher2(r.Target, KhoLanh.Core.TonKho.QuyTacPhanBo.RuleCols(r)) is var mg ? i => mg(rows[i]) : null) : null);
             foreach (var id in Order) sets[id] = ar.Sets[id].ToHashSet();
         }
         var res = new Result { Hit = new List<string>[rows.Count], Primary = new string[rows.Count] };

@@ -534,7 +534,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     {
         var a = new DieuKienLocPanel.Adapter
         {
-            Module = "Tồn kho An An", Rest = "tptam", CanEdit = Svc.CanEditRules,
+            Module = "Tồn kho An An", Rest = "tptam", KeepDefault = true, CanEdit = Svc.CanEditRules,
             Groups = AnAnData.FilterModules.Select(m => (m.Id, m.Label)).ToList(),
             Count = id => D.HasData ? D.BaseRows(id).Count : 0,
             Steps = id => D.HasData ? D.Funnel(id).Select(f => new DieuKienLocPanel.Step(StepKind(f.Step), f.Step, f.Left, f.Removed, f.Step.StartsWith("Thiếu cột"))).ToList()

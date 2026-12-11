@@ -4342,7 +4342,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
     Check(fg.Model.RowCount >= 3 && fg.Model.Get(0, 0).Contains("Mặc định") && Enumerable.Range(0, fg.Model.RowCount).Any(r => fg.Model.Get(r, 0) == "Quy tắc"), $"bảng bước lọc: {fg.Model.RowCount} bước, có Mặc định (khóa) + Quy tắc");
     Snap(main, "406a-an-an-dieu-kien-loc");
     {   // 1.407: ví dụ XAI / XTC — quy tắc cụ thể hơn tự đặt lên trên; bị che thì báo + nút «Đưa lên trên»
-        an.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Hàn Quốc size 21/25 vào Gia Công", Target = "tomgc", Conds = { new() { ColLabel = "Khách hàng", Op = "eq", Value = "HÀN QUỐC" }, new() { ColLabel = "Size", Op = "eq", Value = "21/25" } } });
+        an.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Hàn Quốc size 21/25 vào Gia Công", Target = "tomgc", Conds = { new() { ColLabel = "Khách hàng", Op = "eq", Value = "HÀN QUỐC" }, new() { ColLabel = "Size", Op = "eq", Value = "21/25" }, new() { ColLabel = "Mã hàng", Op = "startswith", Value = "V" } } });   // 1.409: nhắc cột Mã hàng → bỏ điều kiện mã RHL mặc định của Gia Công
         Check(an.D.Rules[0].Ten.StartsWith("Hàn Quốc size"), "quy tắc mới cụ thể hơn tự đặt lên trên quy tắc chung (số 1)");
         var spec = an.D.Rules[0].Id;
         an.MoveRule(spec, 1); W(300);
@@ -4374,7 +4374,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
         mh.Add(new System.Text.Json.Nodes.JsonObject { ["Tổ hợp"] = 6, ["Mã"] = "EC", ["Tên"] = "Ecuador" });
         s.Lan.Write("tong-hop", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["MaHoa"] = mh });
         var segKh = KhoLanh.Core.TonKho.QuyTacPhanBo.SegCols.First(c => c.Seg == 6).Label;
-        an.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Khách Hàn Quốc (theo mã) vào Gia Công", Target = "tomgc", Conds = { new() { ColLabel = segKh, Op = "eq", Value = "Hàn Quốc" } } });
+        an.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Khách Hàn Quốc (theo mã) vào Gia Công", Target = "tomgc", Conds = { new() { ColLabel = segKh, Op = "eq", Value = "Hàn Quốc" }, new() { ColLabel = "Khách hàng", Op = "notempty", Value = "" }, new() { ColLabel = "Mã hàng", Op = "notempty", Value = "" } } });   // 1.409: thay điều kiện mặc định Khách hàng / mã RHL
         an.Load(); D = an.D;
         { var id8 = D.Rules.First(r => r.Ten.StartsWith("Khách Hàn Quốc")).Id; if (D.Rules[0].Id != id8) an.MoveRuleBefore(id8, D.Rules[0].Id); an.Load(); D = an.D; }   // các quy tắc Hàn Quốc khác đứng trên sẽ lấy trước → đưa lên đầu
         var kor = Enumerable.Range(0, D.Rows.Count).Where(i => D.Cell(i, D.Col("Mã hàng")).Length >= 10 && D.Cell(i, D.Col("Mã hàng")).Substring(8, 2) == "KO").ToList();
