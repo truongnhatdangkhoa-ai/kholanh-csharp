@@ -323,7 +323,12 @@ public sealed partial class AnAnService
         r = r.Clone(); if (r.Id.Length == 0) r.Id = QuyTacPhanBo.NewId();
         r.By = UserName.Length > 0 ? UserName : _session.Username; r.At = DateTime.Now.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
         var list = D.Rules.Select(x => x.Clone()).ToList(); var k = list.FindIndex(x => x.Id == r.Id);
-        if (k >= 0) list[k] = r; else list.Add(r);
+        if (k >= 0) list[k] = r;
+        else
+        {   // 1.407: quy tắc mới cụ thể hơn một quy tắc đã có → tự đặt lên trên quy tắc đó (không bị che)
+            var at = QuyTacPhanBo.InsertIndex(list, r, q => D.Preview(q)?.Rows);
+            list.Insert(at, r);
+        }
         WriteRules(list, k >= 0 ? "sửa quy tắc phân bổ" : "thêm quy tắc phân bổ", AnAnData.RuleLabel(r));
     }
 
@@ -339,6 +344,14 @@ public sealed partial class AnAnService
         r.On = on; WriteRules(list, on ? "bật quy tắc phân bổ" : "tắt quy tắc phân bổ", AnAnData.RuleLabel(r));
     }
 
+    /// <summary>1.407: đưa quy tắc lên ngay trên quy tắc khác (khi bị quy tắc đó «che»).</summary>
+    public void MoveRuleBefore(string id, string beforeId)
+    {
+        var list = D.Rules.Select(x => x.Clone()).ToList(); var r = list.FirstOrDefault(x => x.Id == id); var b = list.FindIndex(x => x.Id == beforeId);
+        if (r is null || b < 0 || list.IndexOf(r) < b) return;
+        list.Remove(r); list.Insert(b, r);
+        WriteRules(list, "đổi thứ tự quy tắc phân bổ", AnAnData.RuleLabel(r) + $" → số {b + 1}");
+    }
     /// <summary>Đổi thứ tự ưu tiên (delta = -1 lên, +1 xuống).</summary>
     public void MoveRule(string id, int delta)
     {

@@ -149,4 +149,45 @@ public class QuyTacPhanBoTests
         var p = d.Preview(new QuyTac { Target = "5", Conds = { C("Số lô", "contains", "0") } })!.Value;
         Assert.Equal(3, p.Rows.Count);
     }
+
+    // 1.407: ví dụ người dùng — ĐK1 = Khách hàng XAI, ĐK2 = Mạ băng XTC. Phân loại 1: XAI không XTC; phân loại 2: XAI và XTC.
+    private static AnAnData XaiData() => Data(
+        R("Tạm", "AXXX0001", "XAI", ""),       // 0 chỉ XAI → nhóm 1
+        R("Tạm", "AXXX0002", "XAI", "XTC"),    // 1 XAI + XTC → nhóm 2
+        R("Tạm", "AXXX0003", "XAI", "XTC"),    // 2 XAI + XTC → nhóm 2
+        R("Tạm", "AXXX0004", "KHÁC", "XTC"));  // 3 không XAI → giữ mặc định
+
+    [Fact]
+    public void XAI_XTC_quy_tac_chung_dung_tren_che_quy_tac_cu_the_va_bao_bi_che()
+    {
+        var d = XaiData();
+        var q1 = new QuyTac { Id = "q1", Ten = "XAI", Target = "tomgc", Conds = { C("Khách hàng", "eq", "XAI") } };
+        var q2 = new QuyTac { Id = "q2", Ten = "XAI + XTC", Target = "tomnk", Conds = { C("Khách hàng", "eq", "XAI"), C("Mạ băng", "eq", "XTC") } };
+        d.SetRules(new() { q1, q2 });
+        Assert.Equal(new[] { 0, 1, 2 }, d.BaseRows("tomgc").OrderBy(i => i));   // đúng như người dùng báo: quy tắc 1 lấy hết
+        var st = d.RulesResult().Stats["q2"];
+        Assert.Equal((0, 2, "q1"), (st.Hits, st.Shadowed, st.ShadowBy));        // giờ app báo «2 dòng bị quy tắc số 1 lấy trước»
+        d.SetRules(new() { q2, q1 });                                             // đưa quy tắc cụ thể lên trên
+        Assert.Equal(new[] { 0 }, d.BaseRows("tomgc"));
+        Assert.Equal(new[] { 1, 2 }, d.BaseRows("tomnk").OrderBy(i => i));
+        Assert.Equal(0, d.RulesResult().Stats["q2"].Shadowed);
+    }
+
+    [Fact]
+    public void XAI_XTC_quy_tac_moi_cu_the_hon_tu_dat_len_tren()
+    {
+        var d = XaiData();
+        var q1 = new QuyTac { Id = "q1", Target = "tomgc", Conds = { C("Khách hàng", "eq", "XAI") } };
+        var q2 = new QuyTac { Id = "q2", Target = "tomnk", Conds = { C("Khách hàng", "eq", "XAI"), C("Mạ băng", "eq", "XTC") } };
+        var list = new List<QuyTac> { q1 };
+        Assert.Equal(0, QuyTacPhanBo.InsertIndex(list, q2, q => d.Preview(q)?.Rows));
+        // quy tắc mới KHÔNG nằm gọn trong quy tắc cũ → đặt cuối như thường
+        var q3 = new QuyTac { Id = "q3", Target = "tomnk", Conds = { C("Mạ băng", "eq", "XTC") } };
+        Assert.Equal(1, QuyTacPhanBo.InsertIndex(list, q3, q => d.Preview(q)?.Rows));
+        // cách 2: thêm «khác XTC» vào quy tắc 1 thì thứ tự không còn quan trọng
+        q1.Conds.Add(C("Mạ băng", "neq", "XTC"));
+        d.SetRules(new() { q1, q2 });
+        Assert.Equal(new[] { 0 }, d.BaseRows("tomgc"));
+        Assert.Equal(new[] { 1, 2 }, d.BaseRows("tomnk").OrderBy(i => i));
+    }
 }
