@@ -52,7 +52,8 @@ public partial class App : Application
     {
             try
             {
-                InitServices(dataFolder);
+                if (_preInit is { } pre && _preFolder == dataFolder) { _preInit = null; pre.GetAwaiter().GetResult(); }
+                else InitServices(dataFolder);
                 StartupTrace.Mark("Mở dữ liệu");
                 StartPerf(); StallWatch.Start();   // 1.287: ghi "Giao diện đứng" vào logs/cham.log
                 // Bản mới đã tải ngầm từ lần trước → áp dụng ngay trước khi hiện cửa sổ (không cần cài lại).
@@ -136,6 +137,21 @@ public partial class App : Application
                 System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
         }
         catch { return null; }
+    }
+
+    private static Task? _preInit; private static string? _preFolder;
+    /// <summary>1.412: gọi ở đầu Main — máy đã có nơi lưu dữ liệu thì mở dữ liệu ở luồng nền trong lúc Avalonia khởi động; <see cref="Start"/> chờ kết quả
+    /// (lỗi mở dữ liệu vẫn báo như cũ). Máy mới chưa chọn thư mục thì không làm gì.</summary>
+    public static void PreInit()
+    {
+        try
+        {
+            var loc = new DataLocation();
+            if (loc.NeedsChoice) return;
+            var folder = _preFolder = loc.Resolve();
+            _preInit = Task.Run(() => InitServices(folder));
+        }
+        catch { _preInit = null; }
     }
 
     public static void InitServices(string dataFolder)
