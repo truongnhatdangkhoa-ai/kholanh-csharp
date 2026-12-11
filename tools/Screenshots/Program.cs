@@ -1808,11 +1808,17 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "hieuung")
 {
     var ok = true;
     void P(int n) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); Pump(); } }
+    // bộ hẹn giờ ở chế độ không màn hình chạy trễ thất thường (CI) → chờ tối đa 5 giây cho tới khi hiệu ứng tự gỡ
+    void Wait(Func<bool> done) { for (var i = 0; i < 40 && !done(); i++) P(1); }
     KhoLanh.App.Motion.ForceOff = false; KhoLanh.App.Motion.Enabled = true;
     main.Navigate("m1"); var pg = main.PageHost.Content as Control;
-    var o0 = pg?.Opacity ?? -1; P(3); var oMid = pg?.Opacity ?? -1; P(20); var o1 = pg?.Opacity ?? -1;
-    Console.WriteLine($"[hieuung] trang: ngay khi mở {o0:0.00} · giữa {oMid:0.00} · sau {o1:0.00} · còn hiệu ứng={pg?.Transitions is not null}");
+    var o0 = pg?.Opacity ?? -1; P(3); var oMid = pg?.Opacity ?? -1; P(10); Wait(() => pg?.Transitions is null && pg?.RenderTransform is null); var o1 = pg?.Opacity ?? -1;
+    Console.WriteLine($"[hieuung] trang: ngay khi mở {o0:0.00} · giữa {oMid:0.00} · sau {o1:0.00} · còn hiệu ứng={pg?.Transitions is not null} · còn dịch={pg?.RenderTransform is not null}");
     if (o0 > 0.01 || o1 < 0.999 || pg?.Transitions is not null || pg?.RenderTransform is not null) ok = false;
+    // gọi 2 lần liền (trang dựng lại ngay khi đang hiện dần) — xong vẫn phải trả lại như cũ
+    if (pg is not null) { KhoLanh.App.Motion.FadeIn(pg); Pump(); KhoLanh.App.Motion.FadeIn(pg); P(10); Wait(() => pg.Transitions is null && pg.RenderTransform is null); }
+    Console.WriteLine($"[hieuung] gọi 2 lần liền: sau {pg?.Opacity:0.00} · còn dịch={pg?.RenderTransform is not null} · còn hiệu ứng={pg?.Transitions is not null}");
+    if (pg is null || pg.Opacity < 0.999 || pg.RenderTransform is not null || pg.Transitions is not null) ok = false;
     var tc = pg?.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => t.ItemCount > 1);
     if (tc is not null)
     {

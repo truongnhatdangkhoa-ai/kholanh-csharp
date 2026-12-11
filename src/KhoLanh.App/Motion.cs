@@ -65,11 +65,15 @@ public static class Motion
     public static void FadeIn(Visual v, int ms = 160, bool slide = true)
     {
         if (!Enabled) return;
-        var tag = new object(); _running.AddOrUpdate(v, tag);
+        // gọi lại khi lượt trước chưa xong (trang dựng lại ngay) → lượt trước đang giữ RenderTransform của chính nó: coi như chưa có
+        var ownTransform = _running.TryGetValue(v, out var prev) && prev.Moved;
         // bỏ hiệu ứng cũ trước (còn Transitions thì đặt Opacity = 0 sẽ «mờ đi» thay vì nhảy về 0)
         v.Transitions = null;
         v.Opacity = 0;
+        if (ownTransform) v.RenderTransform = null;
         var moved = slide && v.RenderTransform is null;
+        if (!slide && ownTransform) moved = false;
+        var tag = new Run(moved); _running.AddOrUpdate(v, tag);
         if (moved) v.RenderTransform = TransformOperations.Parse("translateY(6px)");
         var tr = new Transitions { new DoubleTransition { Property = Visual.OpacityProperty, Duration = TimeSpan.FromMilliseconds(ms), Easing = Ease } };
         if (moved) tr.Add(new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(ms), Easing = Ease });
@@ -81,13 +85,15 @@ public static class Motion
             if (moved) v.RenderTransform = TransformOperations.Parse("translateY(0px)");
         }, DispatcherPriority.Background);
         // xong thì gỡ hiệu ứng, trả lại như cũ (trang giữ sẵn mở lại không bị «mờ đi» khi đặt Opacity)
-        DispatcherTimer.RunOnce(() =>
+        void Done()
         {
             if (!_running.TryGetValue(v, out var t) || !ReferenceEquals(t, tag)) return;
             _running.Remove(v);
             v.Transitions = null; v.Opacity = 1;
             if (moved) v.RenderTransform = null;
-        }, TimeSpan.FromMilliseconds(ms + 120));
+        }
+        _ = Task.Delay(ms + 120).ContinueWith(_ => Dispatcher.UIThread.Post(Done), TaskScheduler.Default);
     }
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Visual, object> _running = new();
+    private sealed record Run(bool Moved);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Visual, Run> _running = new();
 }
