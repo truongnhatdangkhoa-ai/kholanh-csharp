@@ -526,9 +526,10 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
                 (s.Kind == "custom" ? "Tự thêm: " : s.Kind == "rule" ? "Quy tắc: " : "") + s.Label, s.Remaining, s.Removed, s.Warn)).ToList(),
             Rules = () => D.Rules,
             Stats = () => D.Rules.Any(r => r.On) ? D.RulesResult() : null,
-            Columns = () => GuiData.TargetCols.Select(c => c.Label).ToList(),
+            Columns = () => QuyTacPhanBo.SegCols.Select(c => c.Label).Concat(GuiData.TargetCols.Select(c => c.Label)).ToList(),
             Values = col =>
             {
+                if (QuyTacPhanBo.SegOf(col) is { } sc) return QuyTacPhanBo.SegSuggest(sc.Seg, D.MaHoa);
                 var key = GuiData.TargetCols.FirstOrDefault(c => c.Label == col).Key; if (key is null) return new();
                 return D.Rows.Select(r => GuiData.Get(r, key).Trim()).Where(v => v.Length > 0).Distinct().OrderBy(v => v).Take(800).ToList();
             },

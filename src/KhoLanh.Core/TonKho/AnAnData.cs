@@ -240,8 +240,16 @@ public sealed class AnAnData
     }
 
     /// <summary>Hàm thử 1 điều kiện trên 1 dòng (null = không thấy cột trong file).</summary>
+    /// <summary>1.408: bảng tổ hợp của Tổng hợp (cho cột đoạn mã «Mã hàng · Mạ băng (ký tự 11–13)»…).</summary>
+    public Dictionary<int, List<KyHieu>> MaHoa = new();
+
     public Func<int, bool>? CompileCond(PhanLoaiM1.CustomFilter cf)
     {
+        if (QuyTacPhanBo.SegOf(cf.ColLabel) is not null)
+        {
+            var mc = Col("Mã hàng");
+            return QuyTacPhanBo.SegPred(cf, MaHoa, mc == -1 ? null : i => C(Rows[i], mc));
+        }
         var ci = Col(cf.ColLabel); if (ci == -1) return null;
         return i => PhanLoaiM1.TestCustom(C(Rows[i], ci), cf);
     }
