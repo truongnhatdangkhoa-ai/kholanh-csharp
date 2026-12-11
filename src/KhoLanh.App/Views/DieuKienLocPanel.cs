@@ -35,6 +35,7 @@ public sealed class DieuKienLocPanel : DockPanel
         public Func<string, Task<bool>> Remove = _ => Task.FromResult(false);
         public Func<string, bool, Task<bool>> Toggle = (_, _) => Task.FromResult(false);
         public Func<string, int, Task<bool>> Move = (_, _) => Task.FromResult(false);
+        public Func<string, string, Task<bool>> MoveBefore = (_, _) => Task.FromResult(false);
         /// <summary>Phần thêm dưới bảng bước lọc (An An: điều kiện tự thêm cũ).</summary>
         public Func<string, Control?>? Extra;
         public string LabelOf(string id) => id.Length == 0 ? "Không nhóm nào" : Groups.FirstOrDefault(g => g.Id == id).Label ?? id;
@@ -172,6 +173,14 @@ public sealed class DieuKienLocPanel : DockPanel
         else if (!r.On) info.Add("đang tắt — không ảnh hưởng phân loại");
         if (r.By.Length > 0 || r.At.Length > 0) info.Add($"{r.By} · {r.At}".Trim(' ', '·'));
         if (info.Count > 0) mid.Children.Add(Muted(string.Join(" · ", info), true));
+        if (r.On && r.IsIn && stats?.Stats.GetValueOrDefault(r.Id) is { Shadowed: > 0 } sh && all.FindIndex(x => x.Id == sh.ShadowBy) is var bi and >= 0)
+        {   // 1.407: quy tắc đứng trên đã lấy trước các dòng này (vd «XAI» đứng trên «XAI và XTC») → báo + nút đưa lên
+            var warn = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            warn.Children.Add(new Border { Classes = { "pill", "warn" }, CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 3),
+                Child = T($"⚠ {Ui.Num(sh.Shadowed)} dòng khớp nhưng đã bị quy tắc số {bi + 1} «{(all[bi].Ten.Length > 0 ? all[bi].Ten : _a.LabelOf(all[bi].Target))}» lấy trước (quy tắc số nhỏ xét trước)", false, 12) });
+            if (_a.CanEdit) warn.Children.Add(Btn($"Đưa lên trên quy tắc số {bi + 1}", async () => await _a.MoveBefore(r.Id, all[bi].Id), "primary"));
+            mid.Children.Add(warn);
+        }
         g.Children.Add(mid);
         if (_a.CanEdit)
         {
@@ -253,9 +262,16 @@ public sealed class DieuKienLocPanel : DockPanel
             var a = _a; var res = await Task.Run(() => a.Preview(q));
             if (res is not { } p) { preview.Text = "Có cột không thấy trong dữ liệu đang nạp — quy tắc sẽ bị bỏ qua cho tới khi file có cột đó."; return; }
             var from = string.Join(", ", p.From.Select(f => $"{_a.LabelOf(f.Group)} {Ui.Num(f.Count)}"));
+            var rulesNow = _a.Rules(); var myIdx = rulesNow.FindIndex(x => x.Id == q.Id); if (myIdx < 0) myIdx = rulesNow.Count;
+            var set = p.Rows.ToHashSet();
+            var cover = q.IsIn ? rulesNow.Take(myIdx).Where(x => x.On && x.IsIn && x.Target != q.Target).Select(x => (R: x, N: a.Preview(x)?.Rows.Count(set.Contains) ?? 0)).Where(x => x.N > 0).ToList() : new();
+            var coverTxt = cover.Count == 0 ? "" : old is null && cover.Any(c => c.N == p.Rows.Count)
+                ? $" Mọi dòng này cũng khớp quy tắc «{cover.First(c => c.N == p.Rows.Count).R.Ten}» nên khi lưu sẽ tự đặt quy tắc mới LÊN TRÊN quy tắc đó."
+                : " Lưu ý: " + string.Join(", ", cover.Select(c => $"{Ui.Num(c.N)} dòng cũng khớp quy tắc số {rulesNow.IndexOf(c.R) + 1} «{c.R.Ten}» đứng trên — quy tắc đó lấy trước"));
             preview.Text = p.Rows.Count == 0 ? "Thử ngay: chưa dòng nào khớp với dữ liệu đang có."
                 : q.IsIn ? $"Thử ngay: {Ui.Num(p.Rows.Count)} dòng khớp · theo mặc định đang ở {from} → sẽ vào {_a.LabelOf(q.Target)} (dòng chuyển tay không tính)."
                 : $"Thử ngay: {Ui.Num(p.Rows.Count)} dòng khớp (theo mặc định: {from}) · dòng nào đang ở {_a.LabelOf(q.Target)} sẽ bị loại ra.";
+            preview.Text += coverTxt;
         }
         void Kind() => tgtLbl.Text = kOut.IsChecked == true ? "Loại khỏi nhóm" : "Nhóm đích";
         kIn.IsCheckedChanged += (_, _) => Kind(); Kind();

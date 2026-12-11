@@ -104,12 +104,35 @@ public static class QuyTacPhanBo
         return null;
     }
 
+    /// <summary>
+    /// 1.407: vị trí đặt quy tắc «Đưa vào» MỚI. Nếu mọi dòng nó khớp cũng khớp một quy tắc «Đưa vào» đã có (khác nhóm đích) —
+    /// tức quy tắc mới CỤ THỂ HƠN (vd «XAI và XTC» so với «XAI») — thì đặt ngay TRÊN quy tắc đó để không bị che; ngược lại đặt cuối.
+    /// rowsOf(quy tắc) = các dòng khớp (null = thiếu cột). Trả chỉ số chèn trong danh sách hiện có.
+    /// </summary>
+    public static int InsertIndex(IReadOnlyList<QuyTac> list, QuyTac r, Func<QuyTac, IReadOnlyCollection<int>?> rowsOf)
+    {
+        if (!r.IsIn) return list.Count;
+        var mine = rowsOf(r); if (mine is null || mine.Count == 0) return list.Count;
+        for (var k = 0; k < list.Count; k++)
+        {
+            var e = list[k];
+            if (!e.IsIn || !e.On || e.Target == r.Target) continue;
+            var other = rowsOf(e); if (other is null) continue;
+            var set = other as HashSet<int> ?? other.ToHashSet();
+            if (mine.All(set.Contains)) return k;
+        }
+        return list.Count;
+    }
+
     // ------------------------------------------------------------------ áp quy tắc
 
     /// <summary>Số dòng 1 quy tắc làm đổi ở từng nhóm (In = dòng mới vào, Out = dòng rời đi). Missing = quy tắc có cột không thấy trong dữ liệu → bỏ qua.</summary>
     public sealed class RuleStat
     {
         public int Hits; public bool Missing;
+        /// <summary>1.407: số dòng khớp quy tắc này nhưng đã bị quy tắc «Đưa vào» đứng TRÊN lấy trước (ShadowBy = Id quy tắc lấy nhiều nhất).</summary>
+        public int Shadowed; public string ShadowBy = "";
+        public Dictionary<string, int> ShadowCount = new();
         public Dictionary<string, (int In, int Out)> ByGroup = new();
         public void Add(string g, int i, int o) { var x = ByGroup.GetValueOrDefault(g); ByGroup[g] = (x.In + i, x.Out + o); }
     }
@@ -151,13 +174,21 @@ public static class QuyTacPhanBo
             for (var i = 0; i < rowCount; i++)
             {
                 if (locked.Contains(i)) continue;
-                foreach (var (r, p) in ins)
+                for (var k = 0; k < ins.Count; k++)
                 {
+                    var (r, p) = ins[k];
                     if (!p(i)) continue;
                     forced[i] = r.Target;
                     var st = res.Stats[r.Id]; st.Hits++;
                     if (!defSet[r.Target].Contains(i)) st.Add(r.Target, 1, 0);
                     foreach (var g in order) if (g != r.Target && defSet[g].Contains(i)) st.Add(g, 0, 1);
+                    // quy tắc đứng dưới cũng khớp dòng này nhưng tới lượt thì dòng đã bị lấy → ghi lại để báo «bị che»
+                    for (var j = k + 1; j < ins.Count; j++)
+                        if (ins[j].R.Target != r.Target && ins[j].P(i))
+                        {
+                            var sj = res.Stats[ins[j].R.Id]; sj.Shadowed++;
+                            sj.ShadowCount[r.Id] = sj.ShadowCount.GetValueOrDefault(r.Id) + 1;
+                        }
                     break;
                 }
             }
@@ -189,6 +220,7 @@ public static class QuyTacPhanBo
             foreach (var (i, r) in removed.OrderBy(k => k.Key))
                 if (!inAny.Contains(i)) { sets[rest].Add(i); res.Stats[r.Id].Add(rest, 1, 0); }
         }
+        foreach (var st in res.Stats.Values) if (st.ShadowCount.Count > 0) st.ShadowBy = st.ShadowCount.OrderByDescending(kv => kv.Value).First().Key;
         res.Sets = sets;
         return res;
     }

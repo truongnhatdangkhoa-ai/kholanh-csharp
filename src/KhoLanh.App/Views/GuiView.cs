@@ -537,6 +537,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             Remove = id => Act(() => Svc.RemoveRule(id), "Đã xóa quy tắc"),
             Toggle = (id, on) => Act(() => Svc.ToggleRule(id, on), on ? "Đã bật quy tắc" : "Đã tắt quy tắc"),
             Move = (id, d) => Act(() => Svc.MoveRule(id, d), "Đã đổi thứ tự quy tắc"),
+            MoveBefore = (id, b) => Act(() => Svc.MoveRuleBefore(id, b), "Đã đưa quy tắc lên trên"),
             Extra = LegacyCustom,
         };
         return _dk = new DieuKienLocPanel(a);

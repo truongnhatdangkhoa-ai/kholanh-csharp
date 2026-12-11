@@ -4341,6 +4341,21 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
     var fg = dk.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
     Check(fg.Model.RowCount >= 3 && fg.Model.Get(0, 0).Contains("Mặc định") && Enumerable.Range(0, fg.Model.RowCount).Any(r => fg.Model.Get(r, 0) == "Quy tắc"), $"bảng bước lọc: {fg.Model.RowCount} bước, có Mặc định (khóa) + Quy tắc");
     Snap(main, "406a-an-an-dieu-kien-loc");
+    {   // 1.407: ví dụ XAI / XTC — quy tắc cụ thể hơn tự đặt lên trên; bị che thì báo + nút «Đưa lên trên»
+        an.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Hàn Quốc size 21/25 vào Gia Công", Target = "tomgc", Conds = { new() { ColLabel = "Khách hàng", Op = "eq", Value = "HÀN QUỐC" }, new() { ColLabel = "Size", Op = "eq", Value = "21/25" } } });
+        Check(an.D.Rules[0].Ten.StartsWith("Hàn Quốc size"), "quy tắc mới cụ thể hơn tự đặt lên trên quy tắc chung (số 1)");
+        var spec = an.D.Rules[0].Id;
+        an.MoveRule(spec, 1); W(300);
+        dk.Select("tomgc"); W(900);
+        var warnTxt = dk.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").FirstOrDefault(t => t.Contains("lấy trước")) ?? "";
+        Check(warnTxt.Contains("quy tắc số 1"), "đưa xuống dưới → báo bị che: " + warnTxt);
+        Snap(main, "407a-quy-tac-bi-che");
+        var up = dk.GetVisualDescendants().OfType<Button>().First(b => b.Content?.ToString()?.StartsWith("Đưa lên trên") == true);
+        typeof(Button).GetMethod("OnClick", bf)!.Invoke(up, null); W(900);
+        Check(an.D.Rules[0].Id == spec && an.D.RulesResult().Stats[spec].Shadowed == 0, "bấm «Đưa lên trên» → hết bị che");
+        Snap(main, "407b-sau-khi-dua-len");
+        dk.Select("tomnk"); W(600);
+    }
     var edit = typeof(KhoLanh.App.Views.DieuKienLocPanel).GetMethod("Edit", bf)!;
     var t1 = (Task)edit.Invoke(dk, new object?[] { D.Rules[0], "tomnk" })!; W(700);
     var dlg = main.OwnedWindows.LastOrDefault();
