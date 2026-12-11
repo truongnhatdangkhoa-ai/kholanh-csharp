@@ -48,10 +48,10 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
                 new TabItem { Header = "Load Data", Content = BuildLoad() },
                 new TabItem { Header = "Báo Cáo", Content = BuildBc() },   // 1.69: Báo Cáo ngay sau Load Data
                 new TabItem { Header = "Phân Loại", Content = BuildPl() },
-                new TabItem { Header = "Điều kiện lọc", Content = BuildDk() },   // 1.406: tab riêng (trước là ô gập ở đáy Phân Loại)
                 new TabItem { Header = "Theo Dõi Tồn", Content = BuildTd() },
                 new TabItem { Header = "Đặc Tính", Content = BuildDt() },
                 new TabItem { Header = "Tổng Hợp", Content = BuildTh() },
+                new TabItem { Header = "Điều kiện lọc", Content = BuildDk() },   // 1.406: tab riêng; 1.410: dời xuống cuối
             },
         };
         _tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _tabs) && !_loading && Svc.Loaded) RenderTab(); };   // 1.172: bỏ qua sự kiện nổi lên từ ô chọn / danh sách bên trong
@@ -161,10 +161,12 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
                 case 0: RenderLoad(); break;
                 case 1: RenderBc(); break;
                 case 2: RenderPl(); break;
-                case 3: _dk.Render(); break;
-                case 4: RenderTd(); break;
-                case 5: RenderDt(); break;
-                case 6: RenderTh(); break;
+                case 3: RenderTd(); break;
+                case 4: RenderDt(); break;
+                case 5: RenderTh(); break;
+                case DkTab:
+                    if (D.ManualAssign.Count > 0 && Svc.CanEditRules) try { Svc.MigrateManual(); } catch { /* chuyển tay cũ giữ nguyên nếu không ghi được */ }
+                    _dk.Render(); break;
             }
         }
         finally { _loading = false; }
@@ -427,6 +429,8 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private readonly TextBlock _plRuleHint = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private string PlId => AnAnData.FilterModules[Math.Max(0, _plMod.SelectedIndex)].Id;
 
+    private const int DkTab = 6;   // 1.410: tab Điều kiện lọc ở cuối
+
     private Control BuildPl()
     {
         _plg = new SheetGrid(_plm) { SpareRows = 0, CellBackground = PlBg };
@@ -438,19 +442,9 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _plThBox.Children.Add(Btn("Áp dụng", () => { Svc.SetTpcThreshold(Ui.TryParseNumber(_plTh.Text, out var v) ? v : AnAnData.TpcThresholdDefault); RenderPl(); }));
         bar.Children.Add(_plThBox);
         if (_export) bar.Children.Add(Btn("⬇ Xuất Excel", async () => await SaveXlsx(AnAnExport.Module(D, PlId, _plRows), AnAnExport.ModuleFileName(PlId, DateTime.Now))));
-        if (_edit)
-        {
-            bar.Children.Add(Btn("Chuyển dòng chọn sang…", async () => await MoveSelected(), tip: "Bôi đen các dòng rồi chọn bảng đích — dòng chỉ còn thuộc bảng đó."));
-            bar.Children.Add(Btn("Trả về tự động", async () =>
-            {
-                var rows = SelectedPlRows();
-                if (rows.Count == 0) { await Ui.Message(this, "Bôi đen các dòng cần trả về tự động."); return; }
-                await Act(() => Svc.RevertRows(rows), $"Đã trả {rows.Count} dòng về tự động");
-            }));
-        }
         var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(_plStats);
         var exp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };   // 1.406: điều kiện lọc lên tab riêng
-        exp.Children.Add(Btn("Điều kiện lọc của bảng này ›", () => { var id = PlId; _tabs.SelectedIndex = 3; _dk.Select(id); }, tip: "Mở tab Điều kiện lọc: điều kiện mặc định (khóa) + quy tắc phân bổ tự lập"));
+        exp.Children.Add(Btn("Điều kiện lọc của bảng này ›", () => { var id = PlId; _tabs.SelectedIndex = DkTab; _dk.Select(id); }, tip: "Mở tab Điều kiện lọc: điều kiện mặc định (khóa) + quy tắc phân bổ tự lập"));
         exp.Children.Add(_plRuleHint);
         var p = new DockPanel();
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(exp, Dock.Bottom);
@@ -462,7 +456,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     {
         if (r >= _plRows.Count) return null;
         var i = _plRows[r];
-        if (D.ManualAssign.ContainsKey(i)) return ManualBg;
+        if (D.Moved.ContainsKey(i)) return ManualBg;
         if (PlId == "tpc" && D.TpcStatus(i) is { } st) return st == "Hết hàng" ? OutBg : st == "Sắp hết" ? LowBg : null;
         return null;
     }
@@ -472,15 +466,6 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         return _plg.PickedRows.Where(r => r < _plRows.Count).Select(r => _plRows[r]).ToList();
     }
 
-    private async Task MoveSelected()
-    {
-        var rows = SelectedPlRows();
-        if (rows.Count == 0) { await Ui.Message(this, "Bôi đen các dòng cần chuyển trước."); return; }
-        var mods = AnAnData.FilterModules.Where(m => m.Id != PlId).ToList();
-        var r = await Ui.Choose(this, $"Chuyển {rows.Count} dòng sang bảng:", "Chuyển dòng", mods.Select(m => m.Label).ToList());
-        if (r is null) return;
-        await Act(() => Svc.MoveRows(rows, mods[r.Value.Index].Id), $"Đã chuyển {rows.Count} dòng sang {mods[r.Value.Index].Label}");
-    }
 
     private bool _plInit;
     internal void RenderPl()
@@ -506,13 +491,13 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         var gc = cols.Select(c => new GridColumn("c" + c.Ci, c.Label, AnAnData.IsNumericCol(c.Label) ? 85 : c.Label is "Mã hàng" ? 190 : c.Label is "Tên hàng" ? 260 : 100, AnAnData.IsNumericCol(c.Label) ? "number" : "text")).ToList();
         if (basis is not null) gc.Add(new GridColumn("kg", "Tổng KL (kg)", 105, "number"));
         if (id == "tpc") gc.Add(new GridColumn("st", "Trạng thái", 90));
-        gc.Add(new GridColumn("mv", "Chuyển tay", 80));
+        gc.Add(new GridColumn("mv", "Chuyển mã", 80));
         _plm.Load(gc, _plRows.Select(i =>
         {
             var row = cols.Select(c => D.Cell(i, c.Ci)).ToList();
             if (basis is { } b) row.Add(Kg(D.RowWeight(i, b)));
             if (id == "tpc") row.Add(D.TpcStatus(i) ?? "");
-            row.Add(D.ManualAssign.ContainsKey(i) ? "✓" : "");
+            row.Add(D.Moved.ContainsKey(i) ? "✓" : "");
             return row;
         }));
         _plg.Refresh();
@@ -521,7 +506,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _plStats.Text = $"{AnAnData.LabelOf(id)}: {N(all.Count)} dòng" + (maC is not null ? $" · {N(all.Select(i => JsText.JsTrim(D.Cell(i, maC.Ci))).Where(x => x.Length > 0).Distinct().Count())} mã hàng" : "")
             + (tc is not null && D.SumCol(all, tc.Ci) is double t ? $" · Tồn cuối {N(t)}" : "") + (D.ModuleWeight(id) is double w ? $" · Tổng KL {Kg(w)} kg" : "")
             + (_plRows.Count != all.Count ? $" · đang lọc {N(_plRows.Count)} dòng" : "")
-            + (D.ManualAssign.Count > 0 ? " · nền xanh = dòng chuyển tay" : "") + (id == "tpc" ? " · nền vàng = Sắp hết, cam = Hết hàng" : "");
+            + (D.Moved.Count > 0 ? " · nền xanh = mã chuyển nhóm (tab Điều kiện lọc)" : "") + (id == "tpc" ? " · nền vàng = Sắp hết, cam = Hết hàng" : "");
     }
 
     // =====================================================================================
@@ -550,12 +535,33 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             Move = (id, d) => Act(() => Svc.MoveRule(id, d), "Đã đổi thứ tự quy tắc"),
             MoveBefore = (id, b) => Act(() => Svc.MoveRuleBefore(id, b), "Đã đưa quy tắc lên trên"),
             Extra = LegacyCustom,
+            // 1.410: mã chuyển nhóm nhớ bền (thay nút «Chuyển dòng chọn sang…» ở Phân Loại)
+            Khoa3Label = "Hợp đồng",
+            Chuyen = () => D.ChuyenMa,
+            ChuyenHits = () =>
+            {
+                var h = new Dictionary<string, int>();
+                if (!D.HasData || D.ChuyenMa.Count == 0) return h;
+                for (var i = 0; i < D.Rows.Count; i++) { var (m, t, k) = D.KeyParts(i); var key = ChuyenMa.Key(m, t, k); h[key] = h.GetValueOrDefault(key) + 1; }
+                return h;
+            },
+            PickRows = () =>
+            {
+                if (!D.HasData) return new();
+                var cur = new Dictionary<int, string>();
+                foreach (var g in AnAnData.FilterOrder) foreach (var i in D.BaseRows(g)) cur.TryAdd(i, g);
+                var tc = D.Col("Tên hàng");
+                return Enumerable.Range(0, D.Rows.Count).Select(i => { var (m, t, k) = D.KeyParts(i); return new DieuKienLocPanel.PickRow(i, m, tc < 0 ? "" : D.Cell(i, tc), t, k, cur.GetValueOrDefault(i, "")); })
+                    .Where(r => r.Ma.Length > 0).ToList();
+            },
+            AddChuyen = (rows, g) => Act(() => Svc.AddChuyen(rows, g), $"Đã chuyển mã sang {AnAnData.LabelOf(g)} — nhớ cho các lần nạp file sau"),
+            RemoveChuyen = keys => Act(() => Svc.RemoveChuyen(keys), $"Đã bỏ {keys.Count} mã chuyển"),
         };
         return _dk = new DieuKienLocPanel(a);
     }
 
     private static string StepKind(string s) =>
-        s.StartsWith("Tự thêm: ") || s.StartsWith("Thiếu cột — bỏ qua: ") ? "custom" : s.StartsWith("Chuyển thủ công") ? "manual"
+        s.StartsWith("Tự thêm: ") || s.StartsWith("Thiếu cột — bỏ qua: ") ? "custom" : s.StartsWith("Chuyển mã") ? "manual"
         : s.StartsWith("Quy tắc: ") || s.StartsWith("Thiếu cột — bỏ qua quy tắc") ? "rule" : "def";
 
     /// <summary>Điều kiện tự thêm cũ (sheet DieuKienTuThem — chỉ giữ dòng khớp): vẫn áp + xóa được; thêm mới dùng quy tắc «Loại khỏi nhóm».</summary>
@@ -1004,7 +1010,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     /// <summary>1.96: mở Tổng Hợp › Báo cáo ngoài sổ sách, đặt con trỏ vào ô cần sửa.</summary>
     private void GoNgss(bool khoGui)
     {
-        _tabs.SelectedIndex = _tabs.Items.Count - 1;   // Tổng Hợp (tab cuối)
+        _tabs.SelectedIndex = 5;   // Tổng Hợp
         if (_thTabs is not null) _thTabs.SelectedIndex = 2;
         Avalonia.Threading.Dispatcher.UIThread.Post(() => { var b = khoGui ? _ngssKhoGui : _ngssManual; b.Focus(); b.SelectAll(); }, Avalonia.Threading.DispatcherPriority.Background);
     }

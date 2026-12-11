@@ -361,6 +361,53 @@ public sealed partial class AnAnService
         WriteRules(list, "đổi thứ tự quy tắc phân bổ", AnAnData.RuleLabel(list[j]) + $" → số {j + 1}");
     }
 
+    // ------------------------------------------------------------------ 1.410: mã chuyển nhóm (nhớ bền cho các lần nạp sau)
+
+    private void WriteChuyen(List<MaChuyen> list, string action, string detail)
+    {
+        _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
+        Write(new() { [ChuyenMa.Sheet] = AnAnStore.JsonCell(ChuyenMa.ToJson(list)) });
+        D.ChuyenMa = list; D.Invalidate();
+        Log(action, detail);
+    }
+
+    /// <summary>Chuyển các dòng (chỉ số dòng Load Data) sang nhóm: lưu theo Mã hàng + Đặc tính + Hợp đồng — file sau có dòng cùng khóa tự vào nhóm đó.</summary>
+    public int AddChuyen(IEnumerable<int> rows, string target)
+    {
+        _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
+        if (!AnAnData.FilterOrder.Contains(target)) throw new BusinessException("Nhóm đích không hợp lệ.");
+        var by = UserName.Length > 0 ? UserName : _session.Username; var at = ChuyenMa.Now();
+        var tc = D.Col("Tên hàng");
+        var add = rows.Where(i => i >= 0 && i < D.Rows.Count).Select(i =>
+        {
+            var (ma, dt, hd) = D.KeyParts(i);
+            return new MaChuyen { Ma = ma, DacTinh = dt, Khoa3 = hd, Ten = tc < 0 ? "" : D.Cell(i, tc), Target = target, By = by, At = at };
+        }).Where(m => m.Ma.Length > 0).GroupBy(m => m.Key).Select(g => g.First()).ToList();
+        if (add.Count == 0) throw new BusinessException("Dòng đã chọn không có Mã hàng.");
+        WriteChuyen(ChuyenMa.Upsert(D.ChuyenMa, add), "chuyển mã sang nhóm", $"{add.Count} mã → {AnAnData.LabelOf(target)}");
+        return add.Count;
+    }
+
+    /// <summary>Bỏ mã chuyển (về phân loại theo điều kiện / quy tắc).</summary>
+    public void RemoveChuyen(IEnumerable<string> keys)
+    {
+        var ks = keys.ToHashSet();
+        var list = D.ChuyenMa.Where(m => !ks.Contains(m.Key)).Select(m => m.Clone()).ToList();
+        if (list.Count == D.ChuyenMa.Count) return;
+        WriteChuyen(list, "bỏ mã chuyển nhóm", $"{D.ChuyenMa.Count - list.Count} mã");
+    }
+
+    /// <summary>Chuyển tay cũ theo số dòng (trước 1.410) → mã chuyển nhớ bền; xóa chuyển tay theo dòng.</summary>
+    public int MigrateManual()
+    {
+        if (D.ManualAssign.Count == 0 || !CanEditRules) return 0;
+        var n = 0;
+        foreach (var g in D.ManualAssign.Where(kv => kv.Key >= 0 && kv.Key < D.Rows.Count).GroupBy(kv => kv.Value).ToList())
+            try { n += AddChuyen(g.Select(kv => kv.Key), g.Key); } catch (BusinessException) { }
+        D.ManualAssign.Clear(); D.Invalidate(); SaveLoadData();
+        return n;
+    }
+
     public void SaveDacTinh() { RequireEdit(); Write(new() { [AnAnStore.SDacTinh] = AnAnStore.DacTinhSheet(D) }); }
 
     public void AssignGroup(IEnumerable<string> labels, string group) { RequireEdit(); D.AssignGroup(labels, group); SaveDacTinh(); }

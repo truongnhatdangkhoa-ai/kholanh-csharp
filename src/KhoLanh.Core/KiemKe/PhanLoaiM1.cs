@@ -37,6 +37,10 @@ public static class PhanLoaiM1
     }
     /// <summary>1.128: điều kiện tự thêm (sheet DieuKienTuThem của ton-kho-an-an: 1 dòng, data = "__JSON__{ nhóm: [ … ] }").</summary>
     /// <summary>1.406: quy tắc phân bổ (sheet QuyTacPhanBo của ton-kho-an-an).</summary>
+    /// <summary>1.410: chuyển tay theo số dòng (file đang nạp) + mã chuyển nhớ bền (sheet ChuyenMa của Tồn kho An An).</summary>
+    public static Dictionary<int, string> MovedOf(IReadOnlyList<string> headers, IReadOnlyList<string[]> rows, IReadOnlyDictionary<int, string>? manual, System.Text.Json.Nodes.JsonArray? chuyenMa) =>
+        KhoLanh.Core.TonKho.ChuyenMa.Merge(manual, KhoLanh.Core.TonKho.ChuyenMa.MatchTable(headers, rows, KhoLanh.Core.TonKho.ChuyenMa.FromSheet(chuyenMa), Order));
+
     public static List<KhoLanh.Core.TonKho.QuyTac> RulesOf(System.Text.Json.Nodes.JsonArray? rows) => KhoLanh.Core.TonKho.QuyTacPhanBo.FromSheet(rows);
 
     public static Dictionary<string, List<CustomFilter>> CustomOf(System.Text.Json.Nodes.JsonArray? rows)
