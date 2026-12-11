@@ -30,16 +30,19 @@ public sealed partial class PhoneSyncService
         public const string M01 = "TonKho_M01", M01VT = "TonKho_M01_ViTri", M01VTB = "TonKho_M01_ViTriBot", M02 = "TonKho_M02", M03 = "TonKho_M03", M03Lsx = "DanhMuc_M03_LSX";
         public const string M08MaHoa = "M08_MaHoa", M08MaDaTao = "M08_MaDaTao", M08TongHop = "M08_TongHop", M08Ks = "M08_KhangSinh", M08AnhXa = "M08_AnhXa";
         public const string Lx = "LichXuat_Cont", LxThang = "LichXuat_Thang", C3d = "C3D_Data", Meta = "Meta", Px = "PhieuXuat", Pxi = "PhieuXuatItems", PxPc = "PhieuXuat_PC", PxPci = "PhieuXuatItems_PC";
+        /// <summary>1.404: Kiểm kê (chỉ xem) — <see cref="KiemKe.KkPhone"/>.</summary>
+        public const string Kk = "KiemKe_Ton";
     }
     /// <summary>Bảng đẩy lên điện thoại (mã dùng chung với cột "module" của phiếu điện thoại).</summary>
     public static readonly (string Code, string Name, string Perm)[] Tables =
     {
         ("M01", "Tồn kho An An", "m1"), ("M01VT", "Tồn theo vị trí", "m7"), ("M01VTB", "Vị Trí Bột", "m1vtb"), ("M02", "Tồn kho gửi", "m2"),
         ("M03", "NXT Bột/Sốt", "m3sk"), ("M08", "Tổng hợp (mã hóa, danh sách mã, ánh xạ, kháng sinh)", "m3"), ("LX", "Lịch xuất nhập hàng", "lx"), ("C3D", "Container 3D", "m14"),
+        ("KK", "Kiểm kê (tồn kiểm kê, chỉ xem)", KiemKe.KiemKeService.PermKey),
     };
     public static readonly string[] SyncTables = Tables.Select(t => t.Code).ToArray();
     public const string DaXuLy = "Đã xử lý", LoiThieuDong = "Lỗi - không có dòng hàng";
-    public const string KeyPick = "phone_sync_pick", KeyStatus = "phone_sync_status";
+    public const string KeyPick = "phone_sync_pick", KeyStatus = "phone_sync_status", KeyPickKk = "phone_sync_pick_kk";
 
     private readonly AppServices _s;
     public Func<DateTime> Now { get; set; } = () => DateTime.Now;
@@ -89,7 +92,18 @@ public sealed partial class PhoneSyncService
     // ---------------------------------------------------------------- cấu hình chọn bảng + trạng thái
     public HashSet<string> Pick
     {
-        get { var v = _s.Settings.Get(KeyPick, ""); return v.Length == 0 ? new() : v.Split(',', StringSplitOptions.RemoveEmptyEntries).Where(SyncTables.Contains).ToHashSet(); }
+        get
+        {
+            var v = _s.Settings.Get(KeyPick, "");
+            var set = v.Length == 0 ? new() : v.Split(',', StringSplitOptions.RemoveEmptyEntries).Where(SyncTables.Contains).ToHashSet();
+            // 1.404: bảng mới «Kiểm kê» — máy đã chọn bảng từ trước thì tự thêm 1 lần (bỏ tick sau đó vẫn giữ lựa chọn của người dùng)
+            if (_s.Settings.Get(KeyPickKk, "") != "1")
+            {
+                _s.Settings.Set(KeyPickKk, "1");
+                if (set.Count > 0 && set.Add("KK")) _s.Settings.Set(KeyPick, string.Join(",", SyncTables.Where(set.Contains)));
+            }
+            return set;
+        }
         set => _s.Settings.Set(KeyPick, string.Join(",", SyncTables.Where(value.Contains)));
     }
     public sealed record TableStatus(string At, bool Changed, string ChangedAt, string Error, string Sig, int Rows);
@@ -99,7 +113,13 @@ public sealed partial class PhoneSyncService
         private set => _s.Settings.Set(KeyStatus, JsonSerializer.Serialize(value));
     }
     /// <summary>Bảng tài khoản này được đẩy (có quyền xem module đó).</summary>
-    public bool CanTable(string code) { var p = Tables.First(t => t.Code == code).Perm; return _s.Session.Can(p, Perm.View) || (code == "M01VTB" && _s.Session.Can(SoKhoService.PermKey, Perm.View)); }
+    public bool CanTable(string code)
+    {
+        var p = Tables.First(t => t.Code == code).Perm;
+        // 1.404: «Kiểm kê» cần quyền xem Kiểm kê + xem Nhập liệu (trang kiểm kê nằm ở Nhập liệu)
+        if (code == "KK") return _s.Session.Can(p, Perm.View) && _s.Session.Can(Entry.EntryService.PermKey, Perm.View);
+        return _s.Session.Can(p, Perm.View) || (code == "M01VTB" && _s.Session.Can(SoKhoService.PermKey, Perm.View));
+    }
     private static string Sig(object o) { var t = JsonSerializer.Serialize(o, J); uint h = 2166136261; foreach (var ch in t) { h ^= ch; h *= 16777619; } return h.ToString("x") + ":" + t.Length; }
 
     // ================================================================ ĐẨY (push)
@@ -160,6 +180,7 @@ public sealed partial class PhoneSyncService
             case "M08": outp.AddRange(BuildM08(meta)); meta["lastPushAt_M08"] = now; break;
             case "LX": outp.AddRange(BuildLx(meta)); meta["lastPushAt_LX"] = now; break;
             case "C3D": outp.Add(BuildC3d(meta)); meta["lastPushAt_C3D"] = now; break;
+            case "KK": outp.Add(BuildKk(meta)); meta["lastPushAt_KK"] = now; break;
         }
         return outp;
     }
@@ -356,6 +377,31 @@ public sealed partial class PhoneSyncService
         return new Built(Tab.C3d, rows.Count > 0 ? C3dCols.ToList() : new(), rows);
     }
 
+    // ---- KK · Kiểm kê (1.404): Tồn kiểm kê của đợt hiện tại, đến hết hôm nay — điện thoại chỉ xem
+    private Built BuildKk(Dictionary<string, JsonNode?> meta)
+    {
+        var ent = _s.Entry; var kk = _s.KiemKe; var now = Now();
+        var kkPages = ent.Pages(false).Where(KiemKe.KiemKeService.IsKkPage).ToList();
+        var chots = kk.EffectiveChots();
+        var sel = kk.Locked && kk.CurrentChot is { } cc ? chots.FirstOrDefault(c => c.Ver == cc.Ver) ?? cc : null;
+        var r = KiemKe.KiemKeXuat.RangeFor(chots, kkPages, sel, now);
+        bool Pick(Entry.EntryService.PageInfo p) => KiemKe.KiemKeService.IsKkPage(p) && KiemKe.KiemKeXuat.InRange(p, r.From, r.To.AddSeconds(1));
+        var pages = kkPages.Where(Pick).ToDictionary(p => p.Id, p => new KiemKe.KkPhone.PageRef(p.Name, KiemKe.KkPhone.NgayVn(KiemKe.KiemKeCore.NgayOf(p.Name, p.CreatedAt))));
+        var data = KiemKe.KkPhone.Build(ent.AggregateByTemplate(Pick), pages, ent.SoList(), r.Chot ? r.To : now);
+        var cols = KiemKe.KkPhone.Columns;
+        var rows = data.Select(d =>
+        {
+            var o = new Dictionary<string, JsonNode?>();
+            for (var i = 0; i < cols.Length; i++)
+                o[cols[i]] = KiemKe.KkPhone.NumCols.Contains(cols[i]) && double.TryParse(d[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? JsonValue.Create(v) : JsonValue.Create(d[i]);
+            return o;
+        }).ToList();
+        meta["kkRows"] = rows.Count; meta["kkPages"] = pages.Count;
+        meta["kkDot"] = r.Chot ? $"Đã chốt bản v{r.Ver} · {r.To:dd/MM/yyyy}" : $"Đang kiểm kê từ {r.From:dd/MM/yyyy}";
+        meta["kkDay"] = (r.Chot ? r.To : now).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+        return new Built(Tab.Kk, rows.Count > 0 ? cols.ToList() : new(), rows);
+    }
+
     // ---- Phiếu xuất tạo trên PC → PhieuXuat_PC / PhieuXuatItems_PC (điện thoại chỉ xem) — chép core/phieu-pc-push.js
     public static readonly string[] PcHeaders = { "id", "maPhieu", "ngayTao", "trangThai", "nguoiTao", "ghiChu", "xuLyLuc", "module", "lsxXuat", "nguoiDung", "nguon" };
     public static readonly string[] PcItemHeaders = { "phieuId", "maHang", "tenHang", "phieuNhap", "soLo", "size", "soKien", "soLuongXuat", "itemKey", "rowIndex", "hopDong", "viTri", "tl" };
@@ -457,6 +503,7 @@ public sealed partial class PhoneSyncService
             case "tong-hop": case "ket-qua-khang-sinh": case "danh-muc": l.Add("M08"); break;
             case "lichxuat": l.Add("LX"); break;
             case "container-3d": l.Add("C3D"); break;
+            case Entry.EntryService.Db: case KiemKe.KiemKeService.Db: l.Add("KK"); break;
             default: if (db == SoKhoCore.Db) l.Add("M03"); break;
         }
         return l;
@@ -588,7 +635,7 @@ public sealed partial class PhoneSyncService
         var res = new PushResult(pick, new(), new());
         if (pick.Count == 0) return res;
         var tabs = new Dictionary<string, string[]?> { [Tab.Meta] = null, [Tab.Px] = PhoneWebApp.PhieuHeaders, [Tab.Pxi] = PhoneWebApp.PhieuItemHeaders };
-        var tabOf = new Dictionary<string, string[]> { ["M01"] = new[] { Tab.M01 }, ["M01VT"] = new[] { Tab.M01VT }, ["M01VTB"] = new[] { Tab.M01VTB }, ["M02"] = new[] { Tab.M02 }, ["M03"] = new[] { Tab.M03, Tab.M03Lsx }, ["M08"] = new[] { Tab.M08MaHoa, Tab.M08MaDaTao, Tab.M08TongHop, Tab.M08Ks }, ["LX"] = new[] { Tab.Lx, Tab.LxThang }, ["C3D"] = new[] { Tab.C3d } };
+        var tabOf = new Dictionary<string, string[]> { ["M01"] = new[] { Tab.M01 }, ["M01VT"] = new[] { Tab.M01VT }, ["M01VTB"] = new[] { Tab.M01VTB }, ["M02"] = new[] { Tab.M02 }, ["M03"] = new[] { Tab.M03, Tab.M03Lsx }, ["M08"] = new[] { Tab.M08MaHoa, Tab.M08MaDaTao, Tab.M08TongHop, Tab.M08Ks }, ["LX"] = new[] { Tab.Lx, Tab.LxThang }, ["C3D"] = new[] { Tab.C3d }, ["KK"] = new[] { Tab.Kk } };
         foreach (var t in pick) foreach (var n in tabOf[t]) tabs[n] = null;
         var timing = new List<string>(); var swp = System.Diagnostics.Stopwatch.StartNew();
         // 1.208: lượt định kỳ / đẩy ngay không cần hỏi lại Google "bảng đã có chưa" + đọc Meta mỗi lần (mỗi lệnh ~3–10 giây) — nhớ trong bộ nhớ, đủ mỗi FullEvery
@@ -654,8 +701,10 @@ public sealed partial class PhoneSyncService
             catch (Exception e) { res.Errors.Add("Tài khoản điện thoại: " + e.Message); }
             timing.Add($"tài khoản {swp.Elapsed.TotalSeconds:0.0}s"); swp.Restart();
         }
-        var stamps = SyncTables.Select(t => meta.GetValueOrDefault("lastPushAt_" + t) is { } v ? S(v) : "").Where(x => x.Length > 0).OrderBy(x => x, StringComparer.Ordinal).ToList();
-        meta["lastPushAt"] = stamps.Count == SyncTables.Length ? stamps[0] : oldLast;
+        // 1.404: «Kiểm kê» (bảng thêm sau, cần quyền riêng) không tính vào mốc chung
+        var stampOf = SyncTables.Where(t => t != "KK").ToList();
+        var stamps = stampOf.Select(t => meta.GetValueOrDefault("lastPushAt_" + t) is { } v ? S(v) : "").Where(x => x.Length > 0).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        meta["lastPushAt"] = stamps.Count == stampOf.Count ? stamps[0] : oldLast;
         _metaCache = null;   // đang ghi: lỗi giữa chừng thì lần sau đọc lại
         await WriteMetaAsync(meta, ct);
         _metaCache = meta.ToDictionary(kv => kv.Key, kv => kv.Value?.DeepClone()); _metaAt = Now();
