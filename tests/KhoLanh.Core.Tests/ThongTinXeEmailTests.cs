@@ -118,4 +118,52 @@ public class ThongTinXeEmailTests : IDisposable
         Lx.Load(); Assert.Equal("2026-11-30", Lx.Rows.Single().Ngay);
         Assert.Equal("Đã duyệt", Lx.EmailRows().Single(e => e.Id == "d").TrangThai);
     }
+
+    // 1.411 — thư «Thông tin xe» tiêu đề không có LSX: chờ chọn lịch, duyệt tay → số cont vào lịch đã chọn + phiếu
+    [Fact]
+    public void Thu_xe_khong_co_LSX_tren_tieu_de_cho_chon_lich_roi_gan_tay()
+    {
+        var a = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "26.09.020" });
+        var b = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "26.09.031" });
+        var r = Lx.ProcessMessages(new() { M("x", "lẻ", Now.AddMinutes(-30), "tien ha <ha@x.vn>", "Thông tin xe hôm nay", XeMail) }, Cfg);
+        var row = Lx.EmailRows().Single(e => e.Id == "x");
+        Assert.Equal("", row.TrangThai); Assert.True(row.CanGan); Assert.Equal("", row.Lsx);
+        Assert.Contains(r.Notes, n => n.Contains("không có số LSX"));
+        Lx.Load(); Assert.All(Lx.Rows, x => Assert.Equal("", x.ContSo));   // chưa tự áp
+
+        var cands = Lx.XeCandidates(row);
+        Assert.Equal(2, cands.Count);
+        var pick = cands.Single(c => c.Ids.Contains(b.Id));
+        var msg = Lx.GanXe("x", pick.Ids);
+        Assert.Contains("IAAU8692960", msg);
+        Lx.Load();
+        Assert.Equal("IAAU8692960", Lx.Rows.Single(x => x.Id == b.Id).ContSo);
+        Assert.Equal("", Lx.Rows.Single(x => x.Id == a.Id).ContSo);
+        var done = Lx.EmailRows().Single(e => e.Id == "x");
+        Assert.Equal("Đã duyệt", done.TrangThai); Assert.Contains("26.09.031", done.Lsx); Assert.False(done.CanGan);
+
+        // phiếu tạo sau vẫn nhận thông tin xe của thư đã gán
+        var (p, _, _) = Lx.CreatePhieu(new[] { b.Id });
+        _s.PhieuKho.Load(); Assert.Equal("51C-63773", _s.PhieuKho.List.Single(z => z.Id == p.Id).Xe.SoXe);
+        Assert.Throws<KhoLanh.Core.Services.BusinessException>(() => Lx.GanXe("x", pick.Ids));   // đã xử lý
+    }
+
+    [Fact]
+    public void Thu_xe_khong_co_LSX_goi_y_lich_theo_LSX_trong_noi_dung()
+    {
+        Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "26.09.020" });
+        var b = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-27", Lsx = "26.09.031" });
+        Lx.ProcessMessages(new() { M("x", "lẻ", Now.AddMinutes(-30), "tien ha <ha@x.vn>", "Fw: xe", "Cont cho lô 26.09.031\n" + XeMail) }, Cfg);
+        var row = Lx.EmailRows().Single(e => e.Id == "x");
+        Assert.Equal("26.09.031", row.GoiY);
+        var c = Lx.XeCandidates(row);
+        Assert.Contains(b.Id, c[0].Ids); Assert.True(c[0].Diem > 0);
+    }
+
+    [Fact]
+    public void Thu_khong_LSX_khong_phai_thong_tin_xe_thi_bo()
+    {
+        var built = LichXuatEmail.BuildRows(new[] { M("x", "lẻ", Now, "a@b", "Hỏi giá", "Báo giá cont lạnh tháng 12") }, null, null, 7, Now);
+        Assert.Empty(built);
+    }
 }

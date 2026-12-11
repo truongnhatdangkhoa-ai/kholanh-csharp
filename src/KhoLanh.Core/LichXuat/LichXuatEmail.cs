@@ -38,6 +38,10 @@ public static class LichXuatEmail
         /// <summary>Bản chụp các lịch trước khi duyệt (JSON) — để hoàn tác.</summary>
         public string Undo { get; set; } = "";
         public bool TuDong { get; set; }
+        /// <summary>1.411: thư «Thông tin xe» KHÔNG có LSX trên tiêu đề (Lsx = "") — số LSX đọc được trong nội dung (gợi ý cho người duyệt chọn lịch).</summary>
+        public string GoiY { get; set; } = "";
+        /// <summary>1.411: thư «Thông tin xe» chưa biết thuộc lịch nào → chờ người dùng chọn lịch rồi duyệt.</summary>
+        public bool CanGan => HanhDong == "xe" && CodesOf(Lsx).Count == 0;
         public string HanhDongTen => Act.GetValueOrDefault(HanhDong, HanhDong);
     }
 
@@ -161,7 +165,27 @@ public static class LichXuatEmail
             var list = g.OrderBy(m => m.Date).ToList();
             var first = list[0].Subject ?? "";
             var codes = EmLsx.Matches(first).Select(m => m.Value.ToUpperInvariant()).Distinct().ToList();
-            if (codes.Count == 0) continue;
+            if (codes.Count == 0)
+            {
+                // 1.411: chuỗi thư KHÔNG có LSX trên tiêu đề (tiêu đề sai quy ước / thư gửi mới riêng) — thư nào đúng dạng «Thông tin xe»
+                // (≥ 3 mục tài xế / số xe / số cont / seal…) vẫn được nhận, chờ người dùng CHỌN LỊCH rồi duyệt (không tự áp)
+                foreach (var m in list)
+                {
+                    if (m.Date < cutoff) continue;
+                    if (allowL.Count > 0 && !allowL.Any(a => m.From.ToLowerInvariant().Contains(a))) continue;
+                    var txt = PhanMoi(m.Text);
+                    if (!LaThongTinXe(txt)) continue;
+                    rows.Add(new Row
+                    {
+                        Id = m.Id, ThreadId = g.Key, NhanLuc = m.Date, NguoiGui = m.From.Replace("\"", "").Replace("'", "").Trim(),
+                        TieuDe = Cap(Regex.Replace(m.Subject ?? "", @"^\s*((re|fw|fwd|tr)\s*:\s*)+", "", RegexOptions.IgnoreCase).Trim(), 250),
+                        HanhDong = "xe", GhiChu = Cap(Regex.Replace(Regex.Replace(txt, @"[ \t]+", " "), @"\n\s*", "\n"), 900),
+                        GoiY = string.Join(" + ", EmLsx.Matches(m.Text ?? "").Select(x => x.Value.ToUpperInvariant()).Distinct()),
+                        CanCu = "Tiêu đề thư không có số LSX — chọn lịch để gán thông tin xe",
+                    });
+                }
+                continue;
+            }
             var t = " " + Norm(first) + " ";
             if (!(kws.Count == 1 && kws[0] == "*") && !kws.Any(k => t.Contains(k))) continue;
             var lsx = string.Join(" + ", codes);

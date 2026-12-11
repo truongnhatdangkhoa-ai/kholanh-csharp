@@ -365,6 +365,38 @@ public sealed partial class TongQuanView
     internal Window? EmailWindow;
     internal Task OpenEmailForTest() => EmailDialog();
 
+    /// <summary>
+    /// 1.411: thư «Thông tin xe» không có số LSX trên tiêu đề — hiện số cont / xe / seal / tài xế đọc được, ô chọn lịch (gợi ý: LSX trong nội dung thư,
+    /// trùng số cont, lịch chưa có cont đúng ngày nhận thư) → «Gán & duyệt» ghi số cont vào lịch + điền phiếu xuất khẩu.
+    /// </summary>
+    private StackPanel GanXeBox(LichXuatEmail.Row r, StackPanel c, Func<Window?> win, TextBlock status, Action paint)
+    {
+        var rd = LichXuatService.ReadXeMail(r.GhiChu);
+        c.Children.Add(new TextBlock
+        {
+            Text = string.Join(" · ", new[] { rd.Cont.Length > 0 ? "Số cont " + rd.Cont : "chưa có số cont", rd.Xe.SoXe.Length > 0 ? "Xe " + rd.Xe.SoXe : "", rd.Xe.Seal.Length > 0 ? "Seal " + rd.Xe.Seal : "", rd.Xe.TaiXe.Length > 0 ? "Tài xế " + rd.Xe.TaiXe : "", rd.Xe.Booking.Length > 0 ? "Booking " + rd.Xe.Booking : "" }.Where(x => x.Length > 0)),
+            FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Dark, TextWrapping = TextWrapping.Wrap,
+        });
+        if (r.GoiY.Length > 0) c.Children.Add(new TextBlock { Text = "Nội dung thư có ghi: " + r.GoiY, FontSize = 12, Foreground = Muted });
+        var cands = Svc.XeCandidates(r);
+        var act = new WrapPanel { ItemSpacing = 6, LineSpacing = 4 };
+        act.Children.Add(new TextBlock { Text = "Gán cho lịch:", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
+        var cb = new ComboBox { MinWidth = 420, MaxWidth = 600, ItemsSource = cands.Select(x => x.Nhan).ToList(), PlaceholderText = cands.Count == 0 ? "không có lịch xuất ±7 ngày quanh ngày nhận thư" : "chọn lịch…" };
+        if (cands.Count > 0 && cands[0].Diem > 0) cb.SelectedIndex = 0;
+        act.Children.Add(cb);
+        var id = r.Id;
+        var ok = Btn("✔ Gán & duyệt", async () =>
+        {
+            if (cb.SelectedIndex < 0 || cb.SelectedIndex >= cands.Count) { status.Text = "Chọn lịch trước khi duyệt."; return; }
+            var ids = cands[cb.SelectedIndex].Ids; string m = "";
+            if (await Ui.RunAsync(win()!, async () => m = await Task.Run(() => Svc.GanXe(id, ids)))) { status.Text = "✓ " + m; paint(); PaintAll(); }
+        }, primary: true);
+        act.Children.Add(ok);
+        act.Children.Add(Btn("Bỏ qua", async () => { if (await Ui.Run(win()!, () => Svc.Decide(id, false))) paint(); }));
+        c.Children.Add(act);
+        return c;
+    }
+
     private async Task EmailDialog()
     {
         var waitBox = new StackPanel { Spacing = 6 }; var histBox = new StackPanel { Spacing = 4 };
@@ -394,13 +426,15 @@ public sealed partial class TongQuanView
                 var h = new WrapPanel { ItemSpacing = 6 };
                 h.Children.Add(Pill(r.HanhDongTen, r.HanhDong == "huy" ? "#FDE7E7" : r.HanhDong == "doi" ? "#FFF4CC" : "#E3F2FB", r.HanhDong == "huy" ? "#B42318" : r.HanhDong == "doi" ? "#8A5A00" : "#155E8C"));
                 if (r.NhanLuc.Date == DateTime.Today) h.Children.Add(Pill("Hôm nay", "#E3F4EA", "#1E7B4A"));
-                h.Children.Add(new TextBlock { Text = "LSX " + r.Lsx, FontWeight = FontWeight.Bold, Foreground = Dark, VerticalAlignment = VerticalAlignment.Center });
+                if (r.CanGan) h.Children.Add(Pill("Chưa rõ LSX", "#FFF2D6", "#9A5B00"));
+                else h.Children.Add(new TextBlock { Text = "LSX " + r.Lsx, FontWeight = FontWeight.Bold, Foreground = Dark, VerticalAlignment = VerticalAlignment.Center });
                 h.Children.Add(new TextBlock { Text = r.NguoiGui + " · " + r.NhanLuc.ToString("dd/MM HH:mm"), FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center });
                 c.Children.Add(h);
                 c.Children.Add(new TextBlock { Text = r.TieuDe, FontSize = 12.5, TextWrapping = TextWrapping.Wrap });
                 if (r.CanCu.Length > 0) c.Children.Add(new TextBlock { Text = "Căn cứ: " + r.CanCu, FontSize = 12, Foreground = Muted, TextWrapping = TextWrapping.Wrap });
                 else if (r.GhiChu.Length > 0) c.Children.Add(new TextBlock { Text = r.GhiChu, FontSize = 12, Foreground = Muted, TextWrapping = TextWrapping.Wrap, MaxHeight = 60 });
                 if (r.KetQua.Length > 0) c.Children.Add(new TextBlock { Text = r.KetQua, FontSize = 12, Foreground = B("#B42318"), TextWrapping = TextWrapping.Wrap });
+                if (r.CanGan) { waitBox.Children.Add(Card(GanXeBox(r, c, () => w, status, Paint), 10)); continue; }
                 var why = LichXuatEmail.Guard(r, Svc.Rows, DateTime.Now);
                 if (why.Length > 0) c.Children.Add(new TextBlock { Text = "Chưa tự xử lý vì: " + why, FontSize = 11.5, Foreground = Muted });
                 var act = new WrapPanel { ItemSpacing = 6, LineSpacing = 4 };

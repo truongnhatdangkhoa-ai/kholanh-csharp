@@ -1778,6 +1778,41 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v174")
     Console.WriteLine($"[Thanh tiêu đề] hộp thoại (Sáng): nền {cap} chữ {txt} tối={dk} · COLORREF chính = 0x{KhoLanh.App.TitleBar.ColorRef(KhoLanh.App.TitleBar.ColorsFor(main).Caption):X6}");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v174) — ĐẠT: " : "Xong (v174) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.411: SHOTS_ONLY=xe411 — thư «Thông tin xe» tiêu đề không có LSX: hiện ở Chờ duyệt với ô chọn lịch, gán & duyệt → số cont vào lịch. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xe411")
+{
+    var ok = true;
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var lx = s.LichXuat; var hom = DateTime.Today.ToString("yyyy-MM-dd");
+    lx.Add(new KhoLanh.Core.LichXuat.LichXuatService.Input { Ngay = hom, Lsx = "26.12.035" });
+    var b = lx.Add(new KhoLanh.Core.LichXuat.LichXuatService.Input { Ngay = hom, Lsx = "26.12.073" });
+    var xe = "Dear All!\n\nThông tin xe lô 26.12.073:\nHọ tên tài xế: Nguyễn Văn A\nSố điện thoại: 0900000000\nSố xe: 50E-88725\nSố cont: OTPU6805770\nSố seal: SL123456\nSố booking: BK0001\nNhiệt độ cài đặt cont: -18℃\n\nThanks!";
+    lx.ProcessMessages(new() { new("x411", "le", DateTime.Now.AddMinutes(-20), "Điều độ <dd@vd.vn>", "Thong tin xe chieu nay", xe) }, new KhoLanh.Core.LichXuat.MailConfig { Days = 7 });
+    main.Navigate("lx"); P(60);
+    var tqv = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.TongQuanView>().First();
+    _ = tqv.OpenEmailForTest(); P(30);
+    var ew = tqv.EmailWindow;
+    if (ew is null) { Console.WriteLine("[xe411] LỖI: không mở được hộp Email"); ok = false; }
+    else
+    {
+        ew.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 0; P(30); Snap(ew, "411a-cho-duyet-gan-lich");
+        var cb = ew.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => (c.ItemsSource as System.Collections.IEnumerable)?.Cast<object>().Any(o => o.ToString()!.Contains("26.12.073")) == true);
+        Console.WriteLine($"[xe411] ô chọn lịch: {(cb is null ? "KHÔNG THẤY" : $"chọn sẵn «{cb.SelectedItem}»")}");
+        if (cb is null || cb.SelectedItem?.ToString()?.Contains("26.12.073") != true) ok = false;
+        var btn = ew.GetVisualDescendants().OfType<Button>().FirstOrDefault(x => x.Content?.ToString()?.Contains("Gán & duyệt") == true || x.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("Gán & duyệt") == true));
+        if (btn is null) { Console.WriteLine("[xe411] LỖI: không thấy nút Gán & duyệt"); ok = false; }
+        else
+        {
+            btn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(80);
+            lx.Load(); var cont = lx.Rows.First(r => r.Id == b.Id).ContSo;
+            Console.WriteLine($"[xe411] sau khi gán: cont lịch 26.12.073 = «{cont}»");
+            if (cont != "OTPU6805770") ok = false;
+            var tabs = ew.GetVisualDescendants().OfType<TabControl>().First(); tabs.SelectedIndex = 1; P(); Snap(ew, "411b-da-xu-ly");
+        }
+        ew.Close(); P(10);
+    }
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (xe411) — ĐẠT: " : "Xong (xe411) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.76: SHOTS_ONLY=v176 — Hệ thống › Tài khoản › tab Điện thoại (tài khoản PC dùng chung trên điện thoại, quyền điện thoại riêng)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v176")
 {

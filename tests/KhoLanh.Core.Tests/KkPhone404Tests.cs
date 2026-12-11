@@ -44,7 +44,7 @@ public class KkPhone404Tests : IDisposable
         e.HaCho(new[] { new EntryService.ChoReq(p.Id, 0, "12") }, "05/12/2026");
         e.XacNhanXuat(new[] { (e.ChoList().Single().Item.Id, 0.0) }, "05/12/2026");
 
-        var ps = new PhoneSyncService(_s, new KhoLanh.Core.Services.PhoneWebApp(_s.Settings, new FakeWebApp())) { Now = () => new DateTime(2026, 12, 11, 9, 0, 0) };
+        var ps = new PhoneSyncService(_s, new KhoLanh.Core.Services.PhoneWebApp(_s.Settings, new FakeWebApp())) { Now = () => DateTime.Now.AddMinutes(1) };   // trang kiểm kê tạo lúc chạy test → "bây giờ" phải sau giờ tạo (trước: cố định 11/12 9:00 → hỏng khi chạy sau giờ đó)
         Assert.Contains("KK", PhoneSyncService.SyncTables);
         Assert.True(ps.CanTable("KK"));
         var meta = new Dictionary<string, JsonNode?>();
