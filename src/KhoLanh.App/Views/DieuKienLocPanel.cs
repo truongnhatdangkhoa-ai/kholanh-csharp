@@ -201,14 +201,17 @@ public sealed class DieuKienLocPanel : DockPanel
 
     private sealed class CondRow
     {
-        public readonly ComboBox Col = new() { Width = 170 }, Op = new() { Width = 190 };
+        public readonly ComboBox Col = new() { Width = 275 }, Op = new() { Width = 190 };
         public readonly AutoCompleteBox Val = new() { Width = 260, FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 0, Watermark = "giá trị (nhiều giá trị: cách nhau bằng ;)" };
         public readonly TextBox From = new() { Width = 46, Watermark = "từ" }, To = new() { Width = 46, Watermark = "đến" };
         public readonly StackPanel Root = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
         public PhanLoaiM1.CustomFilter Read()
         {
             var op = AnAnData.CustomOps[Math.Max(0, Op.SelectedIndex)].Op;
-            return new PhanLoaiM1.CustomFilter { ColLabel = Col.SelectedItem as string ?? "", Op = op, Value = (Val.Text ?? "").Trim(), From = int.TryParse(From.Text, out var f) ? f : 0, To = int.TryParse(To.Text, out var t) ? t : 0 };
+            var col = Col.SelectedItem as string ?? "";
+            var val = (Val.Text ?? "").Trim();
+            if (QuyTacPhanBo.SegOf(col) is not null) val = QuyTacPhanBo.CleanSegValue(val);   // 1.408: «TGC — Tôm gia công» → TGC
+            return new PhanLoaiM1.CustomFilter { ColLabel = col, Op = op, Value = val, From = int.TryParse(From.Text, out var f) ? f : 0, To = int.TryParse(To.Text, out var t) ? t : 0 };
         }
     }
 

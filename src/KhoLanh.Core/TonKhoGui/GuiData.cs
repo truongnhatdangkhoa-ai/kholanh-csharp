@@ -240,8 +240,10 @@ public sealed class GuiData
         return QuyTacPhanBo.Apply(GroupOrder, RestGroup, def, Rows.Count, new HashSet<int>(), Rules, CompileCond);
     }
 
+    public Dictionary<int, List<KyHieu>> MaHoa = new();   // 1.408: bảng tổ hợp (Tổng hợp)
     public Func<int, bool>? CompileCond(KhoLanh.Core.KiemKe.PhanLoaiM1.CustomFilter c)
     {
+        if (QuyTacPhanBo.SegOf(c.ColLabel) is not null) return QuyTacPhanBo.SegPred(c, MaHoa, i => Rows[i].MaHang);
         var col = TargetCols.FirstOrDefault(x => x.Label == c.ColLabel); if (col.Key is null) return null;
         var cf = new CustomFilter { ColLabel = c.ColLabel, Op = c.Op, Value = c.Value, From = c.From, To = c.To };
         var key = col.Key;

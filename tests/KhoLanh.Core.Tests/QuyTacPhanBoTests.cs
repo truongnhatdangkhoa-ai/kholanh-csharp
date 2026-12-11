@@ -190,4 +190,47 @@ public class QuyTacPhanBoTests
         Assert.Equal(new[] { 0 }, d.BaseRows("tomgc"));
         Assert.Equal(new[] { 1, 2 }, d.BaseRows("tomnk").OrderBy(i => i));
     }
+
+    // ---------------- 1.408: cột đoạn mã theo 10 tổ hợp của Tổng hợp (ký hiệu ↔ tên)
+
+    private static Dictionary<int, List<KyHieu>> MaHoa() => QuyTacPhanBo.MaHoaOf(new System.Text.Json.Nodes.JsonArray(
+        new System.Text.Json.Nodes.JsonObject { ["Tổ hợp"] = 7, ["Mã"] = "TGC", ["Tên"] = "Tôm gia công" },
+        new System.Text.Json.Nodes.JsonObject { ["Tổ hợp"] = "7", ["Mã"] = "XTC", ["Tên"] = "Xuất tiêu chuẩn" },
+        new System.Text.Json.Nodes.JsonObject { ["Tổ hợp"] = 6, ["Mã"] = "AD", ["Tên"] = "Ấn Độ" }));
+    private const string MaTgc = "HLSO1234ADTGC08101006", MaXtc = "HLSO1234XYXTC08101006";
+    private static string MbCol => QuyTacPhanBo.SegCols.First(c => c.Seg == 7).Label;
+
+    [Fact]
+    public void SegCols_DungDoan_KyTu11Den13()
+    {
+        var c = QuyTacPhanBo.SegCols.First(x => x.Seg == 7);
+        Assert.Equal((10, 3), (c.Offset, c.Length));
+        Assert.Equal("Mã hàng · Mạ băng (ký tự 11–13)", c.Label);
+        Assert.Equal("TGC", MaTgc.Substring(c.Offset, c.Length));
+    }
+
+    [Fact]
+    public void SegCodes_GoTenHoacKyHieu_DeuRaKyHieu()
+    {
+        var m = MaHoa();
+        Assert.Equal(new[] { "TGC" }, QuyTacPhanBo.SegCodes(7, "tôm gia công", m));
+        Assert.Equal(new[] { "TGC" }, QuyTacPhanBo.SegCodes(7, "tgc", m));
+        Assert.Equal(new[] { "AD" }, QuyTacPhanBo.SegCodes(6, "ấn độ", m));
+        Assert.Equal(new[] { "TGC", "XTC" }, QuyTacPhanBo.SegCodes(7, "Tôm gia công; XTC", m));
+        Assert.Equal(new[] { "ZZZ" }, QuyTacPhanBo.SegCodes(7, "zzz", m));   // chưa có trong bảng → coi là ký hiệu
+        Assert.Equal("TGC; XTC", QuyTacPhanBo.CleanSegValue("TGC — Tôm gia công; XTC — Xuất tiêu chuẩn"));
+        Assert.Contains("TGC — Tôm gia công", QuyTacPhanBo.SegSuggest(7, m));
+    }
+
+    [Fact]
+    public void QuyTac_DoanMa_SoDungDoanCuaMaHang_KhongPhaiCotMaBang()
+    {
+        // cột «Mạ băng» của file ghi khác hẳn, quy tắc đoạn mã vẫn so ký tự 11–13 của Mã hàng
+        var d = Data(R("Tồn", MaTgc, "XAI", "khác"), R("Tồn", MaXtc, "XAI", "TGC"));
+        d.MaHoa = MaHoa();
+        d.SetRules(new() { new QuyTac { Id = "q1", Target = "tomgc", Conds = { C(MbCol, "eq", "Tôm gia công") } } });
+        Assert.Equal(new[] { 0 }, d.BaseRows("tomgc"));
+        d.SetRules(new() { new QuyTac { Id = "q1", Target = "tomgc", Conds = { C(MbCol, "neq", "TGC"), C("Khách hàng", "eq", "XAI") } } });
+        Assert.Equal(new[] { 1 }, d.BaseRows("tomgc"));
+    }
 }

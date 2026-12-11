@@ -280,7 +280,7 @@ public sealed class KiemKeService
     {
         RequireEdit(); RequireOpen();
         string[] grp;
-        try { grp = PhanLoaiM1.Classify(headers.ToList(), data.ToList(), new Dictionary<int, string>(), CustomFilters(), PhanLoaiM1.RulesOf(Read(DbAn, KhoLanh.Core.TonKho.QuyTacPhanBo.Sheet))).Primary; } catch { grp = Array.Empty<string>(); }
+        try { grp = PhanLoaiM1.Classify(headers.ToList(), data.ToList(), new Dictionary<int, string>(), CustomFilters(), PhanLoaiM1.RulesOf(Read(DbAn, KhoLanh.Core.TonKho.QuyTacPhanBo.Sheet)), KhoLanh.Core.TonKho.QuyTacPhanBo.MaHoaOf(Read("tong-hop", "MaHoa"))).Primary; } catch { grp = Array.Empty<string>(); }
         var stock = MakeStock(headers, data, grp);
         if (stock.Count == 0) throw new BusinessException("File không có dòng tồn nào đọc được — cần cột “Mã hàng” và “Tồn cuối” như file Tồn kho An An.");
         var rows = new JsonArray(stock.Select(x => (JsonNode)new JsonObject { ["ma"] = x.Ma, ["ten"] = x.Ten, ["hd"] = x.Hd, ["dt"] = x.Dt, ["nhom"] = x.Nhom, ["ton"] = x.Ton, ["tl"] = x.Tl is { } t ? t : "" }).ToArray());

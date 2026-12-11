@@ -4368,6 +4368,39 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
         Check(pv.Contains("dòng khớp"), "Thử ngay: " + pv);
         Snap(dlg, "406b-hop-quy-tac"); dlg.Close(); W(200);
     }
+    {   // 1.408: cột đoạn mã theo 10 tổ hợp của Tổng hợp — gõ tên «Hàn Quốc» = ký hiệu KO ở ký tự 9–10 của Mã hàng
+        var mh = System.Text.Json.Nodes.JsonNode.Parse(s.Lan.Read("tong-hop", "MaHoa")) as System.Text.Json.Nodes.JsonArray ?? new System.Text.Json.Nodes.JsonArray();
+        mh.Add(new System.Text.Json.Nodes.JsonObject { ["Tổ hợp"] = 6, ["Mã"] = "KO", ["Tên"] = "Hàn Quốc" });
+        mh.Add(new System.Text.Json.Nodes.JsonObject { ["Tổ hợp"] = 6, ["Mã"] = "EC", ["Tên"] = "Ecuador" });
+        s.Lan.Write("tong-hop", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["MaHoa"] = mh });
+        var segKh = KhoLanh.Core.TonKho.QuyTacPhanBo.SegCols.First(c => c.Seg == 6).Label;
+        an.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Khách Hàn Quốc (theo mã) vào Gia Công", Target = "tomgc", Conds = { new() { ColLabel = segKh, Op = "eq", Value = "Hàn Quốc" } } });
+        an.Load(); D = an.D;
+        { var id8 = D.Rules.First(r => r.Ten.StartsWith("Khách Hàn Quốc")).Id; if (D.Rules[0].Id != id8) an.MoveRuleBefore(id8, D.Rules[0].Id); an.Load(); D = an.D; }   // các quy tắc Hàn Quốc khác đứng trên sẽ lấy trước → đưa lên đầu
+        var kor = Enumerable.Range(0, D.Rows.Count).Where(i => D.Cell(i, D.Col("Mã hàng")).Length >= 10 && D.Cell(i, D.Col("Mã hàng")).Substring(8, 2) == "KO").ToList();
+        Check(D.MaHoa.GetValueOrDefault(6)?.Any(k => k.Ma == "KO") == true, "đọc bảng tổ hợp của Tổng hợp (KO = Hàn Quốc)");
+        Check(kor.Count == 3 && kor.All(i => D.BaseRows("tomgc").Contains(i)), $"gõ tên «Hàn Quốc» → so ký hiệu KO ở ký tự 9–10: {kor.Count} dòng vào Gia Công");
+        main.Navigate("audit"); main.Navigate("m1"); W(900);
+        var tc8 = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(); tc8.SelectedIndex = 3; W(400);
+        var dk8 = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DieuKienLocPanel>().First(x => x.IsEffectivelyVisible);
+        dk8.Select("tomgc"); W(700);
+        var rule8 = D.Rules.First(r => r.Ten.StartsWith("Khách Hàn Quốc"));
+        var t8 = (Task)edit.Invoke(dk8, new object?[] { rule8, "tomgc" })!; W(700);
+        var dlg8 = main.OwnedWindows.LastOrDefault();
+        Check(dlg8 is not null, "mở hộp quy tắc đoạn mã");
+        if (dlg8 is not null)
+        {
+            var colBox = dlg8.GetVisualDescendants().OfType<ComboBox>().First(c => (c.SelectedItem as string ?? "").StartsWith("Mã hàng ·"));
+            var items = (colBox.ItemsSource as IEnumerable<string>)?.ToList() ?? new();
+            Check(items.Count(x => x.StartsWith("Mã hàng ·")) == 10, $"ô cột có 10 cột đoạn mã ({colBox.SelectedItem})");
+            var vb = dlg8.GetVisualDescendants().OfType<AutoCompleteBox>().First();
+            var sug = (vb.ItemsSource as IEnumerable<string>)?.ToList() ?? new();
+            Check(sug.Contains("KO — Hàn Quốc"), "gợi ý «KO — Hàn Quốc»: " + string.Join(", ", sug.Take(5)));
+            var tryB8 = dlg8.GetVisualDescendants().OfType<Button>().First(b => b.Content?.ToString() == "Thử ngay");
+            typeof(Button).GetMethod("OnClick", bf)!.Invoke(tryB8, null); W(900);
+            Snap(dlg8, "408a-quy-tac-doan-ma"); dlg8.Close(); W(200);
+        }
+    }
     // Tồn kho gửi
     var gs = s.Gui; gs.Load();
     if (!gs.D.HasData)

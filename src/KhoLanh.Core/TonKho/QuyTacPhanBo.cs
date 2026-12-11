@@ -24,8 +24,70 @@ public sealed class QuyTac
     public QuyTac Clone() => new() { Id = Id, Ten = Ten, Kind = Kind, Target = Target, By = By, At = At, Any = Any, On = On, Conds = Conds.Select(c => new PhanLoaiM1.CustomFilter { ColLabel = c.ColLabel, Op = c.Op, Value = c.Value, From = c.From, To = c.To }).ToList() };
 }
 
+/// <summary>1.408: một mục của bảng tổ hợp (Tổng hợp › Mã hóa sản phẩm, sheet tong-hop/MaHoa): ký hiệu trong Mã hàng ↔ tên.</summary>
+public sealed record KyHieu(string Ma, string Ten);
+
 public static class QuyTacPhanBo
 {
+    // ------------------------------------------------------------------ 1.408: cột «đoạn mã» theo 10 tổ hợp của Tổng hợp
+
+    /// <summary>Cột ảo «Mã hàng · Mạ băng (ký tự 11–13)»… — so đúng đoạn ký tự đó của Mã hàng; giá trị gõ ký hiệu (TGC) hoặc tên (Tôm gia công).</summary>
+    public static readonly (int Seg, string Label, int Offset, int Length)[] SegCols =
+        TongHop.TongHopService.Segs.Select(s => (s.Seg, $"Mã hàng · {s.Name} ({s.Range.Replace("Ký tự", "ký tự")})", TongHop.TongHopService.Offset(s.Seg), s.Length)).ToArray();
+    public static (int Seg, string Label, int Offset, int Length)? SegOf(string col) { foreach (var c in SegCols) if (c.Label == col) return c; return null; }
+
+    /// <summary>Đọc bảng tổ hợp (sheet MaHoa của database tong-hop: {Tổ hợp, Mã, Tên}).</summary>
+    public static Dictionary<int, List<KyHieu>> MaHoaOf(JsonArray? rows)
+    {
+        var d = new Dictionary<int, List<KyHieu>>();
+        foreach (var r in (rows ?? new JsonArray()).OfType<JsonObject>())
+        {
+            if (!int.TryParse(r["Tổ hợp"]?.ToString(), out var k)) continue;
+            var ma = (r["Mã"]?.ToString() ?? "").Trim(); if (ma.Length == 0) continue;
+            if (!d.TryGetValue(k, out var l)) d[k] = l = new();
+            l.Add(new KyHieu(ma, (r["Tên"]?.ToString() ?? "").Trim()));
+        }
+        return d;
+    }
+
+    private static string Key(string? s) => System.Text.RegularExpressions.Regex.Replace(PhanLoaiM1.Fuzzy(s), @"\s+", "");
+
+    /// <summary>Giá trị gõ (ký hiệu hoặc tên, nhiều giá trị cách «;») → các ký hiệu của tổ hợp. Không có trong bảng thì coi chính nó là ký hiệu.</summary>
+    public static List<string> SegCodes(int seg, string value, IReadOnlyDictionary<int, List<KyHieu>>? maHoa)
+    {
+        var list = maHoa?.GetValueOrDefault(seg) ?? new List<KyHieu>();
+        var res = new List<string>();
+        foreach (var v in System.Text.RegularExpressions.Regex.Split(value ?? "", @"[;|\n]").Select(x => x.Trim()).Where(x => x.Length > 0))
+        {
+            var byCode = list.Where(e => string.Equals(e.Ma, v, StringComparison.OrdinalIgnoreCase)).Select(e => e.Ma).ToList();
+            var k = Key(v);
+            var byName = k.Length == 0 ? new List<string>() : list.Where(e => Key(e.Ten) == k).Select(e => e.Ma).ToList();
+            if (byCode.Count == 0 && byName.Count == 0) res.Add(v); else { res.AddRange(byCode); res.AddRange(byName); }
+        }
+        return res.Select(x => x.ToUpperInvariant()).Distinct().ToList();
+    }
+
+    /// <summary>Hàm thử điều kiện trên cột đoạn mã: đoạn ký tự của Mã hàng thuộc các ký hiệu (bằng / thuộc / chứa) hoặc không (khác / không thuộc / không chứa).</summary>
+    public static Func<int, bool>? SegPred(PhanLoaiM1.CustomFilter cf, IReadOnlyDictionary<int, List<KyHieu>>? maHoa, Func<int, string>? ma)
+    {
+        if (ma is null || SegOf(cf.ColLabel) is not { } sc) return null;
+        var codes = SegCodes(sc.Seg, cf.Value, maHoa).ToHashSet();
+        var neg = cf.Op is "neq" or "notin" or "notcontains";
+        return i =>
+        {
+            var t = (ma(i) ?? "").Trim();
+            var part = sc.Offset >= t.Length ? "" : t.Substring(sc.Offset, Math.Min(sc.Length, t.Length - sc.Offset)).ToUpperInvariant();
+            var hit = codes.Contains(part);
+            return neg ? !hit : hit;
+        };
+    }
+
+    /// <summary>Nhãn ký hiệu kèm tên (TGC — Tôm gia công) cho gợi ý / mô tả.</summary>
+    public static List<string> SegSuggest(int seg, IReadOnlyDictionary<int, List<KyHieu>>? maHoa) =>
+        (maHoa?.GetValueOrDefault(seg) ?? new()).Select(e => e.Ten.Length > 0 ? $"{e.Ma} — {e.Ten}" : e.Ma).Distinct().ToList();
+
+    /// <summary>Ô giá trị chọn từ gợi ý «TGC — Tôm gia công» → chỉ giữ ký hiệu.</summary>
+    public static string CleanSegValue(string v) => string.Join("; ", System.Text.RegularExpressions.Regex.Split(v ?? "", @"[;|\n]").Select(x => { var t = x.Trim(); var k = t.IndexOf(" — ", StringComparison.Ordinal); return k > 0 ? t[..k].Trim() : t; }).Where(x => x.Length > 0));
     public const string Sheet = "QuyTacPhanBo";
     /// <summary>Mục quyền «Điều kiện phân loại» (Xem / Sửa) — dùng chung cho 2 module.</summary>
     public const string PermKey = "dkpl";
@@ -96,6 +158,7 @@ public static class QuyTacPhanBo
         foreach (var c in r.Conds)
         {
             if (c.ColLabel.Trim().Length == 0) return "Chọn cột cho mọi điều kiện.";
+            if (SegOf(c.ColLabel) is not null && c.Op is not ("eq" or "neq" or "in" or "notin" or "contains" or "notcontains")) return $"Cột «{c.ColLabel}» chỉ dùng «bằng / thuộc danh sách» hoặc «khác / không thuộc danh sách».";
             var needVal = c.Op is not ("empty" or "notempty");
             if (needVal && c.Value.Trim().Length == 0) return $"Nhập giá trị cho điều kiện cột «{c.ColLabel}».";
             if (c.Op is "gt" or "lt" or "gte" or "lte" && double.IsNaN(JsText.LooseNum(c.Value))) return $"Điều kiện cột «{c.ColLabel}»: giá trị so sánh phải là số.";

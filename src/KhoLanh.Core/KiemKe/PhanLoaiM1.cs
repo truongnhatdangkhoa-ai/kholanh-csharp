@@ -125,7 +125,7 @@ public static class PhanLoaiM1
     private static bool HasKh(string id) => C[id].Extras.Any(e => e.Col == "Khách hàng");
 
     /// <summary>Phân loại từng dòng Load Data (headers + rows theo thứ tự cột). manual = chuyển thủ công của module 1 { chỉ số dòng → nhóm }.</summary>
-    public static Result Classify(IReadOnlyList<string> headers, IReadOnlyList<string[]> rows, IReadOnlyDictionary<int, string>? manual = null, IReadOnlyDictionary<string, List<CustomFilter>>? custom = null, IReadOnlyList<KhoLanh.Core.TonKho.QuyTac>? rules = null)
+    public static Result Classify(IReadOnlyList<string> headers, IReadOnlyList<string[]> rows, IReadOnlyDictionary<int, string>? manual = null, IReadOnlyDictionary<string, List<CustomFilter>>? custom = null, IReadOnlyList<KhoLanh.Core.TonKho.QuyTac>? rules = null, IReadOnlyDictionary<int, List<KhoLanh.Core.TonKho.KyHieu>>? maHoa = null)
     {
         manual ??= new Dictionary<int, string>(); custom ??= new Dictionary<string, List<CustomFilter>>();
         int ColOf(string label) { for (var i = 0; i < headers.Count; i++) if (HeadersMatch(headers[i], label)) return i; return -1; }
@@ -186,7 +186,11 @@ public static class PhanLoaiM1
             var def = Order.ToDictionary(id => id, id => sets[id].OrderBy(i => i).ToList());
             var locked = manual.Keys.Where(i => i >= 0 && i < rows.Count).ToHashSet();
             var ar = KhoLanh.Core.TonKho.QuyTacPhanBo.Apply(Order, "tptam", def, rows.Count, locked, rules,
-                cf => { var ci = ColOf(cf.ColLabel); return ci == -1 ? null : i => TestCustom(Cell(rows[i], ci), cf); });
+                cf =>
+                {
+                    if (KhoLanh.Core.TonKho.QuyTacPhanBo.SegOf(cf.ColLabel) is not null) { var mc = ColOf("Mã hàng"); return KhoLanh.Core.TonKho.QuyTacPhanBo.SegPred(cf, maHoa, mc == -1 ? null : i => Cell(rows[i], mc)); }
+                    var ci = ColOf(cf.ColLabel); return ci == -1 ? null : i => TestCustom(Cell(rows[i], ci), cf);
+                });
             foreach (var id in Order) sets[id] = ar.Sets[id].ToHashSet();
         }
         var res = new Result { Hit = new List<string>[rows.Count], Primary = new string[rows.Count] };
