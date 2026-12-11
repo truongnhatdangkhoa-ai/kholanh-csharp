@@ -152,4 +152,18 @@ public class CodeGsThatTests : IDisposable
         Assert.Contains(f.Auth.ListUsers(), u => u.Username == "tu_may_b");
         Assert.Contains(f.Auth.ListUsers(), u => u.Username == "tu_ql1");
     }
+
+    /// <summary>1.405 (người dùng: đẩy Kiểm kê báo «Không được phép thao tác tab KiemKe_Ton» dù đã dán Code.gs 1.404): mọi tab app PC ghi
+    /// (<see cref="KhoLanh.Core.PhoneSync.PhoneSyncService.Tab"/>) phải nằm trong PC_ALLOWED_TABS của Code.gs thật.</summary>
+    [Fact]
+    public async Task Moi_tab_PC_ghi_deu_duoc_Code_gs_cho_phep_405()
+    {
+        var (a, ap) = May("T", "pc-token-that");
+        var tabs = typeof(KhoLanh.Core.PhoneSync.PhoneSyncService.Tab).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!).ToList();
+        Assert.Contains("KiemKe_Ton", tabs);
+        await ap.EnsureTabsAsync(tabs.ToDictionary(t => t, _ => (string[]?)null));
+        foreach (var t in tabs)
+            await ap.WriteTableAsync(t, new[] { "a" }, new[] { (IDictionary<string, System.Text.Json.Nodes.JsonNode?>)new Dictionary<string, System.Text.Json.Nodes.JsonNode?> { ["a"] = "x" } });
+    }
 }
