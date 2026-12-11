@@ -135,7 +135,7 @@ public sealed class CargoService
             var rows = Read("ton-kho-an-an", "LoadData").OfType<JsonObject>().Select(o => Enumerable.Range(0, headers.Count).Select(i => o["c" + i]?.ToString() ?? "").ToArray()).ToList();
             // 1.128: nhóm phân loại từng dòng — đúng như tab Phân loại của Tồn kho An An (cả chuyển tay + điều kiện tự thêm)
             string[] grp;
-            try { grp = PhanLoaiM1.Classify(headers, rows, PhanLoaiM1.ManualOf(mj), PhanLoaiM1.CustomOf(Read("ton-kho-an-an", "DieuKienTuThem"))).Primary; } catch { grp = Array.Empty<string>(); }
+            try { grp = PhanLoaiM1.Classify(headers, rows, PhanLoaiM1.ManualOf(mj), PhanLoaiM1.CustomOf(Read("ton-kho-an-an", "DieuKienTuThem")), PhanLoaiM1.RulesOf(Read("ton-kho-an-an", "QuyTacPhanBo"))).Primary; } catch { grp = Array.Empty<string>(); }
             StockRows = KiemKeCore.MakeStock(headers, rows, grp);
             Stock = CargoStock.Aggregate(StockRows);
             StockInfo = $"Tồn kho An An: {Stock.Count:#,0} mã (file {mj?["fileName"]}, ngày {mj?["dataDate"]})";

@@ -73,6 +73,8 @@ Chi tiết từng bản: lịch sử commit / PR và bảng module trong `README
 
 - 1.404: bảng đồng bộ điện thoại **Kiểm kê** (`KK`, tab `KiemKe_Ton`, lõi `KiemKe/KkPhone` = Tồn kiểm kê của đợt), điện thoại ĐT 3.1 xem ở Tồn kho › Kiểm kê (chỉ xem). Code.gs ở repo điện thoại có lệnh `kiemKe` + mã kho `KK`.
 
+- 1.406: **quy tắc phân bổ tự lập** (tab «Điều kiện lọc» ở Tồn kho An An / gửi, mặc định khóa): `TonKho/QuyTacPhanBo` (sheet `QuyTacPhanBo`), `AnAnData.BaseRows` = `DefaultRows` + quy tắc, `GuiData.GroupRows` = `DefaultGroupRows` + quy tắc, `PhanLoaiM1.Classify(..., rules)` cho Sơ đồ / Kiểm kê / Phiếu kho; quyền `dkpl`. Kiểm: `SHOTS_ONLY=dkpl406`.
+
 ## Còn mở
 1. **Chưa thử trên Windows thật** (công cụ chụp chạy không màn hình): khay hệ thống khi máy chủ chạy ẩn (`ChayAn`), bôi đen chữ (`TextSelect`), các bản 1.363–1.375 (Đối chiếu hàng ngày, Lịch xuất nhiều chuyến).
 2. Hiệu năng: nạp sẵn ngầm Tổng quan / Nhập liệu / Tồn kho; số liệu thật của máy người dùng (Trợ lý › Hiệu năng + `logs/cham.log`).

@@ -302,6 +302,52 @@ public sealed partial class AnAnService
         Write(new() { [AnAnStore.SCustom] = AnAnStore.CustomSheet(D) });
     }
 
+    // ------------------------------------------------------------------ 1.406: quy tắc phân bổ người dùng tự lập (tab Điều kiện lọc)
+
+    public bool CanEditRules => _session.Can(QuyTacPhanBo.PermKey, Perm.Edit) && CanView;
+
+    private void WriteRules(List<QuyTac> rules, string action, string detail)
+    {
+        _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
+        Write(new() { [QuyTacPhanBo.Sheet] = AnAnStore.JsonCell(QuyTacPhanBo.ToJson(rules)) });
+        D.SetRules(rules);
+        Log(action, detail);
+    }
+
+    /// <summary>Thêm mới (Id chưa có) hoặc thay quy tắc cùng Id.</summary>
+    public void SaveRule(QuyTac r)
+    {
+        _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
+        if (QuyTacPhanBo.Validate(r) is { } err) throw new BusinessException(err);
+        if (!AnAnData.FilterOrder.Contains(r.Target)) throw new BusinessException("Nhóm đích không hợp lệ.");
+        r = r.Clone(); if (r.Id.Length == 0) r.Id = QuyTacPhanBo.NewId();
+        r.By = UserName.Length > 0 ? UserName : _session.Username; r.At = DateTime.Now.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+        var list = D.Rules.Select(x => x.Clone()).ToList(); var k = list.FindIndex(x => x.Id == r.Id);
+        if (k >= 0) list[k] = r; else list.Add(r);
+        WriteRules(list, k >= 0 ? "sửa quy tắc phân bổ" : "thêm quy tắc phân bổ", AnAnData.RuleLabel(r));
+    }
+
+    public void RemoveRule(string id)
+    {
+        var list = D.Rules.Select(x => x.Clone()).ToList(); var r = list.FirstOrDefault(x => x.Id == id); if (r is null) return;
+        list.Remove(r); WriteRules(list, "xóa quy tắc phân bổ", AnAnData.RuleLabel(r));
+    }
+
+    public void ToggleRule(string id, bool on)
+    {
+        var list = D.Rules.Select(x => x.Clone()).ToList(); var r = list.FirstOrDefault(x => x.Id == id); if (r is null || r.On == on) return;
+        r.On = on; WriteRules(list, on ? "bật quy tắc phân bổ" : "tắt quy tắc phân bổ", AnAnData.RuleLabel(r));
+    }
+
+    /// <summary>Đổi thứ tự ưu tiên (delta = -1 lên, +1 xuống).</summary>
+    public void MoveRule(string id, int delta)
+    {
+        var list = D.Rules.Select(x => x.Clone()).ToList(); var k = list.FindIndex(x => x.Id == id); var j = k + delta;
+        if (k < 0 || j < 0 || j >= list.Count) return;
+        (list[k], list[j]) = (list[j], list[k]);
+        WriteRules(list, "đổi thứ tự quy tắc phân bổ", AnAnData.RuleLabel(list[j]) + $" → số {j + 1}");
+    }
+
     public void SaveDacTinh() { RequireEdit(); Write(new() { [AnAnStore.SDacTinh] = AnAnStore.DacTinhSheet(D) }); }
 
     public void AssignGroup(IEnumerable<string> labels, string group) { RequireEdit(); D.AssignGroup(labels, group); SaveDacTinh(); }

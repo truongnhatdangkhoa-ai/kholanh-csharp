@@ -154,7 +154,7 @@ public sealed class SoDoService
             var headers = (mj?["headers"] as JsonArray ?? new JsonArray()).Select(x => x?.ToString() ?? "").ToList(); if (headers.Count == 0) return;
             var rows = Read("ton-kho-an-an", "LoadData").OfType<JsonObject>().Select(o => Enumerable.Range(0, headers.Count).Select(i => o["c" + i]?.ToString() ?? "").ToArray()).ToList();
             if (rows.Count == 0) return;
-            var grp = KiemKe.PhanLoaiM1.Classify(headers, rows, KiemKe.PhanLoaiM1.ManualOf(mj), KiemKe.PhanLoaiM1.CustomOf(Read("ton-kho-an-an", "DieuKienTuThem"))).Primary;
+            var grp = KiemKe.PhanLoaiM1.Classify(headers, rows, KiemKe.PhanLoaiM1.ManualOf(mj), KiemKe.PhanLoaiM1.CustomOf(Read("ton-kho-an-an", "DieuKienTuThem")), KiemKe.PhanLoaiM1.RulesOf(Read("ton-kho-an-an", "QuyTacPhanBo"))).Primary;
             foreach (var st in KiemKe.KiemKeCore.MakeStock(headers, rows, grp))
             {
                 if (st.Nhom == "tptam") TamSet.Add(KeyMa(st.Ma));
