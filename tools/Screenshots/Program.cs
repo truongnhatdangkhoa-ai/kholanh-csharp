@@ -24,6 +24,30 @@ AppBuilder.Configure<App>()
 var data = Path.Combine(Path.GetTempPath(), "kholanh-demo-" + Guid.NewGuid().ToString("N")[..6]);
 App.InitServices(data); KhoLanh.App.MainWindow.CacheEnabled = false;   // ảnh chụp cần màn hình mới mỗi lần mở
 var s = App.Services;
+// 1.412: SHOTS_ONLY=cuon — đo thời gian vẽ khi cuộn bảng lớn (4000 dòng × 16 cột, cuộn 300 bước) — so trước / sau bộ đệm chữ của SheetGrid.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cuon")
+{
+    var cols = Enumerable.Range(0, 16).Select(i => new KhoLanh.Core.Grid.GridColumn("c" + i, "Cột " + i, 110, i % 3 == 0 ? "number" : "text")).ToList();
+    var rnd = new Random(7);
+    var rows = Enumerable.Range(0, 4000).Select(r => (IEnumerable<string?>)Enumerable.Range(0, 16).Select(c => c % 3 == 0 ? (rnd.Next(1, 99999) / 10.0).ToString("0.0") : $"MH{r % 700:000}-{c}-{rnd.Next(100, 999)} Tôm sú").ToList()).ToList();
+    var g = new KhoLanh.App.Controls.SheetGrid(); g.Model.Load(cols, rows);
+    var w = new Window { Width = 1600, Height = 900, Content = g }; w.Show(); Pump();
+    var vbar = g.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>().First(b => b.Orientation == Avalonia.Layout.Orientation.Vertical);
+    double Run(int steps, int stride)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < steps; i++) { vbar.Value = (i * stride) % 3900; Dispatcher.UIThread.RunJobs(); using var f = w.CaptureRenderedFrame(); }
+        return sw.Elapsed.TotalMilliseconds / steps;
+    }
+    Run(20, 3);   // làm nóng
+    var nho = Run(300, 3);    // cuộn từng 3 dòng (lăn chuột)
+    var xa = Run(100, 97);    // nhảy xa (kéo thanh cuộn)
+    var w0 = new Window { Width = 1600, Height = 900, Content = new Border { Background = Avalonia.Media.Brushes.White } }; w0.Show(); Pump();
+    var sw0 = System.Diagnostics.Stopwatch.StartNew(); for (var i = 0; i < 100; i++) { w0.InvalidateVisual(); ((Border)w0.Content!).InvalidateVisual(); Dispatcher.UIThread.RunJobs(); using var f = w0.CaptureRenderedFrame(); }
+    Console.WriteLine($"[CUON] khung trống (chi phí chụp) {sw0.Elapsed.TotalMilliseconds / 100:0.0} ms");
+    Console.WriteLine($"[CUON] lăn chuột {nho:0.0} ms/khung · kéo thanh cuộn {xa:0.0} ms/khung");
+    Environment.Exit(0);
+}
 // 1.364: SHOTS_ONLY=cotnap — hộp «Cột chưa nhận được» (file đổi tên cột Mã hàng) + đã nhớ tên gọi khác
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cotnap")
 {

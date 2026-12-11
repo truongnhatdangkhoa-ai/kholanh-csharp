@@ -1941,6 +1941,18 @@ public sealed class SheetGrid : UserControl
         private static readonly Typeface Semi = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
         internal const double DropW = 18;   // vùng nút ▾ ở mép phải tiêu đề cột
 
+        // 1.412: bộ đệm chữ đã dàn (FormattedText) của ô — trước mỗi lần vẽ (cuộn, rê chuột, chọn ô) dàn lại chữ của MỌI ô đang thấy.
+        // Khóa = chữ + kiểu chữ + bút màu (bút AppTheme đổi màu tại chỗ khi đổi giao diện nên vẫn đúng). Đầy thì xóa hết, dàn lại dần.
+        private readonly Dictionary<(string, Typeface, IBrush), FormattedText> _ftCache = new();
+        private const int FtCacheMax = 8000;
+        private FormattedText CellText(string text, Typeface face, IBrush fg)
+        {
+            var k = (text, face, fg);
+            if (_ftCache.TryGetValue(k, out var ft)) return ft;
+            if (_ftCache.Count >= FtCacheMax) _ftCache.Clear();
+            return _ftCache[k] = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face, 13, fg);
+        }
+
         public override void Render(DrawingContext dc)
         {
             var m = _g.Model;
@@ -1984,7 +1996,8 @@ public sealed class SheetGrid : UserControl
                         var sf = _g.CellStyle?.Invoke(mr, c) ?? 0;
                         var face = sf == 0 ? (_g.RowBold?.Invoke(mr) == true ? HeadFace : Face)
                             : new Typeface(FontFamily.Default, (sf & 2) != 0 ? FontStyle.Italic : FontStyle.Normal, (sf & 1) != 0 || _g.RowBold?.Invoke(mr) == true ? FontWeight.Bold : FontWeight.Medium);
-                        var ft = new FormattedText(shown, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face, 13, _g.CellForeground?.Invoke(mr, c) ?? Text);
+                        var fg = _g.CellForeground?.Invoke(mr, c) ?? Text;
+                        var ft = (sf & 12) == 0 ? CellText(shown, face, fg) : new FormattedText(shown, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face, 13, fg);
                         if ((sf & 12) != 0)
                         {
                             var decos = new TextDecorationCollection();
