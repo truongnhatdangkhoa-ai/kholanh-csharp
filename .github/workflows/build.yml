@@ -95,6 +95,40 @@ jobs:
           if (Test-Path "$t\KhoLanh.exe.moi") { throw 'Bản chờ (.moi) chưa được đưa vào chỗ' }
           if (-not (Test-Path "$t\KhoLanh.exe.cu")) { throw 'Không giữ bản cũ (.cu)' }
 
+      - name: Đo thời gian mở app (exe nén / không nén)
+        # 1.412: đo trên Windows thật (Linux không chứng minh được gì cho Windows). Mỗi bản: 1 lượt làm nóng (tạo dữ liệu, bung thư viện)
+        # rồi 5 lượt đo — từ lúc tiến trình chạy tới khung đăng nhập, cửa sổ chính, trang đầu vẽ xong. In trung vị từng chặng; không làm hỏng CI.
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          dotnet publish src/KhoLanh.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publishz | Out-Null
+          $bien = [ordered]@{ 'nen' = 'publishz\KhoLanh.exe'; 'khong-nen' = 'publish\KhoLanh.exe' }
+          $kq = @{}
+          foreach ($ten in $bien.Keys) {
+            $exe = (Resolve-Path $bien[$ten]).Path
+            $mb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
+            Write-Host "== $ten ($mb MB)"
+            $env:KHOLANH_DATA = "$env:RUNNER_TEMP\do-$ten"; $env:KHOLANH_DO_KHOI_DONG_DN = "1"
+            $luot = @()
+            for ($i = 0; $i -le 5; $i++) {
+              $f = "$env:RUNNER_TEMP\do-$ten-$i.txt"; $env:KHOLANH_DO_KHOI_DONG = $f
+              $p = Start-Process -FilePath $exe -PassThru
+              if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Host "lượt $i quá 90 giây"; continue }
+              if (-not (Test-Path $f)) { Write-Host "lượt $i không có kết quả"; continue }
+              $d = @{}; Get-Content $f | ForEach-Object { $a = $_ -split "`t"; $d[$a[0]] = [double]$a[1] }
+              Write-Host ("lượt {0}: " -f $i) ((Get-Content $f) -join ' | ')
+              if ($i -gt 0) { $luot += ,$d }
+            }
+            $kq[$ten] = $luot
+          }
+          Remove-Item Env:KHOLANH_DO_KHOI_DONG, Env:KHOLANH_DO_KHOI_DONG_DN -ErrorAction SilentlyContinue
+          $chang = 'Vào Main','Khung giao diện','Mở dữ liệu','Bật LAN','Khung đăng nhập','Dựng cửa sổ chính','Cửa sổ chính hiện','Trang đầu đã vẽ'
+          Write-Host "`nTRUNG VỊ (ms từ lúc tiến trình chạy)"
+          Write-Host ("{0,-20} {1,10} {2,12}" -f 'Chặng', 'nén', 'không nén')
+          foreach ($c in $chang) {
+            $m = foreach ($ten in $bien.Keys) { $v = @($kq[$ten] | ForEach-Object { $_[$c] } | Where-Object { $_ -ne $null } | Sort-Object); if ($v.Count) { $v[[int][math]::Floor($v.Count / 2)] } else { '-' } }
+            Write-Host ("{0,-20} {1,10} {2,12}" -f $c, $m[0], $m[1])
+          }
   phat-hanh:
     # Đổi <Version> trong Directory.Build.props rồi đẩy lên main → sau khi kiểm thử + tự kiểm tra Windows đạt,
     # tự tạo bản phát hành vX.Y.Z (nếu chưa có). App ở máy người dùng tự cập nhật từ đây.
