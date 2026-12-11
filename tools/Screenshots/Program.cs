@@ -22,7 +22,7 @@ AppBuilder.Configure<App>()
     .SetupWithoutStarting();
 
 var data = Path.Combine(Path.GetTempPath(), "kholanh-demo-" + Guid.NewGuid().ToString("N")[..6]);
-App.InitServices(data); KhoLanh.App.MainWindow.CacheEnabled = false;   // ảnh chụp cần màn hình mới mỗi lần mở
+App.InitServices(data); KhoLanh.App.MainWindow.CacheEnabled = false; KhoLanh.App.Motion.ForceOff = Environment.GetEnvironmentVariable("SHOTS_MOTION") != "1";   // ảnh chụp cần màn hình mới mỗi lần mở; 1.414: không bắt giữa lúc mờ
 var s = App.Services;
 // 1.412: SHOTS_ONLY=cuon — đo thời gian vẽ khi cuộn bảng lớn (4000 dòng × 16 cột, cuộn 300 bước) — so trước / sau bộ đệm chữ của SheetGrid.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cuon")
@@ -1803,6 +1803,35 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v174")
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v174) — ĐẠT: " : "Xong (v174) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.411: SHOTS_ONLY=xe411 — thư «Thông tin xe» tiêu đề không có LSX: hiện ở Chờ duyệt với ô chọn lịch, gán & duyệt → số cont vào lịch. Thoát mã 1 nếu hỏng.
+// 1.414: SHOTS_ONLY=hieuung — đổi trang / tab / mở hộp thoại: hiện dần (Opacity 0 → 1) rồi trả lại như cũ; tắt thì hiện ngay.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "hieuung")
+{
+    var ok = true;
+    void P(int n) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); Pump(); } }
+    KhoLanh.App.Motion.ForceOff = false; KhoLanh.App.Motion.Enabled = true;
+    main.Navigate("m1"); var pg = main.PageHost.Content as Control;
+    var o0 = pg?.Opacity ?? -1; P(3); var oMid = pg?.Opacity ?? -1; P(20); var o1 = pg?.Opacity ?? -1;
+    Console.WriteLine($"[hieuung] trang: ngay khi mở {o0:0.00} · giữa {oMid:0.00} · sau {o1:0.00} · còn hiệu ứng={pg?.Transitions is not null}");
+    if (o0 > 0.01 || o1 < 0.999 || pg?.Transitions is not null || pg?.RenderTransform is not null) ok = false;
+    var tc = pg?.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => t.ItemCount > 1);
+    if (tc is not null)
+    {
+        tc.SelectedIndex = 1; Pump();
+        var host = tc.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().FirstOrDefault(x => x.Name == "PART_SelectedContentHost");
+        var t0 = host?.Opacity ?? -1; P(20); var t1 = host?.Opacity ?? -1;
+        Console.WriteLine($"[hieuung] tab: ngay khi đổi {t0:0.00} · sau {t1:0.00}");
+        if (t0 > 0.01 || t1 < 0.999) ok = false;
+    }
+    else Console.WriteLine("[hieuung] (trang không có tab để thử)");
+    var dlg = KhoLanh.App.Ui.Dialog("Thử", new TextBlock { Text = "Hộp thoại thử" }, 300); dlg.Show(); Pump();
+    var d0 = (dlg.Content as Visual)?.Opacity ?? -1; P(20); var d1 = (dlg.Content as Visual)?.Opacity ?? -1; dlg.Close();
+    Console.WriteLine($"[hieuung] hộp thoại: ngay khi mở {d0:0.00} · sau {d1:0.00}");
+    if (d0 > 0.01 || d1 < 0.999) ok = false;
+    KhoLanh.App.Motion.Enabled = false; main.Navigate("lx"); var pg2 = main.PageHost.Content as Control;
+    Console.WriteLine($"[hieuung] tắt hiệu ứng: trang hiện ngay {pg2?.Opacity:0.00}");
+    if ((pg2?.Opacity ?? 0) < 0.999) ok = false;
+    Console.WriteLine(ok ? "[hieuung] ĐẠT" : "[hieuung] HỎNG"); Environment.Exit(ok ? 0 : 1);
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xe411")
 {
     var ok = true;

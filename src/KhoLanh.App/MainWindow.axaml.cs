@@ -625,6 +625,7 @@ public partial class MainWindow : Window
             Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (ReferenceEquals(Ui.Reusing, page)) Ui.Reusing = null; }, Avalonia.Threading.DispatcherPriority.Background);
         }
         else PageHost.Content = page;
+        if (page is not null) Motion.FadeIn(page);   // 1.414: trang mới hiện dần (tắt ở Giao diện & cỡ chữ)
         if (toNhap && page is KiemKeView kvn) kvn.ShowNhap();
         // 1.62: bỏ dòng mô tả cạnh tiêu đề ở mọi module (gọn) — mô tả chuyển vào nút ⓘ Hướng dẫn
         if (page is IPage p) { PageTitle.Text = _layout.Labels.TryGetValue(key, out var customTitle) && !(key == "m7" && customTitle == "Tồn kho theo vị trí") ? customTitle : p.Title; PageSubtitle.Text = ""; }   // 1.344: tên module do người dùng đặt
@@ -1050,7 +1051,9 @@ public partial class MainWindow : Window
 
     private async void OnThemeSettings(object? sender, RoutedEventArgs e)
     {
-        var mode0 = AppTheme.Current; var scale0 = AppTheme.Scale; var dens0 = AppTheme.Density;
+        var mode0 = AppTheme.Current; var scale0 = AppTheme.Scale; var dens0 = AppTheme.Density; var anim0 = Motion.Enabled;
+        var anim = new CheckBox { Content = "Hiệu ứng mờ dần khi đổi trang / tab / mở hộp thoại", IsChecked = anim0 };
+        anim.IsCheckedChanged += (_, _) => Motion.Enabled = anim.IsChecked == true;
         var dens = new ComboBox { ItemsSource = AppTheme.Densities.Select(x => x.Label).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(AppTheme.Densities, x => x.Key == dens0)), MinWidth = 220 };
         var light = new RadioButton { Content = "Sáng dịu — nền xám lạnh nhạt, đỡ chói", GroupName = "th", IsChecked = mode0 == AppTheme.Mode.Light };
         var dark = new RadioButton { Content = "Tối — nền xám đen", GroupName = "th", IsChecked = mode0 == AppTheme.Mode.Dark };
@@ -1070,12 +1073,14 @@ public partial class MainWindow : Window
         body.Children.Add(new TextBlock { Text = "Lưu riêng cho tài khoản này trên máy này. Phím tắt: Ctrl + / Ctrl − / Ctrl 0.", Classes = { "muted" }, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         body.Children.Add(new TextBlock { Text = "Mật độ bảng (chiều cao dòng)", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 6, 0, 0) });
         body.Children.Add(dens);
+        body.Children.Add(new TextBlock { Text = "Hiệu ứng", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 6, 0, 0) });
+        body.Children.Add(anim);
         body.Children.Add(Ui.Buttons(cancel, ok));
         var w = Ui.Dialog("Giao diện & cỡ chữ", body, 400); var saved = false;
         ThemeWindow = w;
         ok.Click += (_, _) => { saved = true; w.Close(); }; cancel.Click += (_, _) => w.Close();
         await Ui.Show(this, w);
-        if (!saved) { AppTheme.SetDensity(dens0); AppTheme.Apply(mode0, scale0); ApplyZoom(); }
+        if (!saved) { AppTheme.SetDensity(dens0); AppTheme.Apply(mode0, scale0); ApplyZoom(); Motion.Enabled = anim0; }
         else AppTheme.SaveFor(App.Services.Session.Username);
         ReloadPage();
     }
