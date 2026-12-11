@@ -151,6 +151,7 @@ public static class AppTheme
         var m = st.Get(KeyTheme(user), "light") == "dark" ? Mode.Dark : Mode.Light;
         var sc = double.TryParse(st.Get(KeyScale(user), "1"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 1;
         Density = st.Get(KeyDensity(user), "vua") is var d && d is "gon" or "thoang" ? st.Get(KeyDensity(user), "vua") : "vua";
+        Motion.Enabled = st.Get(Motion.Key(user), "1") != "0";
         Apply(m, sc);
     }
 
@@ -160,6 +161,7 @@ public static class AppTheme
         st.Set(KeyTheme(user), Current == Mode.Dark ? "dark" : "light");
         st.Set(KeyScale(user), Scale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
         st.Set(KeyDensity(user), Density);
+        st.Set(Motion.Key(user), Motion.Enabled ? "1" : "0");
     }
 
     public static void Apply(Mode mode, double scale)

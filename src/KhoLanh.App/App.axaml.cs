@@ -14,7 +14,7 @@ public partial class App : Application
 
     public override void Initialize()
     {
-        AvaloniaXamlLoader.Load(this); AppTheme.Install(this); Controls.Icon.InstallEmojiSwap(); Controls.HintTrim.Install(); Controls.CopyText.Install(); Controls.TextSelect.Install(); TitleBar.Install();
+        AvaloniaXamlLoader.Load(this); AppTheme.Install(this); Controls.Icon.InstallEmojiSwap(); Controls.HintTrim.Install(); Controls.CopyText.Install(); Controls.TextSelect.Install(); TitleBar.Install(); Motion.Install(this);
     }
 
     public override void OnFrameworkInitializationCompleted()
