@@ -19,6 +19,7 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        StartupTrace.Mark("Khung giao diện");
         // Lỗi xảy ra trong thao tác giao diện (nút bấm, hộp thoại…) KHÔNG làm sập app: ghi logs/loi.log rồi báo người dùng.
         Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
         {
@@ -51,11 +52,14 @@ public partial class App : Application
     {
             try
             {
-                InitServices(dataFolder);
+                if (_preInit is { } pre && _preFolder == dataFolder) { _preInit = null; pre.GetAwaiter().GetResult(); }
+                else InitServices(dataFolder);
+                StartupTrace.Mark("Mở dữ liệu");
                 StartPerf(); StallWatch.Start();   // 1.287: ghi "Giao diện đứng" vào logs/cham.log
                 // Bản mới đã tải ngầm từ lần trước → áp dụng ngay trước khi hiện cửa sổ (không cần cài lại).
                 AppUpdater.Cleanup();
                 AppUpdater.Warmup();
+                StartupTrace.Mark("Chuẩn bị cập nhật");
                 if (Array.IndexOf(Program.Args, "--da-cap-nhat") >= 0 && Environment.GetEnvironmentVariable("KHOLANH_TU_KIEM_THOAT") == "1")
                 {
                     // Chỉ dùng cho kiểm thử tự động: xác nhận bản mới đã được mở lại sau khi thay exe.
@@ -88,6 +92,7 @@ public partial class App : Application
                 _ = Task.Run(() => { try { using (KhoLanh.Core.Services.LowPriority.Scope()) using (KhoLanh.Core.TroLy.Perf.Measure("Nền: sao lưu hằng ngày")) backup.DailyAutoBackup(); } catch { /* sao lưu tự động lỗi không chặn mở app */ } });
                 WindowsStartup.Refresh();
                 StartLan(desktop);
+                StartupTrace.Mark("Bật LAN");
                 ShowLogin(desktop);
             }
             catch (Exception ex)
@@ -132,6 +137,21 @@ public partial class App : Application
                 System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
         }
         catch { return null; }
+    }
+
+    private static Task? _preInit; private static string? _preFolder;
+    /// <summary>1.412: gọi ở đầu Main — máy đã có nơi lưu dữ liệu thì mở dữ liệu ở luồng nền trong lúc Avalonia khởi động; <see cref="Start"/> chờ kết quả
+    /// (lỗi mở dữ liệu vẫn báo như cũ). Máy mới chưa chọn thư mục thì không làm gì.</summary>
+    public static void PreInit()
+    {
+        try
+        {
+            var loc = new DataLocation();
+            if (loc.NeedsChoice) return;
+            var folder = _preFolder = loc.Resolve();
+            _preInit = Task.Run(() => InitServices(folder));
+        }
+        catch { _preInit = null; }
     }
 
     public static void InitServices(string dataFolder)
@@ -212,13 +232,35 @@ public partial class App : Application
         catch { /* không đo được thì thôi */ }
     }
 
+    /// <summary>1.412: chế độ đo khởi động ở CI — tự đăng nhập tài khoản thử, đo tới khi cửa sổ chính mở và trang đầu vẽ xong rồi thoát.</summary>
+    private static void MeasureLogin(IClassicDesktopStyleApplicationLifetime desktop, Window login)
+    {
+        if (!Services.Auth.HasAnyUser()) Services.Auth.CreateFirstAdmin("admin", "Quản trị", "matkhau1");
+        Services.Auth.Login("admin", "matkhau1");
+        StartupTrace.Mark("Đăng nhập xong");
+        var main = new MainWindow();
+        StartupTrace.Mark("Dựng cửa sổ chính");
+        main.Opened += (_, _) => StartupTrace.Mark("Cửa sổ chính hiện");
+        desktop.MainWindow = main;
+        main.Show();
+        // sau lượt bố cục + vẽ đầu tiên (mức ưu tiên Background chạy sau Render) → coi như trang đầu đã vẽ
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { StartupTrace.Mark("Trang đầu đã vẽ"); StartupTrace.FinishAndExit(desktop); }, Avalonia.Threading.DispatcherPriority.Background);
+        login.Hide();
+    }
+
     public static void ShowLogin(IClassicDesktopStyleApplicationLifetime desktop, bool afterLogout = false)
     {
         var login = new LoginWindow { AfterLogout = afterLogout };
         if (!_openMarked)
         {   // thời gian mở app = từ lúc tiến trình chạy tới khi cửa sổ đăng nhập hiện
             _openMarked = true;
-            login.Opened += (_, _) => { try { KhoLanh.Core.TroLy.PerfMonitor.Mark(KhoLanh.Core.TroLy.PerfMonitor.MarkMoApp, (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds); } catch { } };
+            login.Opened += (_, _) =>
+            {
+                StartupTrace.Mark("Khung đăng nhập");
+                try { KhoLanh.Core.TroLy.PerfMonitor.Mark(KhoLanh.Core.TroLy.PerfMonitor.MarkMoApp, StartupTrace.SinceStart()); } catch { }
+                if (StartupTrace.AutoLogin) Avalonia.Threading.Dispatcher.UIThread.Post(() => MeasureLogin(desktop, login), Avalonia.Threading.DispatcherPriority.Background);
+                else if (StartupTrace.OutFile is not null) Avalonia.Threading.Dispatcher.UIThread.Post(() => StartupTrace.FinishAndExit(desktop), Avalonia.Threading.DispatcherPriority.Background);
+            };
         }
         login.LoggedIn += () =>
         {

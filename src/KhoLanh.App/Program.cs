@@ -11,6 +11,7 @@ internal static class Program
     public static int Main(string[] args)
     {
         Args = args;
+        StartupTrace.Mark("Vào Main");
         // 1.129: máy chủ đang chạy ẩn ở khay → mở KhoLanh.exe lần nữa chỉ hiện lại cửa sổ đó (không mở bản thứ 2 tranh cổng máy chủ)
         if (args.Length == 0 && ChayAn.WakeExisting()) return 0;
         // Lỗi chưa bắt → logs/loi.log (Trợ lý hệ thống đọc lại để báo Quản trị).
@@ -30,6 +31,8 @@ internal static class Program
         CultureInfo.DefaultThreadCurrentUICulture = vi;
         CultureInfo.CurrentCulture = vi;
         CultureInfo.CurrentUICulture = vi;
+        // 1.412: mở dữ liệu (AppServices, ~130–200 ms đo trên Windows ở CI) SONG SONG với lúc Avalonia khởi động (~200–300 ms) thay vì nối đuôi.
+        App.PreInit();
         try { return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, Avalonia.Controls.ShutdownMode.OnExplicitShutdown); }
         catch (InvalidOperationException e) when (e.Message.Contains("Dispatcher shut down", StringComparison.OrdinalIgnoreCase))
         {

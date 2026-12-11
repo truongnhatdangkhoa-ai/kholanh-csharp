@@ -147,7 +147,7 @@ public sealed class DriveSyncService
         {
             while (!ct.IsCancellationRequested)
             {
-                try { SyncNow(); } catch { }
+                try { SyncCore(ct); } catch { }
                 var sec = IntervalSeconds;
                 if (sec <= 0) break; // chỉ đồng bộ khi bấm: lượt đầu lúc mở app rồi dừng
                 try { await Task.Delay(TimeSpan.FromSeconds(sec), ct); } catch { break; }
@@ -158,11 +158,15 @@ public sealed class DriveSyncService
     public void Stop() { _cts?.Cancel(); _cts = null; }
 
     /// <summary>Đồng bộ một lượt ngay. Trả dòng kết quả (cũng gán vào Status).</summary>
-    public string SyncNow()
+    public string SyncNow() => SyncCore(default);
+    private string SyncCore(CancellationToken ct)
     {
         using var _perf = KhoLanh.Core.TroLy.Perf.Measure("Đồng bộ thư mục / Drive");
         lock (_run)
         {
+            // 1.412: lượt NỀN đang chờ khóa trong lúc thoát (ReleaseOnExit dừng vòng nền rồi nhả khóa máy chính) thì bỏ — không thì nó ghi lại
+            // khóa «đang là máy chính» (CI từng đỏ: DriveSyncTests.Same_admin_on_two_machines… — máy kia đăng nhập lại vẫn thấy máy cũ giữ quyền).
+            if (ct.IsCancellationRequested) return Status;
             var lan = _lan();
             try
             {
@@ -273,6 +277,7 @@ public sealed class DriveSyncService
     public void ReleaseOnExit()
     {
         if (!Enabled) return;
+        Stop();
         lock (_run)
         {
             try
