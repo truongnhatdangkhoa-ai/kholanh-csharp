@@ -81,6 +81,7 @@ public static class GuiStore
         d.Rows = ReadArr(src, SRows).OfType<JsonObject>().Select(RowFromDb).ToList();
         if (ReadJsonCell(src, SMeta) is JsonObject m) { d.ImportedAt = Num(m["importedAt"]); d.DataDate = S(m["dataDate"]); d.NapId = S(m["napId"]); }
         LoadCustom(ReadJsonCell(src, SCustom), d);
+        d.Rules = QuyTacPhanBo.Parse(ReadJsonCell(src, QuyTacPhanBo.Sheet));   // 1.406
         d.DtManual = ReadArr(src, SManual).OfType<JsonObject>().Select(r => (S(r["Diễn giải đặc tính"]), S(r["Đặc tính"]))).Where(r => r.Item2.Length > 0).ToList();
         foreach (var r in ReadArr(src, SLoMap).OfType<JsonObject>()) { var lo = JsText.JsTrim(S(r["Số lô"])); var dt = JsText.JsTrim(S(r["Đặc tính"])); if (lo.Length > 0 && dt.Length > 0) d.DtLoMap[GuiData.LoKey(lo)] = (lo, dt); }
         foreach (var r in ReadArr(src, SGroup).OfType<JsonObject>()) { var k = JsText.JsTrim(S(r["Đặc tính"])); if (k.Length > 0) d.DtGroupMap[k] = S(r["Nhóm đã gộp"]); }

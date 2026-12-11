@@ -36,6 +36,9 @@ public static class PhanLoaiM1
         return d;
     }
     /// <summary>1.128: điều kiện tự thêm (sheet DieuKienTuThem của ton-kho-an-an: 1 dòng, data = "__JSON__{ nhóm: [ … ] }").</summary>
+    /// <summary>1.406: quy tắc phân bổ (sheet QuyTacPhanBo của ton-kho-an-an).</summary>
+    public static List<KhoLanh.Core.TonKho.QuyTac> RulesOf(System.Text.Json.Nodes.JsonArray? rows) => KhoLanh.Core.TonKho.QuyTacPhanBo.FromSheet(rows);
+
     public static Dictionary<string, List<CustomFilter>> CustomOf(System.Text.Json.Nodes.JsonArray? rows)
     {
         var d = new Dictionary<string, List<CustomFilter>>();
@@ -122,7 +125,7 @@ public static class PhanLoaiM1
     private static bool HasKh(string id) => C[id].Extras.Any(e => e.Col == "Khách hàng");
 
     /// <summary>Phân loại từng dòng Load Data (headers + rows theo thứ tự cột). manual = chuyển thủ công của module 1 { chỉ số dòng → nhóm }.</summary>
-    public static Result Classify(IReadOnlyList<string> headers, IReadOnlyList<string[]> rows, IReadOnlyDictionary<int, string>? manual = null, IReadOnlyDictionary<string, List<CustomFilter>>? custom = null)
+    public static Result Classify(IReadOnlyList<string> headers, IReadOnlyList<string[]> rows, IReadOnlyDictionary<int, string>? manual = null, IReadOnlyDictionary<string, List<CustomFilter>>? custom = null, IReadOnlyList<KhoLanh.Core.TonKho.QuyTac>? rules = null)
     {
         manual ??= new Dictionary<int, string>(); custom ??= new Dictionary<string, List<CustomFilter>>();
         int ColOf(string label) { for (var i = 0; i < headers.Count; i++) if (HeadersMatch(headers[i], label)) return i; return -1; }
@@ -177,6 +180,14 @@ public static class PhanLoaiM1
             var keep = bas.ToHashSet();
             foreach (var (i, g) in manual) if (g == id && !keep.Contains(i) && i >= 0 && i < rows.Count) { bas.Add(i); keep.Add(i); }
             sets[id] = bas.ToHashSet();
+        }
+        if (rules is { Count: > 0 } && rules.Any(r => r.On))   // 1.406: quy tắc phân bổ người dùng (sheet QuyTacPhanBo) — như AnAnData.BaseRows
+        {
+            var def = Order.ToDictionary(id => id, id => sets[id].OrderBy(i => i).ToList());
+            var locked = manual.Keys.Where(i => i >= 0 && i < rows.Count).ToHashSet();
+            var ar = KhoLanh.Core.TonKho.QuyTacPhanBo.Apply(Order, "tptam", def, rows.Count, locked, rules,
+                cf => { var ci = ColOf(cf.ColLabel); return ci == -1 ? null : i => TestCustom(Cell(rows[i], ci), cf); });
+            foreach (var id in Order) sets[id] = ar.Sets[id].ToHashSet();
         }
         var res = new Result { Hit = new List<string>[rows.Count], Primary = new string[rows.Count] };
         for (var i = 0; i < rows.Count; i++) { res.Hit[i] = Order.Where(id => sets[id].Contains(i)).ToList(); res.Primary[i] = res.Hit[i].FirstOrDefault() ?? ""; }

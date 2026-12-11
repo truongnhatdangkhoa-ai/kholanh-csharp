@@ -52,6 +52,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
                 new TabItem { Header = "Báo Cáo", Content = BuildBc() },   // 1.69: Báo Cáo ngay sau Load Data
                 new TabItem { Header = "Phiếu Xuất", Content = BuildPx() },
                 new TabItem { Header = "Phân Loại", Content = BuildPl() },
+                new TabItem { Header = "Điều kiện lọc", Content = BuildDk() },   // 1.406: lên hàng tab chính (trước là tab con trong Phân Loại)
                 new TabItem { Header = "Đặc Tính", Content = BuildDt() },
                 new TabItem { Header = "Đối Soát", Content = BuildDs() },
                 new TabItem { Header = "Chuyển sang An An", Content = BuildNa() },   // 1.198: thêm cuối — giữ số thứ tự tab cũ
@@ -133,7 +134,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             switch (_tabs.SelectedIndex)
             {
                 case 0: RenderLoad(); _dl.Render(); break; case 1: RenderBc(); break; case 2: RenderPx(); break;
-                case 3: RenderPl(); break; case 4: RenderDt(); break; case 5: RenderDs(); break; case 6: RenderNa(); break;
+                case 3: RenderPl(); break; case 4: _dk.Render(); break; case 5: RenderDt(); break; case 6: RenderDs(); break; case 7: RenderNa(); break;
             }
         }
         finally { _loading = false; }
@@ -498,10 +499,6 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     // Phân Loại
     // =====================================================================================
     private readonly List<RowsPanel> _pl = new(); private TabControl _plTabs = null!;
-    private readonly ComboBox _dkMod = new() { MinWidth = 220 }, _cfCol = new() { MinWidth = 160 }, _cfOp = new() { MinWidth = 190 };
-    private readonly TextBox _cfVal = new() { Watermark = "Giá trị (nhiều giá trị ngăn bằng ;)", Width = 260 }, _cfFrom = new() { Text = "2", Width = 50 }, _cfTo = new() { Text = "4", Width = 50 };
-    private readonly GridModel _dkm = new() { ReadOnly = true }; private SheetGrid _dkg = null!;
-    private readonly StackPanel _dkCustom = new() { Spacing = 4 }; private readonly TextBlock _dkInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
 
     private Control BuildPl()
     {
@@ -511,60 +508,54 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             var id = g.Id; var panel = new RowsPanel(this, () => D.GroupRows(id), GuiExport.GroupSheetName(id), GuiExport.GroupFileName(id), false); _pl.Add(panel);
             _plTabs.Items.Add(new TabItem { Header = g.Label.Replace("Tôm ", ""), Content = panel.Root });
         }
-        _plTabs.Items.Add(new TabItem { Header = "Điều kiện lọc", Content = BuildDk() });
         _plTabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _plTabs) && !_loading) RenderPl(); };
         return _plTabs;
     }
-    private void RenderPl() { var i = _plTabs.SelectedIndex; if (i >= 0 && i < _pl.Count) _pl[i].Render(); else if (i == _pl.Count) RenderDk(); }
+    private void RenderPl() { var i = _plTabs.SelectedIndex; if (i >= 0 && i < _pl.Count) _pl[i].Render(); }
 
+    // 1.406: tab «Điều kiện lọc» — điều kiện mặc định (khóa) + quy tắc phân bổ tự lập (DieuKienLocPanel dùng chung với Tồn kho An An)
+    private DieuKienLocPanel _dk = null!;
     private Control BuildDk()
     {
-        _dkg = new SheetGrid(_dkm) { SpareRows = 0, Height = 230 };
-        _dkMod.ItemsSource = GuiData.Groups.Select(g => g.Label).ToList(); _dkMod.SelectedIndex = 0;
-        _dkMod.SelectionChanged += (_, _) => { if (!_loading) RenderDk(); };
-        _cfCol.ItemsSource = GuiData.TargetCols.Select(c => c.Label).ToList(); _cfCol.SelectedIndex = 3;
-        _cfOp.ItemsSource = GuiData.CustomOps.Select(o => o.Label).ToList(); _cfOp.SelectedIndex = 0;
-        var bar = Bar(); bar.Children.Add(Label("Nhóm:")); bar.Children.Add(_dkMod);
-        var add = Bar(); add.Children.Add(Label("＋ Thêm điều kiện: cột")); add.Children.Add(_cfCol); add.Children.Add(_cfOp); add.Children.Add(_cfVal);
-        add.Children.Add(Label("từ ký tự")); add.Children.Add(_cfFrom); add.Children.Add(Label("đến")); add.Children.Add(_cfTo);
-        if (_edit) add.Children.Add(Btn("＋ Thêm", async () => await AddCf(), primary: true));
-        var s = new StackPanel { Spacing = 6 }; s.Children.Add(bar); s.Children.Add(_dkInfo); s.Children.Add(Framed(_dkg));
-        s.Children.Add(Label("Điều kiện tự thêm của nhóm này (áp dụng cộng dồn với điều kiện gốc)", true)); s.Children.Add(_dkCustom); s.Children.Add(add);
-        s.Children.Add(Muted("Điều kiện gốc (Chính / Phụ) cố định theo Số lô / Size; điều kiện tự thêm lưu dùng chung, áp cho tab Phân Loại, Phiếu Xuất, Báo Cáo, Đối Soát."));
-        return new ScrollViewer { Content = s };
+        var a = new DieuKienLocPanel.Adapter
+        {
+            Module = "Tồn kho gửi", Rest = GuiData.RestGroup, CanEdit = Svc.CanEditRules,
+            Groups = GuiData.Groups.Select(g => (g.Id, g.Label)).ToList(),
+            Count = id => D.GroupRows(id).Count,
+            Steps = id => D.FunnelOf(id).Steps.Select(s => new DieuKienLocPanel.Step(s.Kind switch { "main" or "extra" => "def", "rule" => "rule", _ => "custom" },
+                (s.Kind == "custom" ? "Tự thêm: " : s.Kind == "rule" ? "Quy tắc: " : "") + s.Label, s.Remaining, s.Removed, s.Warn)).ToList(),
+            Rules = () => D.Rules,
+            Stats = () => D.Rules.Any(r => r.On) ? D.RulesResult() : null,
+            Columns = () => GuiData.TargetCols.Select(c => c.Label).ToList(),
+            Values = col =>
+            {
+                var key = GuiData.TargetCols.FirstOrDefault(c => c.Label == col).Key; if (key is null) return new();
+                return D.Rows.Select(r => GuiData.Get(r, key).Trim()).Where(v => v.Length > 0).Distinct().OrderBy(v => v).Take(800).ToList();
+            },
+            Preview = r => D.Preview(r),
+            Save = r => Act(() => Svc.SaveRule(r), "Đã lưu quy tắc phân bổ"),
+            Remove = id => Act(() => Svc.RemoveRule(id), "Đã xóa quy tắc"),
+            Toggle = (id, on) => Act(() => Svc.ToggleRule(id, on), on ? "Đã bật quy tắc" : "Đã tắt quy tắc"),
+            Move = (id, d) => Act(() => Svc.MoveRule(id, d), "Đã đổi thứ tự quy tắc"),
+            Extra = LegacyCustom,
+        };
+        return _dk = new DieuKienLocPanel(a);
     }
-    private string DkId => GuiData.Groups[Math.Max(0, _dkMod.SelectedIndex)].Id;
-    private void RenderDk()
+    /// <summary>Điều kiện tự thêm cũ (chỉ giữ dòng khớp): vẫn áp + xóa được; thêm mới dùng quy tắc «Loại khỏi nhóm».</summary>
+    private Control? LegacyCustom(string id)
     {
-        var f = D.FunnelOf(DkId);
-        _dkInfo.Text = $"Từ {N(f.Total)} dòng đã nạp → còn {N(f.Final)} dòng sau các bước lọc.";
-        _dkm.Load(new[] { new GridColumn("k", "Loại", 80), new GridColumn("l", "Bước lọc", 420), new GridColumn("c", "Cột", 90), new GridColumn("r", "Còn lại", 90, "number"), new GridColumn("x", "Bị loại", 90, "number") },
-            f.Steps.Select(s => new[] { s.Kind switch { "main" => "Chính", "extra" => "Phụ", _ => "Tự thêm" }, s.Label + (s.Warn ? "  ⚠ không thấy cột — bỏ qua" : ""), s.Col, N(s.Remaining), N(s.Removed) }));
-        _dkg.Refresh();
-        _dkCustom.Children.Clear();
-        var list = D.CustomFor(DkId);
-        if (list.Count == 0) _dkCustom.Children.Add(Muted("Chưa có điều kiện tự thêm."));
+        var list = D.CustomFor(id);
+        if (list.Count == 0) return null;
+        var p = new StackPanel { Spacing = 4 };
+        p.Children.Add(Label($"Điều kiện tự thêm (bản cũ, chỉ giữ dòng khớp) · {list.Count}", true));
         for (var i = 0; i < list.Count; i++)
         {
             var idx = i; var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             row.Children.Add(Label("• " + GuiData.CustomDesc(list[i])));
-            if (_edit) row.Children.Add(Btn("Xóa", async () => await Act(() => Svc.RemoveCustomFilter(DkId, idx), "Đã xóa điều kiện"), danger: true));
-            _dkCustom.Children.Add(row);
+            if (_edit) row.Children.Add(Btn("Xóa", async () => await Act(() => Svc.RemoveCustomFilter(id, idx), "Đã xóa điều kiện"), danger: true));
+            p.Children.Add(row);
         }
-    }
-    private async Task AddCf()
-    {
-        var op = GuiData.CustomOps[Math.Max(0, _cfOp.SelectedIndex)].Op; var col = _cfCol.SelectedItem as string ?? ""; var val = (_cfVal.Text ?? "").Trim();
-        if (col.Length == 0) { await Ui.Message(this, "Chọn cột cần lọc"); return; }
-        if (op is not ("empty" or "notempty") && val.Length == 0) { await Ui.Message(this, "Nhập giá trị cần so khớp"); return; }
-        if (op is "gt" or "lt" or "gte" or "lte" && double.IsNaN(JsText.LooseNum(val))) { await Ui.Message(this, "Giá trị so sánh phải là số"); return; }
-        var cf = new CustomFilter { Id = GuiService.NewCfId(), ColLabel = col, Op = op, Value = val };
-        if (op is "pos_in" or "pos_notin")
-        {
-            if (!int.TryParse(_cfFrom.Text, out var f) || !int.TryParse(_cfTo.Text, out var t) || f < 1 || t < f) { await Ui.Message(this, "Vị trí ký tự không hợp lệ (từ ≥ 1, đến ≥ từ)"); return; }
-            cf.From = f; cf.To = t;
-        }
-        if (await Act(() => Svc.AddCustomFilter(DkId, cf), "Đã thêm điều kiện")) _cfVal.Text = "";
+        return p;
     }
 
     // =====================================================================================

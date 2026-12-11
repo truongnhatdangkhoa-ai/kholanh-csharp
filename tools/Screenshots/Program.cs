@@ -714,8 +714,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "an-loc")
         anv.RenderPl(); anv.RenderPl();
         var n = plMod.ItemCount;
         for (var k = 0; k < Math.Max(2, n) * 2; k++) { plMod.SelectedIndex = k % Math.Max(1, n); Pump(); anv.RenderPl(); }
-        var bar = anv.CfBar();
-        Console.WriteLine($"[AN-LOC] đạt: vẽ lại {Math.Max(2, n) * 2 + 2} lần, thanh Thêm có {bar.Children.Count} ô, trong cây: {bar.GetVisualParent() is not null}");
+        Console.WriteLine($"[AN-LOC] đạt: vẽ lại {Math.Max(2, n) * 2 + 2} lần");
         Snap(main, "an-loc");
     }
     catch (Exception ex) { Console.WriteLine("[AN-LOC] LỖI: " + ex.GetType().Name + ": " + ex.Message); s.Lan.Dispose(); Environment.Exit(1); }
@@ -798,10 +797,10 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "bc")
         Console.WriteLine($"[BC{tag}] nút hiện: " + string.Join(" | ", win.PageHost.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.Bounds.Width > 0).Select(b => KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").Where(t => t.Contains("Xuất") || t.Contains("Thêm"))));
         win.Navigate("m2"); W(50);
         var gt = win.PageHost.GetVisualDescendants().OfType<TabControl>().First(x => x.IsEffectivelyVisible);
-        Console.WriteLine($"[BC] Gửi tab 2 = {(gt.Items[1] as TabItem)?.Header} · tab 6 = {(gt.Items[5] as TabItem)?.Header}");
+        Console.WriteLine($"[BC] Gửi tab 2 = {(gt.Items[1] as TabItem)?.Header} · tab 7 = {(gt.Items[6] as TabItem)?.Header}");
         gt.SelectedIndex = 1; W(30); Snap(win, "41b-gui-bao-cao" + tag);
         Console.WriteLine($"[BC{tag}] Gửi nút hiện: " + string.Join(" | ", win.PageHost.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.Bounds.Width > 0).Select(b => KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").Where(t => t.Contains("Xuất") || t.Contains("Thêm"))));
-        gt.SelectedIndex = 5; W(30); Snap(win, "41c-gui-doi-soat" + tag);
+        gt.SelectedIndex = 6; W(30); Snap(win, "41c-gui-doi-soat" + tag);
         if (win != main) win.Close();
     }
     var bd = KhoLanh.Core.TonKho.BaoCaoTongTon.CanhBaoXuat(s.AnAn.D);
@@ -4281,6 +4280,113 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu400")
     var head2 = main.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("navtab") && b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).Trim().StartsWith("Tồn kho", StringComparison.OrdinalIgnoreCase));
     if (head2 is not null) { head2.Flyout!.ShowAt(head2); P(10); SnapFlyout(main, head2, "400-gia-cong-trong-ton-kho"); head2.Flyout.Hide(); }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (menu400) — ĐẠT: " : "Xong (menu400) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
+// 1.406: Điều kiện lọc (tab riêng) + quy tắc phân bổ tự lập ở Tồn kho An An / Tồn kho gửi: SHOTS_ONLY=dkpl406 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[DKPL406] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var an = s.AnAn;
+    {   // file mẫu đủ cột phân loại: mỗi bảng mặc định vài dòng + 3 dòng khách HÀN QUỐC (mặc định rơi vào Thành Phẩm Tạm / HLSO)
+        var fp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Ton kho An An 10.12.2026.xlsx");
+        var head = new[] { "Mã hàng", "Tên hàng", "Đặc tính", "Hợp đồng", "ĐVT", "Tồn cuối", "Tồn cuối (NET)", "Trọng lượng", "Tình trạng", "Khách hàng", "Mạ băng", "Size" };
+        var rows = new (string Ma, string Ten, string Tt, string Kh, string Mb, string Size)[]
+        {
+            ("VRHLBTNXECR003140IME1", "Tôm thẻ PD IQF 31/40", "Thành phẩm", "", "", "31/40"), ("VRHLBTNXECR003141IME1", "Tôm thẻ PD IQF 26/30", "Thành phẩm", "", "", "26/30"),
+            ("VRHLBTNXECR003142IME1", "Tôm thẻ BTP 50", "Tạm", "", "", "50"), ("VRHLBTNXECR003143IME1", "Tôm thẻ BTP 35", "Tạm", "", "", "35"),
+            ("VRHOBTNXECR003144IME1", "Tôm nguyên liệu 105", "Tạm", "", "", "105"), ("VRBRBTNXECR003145IME1", "Tôm BM 41/50", "Tạm", "", "", "41/50"),
+            ("VRHLBTNXECR003146IME1", "Tôm gia công BTP 40", "Tạm", "TÂN PHONG PHÚ", "", "40"), ("VXXXBTNXECR003147IME1", "Tôm Ecuador 41/50", "Tạm", "ECUADOR", "", "41/50"),
+            ("VRHLBTNXECR003148IME1", "Tôm giám sát 31/40", "Tạm", "", "Tôm giám sát", "31/40"),
+            ("VXXXBTNXKOR003149IME1", "Tôm Hàn Quốc 21/25", "Tạm", "HÀN QUỐC", "", "21/25"), ("VXXXBTNXKOR003150IME1", "Tôm Hàn Quốc 26/30", "Tạm", "HÀN QUỐC", "", "26/30"),
+            ("VRHLBTNXKOR003151IME1", "Tôm Hàn Quốc BTP 60", "Tạm", "KOREA", "", "60"), ("MAURHL0001", "Mã mẫu thử", "Tạm", "", "", "70"),
+        };
+        using (var wbk = new ClosedXML.Excel.XLWorkbook())
+        {
+            var ws = wbk.AddWorksheet("TonKho");
+            for (var c = 0; c < head.Length; c++) ws.Cell(1, c + 1).Value = head[c];
+            for (var i = 0; i < rows.Length; i++)
+            {
+                var x = rows[i];
+                object?[] v = { x.Ma, x.Ten, "IQF", "HD-2612", "Thùng", 20 + i * 3, (20 + i * 3) * 10, 10, x.Tt, x.Kh, x.Mb, x.Size };
+                for (var c = 0; c < v.Length; c++) ws.Cell(i + 2, c + 1).Value = v[c] switch { int n => n, string t => t, _ => "" };
+            }
+            wbk.SaveAs(fp);
+        }
+        an.Commit(an.Preview(fp));
+    }
+    an.Load(); var D = an.D;
+    Check(D.HasData, $"Tồn kho An An có dữ liệu ({D.Rows.Count} dòng)");
+    var before = D.BaseRows("tomnk").Count;
+    var kc = D.Col("Khách hàng");
+    var src = Enumerable.Range(0, D.Rows.Count).Where(i => D.Cell(i, kc) is "HÀN QUỐC" or "KOREA").ToList();
+    an.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Tôm Hàn Quốc vào Nhập Khẩu", Target = "tomnk", Conds = { new() { ColLabel = "Khách hàng", Op = "in", Value = "HÀN QUỐC; KOREA" }, new() { ColLabel = "Tình trạng", Op = "contains", Value = "Tạm" } } });
+    an.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Hàng mẫu Ấn Độ vào Nhập Khẩu", Target = "tomnk", On = false, Conds = { new() { ColLabel = "Tên hàng", Op = "contains", Value = "ẤN ĐỘ" } } });
+    an.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Bỏ mã mẫu thử", Kind = "out", Target = "hlso", Conds = { new() { ColLabel = "Mã hàng", Op = "startswith", Value = "MAU" } } });
+    an.Load(); D = an.D;
+    Check(D.Rules.Count == 3, "lưu + đọc lại 3 quy tắc (sheet QuyTacPhanBo)");
+    Check(src.All(i => D.BaseRows("tomnk").Contains(i)) && D.BaseRows("tomnk").Count >= before + src.Count, $"Tôm Nhập Khẩu {before} → {D.BaseRows("tomnk").Count} dòng, các dòng khớp đã vào");
+    Check(src.Count == 3 && src.All(i => !D.BaseRows("tptam").Contains(i) && !D.BaseRows("hlso").Contains(i)), "dòng khớp rời bảng mặc định");
+    var mau = Enumerable.Range(0, D.Rows.Count).First(i => D.Cell(i, D.Col("Mã hàng")).StartsWith("MAU"));
+    Check(!D.BaseRows("hlso").Contains(mau) && D.BaseRows("tptam").Contains(mau), "Loại khỏi nhóm: mã mẫu rời HLSO về Thành Phẩm Tạm");
+    main.Navigate("audit"); main.Navigate("m1"); W(900);
+    var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    Check((tc.Items[3] as TabItem)?.Header?.ToString() == "Điều kiện lọc", "tab thứ 4 = Điều kiện lọc");
+    tc.SelectedIndex = 3; W(400);
+    var dk = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DieuKienLocPanel>().First(x => x.IsEffectivelyVisible);
+    dk.Select("tomnk"); W(900);
+    var texts = dk.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+    Console.WriteLine("[DKPL406] chữ: " + string.Join(" | ", texts.Where(t => t.Contains("khớp") || t.Contains("·"))));
+    Check(texts.Any(t => t.Contains("Tôm Hàn Quốc vào Nhập Khẩu")) && texts.Any(t => t.Contains("Đang tắt")), "thẻ quy tắc (bật + tắt) hiện");
+    var fg = dk.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+    Check(fg.Model.RowCount >= 3 && fg.Model.Get(0, 0).Contains("Mặc định") && Enumerable.Range(0, fg.Model.RowCount).Any(r => fg.Model.Get(r, 0) == "Quy tắc"), $"bảng bước lọc: {fg.Model.RowCount} bước, có Mặc định (khóa) + Quy tắc");
+    Snap(main, "406a-an-an-dieu-kien-loc");
+    var edit = typeof(KhoLanh.App.Views.DieuKienLocPanel).GetMethod("Edit", bf)!;
+    var t1 = (Task)edit.Invoke(dk, new object?[] { D.Rules[0], "tomnk" })!; W(700);
+    var dlg = main.OwnedWindows.LastOrDefault();
+    Check(dlg is not null, "mở hộp Sửa quy tắc");
+    if (dlg is not null)
+    {
+        var tryB = dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content?.ToString() == "Thử ngay");
+        typeof(Button).GetMethod("OnClick", bf)!.Invoke(tryB, null); W(900);
+        var pv = dlg.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").FirstOrDefault(t => t.StartsWith("Thử ngay:")) ?? "";
+        Check(pv.Contains("dòng khớp"), "Thử ngay: " + pv);
+        Snap(dlg, "406b-hop-quy-tac"); dlg.Close(); W(200);
+    }
+    // Tồn kho gửi
+    var gs = s.Gui; gs.Load();
+    if (!gs.D.HasData)
+    {
+        var fp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ton-kho-gui-dk 23.11.xlsx");
+        using (var wbk = new ClosedXML.Excel.XLWorkbook())
+        {
+            var ws = wbk.AddWorksheet("Sheet1"); ws.Cell(1, 1).Value = "BÁO CÁO TỒN KHO GỬI";
+            var hh = new[] { "Mã hàng", "Tên hàng", "Số lô", "Size", "Quy cách", "Ngày nhập kho", "Phiếu nhập", "Số kiện", "Trọng lượng", "Số kiện", "Trọng lượng" };
+            for (var c = 0; c < hh.Length; c++) ws.Cell(2, c + 1).Value = hh[c];
+            var gdata = new (string, string, string, string, double, double)[]
+            {
+                ("VRHLBTNXECR003140IME1", "TÔM TCT BTP50, BLOCK, 1.8Kg x 6, 0083", "L1", "BTP50", 10, 108), ("VRHLBTNXECR003141IME1", "TÔM TCT BTP35, IQF, 9Kg x 1, CKQ", "ADX 04.04.26", "BTP35", 5, 45),
+                ("VRHLBTNXECR003142IME1", "TÔM ECU 41/50, BLOCK, 1.8Kg x 7, ASCN", "ECUADOR-01", "ECU41/50", 8, 100.8), ("VRHLBTNXECR003144IME1", "NL 105, BLOCK, 10kg x 1, 0083", "L5", "NL 105", 4, 40),
+                ("VRHLBTNXECR003145IME1", "TÔM AD 31/40, BLOCK, 1.8Kg x 6, 0083", "AD-07", "31/40", 6, 64.8), ("VRHLBTNXECR003146IME1", "TÔM TGS 26/30, IQF, 10kg x 1, 0083", "TGS 12", "26/30", 3, 30),
+            };
+            var rr = 3; foreach (var x in gdata) { ws.Cell(rr, 1).Value = x.Item1; ws.Cell(rr, 2).Value = x.Item2; ws.Cell(rr, 3).Value = x.Item3; ws.Cell(rr, 4).Value = x.Item4; ws.Cell(rr, 5).Value = "1.8Kg x 6"; ws.Cell(rr, 6).Value = new DateTime(2026, 11, 5); ws.Cell(rr, 7).Value = "PN" + rr; ws.Cell(rr, 8).Value = 99; ws.Cell(rr, 9).Value = 99; ws.Cell(rr, 10).Value = x.Item5; ws.Cell(rr, 11).Value = x.Item6; rr++; }
+            wbk.SaveAs(fp);
+        }
+        gs.Commit(gs.Preview(fp)); gs.Load();
+    }
+    var adBefore = gs.D.GroupRows("ad").Count;
+    gs.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Lô ADX là HLSO, không phải Ấn Độ", Target = "5", Conds = { new() { ColLabel = "Số lô", Op = "startswith", Value = "ADX" } } });
+    gs.Load();
+    var adAfter = gs.D.GroupRows("ad").Count;
+    Check(gs.D.Rules.Count == 1 && gs.D.GroupRows("5").Any(r => r.SoLo.StartsWith("ADX")) && !gs.D.GroupRows("ad").Any(r => r.SoLo.StartsWith("ADX")), $"Kho gửi: quy tắc lô ADX → HLSO (Ấn Độ {adBefore} → {adAfter})");
+    main.Navigate("audit"); main.Navigate("m2"); W(900);
+    var gt = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    Check((gt.Items[4] as TabItem)?.Header?.ToString() == "Điều kiện lọc", "Kho gửi: tab thứ 5 = Điều kiện lọc");
+    gt.SelectedIndex = 4; W(400);
+    var dk2 = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DieuKienLocPanel>().First(x => x.IsEffectivelyVisible);
+    dk2.Select("5"); W(700);
+    Snap(main, "406c-kho-gui-dieu-kien-loc");
+    s.Lan.Dispose(); Console.WriteLine("Xong (dkpl406): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.403: Gia công rút gọn (4 tab Tồn kho · Xuất nguyên liệu · Nhật ký xuất · Định mức; số liệu từ Tồn kho An An): SHOTS_ONLY=giacong403 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong403")

@@ -216,10 +216,51 @@ public sealed class AnAnData
     private Dictionary<string, double>? _tpcTotals;
 
     /// <summary>Gọi sau mọi thay đổi dữ liệu / điều kiện / chuyển dòng / đặc tính.</summary>
-    public void Invalidate() { _filterCols = null; _base.Clear(); _sizeStats = null; _tpcTotals = null; ClearMemo(); }
+    public void Invalidate() { _filterCols = null; _base.Clear(); _rulesRes = null; _sizeStats = null; _tpcTotals = null; ClearMemo(); }
 
-    /// <summary>Danh sách chỉ số dòng thuộc 1 bảng (filterModuleBaseRows — đúng thứ tự app cũ: dòng chuyển tay vào nằm cuối).</summary>
-    public List<int> BaseRows(string id)
+    /// <summary>1.406: quy tắc phân bổ người dùng tự lập (sheet QuyTacPhanBo) — áp SAU điều kiện mặc định, xem <see cref="QuyTacPhanBo"/>.</summary>
+    public List<QuyTac> Rules = new();
+    private QuyTacPhanBo.Result? _rulesRes;
+    public bool HasActiveRules => Rules.Any(r => r.On);
+
+    public void SetRules(List<QuyTac> rules) { Rules = rules; Invalidate(); }
+
+    /// <summary>Danh sách chỉ số dòng thuộc 1 bảng: điều kiện mặc định + chuyển tay, rồi quy tắc phân bổ người dùng (nếu có).</summary>
+    public List<int> BaseRows(string id) => HasActiveRules ? RulesResult().Sets.GetValueOrDefault(id) ?? new() : DefaultRows(id);
+
+    /// <summary>Kết quả áp quy tắc phân bổ (nhớ tới khi dữ liệu / điều kiện đổi).</summary>
+    public QuyTacPhanBo.Result RulesResult()
+    {
+        lock (_base) { if (_rulesRes is { } c) return c; }
+        var def = FilterOrder.ToDictionary(g => g, DefaultRows);
+        var locked = ManualAssign.Keys.Where(i => i >= 0 && i < Rows.Count).ToHashSet();
+        var r = QuyTacPhanBo.Apply(FilterOrder, "tptam", def, Rows.Count, locked, Rules, CompileCond);
+        lock (_base) _rulesRes = r;
+        return r;
+    }
+
+    /// <summary>Hàm thử 1 điều kiện trên 1 dòng (null = không thấy cột trong file).</summary>
+    public Func<int, bool>? CompileCond(PhanLoaiM1.CustomFilter cf)
+    {
+        var ci = Col(cf.ColLabel); if (ci == -1) return null;
+        return i => PhanLoaiM1.TestCustom(C(Rows[i], ci), cf);
+    }
+
+    /// <summary>Thử 1 quy tắc (chưa lưu) trên dữ liệu hiện có: số dòng khớp + theo mặc định đang ở bảng nào. null = có cột không thấy trong file.</summary>
+    public (List<int> Rows, List<(string Group, int Count)> From)? Preview(QuyTac r)
+    {
+        var ps = new List<Func<int, bool>>();
+        foreach (var c in r.Conds) { var p = CompileCond(c); if (p is null) return null; ps.Add(p); }
+        if (ps.Count == 0) return (new(), new());
+        var cur = new Dictionary<int, string>();
+        foreach (var g in Enumerable.Reverse(FilterOrder)) foreach (var i in DefaultRows(g)) cur[i] = g;   // nhóm THEO MẶC ĐỊNH (dòng nằm 2 bảng → lấy bảng đứng trước)
+        var rows = Enumerable.Range(0, Rows.Count).Where(i => !ManualAssign.ContainsKey(i) && (r.Any ? ps.Any(p => p(i)) : ps.All(p => p(i)))).ToList();
+        var from = rows.GroupBy(i => cur.GetValueOrDefault(i, "")).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ToList();
+        return (rows, from);
+    }
+
+    /// <summary>Dòng của 1 bảng chỉ theo điều kiện mặc định + điều kiện tự thêm + chuyển tay (filterModuleBaseRows — đúng thứ tự app cũ: dòng chuyển tay vào nằm cuối).</summary>
+    public List<int> DefaultRows(string id)
     {
         if (_base.TryGetValue(id, out var cached)) return cached;
         var cfg = Cfgs[id];
@@ -322,9 +363,24 @@ public sealed class AnAnData
         }
         var outN = b.Count(i => ManualAssign.TryGetValue(i, out var g) && g != id);
         var inN = ManualAssign.Count(kv => kv.Value == id && kv.Key < Rows.Count && !b.Contains(kv.Key));
-        res.Add(($"Chuyển thủ công: {outN} dòng chuyển đi, {inN} dòng chuyển vào", BaseRows(id).Count, outN - inN));
+        var left = DefaultRows(id).Count;
+        res.Add(($"Chuyển thủ công: {outN} dòng chuyển đi, {inN} dòng chuyển vào", left, outN - inN));
+        if (HasActiveRules)
+        {
+            var rr = RulesResult();
+            foreach (var r in Rules.Where(x => x.On))
+            {
+                if (!rr.Stats.TryGetValue(r.Id, out var st)) continue;
+                var (vin, vout) = st.ByGroup.GetValueOrDefault(id);
+                if (!st.Missing && vin == 0 && vout == 0 && r.Target != id) continue;
+                left += vin - vout;
+                res.Add(((st.Missing ? "Thiếu cột — bỏ qua quy tắc: " : "Quy tắc: ") + RuleLabel(r) + (vin > 0 ? $" (+{vin} dòng vào)" : ""), left, vout - vin));
+            }
+        }
         return res;
     }
+
+    public static string RuleLabel(QuyTac r) => (r.Ten.Length > 0 ? "«" + r.Ten + "» " : "") + QuyTacPhanBo.Desc(r, LabelOf);
 
     public static readonly (string Op, string Label)[] CustomOps =
     {

@@ -48,6 +48,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
                 new TabItem { Header = "Load Data", Content = BuildLoad() },
                 new TabItem { Header = "Báo Cáo", Content = BuildBc() },   // 1.69: Báo Cáo ngay sau Load Data
                 new TabItem { Header = "Phân Loại", Content = BuildPl() },
+                new TabItem { Header = "Điều kiện lọc", Content = BuildDk() },   // 1.406: tab riêng (trước là ô gập ở đáy Phân Loại)
                 new TabItem { Header = "Theo Dõi Tồn", Content = BuildTd() },
                 new TabItem { Header = "Đặc Tính", Content = BuildDt() },
                 new TabItem { Header = "Tổng Hợp", Content = BuildTh() },
@@ -160,9 +161,10 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
                 case 0: RenderLoad(); break;
                 case 1: RenderBc(); break;
                 case 2: RenderPl(); break;
-                case 3: RenderTd(); break;
-                case 4: RenderDt(); break;
-                case 5: RenderTh(); break;
+                case 3: _dk.Render(); break;
+                case 4: RenderTd(); break;
+                case 5: RenderDt(); break;
+                case 6: RenderTh(); break;
             }
         }
         finally { _loading = false; }
@@ -422,7 +424,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private readonly GridModel _plm = new() { ReadOnly = true };
     private SheetGrid _plg = null!;
     private List<int> _plRows = new();
-    private readonly StackPanel _plRules = new() { Spacing = 6 };
+    private readonly TextBlock _plRuleHint = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private string PlId => AnAnData.FilterModules[Math.Max(0, _plMod.SelectedIndex)].Id;
 
     private Control BuildPl()
@@ -447,7 +449,9 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             }));
         }
         var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(_plStats);
-        var exp = new Expander { Header = "Điều kiện lọc của bảng này", Content = new ScrollViewer { Content = _plRules, MaxHeight = 320 }, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 0, 0) };
+        var exp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };   // 1.406: điều kiện lọc lên tab riêng
+        exp.Children.Add(Btn("Điều kiện lọc của bảng này ›", () => { var id = PlId; _tabs.SelectedIndex = 3; _dk.Select(id); }, tip: "Mở tab Điều kiện lọc: điều kiện mặc định (khóa) + quy tắc phân bổ tự lập"));
+        exp.Children.Add(_plRuleHint);
         var p = new DockPanel();
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(exp, Dock.Bottom);
         p.Children.Add(head); p.Children.Add(exp); p.Children.Add(new DetailPane(Framed(_plg), _plg, "Chi tiết dòng"));
@@ -486,7 +490,8 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _plThBox.IsVisible = PlId == "tpc";
         _plTh.Text = JsText.JsStr(D.TpcThreshold);
         RenderPlGrid();
-        RenderRules();
+        var nr = D.Rules.Count(r => r.On);
+        _plRuleHint.Text = nr > 0 ? $"Đang áp {nr} quy tắc phân bổ tự lập." : "";
     }
 
     private void RenderPlGrid()
@@ -519,87 +524,55 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             + (D.ManualAssign.Count > 0 ? " · nền xanh = dòng chuyển tay" : "") + (id == "tpc" ? " · nền vàng = Sắp hết, cam = Hết hàng" : "");
     }
 
-    private readonly ComboBox _cfCol = new() { MinWidth = 140 };
-    private readonly ComboBox _cfOp = new() { MinWidth = 170 };
-    private readonly TextBox _cfVal = new() { Width = 200, Watermark = "giá trị (danh sách: cách nhau bằng ;)" };
-    private readonly TextBox _cfFrom = new() { Width = 50, Watermark = "từ" };
-    private readonly TextBox _cfTo = new() { Width = 50, Watermark = "đến" };
+    // =====================================================================================
+    // 1.406: Điều kiện lọc (tab riêng) — mặc định khóa + quy tắc phân bổ tự lập
+    // =====================================================================================
 
-    private void RenderRules()
+    private DieuKienLocPanel _dk = null!;
+
+    private Control BuildDk()
     {
-        var id = PlId;
-        _plRules.Children.Clear();
-        if (AnAnData.RuleText.TryGetValue(id, out var rules)) foreach (var r in rules) _plRules.Children.Add(Muted("• " + r));
-        if (D.HasData)
+        var a = new DieuKienLocPanel.Adapter
         {
-            var fm = new GridModel { ReadOnly = true };
-            var fcols = new[] { new GridColumn("s", "Bước lọc", 420), new GridColumn("l", "Còn lại", 80, "number"), new GridColumn("r", "Bị loại", 80, "number") };
-            void Fill(List<(string Step, int Left, int Removed)> fl) => fm.Load(fcols, fl.Select(f => new[] { f.Step, N(f.Left), N(f.Removed) }));
-            // 1.300: đếm từng bước lọc trên 50k dòng mất ~1,5 s → tính nền, có rồi thì dùng lại (nhớ tới khi dữ liệu / điều kiện đổi).
-            if (D.FunnelCached(id) is { } done) Fill(done);
-            else
-            {
-                fm.Load(fcols, new[] { new[] { "Đang đếm số dòng từng bước lọc…", "", "" } });
-                var d = D;
-                _ = Task.Run(() => d.Funnel(id)).ContinueWith(t =>
-                {
-                    if (t.IsCompletedSuccessfully && ReferenceEquals(d, D) && PlId == id) Fill(t.Result);
-                }, TaskScheduler.FromCurrentSynchronizationContext());
-            }
-            _plRules.Children.Add(Framed(new SheetGrid(fm) { SpareRows = 0, Height = 150 }));
-        }
+            Module = "Tồn kho An An", Rest = "tptam", CanEdit = Svc.CanEditRules,
+            Groups = AnAnData.FilterModules.Select(m => (m.Id, m.Label)).ToList(),
+            Count = id => D.HasData ? D.BaseRows(id).Count : 0,
+            Steps = id => D.HasData ? D.Funnel(id).Select(f => new DieuKienLocPanel.Step(StepKind(f.Step), f.Step, f.Left, f.Removed, f.Step.StartsWith("Thiếu cột"))).ToList()
+                                    : (AnAnData.RuleText.GetValueOrDefault(id) ?? Array.Empty<string>()).Select(t => new DieuKienLocPanel.Step("def", t + " (chưa có dữ liệu)", 0, 0, false)).ToList(),
+            Rules = () => D.Rules,
+            Stats = () => D.HasData && D.HasActiveRules ? D.RulesResult() : null,
+            Columns = () => D.Headers.Count > 0 ? D.Headers.Where(h => h.Trim().Length > 0).ToList() : AnAnData.FilterColumns.ToList(),
+            Values = col => { var ci = D.Col(col); return ci < 0 ? new() : D.Distinct(ci).Take(800).ToList(); },
+            Preview = r => D.HasData ? D.Preview(r) : (new List<int>(), new List<(string, int)>()),
+            Save = r => Act(() => Svc.SaveRule(r), "Đã lưu quy tắc phân bổ"),
+            Remove = id => Act(() => Svc.RemoveRule(id), "Đã xóa quy tắc"),
+            Toggle = (id, on) => Act(() => Svc.ToggleRule(id, on), on ? "Đã bật quy tắc" : "Đã tắt quy tắc"),
+            Move = (id, d) => Act(() => Svc.MoveRule(id, d), "Đã đổi thứ tự quy tắc"),
+            Extra = LegacyCustom,
+        };
+        return _dk = new DieuKienLocPanel(a);
+    }
+
+    private static string StepKind(string s) =>
+        s.StartsWith("Tự thêm: ") || s.StartsWith("Thiếu cột — bỏ qua: ") ? "custom" : s.StartsWith("Chuyển thủ công") ? "manual"
+        : s.StartsWith("Quy tắc: ") || s.StartsWith("Thiếu cột — bỏ qua quy tắc") ? "rule" : "def";
+
+    /// <summary>Điều kiện tự thêm cũ (sheet DieuKienTuThem — chỉ giữ dòng khớp): vẫn áp + xóa được; thêm mới dùng quy tắc «Loại khỏi nhóm».</summary>
+    private Control? LegacyCustom(string id)
+    {
         var custom = D.Custom.GetValueOrDefault(id) ?? new();
-        _plRules.Children.Add(Label($"Điều kiện tự thêm ({custom.Count})", bold: true));
+        if (custom.Count == 0) return null;
+        var p = new StackPanel { Spacing = 4 };
+        p.Children.Add(Label($"Điều kiện tự thêm (bản cũ, chỉ giữ dòng khớp) · {custom.Count}", bold: true));
         for (var k = 0; k < custom.Count; k++)
         {
             var idx = k;
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            row.Children.Add(Label(AnAnData.CustomDesc(custom[k])));
+            row.Children.Add(Label("• " + AnAnData.CustomDesc(custom[k])));
             if (_edit) row.Children.Add(Btn("Xóa", async () => await Act(() => Svc.RemoveCustomFilter(id, idx), "Đã xóa điều kiện"), danger: true));
-            _plRules.Children.Add(row);
+            p.Children.Add(row);
         }
-        if (!_edit) return;
-        if (_cfOp.ItemsSource is null)
-        {
-            _cfOp.ItemsSource = AnAnData.CustomOps.Select(o => o.Label).ToList(); _cfOp.SelectedIndex = 0;
-            _cfOp.SelectionChanged += (_, _) => { var op = AnAnData.CustomOps[Math.Max(0, _cfOp.SelectedIndex)].Op; _cfFrom.IsVisible = _cfTo.IsVisible = op is "pos_in" or "pos_notin"; _cfVal.IsVisible = op is not ("empty" or "notempty"); };
-            _cfFrom.IsVisible = _cfTo.IsVisible = false;
-        }
-        _cfCol.ItemsSource = D.Headers.Count > 0 ? D.Headers.ToList() : AnAnData.FilterColumns.ToList();
-        if (_cfCol.SelectedIndex < 0) _cfCol.SelectedIndex = 0;
-        _plRules.Children.Add(CfBar());
-    }
-
-    // Thanh "Thêm:" dựng MỘT lần rồi dùng lại. Trước 1.65 mỗi lần vẽ lại tạo WrapPanel mới và thêm lại các ô _cfCol / _cfOp… vốn vẫn
-    // nằm trong WrapPanel cũ (Clear() của _plRules chỉ gỡ WrapPanel cũ khỏi _plRules, không gỡ các ô khỏi nó) → InvalidOperationException
-    // "ComboBox already has a visual parent WrapPanel" khi đổi bảng lọc / thêm / xóa điều kiện (báo cáo Trợ lý 24/11).
-    private WrapPanel? _cfBar;
-    internal WrapPanel CfBar()
-    {
-        if (_cfBar is not null) return _cfBar;
-        _cfBar = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
-        _cfBar.Children.Add(Label("Thêm:")); _cfBar.Children.Add(_cfCol); _cfBar.Children.Add(_cfOp); _cfBar.Children.Add(_cfVal); _cfBar.Children.Add(_cfFrom); _cfBar.Children.Add(_cfTo);
-        _cfBar.Children.Add(Btn("＋ Thêm điều kiện", async () => await AddCf(PlId), primary: true));
-        return _cfBar;
-    }
-
-    private async Task AddCf(string id)
-    {
-        var op = AnAnData.CustomOps[Math.Max(0, _cfOp.SelectedIndex)].Op;
-        var col = _cfCol.SelectedItem as string ?? "";
-        var val = (_cfVal.Text ?? "").Trim();
-        if (col.Length == 0) { await Ui.Message(this, "Chọn cột cần lọc"); return; }
-        if (op is not ("empty" or "notempty") && val.Length == 0) { await Ui.Message(this, "Nhập giá trị cần so khớp"); return; }
-        if (op is "gt" or "lt" or "gte" or "lte" && double.IsNaN(JsText.LooseNum(val))) { await Ui.Message(this, "Giá trị so sánh phải là số"); return; }
-        var cf = new JsonObject { ["id"] = AnAnService.NewCfId(), ["colLabel"] = col, ["op"] = op, ["value"] = val };
-        if (op is "pos_in" or "pos_notin")
-        {
-            if (!int.TryParse(_cfFrom.Text, out var f) || !int.TryParse(_cfTo.Text, out var t) || f < 1 || t < f) { await Ui.Message(this, "Vị trí ký tự không hợp lệ (từ ≥ 1, đến ≥ từ)"); return; }
-            if (AnAnData.CfList(val).Count == 0) { await Ui.Message(this, "Nhập ít nhất 1 giá trị"); return; }
-            cf["from"] = f; cf["to"] = t;
-        }
-        if (op is "in" or "notin" && AnAnData.CfList(val).Count == 0) { await Ui.Message(this, "Nhập ít nhất 1 giá trị"); return; }
-        if (await Act(() => Svc.AddCustomFilter(id, cf), "Đã thêm điều kiện")) _cfVal.Text = "";
+        return p;
     }
 
     // =====================================================================================

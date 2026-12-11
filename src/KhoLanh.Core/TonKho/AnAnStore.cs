@@ -87,6 +87,7 @@ public static class AnAnStore
             if (mi >= 0) foreach (var r in d.Rows) if (System.Text.RegularExpressions.Regex.IsMatch(r[mi], @"^\s*TPC-", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) r[mi] = System.Text.RegularExpressions.Regex.Replace(r[mi], @"^\s*TPC-", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
         LoadCustom(src, d);
+        d.Rules = QuyTacPhanBo.Parse(ReadJsonCell(src, QuyTacPhanBo.Sheet));   // 1.406
         LoadDacTinh(src, d);
         LoadNgss(src, d);
         d.Invalidate();

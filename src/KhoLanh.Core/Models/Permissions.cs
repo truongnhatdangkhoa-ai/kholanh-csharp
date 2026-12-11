@@ -18,6 +18,8 @@ public static class Perm
         new("m6", "Nhập kiểm kê (Kiểm kê › Nhập kiểm kê)", "Nhập liệu", new[] { View, Export, Edit }, "Sửa = tạo / sửa / xóa trang kiểm kê, lưu mẫu (cần thêm quyền Kiểm kê để mở)"),
         new("m1", "Tồn kho An An", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = nạp file, Đặc tính, chuyển mã"),
         new("m2", "Tồn kho gửi", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = nạp file, phiếu xuất, Đặc tính"),
+        // 1.406: quy tắc phân bổ người dùng tự lập ở tab «Điều kiện lọc» của Tồn kho An An + Tồn kho gửi. Mặc định chỉ Quản trị sửa.
+        new("dkpl", "Điều kiện phân loại (Tồn kho An An, Tồn kho gửi)", "Tồn kho gốc", new[] { View, Edit }, "Sửa = thêm / sửa / bật tắt / xóa / đổi thứ tự quy tắc phân bổ ở tab Điều kiện lọc; điều kiện mặc định của phần mềm luôn khóa"),
         new("m7", "Tồn vị trí", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = nạp file, lập / sửa / xóa phiếu xuất"),
         new("m1vtb", "Vị Trí Bột", "Tồn kho gốc", new[] { View, Edit }, "Xem tồn bột / sốt theo vị trí (đẩy từ NXT Bột/Sốt); Sửa = lập / hủy trừ / trừ lại / xóa phiếu xuất"),
         new("m3sk", "NXT Bột/Sốt (Sổ kho)", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = lập phiếu nhập / xuất / chuyển, chốt tồn, kiểm kê, định mức, nạp Excel, hoàn tác"),
@@ -55,7 +57,7 @@ public static class Perm
     /// Mục quyền thêm sau: tài khoản đã chỉnh quyền riêng từ trước (chưa có mục này trong bảng quyền) vẫn được mức này, để nâng cấp app
     /// không tự tắt Trang Tổng quan / không chặn máy ở nhà. Quản trị đổi lại được bất cứ lúc nào.
     /// </summary>
-    public static readonly Dictionary<string, string> MissingDefault = new() { ["lx"] = View, ["m1vtb"] = View, ["m21"] = Edit, ["m22"] = Edit, ["m3dm"] = View, ["m19"] = Edit, ["m25gc"] = View };
+    public static readonly Dictionary<string, string> MissingDefault = new() { ["lx"] = View, ["m1vtb"] = View, ["m21"] = Edit, ["m22"] = Edit, ["m3dm"] = View, ["m19"] = Edit, ["m25gc"] = View, ["dkpl"] = View };
 
     public static int Rank(string? level) => level switch { View => 1, Export => 2, Edit => 3, _ => 0 };
 
@@ -73,6 +75,7 @@ public static class Perm
         foreach (var i in Items) d[i.Key] = i.Levels[^1];
         d["khoiphuc"] = None;     // 1.114: khôi phục chỉ khi Quản trị tích riêng (Quản trị luôn có)
         d["hengio"] = None;       // 1.139: tắt máy là việc nguy hiểm với máy chủ LAN — chỉ Quản trị (hoặc tích riêng)
+        d["dkpl"] = View;         // 1.406: đổi cách phân loại ảnh hưởng mọi báo cáo — chỉ Quản trị (hoặc tích riêng)
         d["taikhoan"] = None;     // 1.110: tạo / sửa tài khoản chỉ khi Quản trị tích riêng (Quản trị luôn có)
         if (role == Roles.Staff)
         {

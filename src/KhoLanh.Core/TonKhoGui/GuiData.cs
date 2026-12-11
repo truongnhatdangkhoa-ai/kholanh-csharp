@@ -220,8 +220,49 @@ public sealed class GuiData
     };
     public static Group GroupOf(string id) => Groups.First(g => g.Id == id);
 
-    /// <summary>Dòng của 1 nhóm sau điều kiện tự thêm.</summary>
-    public List<GuiRow> GroupRows(string id) => ApplyCustom(Rows.Where(GroupOf(id).Test).ToList(), id);
+    /// <summary>Dòng của 1 nhóm theo điều kiện mặc định + điều kiện tự thêm (chưa áp quy tắc phân bổ).</summary>
+    public List<GuiRow> DefaultGroupRows(string id) => ApplyCustom(Rows.Where(GroupOf(id).Test).ToList(), id);
+
+    /// <summary>Dòng của 1 nhóm sau điều kiện tự thêm và quy tắc phân bổ người dùng (1.406).</summary>
+    public List<GuiRow> GroupRows(string id) => Rules.Any(r => r.On) ? RulesResult().Sets[id].Select(i => Rows[i]).ToList() : DefaultGroupRows(id);
+
+    // ------------------------------------------------------------------ 1.406: quy tắc phân bổ người dùng tự lập
+    public List<QuyTac> Rules = new();
+    public static readonly string[] GroupOrder = Groups.Select(g => g.Id).ToArray();
+    public const string RestGroup = "5";
+
+    /// <summary>Áp quy tắc (tính mới mỗi lần — dữ liệu Kho gửi nhỏ, dòng có thể bị phiếu xuất sửa tại chỗ).</summary>
+    public QuyTacPhanBo.Result RulesResult()
+    {
+        var idx = new Dictionary<GuiRow, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < Rows.Count; i++) idx[Rows[i]] = i;
+        var def = GroupOrder.ToDictionary(g => g, g => DefaultGroupRows(g).Select(r => idx[r]).ToList());
+        return QuyTacPhanBo.Apply(GroupOrder, RestGroup, def, Rows.Count, new HashSet<int>(), Rules, CompileCond);
+    }
+
+    public Func<int, bool>? CompileCond(KhoLanh.Core.KiemKe.PhanLoaiM1.CustomFilter c)
+    {
+        var col = TargetCols.FirstOrDefault(x => x.Label == c.ColLabel); if (col.Key is null) return null;
+        var cf = new CustomFilter { ColLabel = c.ColLabel, Op = c.Op, Value = c.Value, From = c.From, To = c.To };
+        var key = col.Key;
+        return i => TestCustom(Get(Rows[i], key), cf);
+    }
+
+    /// <summary>Thử 1 quy tắc chưa lưu: dòng khớp + đang ở nhóm nào. null = có cột không có.</summary>
+    public (List<int> Rows, List<(string Group, int Count)> From)? Preview(QuyTac r)
+    {
+        var ps = new List<Func<int, bool>>();
+        foreach (var c in r.Conds) { var p = CompileCond(c); if (p is null) return null; ps.Add(p); }
+        if (ps.Count == 0) return (new(), new());
+        var idx = new Dictionary<GuiRow, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < Rows.Count; i++) idx[Rows[i]] = i;
+        var cur = new Dictionary<int, string>();
+        foreach (var g in Enumerable.Reverse(GroupOrder)) foreach (var row in DefaultGroupRows(g)) if (idx.TryGetValue(row, out var i)) cur[i] = g;   // nhóm theo mặc định
+        var rows = Enumerable.Range(0, Rows.Count).Where(i => r.Any ? ps.Any(p => p(i)) : ps.All(p => p(i))).ToList();
+        return (rows, rows.GroupBy(i => cur.GetValueOrDefault(i, "")).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ToList());
+    }
+    public static string LabelOf(string id) => Groups.FirstOrDefault(g => g.Id == id)?.Label ?? (id.Length == 0 ? "Không nhóm nào" : id);
+    public static string RuleLabel(QuyTac r) => (r.Ten.Length > 0 ? "«" + r.Ten + "» " : "") + QuyTacPhanBo.Desc(r, LabelOf);
     /// <summary>Dòng hiển thị: DacTinh đã suy ra từ Tên hàng.</summary>
     public string DacTinhOf(GuiRow r) => DeriveDacTinh(r.TenHang, r.SoLo);
 
@@ -312,6 +353,19 @@ public sealed class GuiData
             var col = TargetCols.FirstOrDefault(c => c.Label == cf.ColLabel);
             if (col.Key is not null) rows = rows.Where(r => TestCustom(Get(r, col.Key), cf)).ToList();
             steps.Add(new("custom", CustomDesc(cf), rows.Count, prev - rows.Count, cf.ColLabel, col.Key is null)); prev = rows.Count;
+        }
+        if (Rules.Any(r => r.On))
+        {
+            var rr = RulesResult(); var left = rows.Count;
+            foreach (var r in Rules.Where(x => x.On))
+            {
+                if (!rr.Stats.TryGetValue(r.Id, out var st)) continue;
+                var (vin, vout) = st.ByGroup.GetValueOrDefault(tab);
+                if (!st.Missing && vin == 0 && vout == 0 && r.Target != tab) continue;
+                left += vin - vout;
+                steps.Add(new("rule", RuleLabel(r) + (vin > 0 ? $" (+{vin} dòng vào)" : ""), left, vout - vin, string.Join(", ", r.Conds.Select(c => c.ColLabel).Distinct()), st.Missing));
+            }
+            rows = GroupRows(tab);
         }
         return new Funnel(Rows.Count, steps, rows.Count, rows);
     }

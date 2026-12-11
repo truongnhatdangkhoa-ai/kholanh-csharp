@@ -1,0 +1,295 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using KhoLanh.App.Controls;
+using KhoLanh.Core.Grid;
+using KhoLanh.Core.KiemKe;
+using KhoLanh.Core.TonKho;
+
+namespace KhoLanh.App.Views;
+
+/// <summary>
+/// 1.406: tab «Điều kiện lọc» dùng chung cho Tồn kho An An và Tồn kho gửi (mẫu «Mẫu điều kiện phân loại tồn kho» người dùng duyệt 11/12/2026).
+/// Trái: các nhóm phân loại + số dòng. Phải: các bước lọc (điều kiện MẶC ĐỊNH hiện nền xám «Khóa», không sửa được) và quy tắc phân bổ người dùng tự lập
+/// (Đưa vào nhóm / Loại khỏi nhóm — bật tắt, đổi thứ tự, sửa, xóa; hộp lập quy tắc có «Thử ngay»).
+/// </summary>
+public sealed class DieuKienLocPanel : DockPanel
+{
+    /// <summary>Bước lọc: Kind = "def" (mặc định, khóa) · "custom" (tự thêm cũ) · "manual" (chuyển tay) · "rule" (quy tắc người dùng).</summary>
+    public sealed record Step(string Kind, string Text, int Left, int Removed, bool Warn);
+
+    public sealed class Adapter
+    {
+        public string Module = "", Rest = "";
+        public List<(string Id, string Label)> Groups = new();
+        public Func<string, int> Count = _ => 0;
+        public Func<string, List<Step>> Steps = _ => new();
+        public Func<List<QuyTac>> Rules = () => new();
+        public Func<QuyTacPhanBo.Result?> Stats = () => null;
+        public Func<List<string>> Columns = () => new();
+        public Func<string, List<string>> Values = _ => new();
+        public Func<QuyTac, (List<int> Rows, List<(string Group, int Count)> From)?> Preview = _ => null;
+        public bool CanEdit;
+        public Func<QuyTac, Task<bool>> Save = _ => Task.FromResult(false);
+        public Func<string, Task<bool>> Remove = _ => Task.FromResult(false);
+        public Func<string, bool, Task<bool>> Toggle = (_, _) => Task.FromResult(false);
+        public Func<string, int, Task<bool>> Move = (_, _) => Task.FromResult(false);
+        /// <summary>Phần thêm dưới bảng bước lọc (An An: điều kiện tự thêm cũ).</summary>
+        public Func<string, Control?>? Extra;
+        public string LabelOf(string id) => id.Length == 0 ? "Không nhóm nào" : Groups.FirstOrDefault(g => g.Id == id).Label ?? id;
+    }
+
+    private static readonly IBrush Line = AppTheme.Brush("#D0D7E2"), LockBg = AppTheme.Brush("#E4E8EE"), RuleBg = AppTheme.Brush("#EEEBFC"), WarnBg = AppTheme.Brush("#FFF2D6");
+    private readonly Adapter _a;
+    private readonly ListBox _list = new() { Width = 250 };
+    private readonly StackPanel _main = new() { Spacing = 10, Margin = new Thickness(14, 4, 8, 12) };
+    private readonly GridModel _fm = new() { ReadOnly = true };
+    private readonly SheetGrid _fg;
+    private List<Step> _steps = new();
+    private bool _busy;
+
+    public DieuKienLocPanel(Adapter a)
+    {
+        _a = a;
+        _fg = new SheetGrid(_fm) { SpareRows = 0, Height = 190, ShowTotals = false, CellBackground = (r, _) => r < _steps.Count ? _steps[r].Warn ? WarnBg : _steps[r].Kind == "def" ? LockBg : _steps[r].Kind == "rule" ? RuleBg : null : null };
+        _list.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _list) && !_busy) RenderMain(); };
+        var left = new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(0, 4, 8, 0), Child = _list };
+        DockPanel.SetDock(left, Dock.Left);
+        Children.Add(left);
+        Children.Add(new ScrollViewer { Content = _main, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
+    }
+
+    public string Current => _list.SelectedIndex >= 0 && _list.SelectedIndex < _a.Groups.Count ? _a.Groups[_list.SelectedIndex].Id : _a.Groups.FirstOrDefault().Id ?? "";
+
+    public void Select(string id) { var k = _a.Groups.FindIndex(g => g.Id == id); if (k >= 0) { _busy = true; _list.SelectedIndex = k; _busy = false; } Render(); }
+
+    public void Render()
+    {
+        _busy = true;
+        try
+        {
+            var sel = Math.Max(0, _list.SelectedIndex);
+            var rules = _a.Rules();
+            _list.ItemsSource = _a.Groups.Select(g =>
+            {
+                var n = rules.Count(r => r.Target == g.Id);
+                var row = new DockPanel { Margin = new Thickness(2, 1) };
+                var cnt = new TextBlock { Text = Ui.Num(_a.Count(g.Id)), Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+                DockPanel.SetDock(cnt, Dock.Right); row.Children.Add(cnt);
+                var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                name.Children.Add(new TextBlock { Text = g.Label, VerticalAlignment = VerticalAlignment.Center });
+                if (n > 0) name.Children.Add(Pill(n.ToString(), "info"));
+                row.Children.Add(name);
+                return row;
+            }).ToList();
+            _list.SelectedIndex = Math.Min(sel, _a.Groups.Count - 1);
+        }
+        finally { _busy = false; }
+        RenderMain();
+    }
+
+    private static Border Pill(string text, string kind) => new() { Classes = { "pill", kind }, VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = text, FontSize = 11 } };
+    private static TextBlock T(string t, bool bold = false, double size = 12.5) => new() { Text = t, FontSize = size, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+    private static TextBlock Muted(string t, bool keep = false) => new() { Text = t, Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Tag = keep ? "keep" : null };   // keep: HintTrim không ẩn
+    private static Button Btn(string text, Func<Task> click, string? cls = null, string? tip = null)
+    {
+        var b = new Button { Content = text, Padding = new Thickness(10, 3), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+        if (cls is not null) b.Classes.Add(cls);
+        if (tip is not null) ToolTip.SetTip(b, tip);
+        b.Click += async (_, _) => await click();
+        return b;
+    }
+
+    private void RenderMain()
+    {
+        var id = Current; if (id.Length == 0) return;
+        _main.Children.Clear();
+        var head = new DockPanel();
+        var total = T($"{_a.LabelOf(id)}: {Ui.Num(_a.Count(id))} dòng"); total.Classes.Add("muted"); DockPanel.SetDock(total, Dock.Right); head.Children.Add(total);
+        var h1 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        h1.Children.Add(T("Các bước lọc", true, 13.5)); h1.Children.Add(Pill("Nền xám = điều kiện mặc định · khóa", "accent"));
+        head.Children.Add(h1);
+        _main.Children.Add(head);
+        var cols = new[] { new GridColumn("k", "Loại", 120), new GridColumn("s", "Bước lọc", 520), new GridColumn("l", "Còn lại", 85, "number"), new GridColumn("r", "Bị loại / vào", 95) };
+        void Fill(List<Step> st)
+        {
+            _steps = st;
+            _fm.Load(cols, st.Select(s => new[] { s.Kind switch { "def" => "🔒 Mặc định", "custom" => "Tự thêm (cũ)", "manual" => "Chuyển tay", _ => "Quy tắc" }, s.Text + (s.Warn && !s.Text.Contains("bỏ qua") ? "  ⚠ không thấy cột — bỏ qua" : ""), Ui.Num(s.Left), s.Removed < 0 ? "+" + Ui.Num(-s.Removed) : Ui.Num(s.Removed) }));
+            _fg.Refresh();
+        }
+        _steps = new(); _fm.Load(cols, new[] { new[] { "", "Đang đếm số dòng từng bước lọc…", "", "" } }); _fg.Refresh();
+        var a = _a;
+        _ = Task.Run(() => a.Steps(id)).ContinueWith(t => { if (t.IsCompletedSuccessfully && Current == id) Fill(t.Result); }, TaskScheduler.FromCurrentSynchronizationContext());
+        if (_fg.Parent is Panel op) op.Children.Remove(_fg);
+        if (_fg.Parent is Border ob) ob.Child = null;
+        _main.Children.Add(new Border { BorderBrush = Line, BorderThickness = new Thickness(1), Child = _fg });
+        _main.Children.Add(Muted("Điều kiện mặc định là điều kiện gốc của phần mềm, không sửa được. Muốn đổi cách phân loại thì lập quy tắc bên dưới — tắt hoặc xóa quy tắc là dòng về như mặc định."));
+        if (_a.Extra?.Invoke(id) is { } extra) _main.Children.Add(extra);
+
+        var rules = _a.Rules(); var mine = rules.Where(r => r.Target == id).ToList(); var stats = mine.Count > 0 ? _a.Stats() : null;
+        var h2 = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+        if (_a.CanEdit) { var add = Btn("＋ Quy tắc mới", async () => await Edit(null, id), "primary"); DockPanel.SetDock(add, Dock.Right); h2.Children.Add(add); }
+        var t2 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        t2.Children.Add(T("Quy tắc của người dùng", true, 13.5)); t2.Children.Add(Pill(mine.Count.ToString(), "info"));
+        h2.Children.Add(t2);
+        _main.Children.Add(h2);
+        if (mine.Count == 0) _main.Children.Add(Muted($"Chưa có quy tắc cho {_a.LabelOf(id)}. Phân loại đang theo đúng điều kiện mặc định ở trên." + (_a.CanEdit ? "" : " (Tài khoản này chỉ xem — cần quyền «Điều kiện phân loại» mức Sửa để lập quy tắc.)"), true));
+        foreach (var r in mine) _main.Children.Add(Card(r, rules, stats));
+        var note = new Border { Classes = { "pill", "warn" }, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), HorizontalAlignment = HorizontalAlignment.Stretch,
+            Child = T($"Thứ tự ưu tiên: dòng chuyển tay → quy tắc «Đưa vào nhóm» (số nhỏ xét trước, quy tắc đầu tiên khớp quyết định) → điều kiện mặc định → quy tắc «Loại khỏi nhóm» (dòng bị loại không còn nhóm nào thì về {_a.LabelOf(_a.Rest)}). Áp cho mọi nơi dùng phân loại: Phân Loại, Báo Cáo, phiếu xuất, điện thoại…", false, 12) };
+        _main.Children.Add(note);
+    }
+
+    private Control Card(QuyTac r, List<QuyTac> all, QuyTacPhanBo.Result? stats)
+    {
+        var no = all.IndexOf(r) + 1;
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Opacity = r.On ? 1 : 0.55 };
+        var ord = new StackPanel { Spacing = 2, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+        if (_a.CanEdit) ord.Children.Add(Btn("▲", async () => await _a.Move(r.Id, -1), "ghost", "Ưu tiên lên (xét trước)"));
+        ord.Children.Add(new Border { Background = AppTheme.Accent, CornerRadius = new CornerRadius(5), Width = 26, Height = 24, HorizontalAlignment = HorizontalAlignment.Center,
+            Child = new TextBlock { Text = no.ToString(), Foreground = Brushes.White, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+        if (_a.CanEdit) ord.Children.Add(Btn("▼", async () => await _a.Move(r.Id, 1), "ghost", "Ưu tiên xuống"));
+        g.Children.Add(ord);
+        var mid = new StackPanel { Spacing = 3 }; Grid.SetColumn(mid, 1);
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        title.Children.Add(T(r.Ten.Length > 0 ? r.Ten : "(không tên)", true, 13));
+        title.Children.Add(Pill(r.IsIn ? "Đưa vào nhóm" : "Loại khỏi nhóm", r.IsIn ? "ok" : "warn"));
+        if (!r.On) title.Children.Add(Pill("Đang tắt", "bad"));
+        mid.Children.Add(title);
+        mid.Children.Add(T(QuyTacPhanBo.Desc(r, _a.LabelOf), false, 12.5));
+        var info = new List<string>();
+        if (stats?.Stats.GetValueOrDefault(r.Id) is { } st)
+        {
+            if (st.Missing) info.Add("⚠ không thấy cột trong dữ liệu — quy tắc đang bị bỏ qua");
+            else if (r.IsIn)
+            {
+                var from = st.ByGroup.Where(kv => kv.Key != r.Target && kv.Value.Out > 0).Select(kv => $"{_a.LabelOf(kv.Key)} {Ui.Num(kv.Value.Out)}").ToList();
+                info.Add($"khớp {Ui.Num(st.Hits)} dòng" + (from.Count > 0 ? " · lấy từ " + string.Join(", ", from) : " · đã sẵn ở nhóm này"));
+            }
+            else info.Add($"loại {Ui.Num(st.Hits)} dòng");
+        }
+        else if (!r.On) info.Add("đang tắt — không ảnh hưởng phân loại");
+        if (r.By.Length > 0 || r.At.Length > 0) info.Add($"{r.By} · {r.At}".Trim(' ', '·'));
+        if (info.Count > 0) mid.Children.Add(Muted(string.Join(" · ", info), true));
+        g.Children.Add(mid);
+        if (_a.CanEdit)
+        {
+            var act = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10, 0, 0, 0) };
+            var sw = new ToggleSwitch { IsChecked = r.On, OnContent = "Bật", OffContent = "Tắt", VerticalAlignment = VerticalAlignment.Center };
+            sw.IsCheckedChanged += async (_, _) => { if (sw.IsChecked != r.On) await _a.Toggle(r.Id, sw.IsChecked == true); };
+            act.Children.Add(sw);
+            act.Children.Add(Btn("Sửa", async () => await Edit(r, r.Target)));
+            act.Children.Add(Btn("Xóa", async () => { if (await Ui.Confirm(this, $"Xóa quy tắc «{(r.Ten.Length > 0 ? r.Ten : QuyTacPhanBo.Desc(r, _a.LabelOf))}»? Dòng sẽ về phân loại như trước khi có quy tắc.", "Xóa quy tắc", "Xóa")) await _a.Remove(r.Id); }, "danger"));
+            Grid.SetColumn(act, 2); g.Children.Add(act);
+        }
+        return new Border { BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8), Child = g };
+    }
+
+    // =====================================================================================
+    // Hộp lập / sửa quy tắc
+    // =====================================================================================
+
+    private sealed class CondRow
+    {
+        public readonly ComboBox Col = new() { Width = 170 }, Op = new() { Width = 190 };
+        public readonly AutoCompleteBox Val = new() { Width = 260, FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 0, Watermark = "giá trị (nhiều giá trị: cách nhau bằng ;)" };
+        public readonly TextBox From = new() { Width = 46, Watermark = "từ" }, To = new() { Width = 46, Watermark = "đến" };
+        public readonly StackPanel Root = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+        public PhanLoaiM1.CustomFilter Read()
+        {
+            var op = AnAnData.CustomOps[Math.Max(0, Op.SelectedIndex)].Op;
+            return new PhanLoaiM1.CustomFilter { ColLabel = Col.SelectedItem as string ?? "", Op = op, Value = (Val.Text ?? "").Trim(), From = int.TryParse(From.Text, out var f) ? f : 0, To = int.TryParse(To.Text, out var t) ? t : 0 };
+        }
+    }
+
+    private async Task Edit(QuyTac? old, string target)
+    {
+        var cols = _a.Columns();
+        var r = old?.Clone() ?? new QuyTac { Target = target, Kind = "in" };
+        var name = new TextBox { Text = r.Ten, Watermark = "vd: Tôm Hàn Quốc vào Nhập Khẩu", Width = 420 };
+        var kIn = new RadioButton { Content = "Đưa vào nhóm", GroupName = "qtk", IsChecked = r.IsIn };
+        var kOut = new RadioButton { Content = "Loại khỏi nhóm", GroupName = "qtk", IsChecked = !r.IsIn };
+        var mAll = new RadioButton { Content = "Tất cả điều kiện", GroupName = "qtm", IsChecked = !r.Any };
+        var mAny = new RadioButton { Content = "Một trong các điều kiện", GroupName = "qtm", IsChecked = r.Any };
+        var tgt = new ComboBox { Width = 260, ItemsSource = _a.Groups.Select(x => x.Label).ToList(), SelectedIndex = Math.Max(0, _a.Groups.FindIndex(x => x.Id == r.Target)) };
+        var tgtLbl = T("Nhóm đích");
+        var rowsBox = new StackPanel { Spacing = 6 };
+        var conds = new List<CondRow>();
+        var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
+        var prevBox = new Border { Classes = { "pill", "ok" }, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), HorizontalAlignment = HorizontalAlignment.Stretch, Child = preview, IsVisible = false };
+
+        void AddRow(PhanLoaiM1.CustomFilter? c)
+        {
+            var cr = new CondRow();
+            cr.Col.ItemsSource = cols;
+            cr.Col.SelectedIndex = c is not null && cols.Contains(c.ColLabel) ? cols.IndexOf(c.ColLabel) : 0;
+            cr.Op.ItemsSource = AnAnData.CustomOps.Select(o => o.Label).ToList();
+            cr.Op.SelectedIndex = Math.Max(0, Array.FindIndex(AnAnData.CustomOps, o => o.Op == (c?.Op ?? "eq")));
+            cr.Val.Text = c?.Value ?? "";
+            cr.From.Text = c is { From: > 0 } ? c.From.ToString() : "2"; cr.To.Text = c is { To: > 0 } ? c.To.ToString() : "4";
+            void Vis() { var op = AnAnData.CustomOps[Math.Max(0, cr.Op.SelectedIndex)].Op; cr.From.IsVisible = cr.To.IsVisible = op is "pos_in" or "pos_notin"; cr.Val.IsVisible = op is not ("empty" or "notempty"); }
+            void Sug() { var col = cr.Col.SelectedItem as string ?? ""; cr.Val.ItemsSource = col.Length > 0 ? _a.Values(col) : new List<string>(); }
+            cr.Op.SelectionChanged += (_, _) => Vis();
+            cr.Col.SelectionChanged += (_, _) => Dispatcher(Sug);
+            Vis(); Sug();
+            var x = new Button { Content = "✕", Padding = new Thickness(8, 3), Classes = { "ghost" } }; ToolTip.SetTip(x, "Bỏ điều kiện này");
+            x.Click += (_, _) => { if (conds.Count <= 1) return; conds.Remove(cr); rowsBox.Children.Remove(cr.Root); };
+            cr.Root.Children.Add(cr.Col); cr.Root.Children.Add(cr.Op); cr.Root.Children.Add(cr.Val); cr.Root.Children.Add(cr.From); cr.Root.Children.Add(cr.To); cr.Root.Children.Add(x);
+            conds.Add(cr); rowsBox.Children.Add(cr.Root);
+        }
+        if (r.Conds.Count == 0) AddRow(null); else foreach (var c in r.Conds) AddRow(c);
+
+        QuyTac Collect() => new()
+        {
+            Id = r.Id, Ten = (name.Text ?? "").Trim(), Kind = kOut.IsChecked == true ? "out" : "in", Any = mAny.IsChecked == true, On = r.On,
+            Target = _a.Groups[Math.Max(0, tgt.SelectedIndex)].Id, Conds = conds.Select(c => c.Read()).ToList(),
+        };
+        async Task Try()
+        {
+            var q = Collect();
+            if (QuyTacPhanBo.Validate(q) is { } err) { prevBox.IsVisible = true; preview.Text = err; return; }
+            preview.Text = "Đang thử…"; prevBox.IsVisible = true;
+            var a = _a; var res = await Task.Run(() => a.Preview(q));
+            if (res is not { } p) { preview.Text = "Có cột không thấy trong dữ liệu đang nạp — quy tắc sẽ bị bỏ qua cho tới khi file có cột đó."; return; }
+            var from = string.Join(", ", p.From.Select(f => $"{_a.LabelOf(f.Group)} {Ui.Num(f.Count)}"));
+            preview.Text = p.Rows.Count == 0 ? "Thử ngay: chưa dòng nào khớp với dữ liệu đang có."
+                : q.IsIn ? $"Thử ngay: {Ui.Num(p.Rows.Count)} dòng khớp · theo mặc định đang ở {from} → sẽ vào {_a.LabelOf(q.Target)} (dòng chuyển tay không tính)."
+                : $"Thử ngay: {Ui.Num(p.Rows.Count)} dòng khớp (theo mặc định: {from}) · dòng nào đang ở {_a.LabelOf(q.Target)} sẽ bị loại ra.";
+        }
+        void Kind() => tgtLbl.Text = kOut.IsChecked == true ? "Loại khỏi nhóm" : "Nhóm đích";
+        kIn.IsCheckedChanged += (_, _) => Kind(); Kind();
+
+        var body = new StackPanel { Spacing = 10 };
+        Grid Field(string label, Control c) { var g = new Grid { ColumnDefinitions = new ColumnDefinitions("130,*") }; g.Children.Add(label.Length > 0 ? T(label) : new TextBlock()); Grid.SetColumn(c, 1); g.Children.Add(c); return g; }
+        Grid FieldL(TextBlock l, Control c) { var g = new Grid { ColumnDefinitions = new ColumnDefinitions("130,*") }; g.Children.Add(l); Grid.SetColumn(c, 1); g.Children.Add(c); return g; }
+        body.Children.Add(Field("Tên quy tắc", name));
+        var kinds = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 }; kinds.Children.Add(kIn); kinds.Children.Add(kOut);
+        body.Children.Add(Field("Loại", kinds));
+        var match = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 }; match.Children.Add(mAll); match.Children.Add(mAny);
+        body.Children.Add(Field("Dòng khớp khi", match));
+        body.Children.Add(Muted("Điều kiện (cột · toán tử · giá trị). Ô giá trị gợi ý sẵn các giá trị có trong dữ liệu; «ký tự vị trí … thuộc» dùng ô từ / đến."));
+        body.Children.Add(rowsBox);
+        var addC = new Button { Content = "＋ Thêm điều kiện", Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Left };
+        addC.Click += (_, _) => AddRow(null);
+        body.Children.Add(addC);
+        body.Children.Add(FieldL(tgtLbl, tgt));
+        var tryB = new Button { Content = "Thử ngay", HorizontalAlignment = HorizontalAlignment.Left }; tryB.Click += async (_, _) => await Try();
+        body.Children.Add(tryB);
+        body.Children.Add(prevBox);
+        var ok = new Button { Content = "Lưu quy tắc", IsDefault = true, Classes = { "primary" } };
+        var close = new Button { Content = "Đóng", IsCancel = true };
+        body.Children.Add(Ui.Buttons(close, ok));
+        var w = Ui.Dialog((old is null ? "Quy tắc phân bổ mới · " : "Sửa quy tắc phân bổ · ") + _a.Module, body, 820);
+        close.Click += (_, _) => w.Close();
+        ok.Click += async (_, _) =>
+        {
+            var q = Collect();
+            if (QuyTacPhanBo.Validate(q) is { } err) { await Ui.Message(w, err, "Chưa lưu được"); return; }
+            if (await _a.Save(q)) w.Close();
+        };
+        await Ui.Show(this, w);
+    }
+
+    private static void Dispatcher(Action a) => Avalonia.Threading.Dispatcher.UIThread.Post(a);
+}

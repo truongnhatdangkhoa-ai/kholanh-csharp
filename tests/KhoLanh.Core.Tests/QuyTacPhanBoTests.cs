@@ -1,0 +1,152 @@
+using KhoLanh.Core.KiemKe;
+using KhoLanh.Core.TonKho;
+using KhoLanh.Core.TonKhoGui;
+using Xunit;
+
+namespace KhoLanh.Core.Tests;
+
+/// <summary>1.406: quy tắc phân bổ người dùng tự lập (tab Điều kiện lọc) — mặc định giữ nguyên, quy tắc chỉ thêm vào.</summary>
+public class QuyTacPhanBoTests
+{
+    private static readonly string[] H = { "Tình trạng", "Mã hàng", "Khách hàng", "Mạ băng", "Tồn cuối" };
+    private static string[] R(string tt, string ma, string kh = "", string mb = "") => new[] { tt, ma, kh, mb, "1" };
+    private static PhanLoaiM1.CustomFilter C(string col, string op, string val) => new() { ColLabel = col, Op = op, Value = val };
+
+    private static AnAnData Data(params string[][] rows)
+    {
+        var d = new AnAnData { Headers = H.ToList(), Rows = rows.ToList() };
+        d.Invalidate();
+        return d;
+    }
+
+    private static List<string[]> Rows() => new()
+    {
+        R("Thành phẩm", "ARHL0123"),               // 0 tpc
+        R("Tạm", "ARHL0123", "", ""),              // 1 hlso
+        R("Tạm", "AXXX0001", "HÀN QUỐC"),          // 2 không bảng nào → tptam
+        R("Tạm", "ARHL0999", "HÀN QUỐC"),          // 3 không bảng nào (hlso cần KH trống) → tptam
+        R("Tạm", "AXXX0002", "ECUADOR"),           // 4 tomnk
+    };
+
+    private static string GroupOf(AnAnData d, int i) => AnAnData.FilterOrder.First(g => d.BaseRows(g).Contains(i));
+
+    [Fact]
+    public void Khong_co_quy_tac_thi_giong_het_mac_dinh()
+    {
+        var d = Data(Rows().ToArray());
+        foreach (var g in AnAnData.FilterOrder) Assert.Equal(d.DefaultRows(g), d.BaseRows(g));
+        d.SetRules(new() { new QuyTac { Id = "x", Target = "tomnk", On = false, Conds = { C("Khách hàng", "eq", "HÀN QUỐC") } } });
+        foreach (var g in AnAnData.FilterOrder) Assert.Equal(d.DefaultRows(g), d.BaseRows(g));
+    }
+
+    [Fact]
+    public void Dua_vao_nhom_lay_ca_dong_mac_dinh_da_xep()
+    {
+        var d = Data(Rows().ToArray());
+        d.SetRules(new() { new QuyTac { Id = "a", Target = "tomnk", Conds = { C("Khách hàng", "in", "HÀN QUỐC; KOREA"), C("Tình trạng", "contains", "Tạm") } } });
+        Assert.Equal("tomnk", GroupOf(d, 2));
+        Assert.Equal("tomnk", GroupOf(d, 3));
+        Assert.Equal(new[] { 4, 2, 3 }, d.BaseRows("tomnk"));   // dòng mặc định giữ thứ tự, dòng quy tắc đưa vào nằm cuối
+        Assert.DoesNotContain(2, d.BaseRows("tptam"));
+        Assert.Equal("tpc", GroupOf(d, 0));
+        var st = d.RulesResult().Stats["a"];
+        Assert.Equal(2, st.Hits);
+        Assert.Equal((2, 0), st.ByGroup["tomnk"]);
+        Assert.Equal((0, 2), st.ByGroup["tptam"]);
+        // bước lọc của Tôm Nhập Khẩu có dòng quy tắc, số còn lại = số dòng của bảng
+        var f = d.Funnel("tomnk");
+        Assert.StartsWith("Quy tắc: ", f[^1].Step);
+        Assert.Equal(3, f[^1].Left);
+    }
+
+    [Fact]
+    public void Quy_tac_dung_truoc_thang_va_chuyen_tay_dung_tren_quy_tac()
+    {
+        var d = Data(Rows().ToArray());
+        d.ManualAssign[3] = "bm";
+        d.SetRules(new()
+        {
+            new QuyTac { Id = "1", Target = "tomgs", Conds = { C("Mã hàng", "startswith", "AXXX0001") } },
+            new QuyTac { Id = "2", Target = "tomnk", Conds = { C("Khách hàng", "eq", "HÀN QUỐC") } },
+        });
+        Assert.Equal("tomgs", GroupOf(d, 2));
+        Assert.Equal("bm", GroupOf(d, 3));
+        Assert.Single(AnAnData.FilterOrder, g => d.BaseRows(g).Contains(2));
+    }
+
+    [Fact]
+    public void Loai_khoi_nhom_ve_nhom_con_lai()
+    {
+        var d = Data(Rows().ToArray());
+        d.SetRules(new() { new QuyTac { Id = "o", Kind = "out", Target = "tomnk", Conds = { C("Mã hàng", "endswith", "0002") } } });
+        Assert.Empty(d.BaseRows("tomnk"));
+        Assert.Contains(4, d.BaseRows("tptam"));
+    }
+
+    [Fact]
+    public void Thieu_cot_thi_bo_qua_quy_tac()
+    {
+        var d = Data(Rows().ToArray());
+        d.SetRules(new() { new QuyTac { Id = "m", Target = "tomnk", Conds = { C("Cột không có", "eq", "x") } } });
+        foreach (var g in AnAnData.FilterOrder) Assert.Equal(d.DefaultRows(g), d.BaseRows(g));
+        Assert.True(d.RulesResult().Stats["m"].Missing);
+    }
+
+    [Fact]
+    public void PhanLoaiM1_cung_ket_qua_voi_AnAnData()
+    {
+        var rows = Rows();
+        var rules = new List<QuyTac>
+        {
+            new() { Id = "a", Target = "tomnk", Any = true, Conds = { C("Khách hàng", "eq", "HÀN QUỐC"), C("Mã hàng", "eq", "zzz") } },
+            new() { Id = "o", Kind = "out", Target = "hlso", Conds = { C("Mã hàng", "pos_in", "RHL") } },
+        };
+        rules[1].Conds[0].From = 2; rules[1].Conds[0].To = 4;
+        var d = Data(rows.ToArray()); d.SetRules(rules);
+        var res = PhanLoaiM1.Classify(H, rows, null, null, rules);
+        for (var i = 0; i < rows.Count; i++)
+            Assert.Equal(PhanLoaiM1.Order.Where(g => d.BaseRows(g).Contains(i)).OrderBy(g => g), res.Hit[i].OrderBy(g => g));
+        Assert.Equal("tomnk", res.Primary[2]);
+        Assert.Equal("tptam", res.Primary[1]);
+    }
+
+    [Fact]
+    public void Luu_doc_lai_json()
+    {
+        var r = new QuyTac { Id = "q1", Ten = "Tôm Hàn", Kind = "out", Target = "bm", Any = true, On = false, By = "A", At = "11/12/2026 10:00", Conds = { C("Mã hàng", "pos_in", "RBR;CBR") } };
+        r.Conds[0].From = 2; r.Conds[0].To = 4;
+        var back = QuyTacPhanBo.Parse(QuyTacPhanBo.ToJson(new[] { r }));
+        var b = Assert.Single(back);
+        Assert.Equal(("q1", "Tôm Hàn", "out", "bm", true, false), (b.Id, b.Ten, b.Kind, b.Target, b.Any, b.On));
+        Assert.Equal((2, 4, "RBR;CBR"), (b.Conds[0].From, b.Conds[0].To, b.Conds[0].Value));
+        Assert.Null(QuyTacPhanBo.Validate(b));
+        Assert.NotNull(QuyTacPhanBo.Validate(new QuyTac { Target = "bm" }));
+        Assert.NotNull(QuyTacPhanBo.Validate(new QuyTac { Target = "bm", Conds = { C("Tồn cuối", "gt", "abc") } }));
+    }
+
+    [Fact]
+    public void Kho_gui_dua_vao_va_loai_khoi()
+    {
+        var d = new GuiData
+        {
+            Rows = new()
+            {
+                new GuiRow { MaHang = "M1", SoLo = "ADX01", Size = "16/20" },     // mặc định Tôm Ấn Độ
+                new GuiRow { MaHang = "M2", SoLo = "L02", Size = "21/25" },       // HLSO
+                new GuiRow { MaHang = "M3", SoLo = "TGS03", Size = "26/30" },     // Giám sát
+            },
+        };
+        Assert.Equal(new[] { "M1" }, d.GroupRows("ad").Select(r => r.MaHang));
+        d.Rules = new() { new QuyTac { Id = "g", Target = "5", Conds = { C("Số lô", "startswith", "ADX") } } };
+        Assert.Empty(d.GroupRows("ad"));
+        Assert.Equal(new[] { "M2", "M1" }, d.GroupRows("5").Select(r => r.MaHang));
+        d.Rules.Add(new QuyTac { Id = "o", Kind = "out", Target = "4", Conds = { C("Mã hàng", "eq", "M3") } });
+        Assert.Empty(d.GroupRows("4"));
+        Assert.Contains(d.GroupRows("5"), r => r.MaHang == "M3");
+        var f = d.FunnelOf("5");
+        Assert.Equal(3, f.Final);
+        Assert.Contains(f.Steps, s => s.Kind == "rule");
+        var p = d.Preview(new QuyTac { Target = "5", Conds = { C("Số lô", "contains", "0") } })!.Value;
+        Assert.Equal(3, p.Rows.Count);
+    }
+}

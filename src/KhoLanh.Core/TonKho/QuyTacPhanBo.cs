@@ -1,0 +1,195 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using KhoLanh.Core.KiemKe;
+
+namespace KhoLanh.Core.TonKho;
+
+/// <summary>
+/// 1.406: QUY TẮC PHÂN BỔ do người dùng tự lập cho Tồn kho An An / Tồn kho gửi (tab «Điều kiện lọc»).
+/// Điều kiện phân loại mặc định của phần mềm GIỮ NGUYÊN (khóa); quy tắc chỉ thêm vào:
+///   • «Đưa vào nhóm» (Kind = in): dòng khớp → về nhóm đích, rời nhóm mặc định (xét trước mặc định, từ quy tắc số 1 xuống, quy tắc đầu tiên khớp quyết định).
+///   • «Loại khỏi nhóm» (Kind = out): dòng khớp bị bỏ khỏi nhóm (xét sau mặc định); không còn thuộc nhóm nào thì về nhóm «còn lại»
+///     (An An: Thành Phẩm Tạm · Kho gửi: Tôm HLSO).
+/// Dòng chuyển tay (An An › Phân Loại › Chuyển dòng chọn sang…) luôn đứng trên mọi quy tắc.
+/// Lưu: sheet <see cref="Sheet"/> của database module (1 ô JSON { rules: [...] }) → đồng bộ mọi máy như dữ liệu tồn.
+/// </summary>
+public sealed class QuyTac
+{
+    public string Id = "", Ten = "", Kind = "in", Target = "", By = "", At = "";
+    /// <summary>true = dòng khớp khi MỘT trong các điều kiện đúng; false = phải đúng TẤT CẢ.</summary>
+    public bool Any;
+    public bool On = true;
+    public List<PhanLoaiM1.CustomFilter> Conds = new();
+    public bool IsIn => Kind != "out";
+    public QuyTac Clone() => new() { Id = Id, Ten = Ten, Kind = Kind, Target = Target, By = By, At = At, Any = Any, On = On, Conds = Conds.Select(c => new PhanLoaiM1.CustomFilter { ColLabel = c.ColLabel, Op = c.Op, Value = c.Value, From = c.From, To = c.To }).ToList() };
+}
+
+public static class QuyTacPhanBo
+{
+    public const string Sheet = "QuyTacPhanBo";
+    /// <summary>Mục quyền «Điều kiện phân loại» (Xem / Sửa) — dùng chung cho 2 module.</summary>
+    public const string PermKey = "dkpl";
+
+    public static string NewId() => "qt_" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + "_" + Guid.NewGuid().ToString("N")[..5];
+
+    // ------------------------------------------------------------------ đọc / ghi JSON
+
+    public static List<QuyTac> Parse(JsonNode? payload)
+    {
+        var list = new List<QuyTac>();
+        if ((payload as JsonObject)?["rules"] is not JsonArray arr) return list;
+        static string S(JsonNode? n) => n is null ? "" : n is JsonValue v && v.TryGetValue<string>(out var s) ? s : n.ToJsonString();
+        static int I(JsonNode? n) => double.TryParse(S(n), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? (int)v : 0;
+        static bool B(JsonNode? n, bool dflt) => n is JsonValue v && v.TryGetValue<bool>(out var b) ? b : dflt;
+        foreach (var o in arr.OfType<JsonObject>())
+        {
+            var r = new QuyTac
+            {
+                Id = S(o["id"]), Ten = S(o["ten"]), Kind = S(o["kind"]) == "out" ? "out" : "in", Target = S(o["target"]), By = S(o["by"]), At = S(o["at"]),
+                Any = B(o["any"], false), On = B(o["on"], true),
+            };
+            if (o["conds"] is JsonArray ca)
+                foreach (var c in ca.OfType<JsonObject>())
+                    r.Conds.Add(new PhanLoaiM1.CustomFilter { ColLabel = S(c["colLabel"]), Op = S(c["op"]), Value = S(c["value"]), From = I(c["from"]), To = I(c["to"]) });
+            if (r.Id.Length == 0) r.Id = NewId();
+            if (r.Target.Length > 0 && r.Conds.Count > 0) list.Add(r);
+        }
+        return list;
+    }
+
+    public static JsonObject ToJson(IEnumerable<QuyTac> rules) => new()
+    {
+        ["rules"] = new JsonArray(rules.Select(r => (JsonNode)new JsonObject
+        {
+            ["id"] = r.Id, ["ten"] = r.Ten, ["kind"] = r.Kind, ["target"] = r.Target, ["any"] = r.Any, ["on"] = r.On, ["by"] = r.By, ["at"] = r.At,
+            ["conds"] = new JsonArray(r.Conds.Select(c =>
+            {
+                var o = new JsonObject { ["colLabel"] = c.ColLabel, ["op"] = c.Op, ["value"] = c.Value };
+                if (c.Op is "pos_in" or "pos_notin") { o["from"] = c.From; o["to"] = c.To; }
+                return (JsonNode)o;
+            }).ToArray()),
+        }).ToArray()),
+    };
+
+    /// <summary>Đọc sheet QuyTacPhanBo của 1 database (dùng cho Sơ đồ / Kiểm kê / Phiếu kho đọc thẳng database An An).</summary>
+    public static List<QuyTac> FromSheet(JsonArray? rows)
+    {
+        if (rows is null || rows.Count == 0 || rows[0] is not JsonObject ro) return new();
+        try { return Parse(JsonNode.Parse((ro["data"]?.ToString() ?? "").Replace("__JSON__", ""))); } catch { return new(); }
+    }
+
+    // ------------------------------------------------------------------ mô tả
+
+    public static string CondDesc(PhanLoaiM1.CustomFilter c) => AnAnData.CustomDesc(c);
+
+    public static string Desc(QuyTac r, Func<string, string> label)
+    {
+        var conds = string.Join(r.Any ? " hoặc " : " và ", r.Conds.Select(CondDesc));
+        return r.IsIn ? $"Nếu {conds} → vào {label(r.Target)}" : $"Nếu {conds} → loại khỏi {label(r.Target)}";
+    }
+
+    /// <summary>Kiểm tra quy tắc trước khi lưu: null = hợp lệ, ngược lại = câu báo lỗi.</summary>
+    public static string? Validate(QuyTac r)
+    {
+        if (r.Target.Length == 0) return "Chọn nhóm đích.";
+        if (r.Conds.Count == 0) return "Thêm ít nhất 1 điều kiện.";
+        foreach (var c in r.Conds)
+        {
+            if (c.ColLabel.Trim().Length == 0) return "Chọn cột cho mọi điều kiện.";
+            var needVal = c.Op is not ("empty" or "notempty");
+            if (needVal && c.Value.Trim().Length == 0) return $"Nhập giá trị cho điều kiện cột «{c.ColLabel}».";
+            if (c.Op is "gt" or "lt" or "gte" or "lte" && double.IsNaN(JsText.LooseNum(c.Value))) return $"Điều kiện cột «{c.ColLabel}»: giá trị so sánh phải là số.";
+            if (c.Op is "pos_in" or "pos_notin" && (c.From < 1 || c.To < c.From)) return $"Điều kiện cột «{c.ColLabel}»: vị trí ký tự không hợp lệ (từ ≥ 1, đến ≥ từ).";
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ áp quy tắc
+
+    /// <summary>Số dòng 1 quy tắc làm đổi ở từng nhóm (In = dòng mới vào, Out = dòng rời đi). Missing = quy tắc có cột không thấy trong dữ liệu → bỏ qua.</summary>
+    public sealed class RuleStat
+    {
+        public int Hits; public bool Missing;
+        public Dictionary<string, (int In, int Out)> ByGroup = new();
+        public void Add(string g, int i, int o) { var x = ByGroup.GetValueOrDefault(g); ByGroup[g] = (x.In + i, x.Out + o); }
+    }
+
+    public sealed class Result
+    {
+        public Dictionary<string, List<int>> Sets = new();
+        /// <summary>Thống kê theo Id quy tắc (chỉ quy tắc đang bật).</summary>
+        public Dictionary<string, RuleStat> Stats = new();
+    }
+
+    /// <summary>
+    /// Áp quy tắc lên kết quả phân loại mặc định. def = dòng của từng nhóm theo mặc định (đã gồm chuyển tay); locked = dòng chuyển tay (không quy tắc nào đụng);
+    /// compile(điều kiện) = hàm thử 1 dòng theo chỉ số, null khi không thấy cột. rest = nhóm nhận dòng bị «Loại khỏi nhóm» mà không còn thuộc nhóm nào.
+    /// </summary>
+    public static Result Apply(IReadOnlyList<string> order, string rest, IReadOnlyDictionary<string, List<int>> def, int rowCount,
+        IReadOnlySet<int> locked, IEnumerable<QuyTac> rules, Func<PhanLoaiM1.CustomFilter, Func<int, bool>?> compile)
+    {
+        var res = new Result();
+        var active = rules.Where(r => r.On && r.Conds.Count > 0 && order.Contains(r.Target)).ToList();
+        Func<int, bool>? Pred(QuyTac r)
+        {
+            var ps = new List<Func<int, bool>>();
+            foreach (var c in r.Conds) { var p = compile(c); if (p is null) return null; ps.Add(p); }
+            return r.Any ? i => ps.Any(p => p(i)) : i => ps.All(p => p(i));
+        }
+        var ins = new List<(QuyTac R, Func<int, bool> P)>(); var outs = new List<(QuyTac R, Func<int, bool> P)>();
+        foreach (var r in active)
+        {
+            var st = res.Stats[r.Id] = new RuleStat();
+            var p = Pred(r);
+            if (p is null) { st.Missing = true; continue; }
+            (r.IsIn ? ins : outs).Add((r, p));
+        }
+        var defSet = order.ToDictionary(g => g, g => (def.GetValueOrDefault(g) ?? new()).ToHashSet());
+        // 1) «Đưa vào nhóm»
+        var forced = new string?[rowCount];
+        if (ins.Count > 0)
+            for (var i = 0; i < rowCount; i++)
+            {
+                if (locked.Contains(i)) continue;
+                foreach (var (r, p) in ins)
+                {
+                    if (!p(i)) continue;
+                    forced[i] = r.Target;
+                    var st = res.Stats[r.Id]; st.Hits++;
+                    if (!defSet[r.Target].Contains(i)) st.Add(r.Target, 1, 0);
+                    foreach (var g in order) if (g != r.Target && defSet[g].Contains(i)) st.Add(g, 0, 1);
+                    break;
+                }
+            }
+        var sets = new Dictionary<string, List<int>>();
+        foreach (var g in order)
+        {
+            var b = (def.GetValueOrDefault(g) ?? new()).Where(i => i < 0 || i >= rowCount || forced[i] is null || forced[i] == g).ToList();
+            var have = b.ToHashSet();
+            for (var i = 0; i < rowCount; i++) if (forced[i] == g && have.Add(i)) b.Add(i);
+            sets[g] = b;
+        }
+        // 2) «Loại khỏi nhóm» — chỉ dòng do mặc định xếp (không đụng dòng chuyển tay / dòng do quy tắc «Đưa vào» xếp)
+        if (outs.Count > 0)
+        {
+            var removed = new Dictionary<int, QuyTac>();
+            foreach (var g in order.Where(x => x != rest).Append(rest))
+            {
+                var mine = outs.Where(o => o.R.Target == g).ToList(); if (mine.Count == 0) continue;
+                sets[g] = sets[g].Where(i =>
+                {
+                    if (i < 0 || i >= rowCount || locked.Contains(i) || forced[i] is not null) return true;
+                    foreach (var (r, p) in mine)
+                        if (p(i)) { var st = res.Stats[r.Id]; st.Hits++; st.Add(g, 0, 1); if (g != rest) removed.TryAdd(i, r); return false; }
+                    return true;
+                }).ToList();
+            }
+            // dòng bị loại mà không còn thuộc nhóm nào → về nhóm còn lại (trước khi xét «Loại khỏi» của chính nhóm còn lại thì đã xếp xong ở trên)
+            var inAny = new HashSet<int>(); foreach (var g in order) foreach (var i in sets[g]) inAny.Add(i);
+            foreach (var (i, r) in removed.OrderBy(k => k.Key))
+                if (!inAny.Contains(i)) { sets[rest].Add(i); res.Stats[r.Id].Add(rest, 1, 0); }
+        }
+        res.Sets = sets;
+        return res;
+    }
+}
