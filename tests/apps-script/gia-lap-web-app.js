@@ -4,7 +4,7 @@
 const http=require('http'),fs=require('fs');
 const P={PC_TOKEN:'pc-token-that'}, C={}, tabs={};
 function tab(name){ if(!tabs[name]) tabs[name]={name,rows:[]}; const t=tabs[name]; return {
-  getName:()=>name, getLastRow:()=>t.rows.length, getLastColumn:()=>t.rows.reduce((m,r)=>Math.max(m,r.length),0), getMaxRows:()=>Math.max(1000,t.rows.length),
+  getName:()=>name, getLastRow:()=>t.rows.length, getLastColumn:()=>t.rows.reduce((m,r)=>Math.max(m,r.length),0), getMaxRows:()=>Math.max(1000,t.rows.length), getMaxColumns:()=>Math.max(26,t.rows.reduce((m,r)=>Math.max(m,r.length),0)), deleteColumns(){}, deleteRows(){}, insertColumnsAfter(){}, insertRowsAfter(){},
   getRange:(r,c,nr=1,nc=1)=>{const R={ getValues:()=>{const o=[];for(let i=0;i<nr;i++){const row=t.rows[r-1+i]||[];o.push(Array.from({length:nc},(_,j)=>row[c-1+j]??''));}return o;},
     setValues:v=>{v.forEach((x,i)=>{const row=t.rows[r-1+i]||(t.rows[r-1+i]=[]);x.forEach((y,j)=>row[c-1+j]=y);});return R;},
     clearContent(){for(let i=0;i<nr;i++){const row=t.rows[r-1+i];if(row)for(let j=0;j<nc;j++)row[c-1+j]='';}return R;},
