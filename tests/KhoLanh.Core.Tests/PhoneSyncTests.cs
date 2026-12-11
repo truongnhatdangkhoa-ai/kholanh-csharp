@@ -113,7 +113,7 @@ public class PhoneSyncTests : IDisposable
     public async Task Day_ngay_gom_thay_doi_va_chi_day_bang_vua_doi()
     {
         Assert.Equal(new[] { "M02" }, PhoneSyncService.TablesOfWrite("ton-kho-gui", new[] { "DuLieuChinh" }));
-        Assert.Empty(PhoneSyncService.TablesOfWrite("nhap-lieu", new[] { "x" }));
+        Assert.Equal(new[] { "KK" }, PhoneSyncService.TablesOfWrite("nhap-lieu", new[] { "x" }));   // 1.404: trang kiểm kê → bảng Kiểm kê điện thoại
         var ps = Seed();
         ps.Pick = new HashSet<string> { "M02", "M03" };
         ps.InstantDelay = TimeSpan.FromMilliseconds(300);

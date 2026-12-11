@@ -36,7 +36,7 @@ public sealed class PhoneAccounts
     {
         ("M01", "Tồn kho An An"), ("M01VT", "Tồn theo vị trí"), ("M01VTB", "Vị Trí Bột"), ("M02", "Tồn kho gửi"), ("M03", "NXT Bột/Sốt"),
         ("M08", "Tổng hợp · Kháng sinh"), ("BC01", "Báo cáo An An"), ("BC02", "Báo cáo kho gửi"), ("LX", "Lịch xuất"),
-        ("C3D", "Container 3D"), ("SCAN", "Scan tài liệu"), ("QR", "Tạo mã QR"),
+        ("C3D", "Container 3D"), ("SCAN", "Scan tài liệu"), ("QR", "Tạo mã QR"), ("KK", "Kiểm kê (xem)"),
     };
 
     public sealed class Entry

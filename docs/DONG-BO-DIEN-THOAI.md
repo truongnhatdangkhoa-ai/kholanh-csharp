@@ -28,7 +28,7 @@ giữ **đúng** giao thức của app cũ (Electron `main.js`, `core/sheets-web
 
 ## 2. PC → điện thoại (đẩy tồn, điện thoại chỉ đọc)
 
-Mã bảng (cũng là giá trị cột `module` của phiếu điện thoại): `M01` · `M01VT` · `M01VTB` · `M02` · `M03` · `M08` · `LX` · `C3D`.
+Mã bảng (cũng là giá trị cột `module` của phiếu điện thoại): `M01` · `M01VT` · `M01VTB` · `M02` · `M03` · `M08` · `LX` · `C3D` · `KK` (1.404).
 
 | Bảng | Tab | Cột | Khóa dòng `_key` (để phiếu chỉ đúng dòng) |
 |---|---|---|---|
@@ -40,12 +40,13 @@ Mã bảng (cũng là giá trị cột `module` của phiếu điện thoại): 
 | M08 Tổng hợp | `M08_MaHoa` (`seg, code, name`), `M08_MaDaTao` (`stt, code, note`), `M08_TongHop` (cột của bảng tổng hợp), `M08_AnhXa` (`pv, ma, full, short`: dòng `SEG` = loại quy tắc, `CB` = kết hợp, `CFG` = tuỳ chọn) | — | — |
 | LX Lịch xuất | `LichXuat_Cont` (từ đầu tháng hiện tại − 2: `id, loai, ngay, trangThai, lsx, khach, thiTruong, matHang, size, tonKien, kg, chiTiet, canXuat, doLuc, cont`), `LichXuat_Thang` (`thang, soLich, daXuat, kg, kgDaXuat, soNhap, daNhap, kgNhap, kgDaNhap, capNhat`) | — | — |
 | C3D Container 3D | `C3D_Data` (`kind` = cont / plan / thung, `id, name, capNhat, contName, loaded, requested, data`) | — | — |
+| KK Kiểm kê (1.404, chỉ xem) | `KiemKe_Ton` (`Vị trí, Mã hàng, Size, Trọng lượng, Số lượng, SL xuất, Ngày xuất, Còn lại, Net còn lại, Hợp đồng, Lô, Đặc tính, Ghi chú, Trang kiểm kê, Ngày kiểm, Lần xuất`) = Tồn kiểm kê của đợt (kỳ đã chốt → bản chốt mới nhất, chưa chốt → đợt đang kiểm kê) đến hết lúc đẩy; `Lần xuất` = `dd/MM/yyyy −sl; …` từ sổ xuất. Cần quyền xem Kiểm kê + Nhập kiểm kê; Meta `kkRows, kkPages, kkDot, kkDay`. Điện thoại đọc bằng lệnh `kiemKe` (mã kho `KK`) | — | — |
 
 Kèm theo khi đẩy bất kỳ bảng tồn nào: **phiếu xuất tạo trên PC** → `PhieuXuat_PC` (`id, maPhieu, ngayTao, trangThai, nguoiTao, ghiChu, xuLyLuc, module,
 lsxXuat, nguoiDung, nguon`) + `PhieuXuatItems_PC` (như dòng hàng phiếu điện thoại + `tl`); `trangThai` = `Tạo trên PC` / `Tạo trên PC - Đã hủy trừ tồn`;
 mỗi nguồn 200 phiếu mới nhất, tối đa 12.000 dòng hàng.
 
-**Meta** (tab `Meta`, `key | value`, ghi SAU CÙNG): `lastPushAt_<bảng>` (ISO), `lastPushAt` (= mốc sớm nhất khi đủ 8 bảng), `m01FileName`, `m01Rows`,
+**Meta** (tab `Meta`, `key | value`, ghi SAU CÙNG): `lastPushAt_<bảng>` (ISO), `lastPushAt` (= mốc sớm nhất khi đủ 8 bảng, không tính `KK`), `m01FileName`, `m01Rows`,
 `m01ImportedAt`, `m01DataDate`, `m01ViTriRows`, `m01ViTriDataDate`, `m01ViTriImportedAt`, `m01ViTriBotRows`, `m01ViTriBotDataDate`, `m01ViTriBotImportedAt`,
 `m02Rows`, `m02DataDate`, `m02ImportedAt`, `m03Rows`, `m08Tab2CodeCol`, `m08Tab2DateCol`, `lxRows`, `c3dRows`, `pxPcAt`, `pxPcRows`, `pxPcLoi`.
 Điện thoại dựa vào `lastPushAt_<bảng>` để biết phiếu đã xử lý nằm trong số tồn chưa, `…ImportedAt` để ẩn phiếu thuộc đợt tồn cũ.

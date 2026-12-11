@@ -71,6 +71,8 @@ Chi tiết từng bản: lịch sử commit / PR và bảng module trong `README
 - 1.326: .NET 10, lưu bảng theo dòng (`RowStore`), trạng thái đồng bộ 5 mức, Màn hình kho. 1.329–1.347: bố cục theo tài khoản, LAN gửi theo dòng, Sắp xếp menu, Chờ xử lý (tạm gửi), Tồn kiểm kê + sổ xuất.
 - 1.352–1.377: xuất một phần tự tách dòng, nạp file chuẩn hóa (`WorkbookIo`, `CotNap`, `DcxCols`), nút gọn toàn app, nạp file gốc theo ngày × loại (1.374), 1 LSX nhiều chuyến (1.375); 1.376 sửa test LAN chập chờn (`NoPatches`) để phát hành 1.361+. 1.377: Xuất kiểm (Đối chiếu hàng ngày) hàng nút 1 dòng ToolRow, sắp trang theo giờ tạo có tie-break mã trang.
 
+- 1.404: bảng đồng bộ điện thoại **Kiểm kê** (`KK`, tab `KiemKe_Ton`, lõi `KiemKe/KkPhone` = Tồn kiểm kê của đợt), điện thoại ĐT 3.1 xem ở Tồn kho › Kiểm kê (chỉ xem). Code.gs ở repo điện thoại có lệnh `kiemKe` + mã kho `KK`.
+
 ## Còn mở
 1. **Chưa thử trên Windows thật** (công cụ chụp chạy không màn hình): khay hệ thống khi máy chủ chạy ẩn (`ChayAn`), bôi đen chữ (`TextSelect`), các bản 1.363–1.375 (Đối chiếu hàng ngày, Lịch xuất nhiều chuyến).
 2. Hiệu năng: nạp sẵn ngầm Tổng quan / Nhập liệu / Tồn kho; số liệu thật của máy người dùng (Trợ lý › Hiệu năng + `logs/cham.log`).
