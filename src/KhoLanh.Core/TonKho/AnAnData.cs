@@ -220,7 +220,29 @@ public sealed class AnAnData
     private Dictionary<string, double>? _tpcTotals;
 
     /// <summary>Gọi sau mọi thay đổi dữ liệu / điều kiện / chuyển dòng / đặc tính.</summary>
-    public void Invalidate() { _filterCols = null; _base.Clear(); _rulesRes = null; _sizeStats = null; _tpcTotals = null; ClearMemo(); }
+    public void Invalidate() { _filterCols = null; _base.Clear(); _rulesRes = null; _moved = null; _sizeStats = null; _tpcTotals = null; ClearMemo(); }
+
+    /// <summary>1.410: mã đã chuyển nhóm (nhớ bền theo Mã hàng + Đặc tính + Hợp đồng, sheet ChuyenMa) — áp cho mọi lần nạp file.</summary>
+    public List<MaChuyen> ChuyenMa = new();
+    private Dictionary<int, string>? _moved;
+    /// <summary>Dòng chuyển nhóm của file đang nạp: chuyển tay cũ theo số dòng + dòng khớp mã chuyển (mã chuyển thắng).</summary>
+    public Dictionary<int, string> Moved
+    {
+        get
+        {
+            var m = _moved;
+            if (m is not null) return m;
+            m = TonKho.ChuyenMa.Merge(ManualAssign.Where(kv => kv.Key >= 0 && kv.Key < Rows.Count).ToDictionary(kv => kv.Key, kv => kv.Value),
+                TonKho.ChuyenMa.MatchTable(Headers, Rows, ChuyenMa, FilterOrder));
+            _moved = m; return m;
+        }
+    }
+    /// <summary>Khóa (Mã hàng + Đặc tính + Hợp đồng) của 1 dòng.</summary>
+    public (string Ma, string DacTinh, string HopDong) KeyParts(int i)
+    {
+        int cm = Col("Mã hàng"), cd = Col("Đặc tính"), ch = Col("Hợp đồng");
+        return (cm < 0 ? "" : C(Rows[i], cm).Trim(), cd < 0 ? "" : C(Rows[i], cd).Trim(), ch < 0 ? "" : C(Rows[i], ch).Trim());
+    }
 
     /// <summary>1.406: quy tắc phân bổ người dùng tự lập (sheet QuyTacPhanBo) — áp SAU điều kiện mặc định, xem <see cref="QuyTacPhanBo"/>.</summary>
     public List<QuyTac> Rules = new();
@@ -237,7 +259,7 @@ public sealed class AnAnData
     {
         lock (_base) { if (_rulesRes is { } c) return c; }
         var def = FilterOrder.ToDictionary(g => g, DefaultRows);
-        var locked = ManualAssign.Keys.Where(i => i >= 0 && i < Rows.Count).ToHashSet();
+        var locked = Moved.Keys.ToHashSet();
         var r = QuyTacPhanBo.Apply(FilterOrder, "tptam", def, Rows.Count, locked, Rules, CompileCond, RuleGate);
         lock (_base) _rulesRes = r;
         return r;
@@ -276,7 +298,7 @@ public sealed class AnAnData
         var gate = r.IsIn ? RuleGate(r) : null;
         var cur = new Dictionary<int, string>();
         foreach (var g in Enumerable.Reverse(FilterOrder)) foreach (var i in DefaultRows(g)) cur[i] = g;   // nhóm THEO MẶC ĐỊNH (dòng nằm 2 bảng → lấy bảng đứng trước)
-        var rows = Enumerable.Range(0, Rows.Count).Where(i => !ManualAssign.ContainsKey(i) && (gate is null || gate(i)) && (r.Any ? ps.Any(p => p(i)) : ps.All(p => p(i)))).ToList();
+        var rows = Enumerable.Range(0, Rows.Count).Where(i => !Moved.ContainsKey(i) && (gate is null || gate(i)) && (r.Any ? ps.Any(p => p(i)) : ps.All(p => p(i)))).ToList();
         var from = rows.GroupBy(i => cur.GetValueOrDefault(i, "")).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ToList();
         return (rows, from);
     }
@@ -315,9 +337,9 @@ public sealed class AnAnData
             var ci = Col(cf.ColLabel);
             if (ci != -1) b = b.Where(i => PhanLoaiM1.TestCustom(C(Rows[i], ci), cf)).ToList();
         }
-        b = b.Where(i => !ManualAssign.TryGetValue(i, out var g) || g == id).ToList();
+        b = b.Where(i => !Moved.TryGetValue(i, out var g) || g == id).ToList();
         var set = b.ToHashSet();
-        foreach (var (i, g) in ManualAssign.OrderBy(k => k.Key)) // Object.keys: chỉ số nguyên tăng dần
+        foreach (var (i, g) in Moved.OrderBy(k => k.Key)) // Object.keys: chỉ số nguyên tăng dần
             if (g == id && !set.Contains(i) && i >= 0 && i < Rows.Count) { b.Add(i); set.Add(i); }
         _base[id] = b;
         return b;
@@ -383,10 +405,10 @@ public sealed class AnAnData
             if (ci != -1) b = b.Where(i => PhanLoaiM1.TestCustom(C(Rows[i], ci), cf)).ToList();
             res.Add(((ci == -1 ? "Thiếu cột — bỏ qua: " : "Tự thêm: ") + CustomDesc(cf), b.Count, before - b.Count));
         }
-        var outN = b.Count(i => ManualAssign.TryGetValue(i, out var g) && g != id);
-        var inN = ManualAssign.Count(kv => kv.Value == id && kv.Key < Rows.Count && !b.Contains(kv.Key));
+        var outN = b.Count(i => Moved.TryGetValue(i, out var g) && g != id);
+        var inN = Moved.Count(kv => kv.Value == id && kv.Key < Rows.Count && !b.Contains(kv.Key));
         var left = DefaultRows(id).Count;
-        res.Add(($"Chuyển thủ công: {outN} dòng chuyển đi, {inN} dòng chuyển vào", left, outN - inN));
+        res.Add(($"Chuyển mã: {outN} dòng chuyển đi, {inN} dòng chuyển vào", left, outN - inN));
         if (HasActiveRules)
         {
             var rr = RulesResult();

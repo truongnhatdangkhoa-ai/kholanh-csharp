@@ -221,7 +221,28 @@ public sealed class GuiData
     public static Group GroupOf(string id) => Groups.First(g => g.Id == id);
 
     /// <summary>Dòng của 1 nhóm theo điều kiện mặc định + điều kiện tự thêm (chưa áp quy tắc phân bổ).</summary>
-    public List<GuiRow> DefaultGroupRows(string id) => ApplyCustom(Rows.Where(GroupOf(id).Test).ToList(), id);
+    public List<GuiRow> DefaultGroupRows(string id)
+    {
+        var b = ApplyCustom(Rows.Where(GroupOf(id).Test).ToList(), id);
+        var mv = Moved(); if (mv.Count == 0) return b;
+        var idx = IndexOf();
+        b = b.Where(r => !idx.TryGetValue(r, out var i) || !mv.TryGetValue(i, out var g) || g == id).ToList();
+        var have = new HashSet<GuiRow>(b, ReferenceEqualityComparer.Instance);
+        foreach (var (i, g) in mv.OrderBy(k => k.Key)) if (g == id && have.Add(Rows[i])) b.Add(Rows[i]);
+        return b;
+    }
+
+    // ------------------------------------------------------------------ 1.410: mã chuyển nhóm (nhớ bền: Mã hàng + Đặc tính + Số lô)
+    public List<MaChuyen> ChuyenMa = new();
+    public static string KeyOf(GuiRow r) => TonKho.ChuyenMa.Key(r.MaHang, r.DacTinh, r.SoLo);
+    /// <summary>Dòng khớp mã chuyển: chỉ số dòng → nhóm đích (tính mới mỗi lần — dòng có thể bị phiếu xuất sửa tại chỗ).</summary>
+    public Dictionary<int, string> Moved() => ChuyenMa.Count == 0 ? new() : TonKho.ChuyenMa.Match(Rows.Count, i => KeyOf(Rows[i]), ChuyenMa, GroupOrder);
+    private Dictionary<GuiRow, int> IndexOf()
+    {
+        var idx = new Dictionary<GuiRow, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < Rows.Count; i++) idx[Rows[i]] = i;
+        return idx;
+    }
 
     /// <summary>Dòng của 1 nhóm sau điều kiện tự thêm và quy tắc phân bổ người dùng (1.406).</summary>
     public List<GuiRow> GroupRows(string id) => Rules.Any(r => r.On) ? RulesResult().Sets[id].Select(i => Rows[i]).ToList() : DefaultGroupRows(id);
@@ -237,7 +258,7 @@ public sealed class GuiData
         var idx = new Dictionary<GuiRow, int>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < Rows.Count; i++) idx[Rows[i]] = i;
         var def = GroupOrder.ToDictionary(g => g, g => DefaultGroupRows(g).Select(r => idx[r]).ToList());
-        return QuyTacPhanBo.Apply(GroupOrder, RestGroup, def, Rows.Count, new HashSet<int>(), Rules, CompileCond);
+        return QuyTacPhanBo.Apply(GroupOrder, RestGroup, def, Rows.Count, Moved().Keys.ToHashSet(), Rules, CompileCond);
     }
 
     public Dictionary<int, List<KyHieu>> MaHoa = new();   // 1.408: bảng tổ hợp (Tổng hợp)
@@ -260,7 +281,8 @@ public sealed class GuiData
         for (var i = 0; i < Rows.Count; i++) idx[Rows[i]] = i;
         var cur = new Dictionary<int, string>();
         foreach (var g in Enumerable.Reverse(GroupOrder)) foreach (var row in DefaultGroupRows(g)) if (idx.TryGetValue(row, out var i)) cur[i] = g;   // nhóm theo mặc định
-        var rows = Enumerable.Range(0, Rows.Count).Where(i => r.Any ? ps.Any(p => p(i)) : ps.All(p => p(i))).ToList();
+        var mv = Moved();
+        var rows = Enumerable.Range(0, Rows.Count).Where(i => !mv.ContainsKey(i) && (r.Any ? ps.Any(p => p(i)) : ps.All(p => p(i)))).ToList();
         return (rows, rows.GroupBy(i => cur.GetValueOrDefault(i, "")).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ToList());
     }
     public static string LabelOf(string id) => Groups.FirstOrDefault(g => g.Id == id)?.Label ?? (id.Length == 0 ? "Không nhóm nào" : id);
@@ -355,6 +377,15 @@ public sealed class GuiData
             var col = TargetCols.FirstOrDefault(c => c.Label == cf.ColLabel);
             if (col.Key is not null) rows = rows.Where(r => TestCustom(Get(r, col.Key), cf)).ToList();
             steps.Add(new("custom", CustomDesc(cf), rows.Count, prev - rows.Count, cf.ColLabel, col.Key is null)); prev = rows.Count;
+        }
+        var mv = Moved();
+        if (mv.Count > 0)
+        {
+            var idx = IndexOf();
+            var outN = rows.Count(r => mv.TryGetValue(idx[r], out var g) && g != tab);
+            rows = DefaultGroupRows(tab);
+            var inN = rows.Count - (prev - outN);
+            steps.Add(new("manual", $"Chuyển mã: {outN} dòng chuyển đi, {inN} dòng chuyển vào", rows.Count, outN - inN, "Mã hàng", false)); prev = rows.Count;
         }
         if (Rules.Any(r => r.On))
         {

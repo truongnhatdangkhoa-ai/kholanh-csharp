@@ -82,6 +82,7 @@ public static class GuiStore
         if (ReadJsonCell(src, SMeta) is JsonObject m) { d.ImportedAt = Num(m["importedAt"]); d.DataDate = S(m["dataDate"]); d.NapId = S(m["napId"]); }
         LoadCustom(ReadJsonCell(src, SCustom), d);
         d.Rules = QuyTacPhanBo.Parse(ReadJsonCell(src, QuyTacPhanBo.Sheet));   // 1.406
+        d.ChuyenMa = ChuyenMa.Parse(ReadJsonCell(src, ChuyenMa.Sheet));   // 1.410
         try { d.MaHoa = QuyTacPhanBo.MaHoaOf(JsonNode.Parse(src.Read(TongHop.TongHopService.Db, "MaHoa")) as JsonArray); } catch { d.MaHoa = new(); }   // 1.408
         d.DtManual = ReadArr(src, SManual).OfType<JsonObject>().Select(r => (S(r["Diễn giải đặc tính"]), S(r["Đặc tính"]))).Where(r => r.Item2.Length > 0).ToList();
         foreach (var r in ReadArr(src, SLoMap).OfType<JsonObject>()) { var lo = JsText.JsTrim(S(r["Số lô"])); var dt = JsText.JsTrim(S(r["Đặc tính"])); if (lo.Length > 0 && dt.Length > 0) d.DtLoMap[GuiData.LoKey(lo)] = (lo, dt); }

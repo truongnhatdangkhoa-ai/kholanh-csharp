@@ -88,6 +88,7 @@ public static class AnAnStore
         }
         LoadCustom(src, d);
         d.Rules = QuyTacPhanBo.Parse(ReadJsonCell(src, QuyTacPhanBo.Sheet));   // 1.406
+        d.ChuyenMa = TonKho.ChuyenMa.Parse(ReadJsonCell(src, TonKho.ChuyenMa.Sheet));   // 1.410
         try { d.MaHoa = QuyTacPhanBo.MaHoaOf(System.Text.Json.Nodes.JsonNode.Parse(src.Read(TongHop.TongHopService.Db, "MaHoa")) as JsonArray); } catch { d.MaHoa = new(); }   // 1.408
         LoadDacTinh(src, d);
         LoadNgss(src, d);

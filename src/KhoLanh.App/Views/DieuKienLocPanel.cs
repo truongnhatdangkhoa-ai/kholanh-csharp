@@ -19,6 +19,11 @@ public sealed class DieuKienLocPanel : DockPanel
     /// <summary>Bước lọc: Kind = "def" (mặc định, khóa) · "custom" (tự thêm cũ) · "manual" (chuyển tay) · "rule" (quy tắc người dùng).</summary>
     public sealed record Step(string Kind, string Text, int Left, int Removed, bool Warn);
 
+    /// <summary>1.410: 1 dòng trong hộp chọn mã chuyển (Row = chỉ số dòng dữ liệu của module).</summary>
+    public sealed record PickRow(int Row, string Ma, string Ten, string DacTinh, string Khoa3, string Group);
+
+    public const string ChuyenId = "__chuyen_ma__";
+
     public sealed class Adapter
     {
         public string Module = "", Rest = "";
@@ -38,6 +43,15 @@ public sealed class DieuKienLocPanel : DockPanel
         public Func<string, bool, Task<bool>> Toggle = (_, _) => Task.FromResult(false);
         public Func<string, int, Task<bool>> Move = (_, _) => Task.FromResult(false);
         public Func<string, string, Task<bool>> MoveBefore = (_, _) => Task.FromResult(false);
+        /// <summary>1.410: mã chuyển nhóm nhớ bền — mục «Mã chuyển nhóm» cuối danh sách nhóm. Khoa3Label = «Hợp đồng» (An An) / «Số lô» (Kho gửi).</summary>
+        public string Khoa3Label = "Hợp đồng";
+        public Func<List<MaChuyen>> Chuyen = () => new();
+        /// <summary>Số dòng của file đang nạp khớp từng mã chuyển (theo khóa).</summary>
+        public Func<Dictionary<string, int>> ChuyenHits = () => new();
+        /// <summary>Dòng của file đang nạp để chọn mã: (khóa dòng, Mã, Tên, Đặc tính, Khóa 3, nhóm hiện tại).</summary>
+        public Func<List<PickRow>> PickRows = () => new();
+        public Func<List<int>, string, Task<bool>> AddChuyen = (_, _) => Task.FromResult(false);
+        public Func<List<string>, Task<bool>> RemoveChuyen = _ => Task.FromResult(false);
         /// <summary>Phần thêm dưới bảng bước lọc (An An: điều kiện tự thêm cũ).</summary>
         public Func<string, Control?>? Extra;
         public string LabelOf(string id) => id.Length == 0 ? "Không nhóm nào" : Groups.FirstOrDefault(g => g.Id == id).Label ?? id;
@@ -63,9 +77,9 @@ public sealed class DieuKienLocPanel : DockPanel
         Children.Add(new ScrollViewer { Content = _main, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
     }
 
-    public string Current => _list.SelectedIndex >= 0 && _list.SelectedIndex < _a.Groups.Count ? _a.Groups[_list.SelectedIndex].Id : _a.Groups.FirstOrDefault().Id ?? "";
+    public string Current => _list.SelectedIndex == _a.Groups.Count ? ChuyenId : _list.SelectedIndex >= 0 && _list.SelectedIndex < _a.Groups.Count ? _a.Groups[_list.SelectedIndex].Id : _a.Groups.FirstOrDefault().Id ?? "";
 
-    public void Select(string id) { var k = _a.Groups.FindIndex(g => g.Id == id); if (k >= 0) { _busy = true; _list.SelectedIndex = k; _busy = false; } Render(); }
+    public void Select(string id) { var k = id == ChuyenId ? _a.Groups.Count : _a.Groups.FindIndex(g => g.Id == id); if (k >= 0) { _busy = true; _list.SelectedIndex = k; _busy = false; } Render(); }
 
     public void Render()
     {
@@ -84,12 +98,105 @@ public sealed class DieuKienLocPanel : DockPanel
                 name.Children.Add(new TextBlock { Text = g.Label, VerticalAlignment = VerticalAlignment.Center });
                 if (n > 0) name.Children.Add(Pill(n.ToString(), "info"));
                 row.Children.Add(name);
-                return row;
-            }).ToList();
-            _list.SelectedIndex = Math.Min(sel, _a.Groups.Count - 1);
+                return (Control)row;
+            }).Append(ChuyenItem()).ToList();
+            _list.SelectedIndex = Math.Min(sel, _a.Groups.Count);
         }
         finally { _busy = false; }
         RenderMain();
+    }
+
+    private Control ChuyenItem()
+    {
+        var n = _a.Chuyen().Count;
+        var row = new DockPanel { Margin = new Thickness(2, 8, 2, 1) };
+        var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        name.Children.Add(new TextBlock { Text = "🔀 Mã chuyển nhóm", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        if (n > 0) name.Children.Add(Pill(n.ToString(), "accent"));
+        row.Children.Add(name);
+        return new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = row };
+    }
+
+    // ===================================================================================== 1.410: bảng «Mã chuyển nhóm»
+    private readonly GridModel _cm = new() { ReadOnly = true };
+    private SheetGrid? _cg;
+    private List<MaChuyen> _cmItems = new();
+
+    private void RenderChuyen()
+    {
+        _main.Children.Clear();
+        var items = _a.Chuyen(); var hits = _a.ChuyenHits(); _cmItems = items;
+        var head = new DockPanel();
+        if (_a.CanEdit)
+        {
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            btns.Children.Add(Btn("Bỏ mã đã chọn", async () =>
+            {
+                var keys = (_cg?.PickedRows ?? new List<int>()).Where(r => r < _cmItems.Count).Select(r => _cmItems[r].Key).ToList();
+                if (keys.Count == 0) { await Ui.Message(this, "Tích hoặc bôi đen các mã cần bỏ."); return; }
+                if (await Ui.Confirm(this, $"Bỏ {keys.Count} mã khỏi danh sách chuyển? Các dòng đó về phân loại theo điều kiện / quy tắc.", "Bỏ mã chuyển", "Bỏ")) await _a.RemoveChuyen(keys);
+            }, "danger"));
+            btns.Children.Add(Btn("＋ Chọn mã để chuyển…", async () => await Pick(), "primary"));
+            DockPanel.SetDock(btns, Dock.Right); head.Children.Add(btns);
+        }
+        var h1 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        h1.Children.Add(T("Mã chuyển nhóm", true, 13.5)); h1.Children.Add(Pill(items.Count.ToString(), "accent"));
+        head.Children.Add(h1);
+        _main.Children.Add(head);
+        _main.Children.Add(Muted($"Mã ở bảng này luôn vào đúng nhóm đã chọn, ở mọi lần nạp file sau (khớp Mã hàng + Đặc tính + {_a.Khoa3Label}). Ưu tiên cao nhất: trên cả quy tắc và điều kiện mặc định. Bỏ mã thì dòng về phân loại như thường.", true));
+        var cols = new[] { new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 220), new GridColumn("dt", "Đặc tính", 110), new GridColumn("k3", _a.Khoa3Label, 110),
+            new GridColumn("g", "Chuyển vào", 140), new GridColumn("n", "Dòng trong file", 95, "number"), new GridColumn("by", "Người · lúc", 170) };
+        _cm.Load(cols, items.Select(m => new[] { m.Ma, m.Ten, m.DacTinh, m.Khoa3, _a.LabelOf(m.Target), Ui.Num(hits.GetValueOrDefault(m.Key)), $"{m.By} · {m.At}".Trim(' ', '·') }));
+        _cg ??= new SheetGrid(_cm) { SpareRows = 0, RowChecks = true, ShowTotals = false, MinRows = 8,
+            CellBackground = (r, c) => c == 5 && r < _cmItems.Count && _a.ChuyenHits().GetValueOrDefault(_cmItems[r].Key) == 0 ? WarnBg : null };
+        _cg.Refresh();
+        if (_cg.Parent is Border ob) ob.Child = null;
+        _main.Children.Add(new Border { BorderBrush = Line, BorderThickness = new Thickness(1), Height = 380, Child = _cg });
+        if (items.Count == 0) _main.Children.Add(Muted(_a.CanEdit ? "Chưa có mã nào. Bấm «Chọn mã để chuyển…» để chọn mã trong file đang nạp và nhóm cần chuyển vào." : "Chưa có mã nào.", true));
+        else if (items.Any(m => hits.GetValueOrDefault(m.Key) == 0)) _main.Children.Add(Muted("Nền vàng ở cột «Dòng trong file» = mã không có trong file đang nạp (vẫn giữ cho lần nạp sau).", true));
+    }
+
+    /// <summary>Hộp chọn mã: bảng dòng của file đang nạp + ô tìm, tích dòng → chọn nhóm đích → Chuyển.</summary>
+    private async Task Pick()
+    {
+        var all = _a.PickRows();
+        if (all.Count == 0) { await Ui.Message(this, "Chưa có dữ liệu — nạp file trước."); return; }
+        var q = new TextBox { Watermark = "Tìm mã hàng / tên hàng / đặc tính…", Width = 320 };
+        var tgt = new ComboBox { Width = 220, ItemsSource = _a.Groups.Select(g => g.Label).ToList(), SelectedIndex = 0 };
+        var m = new GridModel { ReadOnly = true };
+        var cols = new[] { new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 240), new GridColumn("dt", "Đặc tính", 110), new GridColumn("k3", _a.Khoa3Label, 110), new GridColumn("g", "Đang ở nhóm", 140) };
+        var shown = new List<PickRow>();
+        var g = new SheetGrid(m) { SpareRows = 0, RowChecks = true, ShowTotals = false, Height = 420 };
+        var info = Muted("", true);
+        void Fill()
+        {
+            var t = PhanLoaiM1.Fuzzy(q.Text ?? "");
+            shown = t.Length == 0 ? all : all.Where(r => PhanLoaiM1.Fuzzy(r.Ma + " " + r.Ten + " " + r.DacTinh + " " + r.Khoa3).Contains(t)).ToList();
+            m.Load(cols, shown.Select(r => new[] { r.Ma, r.Ten, r.DacTinh, r.Khoa3, _a.LabelOf(r.Group) }));
+            g.Refresh();
+            info.Text = $"{Ui.Num(shown.Count)} / {Ui.Num(all.Count)} dòng. Tích (hoặc bôi đen) các dòng cần chuyển — mọi dòng cùng Mã hàng + Đặc tính + {_a.Khoa3Label} đều chuyển theo.";
+        }
+        q.TextChanged += (_, _) => Fill();
+        Fill();
+        var body = new StackPanel { Spacing = 10 };
+        var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        top.Children.Add(q); top.Children.Add(T("Chuyển vào nhóm")); top.Children.Add(tgt);
+        body.Children.Add(top);
+        body.Children.Add(info);
+        body.Children.Add(new Border { BorderBrush = Line, BorderThickness = new Thickness(1), Child = g });
+        var ok = new Button { Content = "Chuyển mã đã chọn", IsDefault = true, Classes = { "primary" } };
+        var close = new Button { Content = "Đóng", IsCancel = true };
+        body.Children.Add(Ui.Buttons(close, ok));
+        var w = Ui.Dialog("Chọn mã để chuyển nhóm · " + _a.Module, body, 900);
+        close.Click += (_, _) => w.Close();
+        ok.Click += async (_, _) =>
+        {
+            var rows = g.PickedRows.Where(r => r < shown.Count).Select(r => shown[r].Row).ToList();
+            if (rows.Count == 0) { await Ui.Message(w, "Tích hoặc bôi đen ít nhất 1 dòng."); return; }
+            var target = _a.Groups[Math.Max(0, tgt.SelectedIndex)].Id;
+            if (await _a.AddChuyen(rows, target)) w.Close();
+        };
+        await Ui.Show(this, w);
     }
 
     private static Border Pill(string text, string kind) => new() { Classes = { "pill", kind }, VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = text, FontSize = 11 } };
@@ -107,6 +214,7 @@ public sealed class DieuKienLocPanel : DockPanel
     private void RenderMain()
     {
         var id = Current; if (id.Length == 0) return;
+        if (id == ChuyenId) { RenderChuyen(); return; }
         _main.Children.Clear();
         var head = new DockPanel();
         var total = T($"{_a.LabelOf(id)}: {Ui.Num(_a.Count(id))} dòng"); total.Classes.Add("muted"); DockPanel.SetDock(total, Dock.Right); head.Children.Add(total);
@@ -118,7 +226,7 @@ public sealed class DieuKienLocPanel : DockPanel
         void Fill(List<Step> st)
         {
             _steps = st;
-            _fm.Load(cols, st.Select(s => new[] { s.Kind switch { "def" => "🔒 Mặc định", "custom" => "Tự thêm (cũ)", "manual" => "Chuyển tay", _ => "Quy tắc" }, s.Text + (s.Warn && !s.Text.Contains("bỏ qua") ? "  ⚠ không thấy cột — bỏ qua" : ""), Ui.Num(s.Left), s.Removed < 0 ? "+" + Ui.Num(-s.Removed) : Ui.Num(s.Removed) }));
+            _fm.Load(cols, st.Select(s => new[] { s.Kind switch { "def" => "🔒 Mặc định", "custom" => "Tự thêm (cũ)", "manual" => "Chuyển mã", _ => "Quy tắc" }, s.Text + (s.Warn && !s.Text.Contains("bỏ qua") ? "  ⚠ không thấy cột — bỏ qua" : ""), Ui.Num(s.Left), s.Removed < 0 ? "+" + Ui.Num(-s.Removed) : Ui.Num(s.Removed) }));
             _fg.Refresh();
         }
         _steps = new(); _fm.Load(cols, new[] { new[] { "", "Đang đếm số dòng từng bước lọc…", "", "" } }); _fg.Refresh();
@@ -140,7 +248,7 @@ public sealed class DieuKienLocPanel : DockPanel
         if (mine.Count == 0) _main.Children.Add(Muted($"Chưa có quy tắc cho {_a.LabelOf(id)}. Phân loại đang theo đúng điều kiện mặc định ở trên." + (_a.CanEdit ? "" : " (Tài khoản này chỉ xem — cần quyền «Điều kiện phân loại» mức Sửa để lập quy tắc.)"), true));
         foreach (var r in mine) _main.Children.Add(Card(r, rules, stats));
         var note = new Border { Classes = { "pill", "warn" }, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), HorizontalAlignment = HorizontalAlignment.Stretch,
-            Child = T($"Thứ tự ưu tiên: dòng chuyển tay → quy tắc «Đưa vào nhóm» (số nhỏ xét trước, quy tắc đầu tiên khớp quyết định) → điều kiện mặc định → quy tắc «Loại khỏi nhóm» (dòng bị loại không còn nhóm nào thì về {_a.LabelOf(_a.Rest)}). Áp cho mọi nơi dùng phân loại: Phân Loại, Báo Cáo, phiếu xuất, điện thoại…", false, 12) };
+            Child = T($"Thứ tự ưu tiên: mã chuyển nhóm (mục «Mã chuyển nhóm» cuối danh sách) → quy tắc «Đưa vào nhóm» (số nhỏ xét trước, quy tắc đầu tiên khớp quyết định) → điều kiện mặc định → quy tắc «Loại khỏi nhóm» (dòng bị loại không còn nhóm nào thì về {_a.LabelOf(_a.Rest)}). Áp cho mọi nơi dùng phân loại: Phân Loại, Báo Cáo, phiếu xuất, điện thoại…", false, 12) };
         _main.Children.Add(note);
     }
 
@@ -274,7 +382,7 @@ public sealed class DieuKienLocPanel : DockPanel
                 ? $" Mọi dòng này cũng khớp quy tắc «{cover.First(c => c.N == p.Rows.Count).R.Ten}» nên khi lưu sẽ tự đặt quy tắc mới LÊN TRÊN quy tắc đó."
                 : " Lưu ý: " + string.Join(", ", cover.Select(c => $"{Ui.Num(c.N)} dòng cũng khớp quy tắc số {rulesNow.IndexOf(c.R) + 1} «{c.R.Ten}» đứng trên — quy tắc đó lấy trước"));
             preview.Text = p.Rows.Count == 0 ? "Thử ngay: chưa dòng nào khớp với dữ liệu đang có."
-                : q.IsIn ? $"Thử ngay: {Ui.Num(p.Rows.Count)} dòng khớp · theo mặc định đang ở {from} → sẽ vào {_a.LabelOf(q.Target)} (dòng chuyển tay không tính)."
+                : q.IsIn ? $"Thử ngay: {Ui.Num(p.Rows.Count)} dòng khớp · theo mặc định đang ở {from} → sẽ vào {_a.LabelOf(q.Target)} (dòng đã chuyển mã không tính)."
                 : $"Thử ngay: {Ui.Num(p.Rows.Count)} dòng khớp (theo mặc định: {from}) · dòng nào đang ở {_a.LabelOf(q.Target)} sẽ bị loại ra.";
             preview.Text += coverTxt;
         }

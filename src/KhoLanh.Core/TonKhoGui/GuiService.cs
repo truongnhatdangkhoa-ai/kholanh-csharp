@@ -207,6 +207,33 @@ public sealed class GuiService
         D.Rules = rules;
         Log(action, detail);
     }
+    // ------------------------------------------------------------------ 1.410: mã chuyển nhóm (Mã hàng + Đặc tính + Số lô, nhớ bền)
+    private void WriteChuyen(List<MaChuyen> list, string action, string detail)
+    {
+        _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
+        Write(new() { [ChuyenMa.Sheet] = AnAnStore.JsonCell(ChuyenMa.ToJson(list)) });
+        D.ChuyenMa = list;
+        Log(action, detail);
+    }
+    public int AddChuyen(IEnumerable<GuiRow> rows, string target)
+    {
+        _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
+        if (!GuiData.GroupOrder.Contains(target)) throw new BusinessException("Nhóm đích không hợp lệ.");
+        var by = UserName.Length > 0 ? UserName : _session.Username; var at = ChuyenMa.Now();
+        var add = rows.Select(r => new MaChuyen { Ma = r.MaHang.Trim(), DacTinh = r.DacTinh.Trim(), Khoa3 = r.SoLo.Trim(), Ten = r.TenHang, Target = target, By = by, At = at })
+            .Where(m => m.Ma.Length > 0).GroupBy(m => m.Key).Select(g => g.First()).ToList();
+        if (add.Count == 0) throw new BusinessException("Dòng đã chọn không có Mã hàng.");
+        WriteChuyen(ChuyenMa.Upsert(D.ChuyenMa, add), "chuyển mã sang nhóm", $"{add.Count} mã → {GuiData.GroupOf(target).Label}");
+        return add.Count;
+    }
+    public void RemoveChuyen(IEnumerable<string> keys)
+    {
+        var ks = keys.ToHashSet();
+        var list = D.ChuyenMa.Where(m => !ks.Contains(m.Key)).Select(m => m.Clone()).ToList();
+        if (list.Count == D.ChuyenMa.Count) return;
+        WriteChuyen(list, "bỏ mã chuyển nhóm", $"{D.ChuyenMa.Count - list.Count} mã");
+    }
+
     public void SaveRule(QuyTac r)
     {
         _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);

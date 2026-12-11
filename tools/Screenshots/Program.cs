@@ -800,7 +800,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "bc")
         Console.WriteLine($"[BC] Gửi tab 2 = {(gt.Items[1] as TabItem)?.Header} · tab 7 = {(gt.Items[6] as TabItem)?.Header}");
         gt.SelectedIndex = 1; W(30); Snap(win, "41b-gui-bao-cao" + tag);
         Console.WriteLine($"[BC{tag}] Gửi nút hiện: " + string.Join(" | ", win.PageHost.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.Bounds.Width > 0).Select(b => KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").Where(t => t.Contains("Xuất") || t.Contains("Thêm"))));
-        gt.SelectedIndex = 6; W(30); Snap(win, "41c-gui-doi-soat" + tag);
+        gt.SelectedIndex = 5; W(30); Snap(win, "41c-gui-doi-soat" + tag);
         if (win != main) win.Close();
     }
     var bd = KhoLanh.Core.TonKho.BaoCaoTongTon.CanhBaoXuat(s.AnAn.D);
@@ -4331,8 +4331,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
     Check(!D.BaseRows("hlso").Contains(mau) && D.BaseRows("tptam").Contains(mau), "Loại khỏi nhóm: mã mẫu rời HLSO về Thành Phẩm Tạm");
     main.Navigate("audit"); main.Navigate("m1"); W(900);
     var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
-    Check((tc.Items[3] as TabItem)?.Header?.ToString() == "Điều kiện lọc", "tab thứ 4 = Điều kiện lọc");
-    tc.SelectedIndex = 3; W(400);
+    Check((tc.Items[6] as TabItem)?.Header?.ToString() == "Điều kiện lọc", "tab cuối (thứ 7) = Điều kiện lọc");
+    tc.SelectedIndex = 6; W(400);
     var dk = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DieuKienLocPanel>().First(x => x.IsEffectivelyVisible);
     dk.Select("tomnk"); W(900);
     var texts = dk.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
@@ -4381,7 +4381,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
         Check(D.MaHoa.GetValueOrDefault(6)?.Any(k => k.Ma == "KO") == true, "đọc bảng tổ hợp của Tổng hợp (KO = Hàn Quốc)");
         Check(kor.Count == 3 && kor.All(i => D.BaseRows("tomgc").Contains(i)), $"gõ tên «Hàn Quốc» → so ký hiệu KO ở ký tự 9–10: {kor.Count} dòng vào Gia Công");
         main.Navigate("audit"); main.Navigate("m1"); W(900);
-        var tc8 = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(); tc8.SelectedIndex = 3; W(400);
+        var tc8 = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(); tc8.SelectedIndex = 6; W(400);
         var dk8 = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DieuKienLocPanel>().First(x => x.IsEffectivelyVisible);
         dk8.Select("tomgc"); W(700);
         var rule8 = D.Rules.First(r => r.Ten.StartsWith("Khách Hàn Quốc"));
@@ -4400,6 +4400,28 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
             typeof(Button).GetMethod("OnClick", bf)!.Invoke(tryB8, null); W(900);
             Snap(dlg8, "408a-quy-tac-doan-ma"); dlg8.Close(); W(200);
         }
+    }
+    {   // 1.410: mã chuyển nhóm nhớ bền (thay chuyển tay theo số dòng) — An An
+        an.Load(); D = an.D;
+        var mc = D.Col("Mã hàng");
+        var i0 = Enumerable.Range(0, D.Rows.Count).First(i => D.Cell(i, mc) == "VRHLBTNXECR003140IME1");
+        an.AddChuyen(new[] { i0 }, "bm"); an.Load(); D = an.D;
+        Check(D.BaseRows("bm").Contains(i0) && !D.BaseRows("tpc").Contains(i0), "An An: chuyển mã (Mã + Đặc tính + Hợp đồng) → Bao mạ");
+        var fp2 = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Ton kho An An 10.12.2026.xlsx");
+        an.Commit(an.Preview(fp2)); an.Load(); D = an.D;   // nạp lại file → vẫn nhớ
+        var j0 = Enumerable.Range(0, D.Rows.Count).First(i => D.Cell(i, D.Col("Mã hàng")) == "VRHLBTNXECR003140IME1");
+        Check(D.BaseRows("bm").Contains(j0) && D.ChuyenMa.Count == 1, "nạp lại file: mã chuyển vẫn áp");
+        main.Navigate("audit"); main.Navigate("m1"); W(900);
+        var tcx = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(); tcx.SelectedIndex = 6; W(400);
+        Check(!main.PageHost.GetVisualDescendants().OfType<Button>().Any(b => b.Content?.ToString()?.StartsWith("Chuyển dòng chọn") == true), "bỏ nút «Chuyển dòng chọn sang…» ở Phân Loại");
+        var dkx = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DieuKienLocPanel>().First(x => x.IsEffectivelyVisible);
+        dkx.Select(KhoLanh.App.Views.DieuKienLocPanel.ChuyenId); W(700);
+        Snap(main, "410a-an-an-ma-chuyen");
+        var pick = typeof(KhoLanh.App.Views.DieuKienLocPanel).GetMethod("Pick", bf)!;
+        var tp = (Task)pick.Invoke(dkx, null)!; W(800);
+        var pd = main.OwnedWindows.LastOrDefault();
+        Check(pd is not null, "mở hộp chọn mã để chuyển");
+        if (pd is not null) { var box = pd.GetVisualDescendants().OfType<TextBox>().First(); box.Text = "Hàn Quốc"; W(400); Snap(pd, "410b-hop-chon-ma"); pd.Close(); W(200); }
     }
     // Tồn kho gửi
     var gs = s.Gui; gs.Load();
@@ -4429,11 +4451,18 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
     Check(gs.D.Rules.Count == 1 && gs.D.GroupRows("5").Any(r => r.SoLo.StartsWith("ADX")) && !gs.D.GroupRows("ad").Any(r => r.SoLo.StartsWith("ADX")), $"Kho gửi: quy tắc lô ADX → HLSO (Ấn Độ {adBefore} → {adAfter})");
     main.Navigate("audit"); main.Navigate("m2"); W(900);
     var gt = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
-    Check((gt.Items[4] as TabItem)?.Header?.ToString() == "Điều kiện lọc", "Kho gửi: tab thứ 5 = Điều kiện lọc");
-    gt.SelectedIndex = 4; W(400);
+    Check((gt.Items[7] as TabItem)?.Header?.ToString() == "Điều kiện lọc", "Kho gửi: tab cuối (thứ 8) = Điều kiện lọc");
+    gt.SelectedIndex = 7; W(400);
     var dk2 = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DieuKienLocPanel>().First(x => x.IsEffectivelyVisible);
     dk2.Select("5"); W(700);
     Snap(main, "406c-kho-gui-dieu-kien-loc");
+    {   // 1.410: mã chuyển nhóm nhớ bền — Kho gửi
+        var r0 = gs.D.Rows.First(r => r.SoLo == "L1");
+        gs.AddChuyen(new[] { r0 }, "ad"); gs.Load();
+        Check(gs.D.GroupRows("ad").Any(r => r.SoLo == "L1") && !gs.D.GroupRows("5").Any(r => r.SoLo == "L1"), "Kho gửi: mã chuyển (Mã + Đặc tính + Số lô) → Ấn Độ");
+        dk2.Select(KhoLanh.App.Views.DieuKienLocPanel.ChuyenId); W(700);
+        Snap(main, "410c-kho-gui-ma-chuyen");
+    }
     s.Lan.Dispose(); Console.WriteLine("Xong (dkpl406): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.403: Gia công rút gọn (4 tab Tồn kho · Xuất nguyên liệu · Nhật ký xuất · Định mức; số liệu từ Tồn kho An An): SHOTS_ONLY=giacong403 (tự kiểm, thoát mã 1)

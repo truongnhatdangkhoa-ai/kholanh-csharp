@@ -52,10 +52,10 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
                 new TabItem { Header = "Báo Cáo", Content = BuildBc() },   // 1.69: Báo Cáo ngay sau Load Data
                 new TabItem { Header = "Phiếu Xuất", Content = BuildPx() },
                 new TabItem { Header = "Phân Loại", Content = BuildPl() },
-                new TabItem { Header = "Điều kiện lọc", Content = BuildDk() },   // 1.406: lên hàng tab chính (trước là tab con trong Phân Loại)
                 new TabItem { Header = "Đặc Tính", Content = BuildDt() },
                 new TabItem { Header = "Đối Soát", Content = BuildDs() },
-                new TabItem { Header = "Chuyển sang An An", Content = BuildNa() },   // 1.198: thêm cuối — giữ số thứ tự tab cũ
+                new TabItem { Header = "Chuyển sang An An", Content = BuildNa() },   // 1.198
+                new TabItem { Header = "Điều kiện lọc", Content = BuildDk() },   // 1.406: tab chính; 1.410: dời xuống cuối
             },
         };
         _tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _tabs) && !_loading && Svc.Loaded) RenderTab(); };   // 1.172
@@ -134,7 +134,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             switch (_tabs.SelectedIndex)
             {
                 case 0: RenderLoad(); _dl.Render(); break; case 1: RenderBc(); break; case 2: RenderPx(); break;
-                case 3: RenderPl(); break; case 4: _dk.Render(); break; case 5: RenderDt(); break; case 6: RenderDs(); break; case 7: RenderNa(); break;
+                case 3: RenderPl(); break; case 4: RenderDt(); break; case 5: RenderDs(); break; case 6: RenderNa(); break; case 7: _dk.Render(); break;
             }
         }
         finally { _loading = false; }
@@ -539,6 +539,18 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             Toggle = (id, on) => Act(() => Svc.ToggleRule(id, on), on ? "Đã bật quy tắc" : "Đã tắt quy tắc"),
             Move = (id, d) => Act(() => Svc.MoveRule(id, d), "Đã đổi thứ tự quy tắc"),
             MoveBefore = (id, b) => Act(() => Svc.MoveRuleBefore(id, b), "Đã đưa quy tắc lên trên"),
+            // 1.410: mã chuyển nhóm nhớ bền (Mã hàng + Đặc tính + Số lô)
+            Khoa3Label = "Số lô",
+            Chuyen = () => D.ChuyenMa,
+            ChuyenHits = () => D.Rows.GroupBy(GuiData.KeyOf).ToDictionary(g => g.Key, g => g.Count()),
+            PickRows = () =>
+            {
+                var cur = new Dictionary<GuiRow, string>(ReferenceEqualityComparer.Instance);
+                foreach (var g in GuiData.GroupOrder) foreach (var r in D.GroupRows(g)) cur.TryAdd(r, g);
+                return D.Rows.Select((r, i) => new DieuKienLocPanel.PickRow(i, r.MaHang, r.TenHang, r.DacTinh, r.SoLo, cur.GetValueOrDefault(r, ""))).Where(x => x.Ma.Trim().Length > 0).ToList();
+            },
+            AddChuyen = (rows, g) => Act(() => Svc.AddChuyen(rows.Where(i => i >= 0 && i < D.Rows.Count).Select(i => D.Rows[i]).ToList(), g), $"Đã chuyển mã sang {GuiData.LabelOf(g)} — nhớ cho các lần nạp file sau"),
+            RemoveChuyen = keys => Act(() => Svc.RemoveChuyen(keys), $"Đã bỏ {keys.Count} mã chuyển"),
             Extra = LegacyCustom,
         };
         return _dk = new DieuKienLocPanel(a);
