@@ -91,6 +91,8 @@ public sealed class ImapMailSource : IMailSource
 
     /// <summary>1.124: tối đa số thư mới nhất mỗi lượt quét (như app cũ: 150).</summary>
     public const int MaxMsgs = 150;
+    /// <summary>1.411: tối đa số thư KHÔNG có LSX trên tiêu đề được đọc nội dung mỗi lượt (tìm thư «Thông tin xe» sai tiêu đề).</summary>
+    public const int MaxOrphans = 40;
 
     /// <summary>
     /// 1.124 (như app cũ core/mail.js › emScan): lệnh tìm Gmail (X-GM-RAW) — CHỈ thư trong số ngày cài có LSX / LOADING / kéo đóng / Thông tin xe,
@@ -98,7 +100,7 @@ public sealed class ImapMailSource : IMailSource
     /// </summary>
     public static string GmailRaw(MailConfig cfg)
     {
-        var q = $"newer_than:{Math.Max(cfg.Days, 1)}d (LSX OR LOADING OR \"kéo đóng\" OR \"keo dong\" OR \"thông tin xe\")";
+        var q = $"newer_than:{Math.Max(cfg.Days, 1)}d (LSX OR LOADING OR \"kéo đóng\" OR \"keo dong\" OR \"thông tin xe\" OR \"tài xế\" OR \"số cont\" OR \"số seal\")";
         var allow = cfg.AllowList;
         if (allow.Count > 0) q += " (" + string.Join(" OR ", allow.Select(a => "from:" + a.Replace("\"", ""))) + ")";
         return q;
@@ -108,7 +110,7 @@ public sealed class ImapMailSource : IMailSource
     private static SearchQuery Query(MailConfig cfg)
     {
         SearchQuery q = SearchQuery.DeliveredAfter(DateTime.Today.AddDays(-Math.Max(cfg.Days, 1)))
-            .And(SearchQuery.SubjectContains("LSX").Or(SearchQuery.SubjectContains("LOADING")).Or(SearchQuery.BodyContains("Thông tin xe")));
+            .And(SearchQuery.SubjectContains("LSX").Or(SearchQuery.SubjectContains("LOADING")).Or(SearchQuery.BodyContains("Thông tin xe")).Or(SearchQuery.BodyContains("tài xế")).Or(SearchQuery.BodyContains("Số cont")));
         var allow = cfg.AllowList;
         if (allow.Count > 0)
         {
@@ -163,6 +165,10 @@ public sealed class ImapMailSource : IMailSource
         var keepThreads = sums.Where(s => System.Text.RegularExpressions.Regex.IsMatch(s.Envelope?.Subject ?? "", @"\d{2}\.\d{2}\.\d{2,3}"))
             .Select(s => ThreadOf(s)).ToHashSet();
         var want = sums.Where(s => keepThreads.Contains(ThreadOf(s))).ToList();
+        var lsxCount = want.Count;
+        // 1.411: thư KHÔNG thuộc chuỗi có LSX trên tiêu đề (tiêu đề sai quy ước, thư «Thông tin xe» gửi mới riêng) — vẫn đọc tối đa
+        // MaxOrphans thư mới nhất để nhận thư «Thông tin xe» (chờ người dùng chọn lịch); thư đã đọc nằm trong MailCache, không tải lại
+        want.AddRange(sums.Where(s => !keepThreads.Contains(ThreadOf(s))).OrderByDescending(s => s.UniqueId.Id).Take(MaxOrphans));
         // thư đã đọc ở lượt trước (MailCache) hoặc đã duyệt / bỏ qua (Done) → không tải lại nội dung
         var cache = MailCache.Load(CachePath);
         var done = Done?.Invoke() ?? new HashSet<string>();
@@ -189,7 +195,7 @@ public sealed class ImapMailSource : IMailSource
             else res.Add(Bare(s));   // đã duyệt / bỏ qua: chỉ tiêu đề (đủ để ghép chuỗi, thư không xử lý lại)
         }
         MailCache.Save(CachePath, cache, keepFrom);
-        LastStats = (folder.FullName, found.Count, want.Count);
+        LastStats = (folder.FullName, found.Count, lsxCount);
         LastFresh = fresh.Count;
         tm.Add(Lap($"tải {fresh.Count} thư mới"));
         await c.DisconnectAsync(true, ct);
