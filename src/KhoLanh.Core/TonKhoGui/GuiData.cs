@@ -275,7 +275,7 @@ public sealed class GuiData
     public (List<int> Rows, List<(string Group, int Count)> From)? Preview(QuyTac r)
     {
         if (r.Conds.Count == 0) return (new(), new());
-        if (QuyTacPhanBo.Match(r, CompileCond) is not { } m) return null;   // 1.416: chính + phụ
+        if (QuyTacPhanBo.Match(r, CompileCond) is not { } m) return null;   // 1.418: chính + phụ
         var idx = new Dictionary<GuiRow, int>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < Rows.Count; i++) idx[Rows[i]] = i;
         var cur = new Dictionary<int, string>();

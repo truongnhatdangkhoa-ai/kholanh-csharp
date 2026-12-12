@@ -19,11 +19,11 @@ public sealed class QuyTac
     /// <summary>true = dòng khớp khi MỘT trong các điều kiện đúng; false = phải đúng TẤT CẢ.</summary>
     public bool Any;
     public bool On = true;
-    /// <summary>ĐIỀU KIỆN CHÍNH (bắt buộc, quyết định dòng thuộc nhóm — vd đoạn mã XAI). Quy tắc cũ (trước 1.416): mọi điều kiện ở đây.</summary>
+    /// <summary>ĐIỀU KIỆN CHÍNH (bắt buộc, quyết định dòng thuộc nhóm — vd đoạn mã XAI). Quy tắc cũ (trước 1.418): mọi điều kiện ở đây.</summary>
     public List<PhanLoaiM1.CustomFilter> Conds = new();
-    /// <summary>1.416: ĐIỀU KIỆN PHỤ (tinh chỉnh — vd không có XTC, khách hàng). Rỗng = không xét. Dòng phải thỏa điều kiện chính VÀ phần phụ.</summary>
+    /// <summary>1.418: ĐIỀU KIỆN PHỤ (tinh chỉnh — vd không có XTC, khách hàng). Rỗng = không xét. Dòng phải thỏa điều kiện chính VÀ phần phụ.</summary>
     public List<PhanLoaiM1.CustomFilter> Phu = new();
-    /// <summary>1.416: false (mặc định) = phải thỏa TẤT CẢ điều kiện phụ; true = chỉ cần MỘT trong các điều kiện phụ.</summary>
+    /// <summary>1.418: false (mặc định) = phải thỏa TẤT CẢ điều kiện phụ; true = chỉ cần MỘT trong các điều kiện phụ.</summary>
     public bool PhuAny;
     public bool IsIn => Kind != "out";
     public IEnumerable<PhanLoaiM1.CustomFilter> AllConds => Conds.Concat(Phu);
@@ -101,7 +101,7 @@ public static class QuyTacPhanBo
     /// <summary>Mục quyền «Điều kiện phân loại» (Xem / Sửa) — dùng chung cho 2 module.</summary>
     public const string PermKey = "dkpl";
 
-    /// <summary>1.416: hàm thử 1 dòng của quy tắc = điều kiện chính (Tất cả / Một trong theo Any) VÀ điều kiện phụ (Tất cả / Một trong theo PhuAny).
+    /// <summary>1.418: hàm thử 1 dòng của quy tắc = điều kiện chính (Tất cả / Một trong theo Any) VÀ điều kiện phụ (Tất cả / Một trong theo PhuAny).
     /// null = có cột không thấy trong dữ liệu. Dùng chung cho áp quy tắc + «Thử ngay».</summary>
     public static Func<int, bool>? Match(QuyTac r, Func<PhanLoaiM1.CustomFilter, Func<int, bool>?> compile)
     {
@@ -137,7 +137,7 @@ public static class QuyTacPhanBo
             if (o["conds"] is JsonArray ca)
                 foreach (var c in ca.OfType<JsonObject>())
                     r.Conds.Add(new PhanLoaiM1.CustomFilter { ColLabel = S(c["colLabel"]), Op = S(c["op"]), Value = S(c["value"]), From = I(c["from"]), To = I(c["to"]) });
-            if (o["phu"] is JsonArray pa)   // 1.416: điều kiện phụ (quy tắc cũ không có → không phụ, hành vi như trước)
+            if (o["phu"] is JsonArray pa)   // 1.418: điều kiện phụ (quy tắc cũ không có → không phụ, hành vi như trước)
                 foreach (var c in pa.OfType<JsonObject>())
                     r.Phu.Add(new PhanLoaiM1.CustomFilter { ColLabel = S(c["colLabel"]), Op = S(c["op"]), Value = S(c["value"]), From = I(c["from"]), To = I(c["to"]) });
             r.PhuAny = B(o["phuAny"], false);
@@ -183,7 +183,7 @@ public static class QuyTacPhanBo
     {
         var conds = string.Join(r.Any ? " hoặc " : " và ", r.Conds.Select(CondDesc));
         if (r.Phu.Count > 0)
-        {   // 1.416: «Nếu <chính> và (phụ: a và b)» / «… và (phụ: một trong a, b)»
+        {   // 1.418: «Nếu <chính> và (phụ: a và b)» / «… và (phụ: một trong a, b)»
             if (r.Any && r.Conds.Count > 1) conds = "(" + conds + ")";
             conds += r.Phu.Count == 1 ? " và " + CondDesc(r.Phu[0]) : r.PhuAny ? " và (một trong: " + string.Join(" / ", r.Phu.Select(CondDesc)) + ")" : " và (" + string.Join(" và ", r.Phu.Select(CondDesc)) + ")";
         }

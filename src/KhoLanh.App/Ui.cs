@@ -130,6 +130,11 @@ public static class Ui
     /// <summary>Nội dung lỗi luôn có chi tiết (kể cả khi lỗi không kèm lời nhắn) và ghi vào logs\loi.log để gửi cho người hỗ trợ.</summary>
     public static string Describe(Exception e)
     {
+        // 1.417: lỗi nghiệp vụ (hủy đăng nhập Google, chưa cấp quyền…) chỉ hiện lời nhắn, không ghi loi.log như lỗi phần mềm;
+        // file đang mở ở Excel → nhắc đóng file rồi thử lại
+        if (e is AggregateException { InnerExceptions.Count: 1 } ag) e = ag.InnerException!;
+        if (e is BusinessException) return e.Message;
+        if (KhoLanh.Core.GhiDe.FileDangMo(e)) return KhoLanh.Core.GhiDe.DangMoText(FilePathOf(e.Message));
         var parts = new List<string>();
         for (Exception? x = e; x is not null && parts.Count < 4; x = x.InnerException)
         {
@@ -143,6 +148,13 @@ public static class Ui
         }
         catch { logPath = ""; }
         return "Có lỗi xảy ra: " + string.Join("\n→ ", parts) + (logPath.Length > 0 ? $"\n\nChi tiết đã ghi vào {logPath}" : "");
+    }
+
+    /// <summary>Lấy đường dẫn file trong lời nhắn «The process cannot access the file '…'».</summary>
+    private static string? FilePathOf(string msg)
+    {
+        var a = msg.IndexOf('\''); var b = a >= 0 ? msg.IndexOf('\'', a + 1) : -1;
+        return b > a + 1 ? msg[(a + 1)..b] : null;
     }
 
     public static Window Dialog(string title, Control body, double width = 440) => new()

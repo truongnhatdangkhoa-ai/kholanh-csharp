@@ -1872,6 +1872,31 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xe411")
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (xe411) — ĐẠT: " : "Xong (xe411) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.417: SHOTS_ONLY=loc415 — loi.log 1.408: ô lọc cột đang mở + khung «Chi tiết» mở, đổi trang (bảng gỡ khỏi cây) không văng
+// «Visual is atached to visual tree but root could not be found»; quay lại trang thì khung chi tiết vẫn vẽ đủ. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loc415")
+{
+    var ok = true;
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var errs = new List<string>();
+    Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) => { errs.Add(e.Exception.GetType().Name + ": " + e.Exception.Message); };
+    main.Navigate("m3dm"); P(80);
+    var dp = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.DetailPane>().First();
+    dp.SetOpen(true, save: false); P(10);
+    var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Where(x => x.IsEffectivelyVisible).OrderByDescending(x => x.Model.RowCount).First();
+    Console.WriteLine($"[loc415] bảng {g.Model.RowCount} dòng");
+    g.ShowFilterEditor(1); P(5);
+    var fe = g.GetVisualDescendants().OfType<TextBox>().First(t => t.IsVisible);
+    fe.Text = "zzz-khong-co"; fe.Focus(); P(3);
+    try { main.Navigate("lx"); P(30); }
+    catch (Exception e) { errs.Add(e.GetType().Name + ": " + e.Message); }
+    main.Navigate("m3dm"); P(40);
+    var body = dp.GetVisualDescendants().OfType<TextBlock>().Count(t => t.IsEffectivelyVisible);
+    Console.WriteLine($"[loc415] lỗi: {(errs.Count == 0 ? "không" : string.Join(" | ", errs))} · khung chi tiết {body} chữ · lọc cột 1 = «{g.FilterOf(1)?.Text}»");
+    if (errs.Count > 0 || body == 0) ok = false;
+    Snap(main, "415-loc-doi-trang");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (loc415) — ĐẠT: " : "Xong (loc415) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.76: SHOTS_ONLY=v176 — Hệ thống › Tài khoản › tab Điện thoại (tài khoản PC dùng chung trên điện thoại, quyền điện thoại riêng)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v176")
 {
@@ -4517,7 +4542,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
         Check(pd is not null, "mở hộp chọn mã để chuyển");
         if (pd is not null) { var box = pd.GetVisualDescendants().OfType<TextBox>().First(); box.Text = "Hàn Quốc"; W(400); Snap(pd, "410b-hop-chon-ma"); pd.Close(); W(200); }
     }
-    {   // 1.416: điều kiện CHÍNH + PHỤ, phần phụ «Tất cả» / «Một trong»
+    {   // 1.418: điều kiện CHÍNH + PHỤ, phần phụ «Tất cả» / «Một trong»
         an.Load(); D = an.D;
         var segKh6 = KhoLanh.Core.TonKho.QuyTacPhanBo.SegCols.First(c => c.Seg == 6).Label;
         var q = new KhoLanh.Core.TonKho.QuyTac { Ten = "Hàn Quốc 21/25 hoặc 26/30 bỏ khỏi HLSO", Kind = "out", Target = "hlso",
