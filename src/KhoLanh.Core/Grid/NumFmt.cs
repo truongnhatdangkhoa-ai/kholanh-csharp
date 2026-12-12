@@ -32,8 +32,30 @@ public static class NumFmt
         var h = Regex.Replace(GridFilter.Fold(header ?? "").Trim(), @"\s+", " ");
         if (h.Length == 0 || Regex.IsMatch(h, @"%|ty le|ti le|\bgia\b|don gia|ngay|size|\bma\b|so phieu|so dong|stt|\blo\b|day|tang|khoang|cot")) return Cls.None;
         if (Regex.IsMatch(h, @"\bkg\b|\bnet\b|trong luong|khoi luong|\btl\b|t\.\s*luong|\btan\b")) return Cls.Kg;
-        if (Regex.IsMatch(h, @"so luong|\bsl\b|kien|\bbao\b|thung|\bqty\b|so dem|\bton\b.*\((bao|kien|thung)\)")) return Cls.Count;
+        if (Regex.IsMatch(h, @"so luong|\bsl\b|kien|\bbao\b|thung|\bqty\b|so dem|\bgoi\b(?! y)|\bctns?\b|carton|\bton\b.*\((bao|kien|thung|goi)\)")) return Cls.Count;
         return Cls.None;
+    }
+
+    private static readonly Regex StockHead = new(@"^(ton|nhap|xuat|con lai)\b", RegexOptions.Compiled);
+    private static readonly Regex UnitWeight = new(@"trong luong|^tl\b", RegexOptions.Compiled);
+
+    /// <summary>
+    /// 1.420 — Loại cột của CẢ MỘT DÒNG TIÊU ĐỀ (người dùng: "xuất excel… số liên quan đến số lượng kiện / gói chỉ để số nguyên", ảnh Tôm Giám Sát
+    /// «Tồn cuối» 54.00). Như <see cref="ClassOf"/>, thêm: cột chỉ ghi «Tồn / Tồn đầu / Tồn cuối / Nhập / Xuất / Còn lại…» (không ghi kg / net / kiện)
+    /// là SỐ LƯỢNG khi cùng dòng tiêu đề có cột «Trọng lượng» (bảng kiểu số lượng × trọng lượng 1 đơn vị — Tồn kho An An, Kiểm kê).
+    /// Không có cột Trọng lượng thì không đoán (NXT Bột, kế toán ghi Tồn theo kg).
+    /// </summary>
+    public static Cls[] ClassesOf(IReadOnlyList<string?> headers)
+    {
+        var folded = headers.Select(x => Regex.Replace(GridFilter.Fold(x ?? "").Trim(), @"\s+", " ")).ToArray();
+        var hasW = folded.Any(f => UnitWeight.IsMatch(f));
+        var o = new Cls[headers.Count];
+        for (var i = 0; i < o.Length; i++)
+        {
+            o[i] = ClassOf(headers[i]);
+            if (o[i] == Cls.None && hasW && StockHead.IsMatch(folded[i]) && !Regex.IsMatch(folded[i], @"ngay|%")) o[i] = Cls.Count;
+        }
+        return o;
     }
 
     // 26/11: số âm rất nhỏ làm tròn ra -0 → .NET in "-0.00"; "+ 0.0" đổi -0 thành 0
