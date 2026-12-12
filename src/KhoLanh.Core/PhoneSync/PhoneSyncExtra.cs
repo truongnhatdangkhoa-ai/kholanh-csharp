@@ -116,19 +116,43 @@ public sealed partial class PhoneSyncService
         catch { return b64.Length + ":" + b64.GetHashCode(); }
     }
 
+    private readonly Dictionary<string, string> _reportInput = new();
+    /// <summary>Dấu dữ liệu nguồn của báo cáo: phiên bản các sheet tồn (+ Mã hóa) + ngày + bản dữ liệu đang nạp. Rỗng = không xác định (luôn dựng).</summary>
+    internal string ReportInput(string code)
+    {
+        try
+        {
+            object d; string db;
+            if (code == "M01") { var a = _s.AnAn; if (!a.Loaded) a.Load(); d = a.D; db = TonKho.AnAnStore.Db; }
+            else { var g = _s.Gui; if (!g.Loaded) g.Load(); d = g.D; db = TonKhoGui.GuiStore.Db; }
+            var vers = _s.Modules.AllVersions().Where(v => v.DbKey == db || v.DbKey == TongHop.TongHopService.Db && v.Sheet == "MaHoa")
+                .Select(v => v.DbKey + "/" + v.Sheet + "=" + v.Version).OrderBy(x => x, StringComparer.Ordinal);
+            return $"{Today()}|{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(d)}|{string.Join(";", vers)}";
+        }
+        catch { return ""; }
+    }
+    private bool FreshTab(string tab) { LoadTabSig(); lock (_tabSig) return _tabSig.TryGetValue(tab, out var o) && Now() - o.At < FullEvery; }
+
     /// <summary>Đẩy báo cáo 1 module + Meta &lt;prefix&gt;BaoCaoAt / BaoCaoCu / BaoCaoLoi; lỗi KHÔNG làm hỏng lần đẩy tồn.</summary>
     private async Task PushReportAsync(string code, Dictionary<string, JsonNode?> meta, List<string> errors, CancellationToken ct, bool skipUnchanged = false)
     {
         var (tab, prefix) = code == "M01" ? (TabBaoCaoM01, "m01") : (TabBaoCaoM02, "m02");
         try
         {
+            // 1.415: dữ liệu nguồn (số phiên bản sheet tồn + Mã hóa, ngày, bản dữ liệu đang nạp) y như lần ghi trước → khỏi dựng lại file Excel
+            // (cham.log 12/12/2026: «báo cáo 8–9 s» MỖI lượt định kỳ 5 phút, cả ngày)
+            var input = ReportInput(code);
+            lock (_reportInput) if (skipUnchanged && input.Length > 0 && _reportInput.GetValueOrDefault(code) == input && FreshTab(tab)) return;
             var snap = code == "M01" ? BuildReportM01() : BuildReportM02();
             if (snap is null) return;
             var rows = ReportRows(snap);
             // chữ ký bỏ cột generatedAt (đổi mỗi lần dựng) — nội dung báo cáo giống lần trước thì không gửi lại hàng MB base64
             // 1.208: file .xlsx ghi giờ tạo / sửa (docProps) mỗi lần dựng → base64 khác nhau dù số liệu y hệt → trước đây mỗi lượt định kỳ ghi lại cả 2 báo cáo (hàng MB, ~1 phút). Nay chữ ký theo NỘI DUNG file (bỏ docProps, giờ trong zip).
-            var sig = Sig(snap.Files.Select(f => new object[] { f.Key, f.Title, f.Name, snap.ReportDate, ContentSig(f.B64) }).ToList());
-            if (!await WriteTabAsync(tab, ReportColumns, rows, skipUnchanged, ct, sig)) return;
+            // 1.415: bỏ TÊN file khỏi chữ ký — tên có giờ:phút («BaoCao_TongTon_7Module_20261212_0745.xlsx») nên trước đây mỗi lượt 5 phút đều khác → gửi lại cả 2 báo cáo
+            var sig = Sig(snap.Files.Select(f => new object[] { f.Key, f.Title, snap.ReportDate, ContentSig(f.B64) }).ToList());
+            var wrote = await WriteTabAsync(tab, ReportColumns, rows, skipUnchanged, ct, sig);
+            lock (_reportInput) _reportInput[code] = input;
+            if (!wrote) return;
             meta[prefix + "BaoCaoAt"] = snap.GeneratedAt; meta[prefix + "BaoCaoCu"] = ""; meta[prefix + "BaoCaoLoi"] = string.Join(" | ", snap.Errors);
         }
         catch (Exception e) { meta[prefix + "BaoCaoLoi"] = e.Message; errors.Add($"Báo cáo {code}: {e.Message}"); }
