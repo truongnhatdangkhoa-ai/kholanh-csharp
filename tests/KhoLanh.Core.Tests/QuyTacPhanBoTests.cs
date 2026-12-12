@@ -258,4 +258,60 @@ public class QuyTacPhanBoTests
         var pl = PhanLoaiM1.Classify(d.Headers, d.Rows, rules: d.Rules);
         Assert.Equal("tomgc", pl.Primary[0]); Assert.Equal("tomgc", pl.Primary[2]); Assert.NotEqual("tomgc", pl.Primary[1]);
     }
+
+    // ------------------------------------------------------------------ 1.416: điều kiện chính + phụ
+
+    private static Func<PhanLoaiM1.CustomFilter, Func<int, bool>?> Comp(List<string[]> rows) => cf =>
+    {
+        var ci = Array.IndexOf(H, cf.ColLabel); if (ci < 0) return null;
+        return i => PhanLoaiM1.TestCustom(rows[i][ci], cf);
+    };
+
+    private static List<int> Hit(QuyTac r, List<string[]> rows) { var m = QuyTacPhanBo.Match(r, Comp(rows))!; return Enumerable.Range(0, rows.Count).Where(m).ToList(); }
+
+    [Fact]
+    public void ChinhPhu_TatCa_va_MotTrong()
+    {
+        var rows = Rows();
+        var r = new QuyTac { Id = "p", Target = "tomnk", Conds = { C("Tình trạng", "contains", "Tạm") }, Phu = { C("Khách hàng", "eq", "HÀN QUỐC"), C("Mã hàng", "startswith", "AXXX") } };
+        Assert.Equal(new[] { 2 }, Hit(r, rows));                 // A: phải đúng cả 2 phụ
+        r.PhuAny = true;
+        Assert.Equal(new[] { 2, 3, 4 }, Hit(r, rows));           // B: chỉ cần 1 phụ (dòng 1 KH trống, mã ARHL → không)
+        r.Phu.Clear();
+        Assert.Equal(new[] { 1, 2, 3, 4 }, Hit(r, rows));        // không phụ = chỉ điều kiện chính
+        // chính «Một trong» vẫn giữ như cũ, phần phụ AND thêm vào
+        var r2 = new QuyTac { Id = "q", Target = "tomnk", Any = true, Conds = { C("Khách hàng", "eq", "ECUADOR"), C("Khách hàng", "eq", "HÀN QUỐC") }, Phu = { C("Mã hàng", "startswith", "AXXX") } };
+        Assert.Equal(new[] { 2, 4 }, Hit(r2, rows));
+        Assert.Contains("Mã hàng", QuyTacPhanBo.RuleCols(r2));   // cột ở phần phụ cũng thay điều kiện mặc định (1.409)
+        Assert.Null(QuyTacPhanBo.Match(new QuyTac { Target = "x", Conds = { C("Tình trạng", "notempty", "") }, Phu = { C("Không có", "eq", "1") } }, Comp(rows)));
+    }
+
+    [Fact]
+    public void ChinhPhu_LuuDocLai_va_QuyTacCu_KhongPhu()
+    {
+        var r = new QuyTac { Id = "p", Ten = "XAI", Target = "tomnk", Conds = { C("Mã hàng", "contains", "XAI") }, Phu = { C("Mã hàng", "notcontains", "XTC"), C("Khách hàng", "eq", "HÀN QUỐC") }, PhuAny = true };
+        var back = QuyTacPhanBo.Parse(System.Text.Json.Nodes.JsonNode.Parse(QuyTacPhanBo.ToJson(new[] { r }).ToJsonString()))[0];
+        Assert.Single(back.Conds); Assert.Equal(2, back.Phu.Count); Assert.True(back.PhuAny);
+        Assert.Equal("XTC", back.Phu[0].Value);
+        var c = back.Clone(); c.Phu.Clear(); Assert.Equal(2, back.Phu.Count);
+        // quy tắc lưu trước 1.416: không có "phu" → mọi điều kiện là chính, không phụ, hành vi như cũ
+        var old = QuyTacPhanBo.Parse(System.Text.Json.Nodes.JsonNode.Parse("""{"rules":[{"id":"o","target":"tomnk","any":true,"conds":[{"colLabel":"Khách hàng","op":"eq","value":"A"},{"colLabel":"Khách hàng","op":"eq","value":"B"}]}]}"""))[0];
+        Assert.Equal(2, old.Conds.Count); Assert.Empty(old.Phu); Assert.False(old.PhuAny); Assert.True(old.Any);
+        Assert.DoesNotContain("phu", QuyTacPhanBo.ToJson(new[] { old }).ToJsonString());
+        Assert.Contains("một trong", QuyTacPhanBo.Desc(r, x => x));
+    }
+
+    [Fact]
+    public void ChinhPhu_ThuNgay_va_ApQuyTac_DungPhanPhu()
+    {
+        var d = Data(Rows().ToArray());
+        var r = new QuyTac { Id = "o", Kind = "out", Target = "tomnk", Conds = { C("Tình trạng", "contains", "Tạm") }, Phu = { C("Khách hàng", "eq", "ECUADOR"), C("Mã hàng", "startswith", "ZZZ") } };
+        Assert.Empty(d.Preview(r)!.Value.Rows);                   // A: không dòng nào đúng cả 2 phụ
+        r.PhuAny = true;
+        Assert.Equal(new[] { 4 }, d.Preview(r)!.Value.Rows);
+        d.SetRules(new() { r });
+        Assert.DoesNotContain(4, d.BaseRows("tomnk"));
+        Assert.Contains(4, d.BaseRows("tptam"));
+        Assert.Equal("phu", QuyTacPhanBo.Validate(new QuyTac { Target = "x", Conds = { C("Mã hàng", "eq", "A") }, Phu = { C("Mã hàng", "eq", "") } }) is { } e && e.Contains("Mã hàng") ? "phu" : "");
+    }
 }

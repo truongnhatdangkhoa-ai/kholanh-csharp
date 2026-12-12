@@ -19,9 +19,16 @@ public sealed class QuyTac
     /// <summary>true = dòng khớp khi MỘT trong các điều kiện đúng; false = phải đúng TẤT CẢ.</summary>
     public bool Any;
     public bool On = true;
+    /// <summary>ĐIỀU KIỆN CHÍNH (bắt buộc, quyết định dòng thuộc nhóm — vd đoạn mã XAI). Quy tắc cũ (trước 1.418): mọi điều kiện ở đây.</summary>
     public List<PhanLoaiM1.CustomFilter> Conds = new();
+    /// <summary>1.418: ĐIỀU KIỆN PHỤ (tinh chỉnh — vd không có XTC, khách hàng). Rỗng = không xét. Dòng phải thỏa điều kiện chính VÀ phần phụ.</summary>
+    public List<PhanLoaiM1.CustomFilter> Phu = new();
+    /// <summary>1.418: false (mặc định) = phải thỏa TẤT CẢ điều kiện phụ; true = chỉ cần MỘT trong các điều kiện phụ.</summary>
+    public bool PhuAny;
     public bool IsIn => Kind != "out";
-    public QuyTac Clone() => new() { Id = Id, Ten = Ten, Kind = Kind, Target = Target, By = By, At = At, Any = Any, On = On, Conds = Conds.Select(c => new PhanLoaiM1.CustomFilter { ColLabel = c.ColLabel, Op = c.Op, Value = c.Value, From = c.From, To = c.To }).ToList() };
+    public IEnumerable<PhanLoaiM1.CustomFilter> AllConds => Conds.Concat(Phu);
+    private static List<PhanLoaiM1.CustomFilter> Copy(List<PhanLoaiM1.CustomFilter> l) => l.Select(c => new PhanLoaiM1.CustomFilter { ColLabel = c.ColLabel, Op = c.Op, Value = c.Value, From = c.From, To = c.To }).ToList();
+    public QuyTac Clone() => new() { Id = Id, Ten = Ten, Kind = Kind, Target = Target, By = By, At = At, Any = Any, On = On, Conds = Copy(Conds), Phu = Copy(Phu), PhuAny = PhuAny };
 }
 
 /// <summary>1.408: một mục của bảng tổ hợp (Tổng hợp › Mã hóa sản phẩm, sheet tong-hop/MaHoa): ký hiệu trong Mã hàng ↔ tên.</summary>
@@ -89,10 +96,25 @@ public static class QuyTacPhanBo
     /// <summary>Ô giá trị chọn từ gợi ý «TGC — Tôm gia công» → chỉ giữ ký hiệu.</summary>
     public static string CleanSegValue(string v) => string.Join("; ", System.Text.RegularExpressions.Regex.Split(v ?? "", @"[;|\n]").Select(x => { var t = x.Trim(); var k = t.IndexOf(" — ", StringComparison.Ordinal); return k > 0 ? t[..k].Trim() : t; }).Where(x => x.Length > 0));
     /// <summary>1.409: cột quy tắc nhắc tới — điều kiện mặc định của nhóm đích ở cột này được thay bằng điều kiện của quy tắc, cột khác vẫn giữ.</summary>
-    public static HashSet<string> RuleCols(QuyTac r) => r.Conds.Select(c => c.ColLabel.Trim()).Where(c => c.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    public static HashSet<string> RuleCols(QuyTac r) => r.AllConds.Select(c => c.ColLabel.Trim()).Where(c => c.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
     public const string Sheet = "QuyTacPhanBo";
     /// <summary>Mục quyền «Điều kiện phân loại» (Xem / Sửa) — dùng chung cho 2 module.</summary>
     public const string PermKey = "dkpl";
+
+    /// <summary>1.418: hàm thử 1 dòng của quy tắc = điều kiện chính (Tất cả / Một trong theo Any) VÀ điều kiện phụ (Tất cả / Một trong theo PhuAny).
+    /// null = có cột không thấy trong dữ liệu. Dùng chung cho áp quy tắc + «Thử ngay».</summary>
+    public static Func<int, bool>? Match(QuyTac r, Func<PhanLoaiM1.CustomFilter, Func<int, bool>?> compile)
+    {
+        var ps = new List<Func<int, bool>>();
+        foreach (var c in r.Conds) { var p = compile(c); if (p is null) return null; ps.Add(p); }
+        var qs = new List<Func<int, bool>>();
+        foreach (var c in r.Phu) { var p = compile(c); if (p is null) return null; qs.Add(p); }
+        if (ps.Count == 0) return null;
+        Func<int, bool> main = r.Any ? i => ps.Any(p => p(i)) : i => ps.All(p => p(i));
+        if (qs.Count == 0) return main;
+        Func<int, bool> phu = r.PhuAny ? i => qs.Any(p => p(i)) : i => qs.All(p => p(i));
+        return i => main(i) && phu(i);
+    }
 
     public static string NewId() => "qt_" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + "_" + Guid.NewGuid().ToString("N")[..5];
 
@@ -115,23 +137,34 @@ public static class QuyTacPhanBo
             if (o["conds"] is JsonArray ca)
                 foreach (var c in ca.OfType<JsonObject>())
                     r.Conds.Add(new PhanLoaiM1.CustomFilter { ColLabel = S(c["colLabel"]), Op = S(c["op"]), Value = S(c["value"]), From = I(c["from"]), To = I(c["to"]) });
+            if (o["phu"] is JsonArray pa)   // 1.418: điều kiện phụ (quy tắc cũ không có → không phụ, hành vi như trước)
+                foreach (var c in pa.OfType<JsonObject>())
+                    r.Phu.Add(new PhanLoaiM1.CustomFilter { ColLabel = S(c["colLabel"]), Op = S(c["op"]), Value = S(c["value"]), From = I(c["from"]), To = I(c["to"]) });
+            r.PhuAny = B(o["phuAny"], false);
             if (r.Id.Length == 0) r.Id = NewId();
             if (r.Target.Length > 0 && r.Conds.Count > 0) list.Add(r);
         }
         return list;
     }
 
+    private static JsonArray CondsJson(IEnumerable<PhanLoaiM1.CustomFilter> l) => new(l.Select(c =>
+    {
+        var o = new JsonObject { ["colLabel"] = c.ColLabel, ["op"] = c.Op, ["value"] = c.Value };
+        if (c.Op is "pos_in" or "pos_notin") { o["from"] = c.From; o["to"] = c.To; }
+        return (JsonNode)o;
+    }).ToArray());
+
     public static JsonObject ToJson(IEnumerable<QuyTac> rules) => new()
     {
-        ["rules"] = new JsonArray(rules.Select(r => (JsonNode)new JsonObject
+        ["rules"] = new JsonArray(rules.Select(r =>
         {
-            ["id"] = r.Id, ["ten"] = r.Ten, ["kind"] = r.Kind, ["target"] = r.Target, ["any"] = r.Any, ["on"] = r.On, ["by"] = r.By, ["at"] = r.At,
-            ["conds"] = new JsonArray(r.Conds.Select(c =>
+            var o = new JsonObject
             {
-                var o = new JsonObject { ["colLabel"] = c.ColLabel, ["op"] = c.Op, ["value"] = c.Value };
-                if (c.Op is "pos_in" or "pos_notin") { o["from"] = c.From; o["to"] = c.To; }
-                return (JsonNode)o;
-            }).ToArray()),
+                ["id"] = r.Id, ["ten"] = r.Ten, ["kind"] = r.Kind, ["target"] = r.Target, ["any"] = r.Any, ["on"] = r.On, ["by"] = r.By, ["at"] = r.At,
+                ["conds"] = CondsJson(r.Conds),
+            };
+            if (r.Phu.Count > 0) { o["phu"] = CondsJson(r.Phu); o["phuAny"] = r.PhuAny; }
+            return (JsonNode)o;
         }).ToArray()),
     };
 
@@ -149,6 +182,11 @@ public static class QuyTacPhanBo
     public static string Desc(QuyTac r, Func<string, string> label)
     {
         var conds = string.Join(r.Any ? " hoặc " : " và ", r.Conds.Select(CondDesc));
+        if (r.Phu.Count > 0)
+        {   // 1.418: «Nếu <chính> và (phụ: a và b)» / «… và (phụ: một trong a, b)»
+            if (r.Any && r.Conds.Count > 1) conds = "(" + conds + ")";
+            conds += r.Phu.Count == 1 ? " và " + CondDesc(r.Phu[0]) : r.PhuAny ? " và (một trong: " + string.Join(" / ", r.Phu.Select(CondDesc)) + ")" : " và (" + string.Join(" và ", r.Phu.Select(CondDesc)) + ")";
+        }
         return r.IsIn ? $"Nếu {conds} → vào {label(r.Target)}" : $"Nếu {conds} → loại khỏi {label(r.Target)}";
     }
 
@@ -156,8 +194,8 @@ public static class QuyTacPhanBo
     public static string? Validate(QuyTac r)
     {
         if (r.Target.Length == 0) return "Chọn nhóm đích.";
-        if (r.Conds.Count == 0) return "Thêm ít nhất 1 điều kiện.";
-        foreach (var c in r.Conds)
+        if (r.Conds.Count == 0) return "Thêm ít nhất 1 điều kiện chính.";
+        foreach (var c in r.AllConds)
         {
             if (c.ColLabel.Trim().Length == 0) return "Chọn cột cho mọi điều kiện.";
             if (SegOf(c.ColLabel) is not null && c.Op is not ("eq" or "neq" or "in" or "notin" or "contains" or "notcontains")) return $"Cột «{c.ColLabel}» chỉ dùng «bằng / thuộc danh sách» hoặc «khác / không thuộc danh sách».";
@@ -221,9 +259,7 @@ public static class QuyTacPhanBo
         var active = rules.Where(r => r.On && r.Conds.Count > 0 && order.Contains(r.Target)).ToList();
         Func<int, bool>? Pred(QuyTac r)
         {
-            var ps = new List<Func<int, bool>>();
-            foreach (var c in r.Conds) { var p = compile(c); if (p is null) return null; ps.Add(p); }
-            Func<int, bool> m = r.Any ? i => ps.Any(p => p(i)) : i => ps.All(p => p(i));
+            if (Match(r, compile) is not { } m) return null;
             // 1.409: «Đưa vào» vẫn phải thỏa điều kiện mặc định của nhóm đích ở các cột quy tắc không nhắc tới
             if (r.IsIn && gate?.Invoke(r) is { } g) return i => g(i) && m(i);
             return m;

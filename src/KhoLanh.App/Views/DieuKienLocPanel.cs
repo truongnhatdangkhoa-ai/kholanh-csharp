@@ -332,17 +332,26 @@ public sealed class DieuKienLocPanel : DockPanel
         var name = new TextBox { Text = r.Ten, Watermark = "vd: Tôm Hàn Quốc vào Nhập Khẩu", Width = 420 };
         var kIn = new RadioButton { Content = "Đưa vào nhóm", GroupName = "qtk", IsChecked = r.IsIn };
         var kOut = new RadioButton { Content = "Loại khỏi nhóm", GroupName = "qtk", IsChecked = !r.IsIn };
-        var mAll = new RadioButton { Content = "Tất cả điều kiện", GroupName = "qtm", IsChecked = !r.Any };
-        var mAny = new RadioButton { Content = "Một trong các điều kiện", GroupName = "qtm", IsChecked = r.Any };
+        var mAll = new RadioButton { Content = "Tất cả điều kiện chính", GroupName = "qtm", IsChecked = !r.Any };
+        var mAny = new RadioButton { Content = "Một trong các điều kiện chính", GroupName = "qtm", IsChecked = r.Any };
+        // 1.416: điều kiện phụ (tinh chỉnh) + chế độ riêng — mặc định «Tất cả điều kiện phụ»
+        var pAll = new RadioButton { Content = "Tất cả điều kiện phụ", GroupName = "qtp", IsChecked = !r.PhuAny };
+        var pAny = new RadioButton { Content = "Một trong các điều kiện phụ", GroupName = "qtp", IsChecked = r.PhuAny };
         var tgt = new ComboBox { Width = 260, ItemsSource = _a.Groups.Select(x => x.Label).ToList(), SelectedIndex = Math.Max(0, _a.Groups.FindIndex(x => x.Id == r.Target)) };
         var tgtLbl = T("Nhóm đích");
         var rowsBox = new StackPanel { Spacing = 6 };
         var conds = new List<CondRow>();
+        var phuBox = new StackPanel { Spacing = 6 };
+        var phus = new List<CondRow>();
+        var phuMode = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
         var prevBox = new Border { Classes = { "pill", "ok" }, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), HorizontalAlignment = HorizontalAlignment.Stretch, Child = preview, IsVisible = false };
 
-        void AddRow(PhanLoaiM1.CustomFilter? c)
+        Control? phuField = null;
+        void PhuVis() { if (phuField is not null) phuField.IsVisible = phus.Count > 1; }
+        void AddRow(PhanLoaiM1.CustomFilter? c, bool phu = false)
         {
+            var list = phu ? phus : conds; var box = phu ? phuBox : rowsBox;
             var cr = new CondRow();
             cr.Col.ItemsSource = cols;
             cr.Col.SelectedIndex = c is not null && cols.Contains(c.ColLabel) ? cols.IndexOf(c.ColLabel) : 0;
@@ -356,16 +365,18 @@ public sealed class DieuKienLocPanel : DockPanel
             cr.Col.SelectionChanged += (_, _) => Dispatcher(Sug);
             Vis(); Sug();
             var x = new Button { Content = "✕", Padding = new Thickness(8, 3), Classes = { "ghost" } }; ToolTip.SetTip(x, "Bỏ điều kiện này");
-            x.Click += (_, _) => { if (conds.Count <= 1) return; conds.Remove(cr); rowsBox.Children.Remove(cr.Root); };
+            x.Click += (_, _) => { if (!phu && list.Count <= 1) return; list.Remove(cr); box.Children.Remove(cr.Root); PhuVis(); };
             cr.Root.Children.Add(cr.Col); cr.Root.Children.Add(cr.Op); cr.Root.Children.Add(cr.Val); cr.Root.Children.Add(cr.From); cr.Root.Children.Add(cr.To); cr.Root.Children.Add(x);
-            conds.Add(cr); rowsBox.Children.Add(cr.Root);
+            list.Add(cr); box.Children.Add(cr.Root); PhuVis();
         }
         if (r.Conds.Count == 0) AddRow(null); else foreach (var c in r.Conds) AddRow(c);
+        foreach (var c in r.Phu) AddRow(c, true);
 
         QuyTac Collect() => new()
         {
             Id = r.Id, Ten = (name.Text ?? "").Trim(), Kind = kOut.IsChecked == true ? "out" : "in", Any = mAny.IsChecked == true, On = r.On,
             Target = _a.Groups[Math.Max(0, tgt.SelectedIndex)].Id, Conds = conds.Select(c => c.Read()).ToList(),
+            Phu = phus.Select(c => c.Read()).ToList(), PhuAny = phus.Count > 1 && pAny.IsChecked == true,
         };
         async Task Try()
         {
@@ -395,13 +406,24 @@ public sealed class DieuKienLocPanel : DockPanel
         body.Children.Add(Field("Tên quy tắc", name));
         var kinds = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 }; kinds.Children.Add(kIn); kinds.Children.Add(kOut);
         body.Children.Add(Field("Loại", kinds));
+        body.Children.Add(T("Điều kiện chính — bắt buộc, quyết định dòng thuộc nhóm (vd đoạn mã XAI)", true, 13));
         var match = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 }; match.Children.Add(mAll); match.Children.Add(mAny);
         body.Children.Add(Field("Dòng khớp khi", match));
         body.Children.Add(Muted("Điều kiện (cột · toán tử · giá trị). Ô giá trị gợi ý sẵn các giá trị có trong dữ liệu; «ký tự vị trí … thuộc» dùng ô từ / đến."));
         body.Children.Add(rowsBox);
-        var addC = new Button { Content = "＋ Thêm điều kiện", Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Left };
+        var addC = new Button { Content = "＋ Thêm điều kiện chính", Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Left };
         addC.Click += (_, _) => AddRow(null);
         body.Children.Add(addC);
+        body.Children.Add(new Border { Height = 1, Background = Line, Margin = new Thickness(0, 2) });
+        body.Children.Add(T("Điều kiện phụ — tinh chỉnh, không bắt buộc (vd không có XTC, khách hàng)", true, 13));
+        phuMode.Children.Add(pAll); phuMode.Children.Add(pAny);
+        phuField = Field("Phần phụ đạt khi", phuMode); PhuVis();
+        body.Children.Add(phuField);
+        body.Children.Add(Muted("Dòng phải đúng điều kiện chính VÀ phần phụ. «Tất cả»: đúng mọi điều kiện phụ · «Một trong»: chỉ cần đúng 1 điều kiện phụ. Không có điều kiện phụ thì chỉ xét điều kiện chính."));
+        body.Children.Add(phuBox);
+        var addP = new Button { Content = "＋ Thêm điều kiện phụ", Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Left };
+        addP.Click += (_, _) => AddRow(null, true);
+        body.Children.Add(addP);
         body.Children.Add(FieldL(tgtLbl, tgt));
         if (_a.KeepDefault) body.Children.Add(Muted("«Đưa vào nhóm»: dòng vẫn phải đúng điều kiện mặc định của nhóm đích ở những cột quy tắc không nhắc tới (vd Tình trạng «Tạm», mã RHL). Muốn bỏ điều kiện mặc định ở cột nào thì thêm điều kiện của chính cột đó.", true));
         var tryB = new Button { Content = "Thử ngay", HorizontalAlignment = HorizontalAlignment.Left }; tryB.Click += async (_, _) => await Try();
