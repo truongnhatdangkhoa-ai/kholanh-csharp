@@ -130,7 +130,10 @@ public sealed class PerfProbe
         {
             using var c = new TcpClient();
             var sw = Stopwatch.StartNew();
-            if (!c.ConnectAsync(hostPort[..i], port).Wait(timeoutMs)) return null;
+            var t = c.ConnectAsync(hostPort[..i], port);
+            // 1.415: quá giờ thì bỏ dở nhưng vẫn «quan sát» lỗi của tác vụ (trước: lỗi «No such host» về sau văng «Tác vụ nền lỗi» trong loi.log)
+            _ = t.ContinueWith(x => _ = x.Exception, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+            if (!t.Wait(timeoutMs)) return null;
             return Math.Round(sw.Elapsed.TotalMilliseconds, 1);
         }
         catch { return null; }

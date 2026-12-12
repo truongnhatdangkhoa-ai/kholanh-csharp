@@ -162,11 +162,12 @@ public static class PhoneAutoSync
     }
     private static async Task Tick()
     {
-        var m = Minutes; if (m < 0) m = 5; if (m <= 0 || !App.Services.Phone.Enabled || App.Services.Session.CurrentUser is null) return;
-        if ((DateTime.Now - _last).TotalMinutes < m) return;
-        _last = DateTime.Now;
         try
         {
+            // 1.415: đọc cài đặt cũng nằm trong try — lúc đổi / đóng database (đăng xuất, khôi phục) từng văng «no such table: settings»
+            var m = Minutes; if (m < 0) m = 5; if (m <= 0 || !App.Services.Phone.Enabled || App.Services.Session.CurrentUser is null) return;
+            if ((DateTime.Now - _last).TotalMinutes < m) return;
+            _last = DateTime.Now;
             var text = await Exclusive(async () => { var (p, push) = await Task.Run(() => App.Services.PhoneSync.SyncAsync(skipUnchanged: true)); return PhoneSyncView.PullText(p) + " " + PhoneSyncView.PushText(push); });
             Ran?.Invoke(text);
         }
