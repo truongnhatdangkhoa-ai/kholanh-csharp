@@ -86,8 +86,10 @@ public static class AnAnStore
             var mi = d.Headers.FindIndex(h => JsText.Fuzzy(h) == "ma hang");
             if (mi >= 0) foreach (var r in d.Rows) if (System.Text.RegularExpressions.Regex.IsMatch(r[mi], @"^\s*TPC-", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) r[mi] = System.Text.RegularExpressions.Regex.Replace(r[mi], @"^\s*TPC-", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
+        var qt = ReadJsonCell(src, QuyTacPhanBo.Sheet);
+        d.Nhom = NhomTuThem.Parse(qt); NhomTuThem.SetAnAn(d.Nhom);   // 1.419: nhóm tự thêm (trước LoadCustom — dùng FilterOrder)
         LoadCustom(src, d);
-        d.Rules = QuyTacPhanBo.Parse(ReadJsonCell(src, QuyTacPhanBo.Sheet));   // 1.406
+        d.Rules = QuyTacPhanBo.Parse(qt);   // 1.406
         d.ChuyenMa = TonKho.ChuyenMa.Parse(ReadJsonCell(src, TonKho.ChuyenMa.Sheet));   // 1.410
         try { d.MaHoa = QuyTacPhanBo.MaHoaOf(System.Text.Json.Nodes.JsonNode.Parse(src.Read(TongHop.TongHopService.Db, "MaHoa")) as JsonArray); } catch { d.MaHoa = new(); }   // 1.408
         LoadDacTinh(src, d);

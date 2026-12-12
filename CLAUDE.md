@@ -80,6 +80,8 @@ Chi tiết từng bản: lịch sử commit / PR và bảng module trong `README
 - 1.411: thư «Thông tin xe» KHÔNG có LSX trên tiêu đề → Chờ duyệt «Chưa rõ LSX» + ô chọn lịch, «Gán & duyệt» (`Row.CanGan`, `LichXuatService.XeCandidates` / `GanXe`, `ImapMailSource.MaxOrphans`). Kiểm: `SHOTS_ONLY=xe411`.
 - 1.418: quy tắc phân loại tách **điều kiện chính** (`Conds`, chế độ `Any`) + **điều kiện phụ** (`QuyTac.Phu`, `PhuAny` = «Một trong», mặc định «Tất cả»); JSON `phu` / `phuAny` (quy tắc cũ không có → không phụ). Mọi nơi thử quy tắc dùng `QuyTacPhanBo.Match`; `RuleCols` gồm cả cột phụ.
 
+- 1.419: **nhóm phân loại tự thêm** (nút «Thêm nhóm mới…» ở Điều kiện lọc, An An + Kho gửi): `TonKho/NhomTuThem` (lưu `groups` trong ô JSON sheet `QuyTacPhanBo`, giữ danh sách đang dùng ở biến tĩnh — LUÔN ghi `QuyTacPhanBo.ToJson(rules, D.Nhom)` để không mất nhóm). `AnAnData.FilterModules/FilterOrder`, `GuiData.Groups/GroupOrder`, `PhanLoaiM1.Order` = có sẵn + tự thêm (dùng `BuiltIn…` khi cần đúng 8/6 nhóm gốc). Nhóm tự thêm không có điều kiện mặc định (không tham gia loại trừ của Thành Phẩm Tạm). Test đổi danh sách nhóm phải ở collection `NhomTuThem` (không song song).
+
 ## Còn mở
 1. **Chưa thử trên Windows thật** (công cụ chụp chạy không màn hình): khay hệ thống khi máy chủ chạy ẩn (`ChayAn`), bôi đen chữ (`TextSelect`), các bản 1.363–1.375 (Đối chiếu hàng ngày, Lịch xuất nhiều chuyến).
 2. Hiệu năng: nạp sẵn ngầm Tổng quan / Nhập liệu / Tồn kho; số liệu thật của máy người dùng (Trợ lý › Hiệu năng + `logs/cham.log`).

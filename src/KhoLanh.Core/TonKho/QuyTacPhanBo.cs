@@ -154,7 +154,16 @@ public static class QuyTacPhanBo
         return (JsonNode)o;
     }).ToArray());
 
-    public static JsonObject ToJson(IEnumerable<QuyTac> rules) => new()
+    /// <summary>Ô JSON của sheet QuyTacPhanBo; groups = nhóm tự thêm (1.419) — LUÔN truyền danh sách hiện có để không mất khi lưu quy tắc.</summary>
+    public static JsonObject ToJson(IEnumerable<QuyTac> rules, IEnumerable<NhomMoi>? groups = null)
+    {
+        var o = ToJsonRules(rules);
+        var g = groups?.ToList();
+        if (g is { Count: > 0 }) o["groups"] = NhomTuThem.ToJson(g);
+        return o;
+    }
+
+    private static JsonObject ToJsonRules(IEnumerable<QuyTac> rules) => new()
     {
         ["rules"] = new JsonArray(rules.Select(r =>
         {

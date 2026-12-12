@@ -4574,6 +4574,34 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
             Snap(dq, "416b-hop-chinh-phu"); dq.Close(); W(200);
         }
     }
+    {   // 1.419: NHÓM PHÂN LOẠI TỰ THÊM — tên + quy tắc «Đưa vào», hiện ở Phân Loại / Báo cáo / Excel (sheet riêng) / điện thoại
+        var nid = an.AddNhom("Tôm Hàn Quốc");
+        an.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Khách Hàn Quốc", Target = nid, Conds = { new() { ColLabel = "Khách hàng", Op = "in", Value = "HÀN QUỐC; KOREA" } } });
+        an.Load(); D = an.D;
+        var nRows = D.BaseRows(nid).Count;
+        Check(KhoLanh.Core.TonKho.AnAnData.FilterOrder.Contains(nid) && D.Nhom.Count == 1 && nRows == 3, $"An An: nhóm mới lưu + đọc lại, {nRows} dòng vào nhóm qua quy tắc");
+        Check(D.TongTonRows().Any(r => r.Label == "Tôm Hàn Quốc"), "Báo cáo tổng tồn có dòng nhóm mới");
+        Check(KhoLanh.Core.TonKho.AnAnExport.BaoCaoAll(D, "12/12/2026")!.Sheets.Any(x => x.Name == "Tôm Hàn Quốc"), "file Excel báo cáo có sheet riêng «Tôm Hàn Quốc»");
+        Check(KhoLanh.Core.PhoneSync.PhoneSyncService.PhanLoaiM01(D)["loai"]!.AsArray().Any(l => l!["name"]?.ToString() == "Tôm Hàn Quốc" || l!["id"]?.ToString() == nid), "đồng bộ điện thoại (Phân loại AA) có nhóm mới");
+        bool dup = false; try { an.AddNhom("tôm hlso"); } catch (KhoLanh.Core.Services.BusinessException) { dup = true; }
+        Check(dup, "không cho tên trùng nhóm có sẵn");
+        main.Navigate("audit"); main.Navigate("m1"); W(900);
+        var tcn = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(); tcn.SelectedIndex = 6; W(400);
+        var dkn = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DieuKienLocPanel>().First(x => x.IsEffectivelyVisible);
+        dkn.Select(nid); W(900);
+        var tn = dkn.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Check(tn.Any(t => t == "Nhóm tự thêm") && tn.Any(t => t.Contains("Thêm nhóm mới")) && tn.Any(t => t.Contains("Xóa nhóm")), "Điều kiện lọc: nút Thêm nhóm mới + thẻ nhóm tự thêm (Đổi tên / Xóa nhóm)");
+        Snap(main, "419a-an-an-nhom-tu-them");
+        tcn.SelectedIndex = 2; W(700);
+        var pv = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.AnAnView>().First();
+        var plMod = (ComboBox)typeof(KhoLanh.App.Views.AnAnView).GetField("_plMod", bf)!.GetValue(pv)!;
+        var labs = (plMod.ItemsSource as System.Collections.IEnumerable)!.Cast<object>().Select(o => o.ToString()).ToList();
+        Check(labs.Contains("Tôm Hàn Quốc"), "Phân Loại: ô chọn bảng có nhóm mới");
+        plMod.SelectedIndex = labs.IndexOf("Tôm Hàn Quốc"); W(900);
+        Snap(main, "419b-an-an-phan-loai-nhom-moi");
+        an.RenameNhom(nid, "Tôm Hàn Quốc (KR)"); an.Load();
+        Check(KhoLanh.Core.TonKho.AnAnData.LabelOf(nid) == "Tôm Hàn Quốc (KR)" && an.D.Rules.Any(r => r.Target == nid), "đổi tên nhóm, quy tắc giữ nguyên");
+    }
     // Tồn kho gửi
     var gs = s.Gui; gs.Load();
     if (!gs.D.HasData)
@@ -4613,6 +4641,25 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
         Check(gs.D.GroupRows("ad").Any(r => r.SoLo == "L1") && !gs.D.GroupRows("5").Any(r => r.SoLo == "L1"), "Kho gửi: mã chuyển (Mã + Đặc tính + Số lô) → Ấn Độ");
         dk2.Select(KhoLanh.App.Views.DieuKienLocPanel.ChuyenId); W(700);
         Snap(main, "410c-kho-gui-ma-chuyen");
+    }
+    {   // 1.419: Kho gửi — nhóm tự thêm
+        var gid = gs.AddNhom("Tôm lô AD riêng");
+        gs.SaveRule(new KhoLanh.Core.TonKho.QuyTac { Ten = "Lô AD-", Target = gid, Conds = { new() { ColLabel = "Số lô", Op = "startswith", Value = "AD-" } } });
+        gs.Load();
+        Check(gs.D.GroupRows(gid).Count == 1 && !gs.D.GroupRows("ad").Any(r => r.SoLo.StartsWith("AD-")), "Kho gửi: nhóm mới nhận lô AD- qua quy tắc");
+        Check(KhoLanh.Core.TonKhoGui.GuiExport.TuChon(gs.D, "12/12/2026", true, new[] { gid })!.Sheets.Any(x => x.Name == "Tôm lô AD riêng"), "Kho gửi: xuất Excel có sheet riêng của nhóm mới");
+        Check(KhoLanh.Core.TonKhoGui.GuiData.Groups.Any(g => g.Id == gid && g.Cat == "TÔM LÔ AD RIÊNG"), "Kho gửi: Bảng Tổng Hợp liệt kê nhóm mới (mục TÔM LÔ AD RIÊNG)");
+        main.Navigate("audit"); main.Navigate("m2"); W(900);
+        var gt2 = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+        gt2.SelectedIndex = 7; W(400);
+        var dk3 = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DieuKienLocPanel>().First(x => x.IsEffectivelyVisible);
+        dk3.Select(gid); W(700);
+        Snap(main, "419c-kho-gui-nhom-tu-them");
+        gt2.SelectedIndex = 3; W(700);
+        var plTabs = main.PageHost.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => t.Items.OfType<TabItem>().Any(i => i.Header?.ToString() == "HLSO"));
+        Check(plTabs is not null && plTabs.Items.OfType<TabItem>().Any(i => i.Header?.ToString() == "lô AD riêng"), "Kho gửi: Phân Loại có tab nhóm mới");
+        gs.RemoveNhom(gid); gs.Load();
+        Check(!KhoLanh.Core.TonKhoGui.GuiData.GroupOrder.Contains(gid) && gs.D.Rules.All(r => r.Target != gid) && gs.D.GroupRows("ad").Any(r => r.SoLo.StartsWith("AD-")), "Kho gửi: xóa nhóm → bỏ quy tắc, dòng về nhóm mặc định");
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (dkpl406): " + outDir); if (!ok) Environment.Exit(1); return;
 }

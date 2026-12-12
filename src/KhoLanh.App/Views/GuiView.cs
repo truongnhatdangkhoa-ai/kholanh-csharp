@@ -360,7 +360,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         IEnumerable<GuiRow> src = D.Rows.Where(GuiService.InStock);
         if (_pxOnly.IsChecked == true) return src.Where(_pxSel.ContainsKey).ToList();
         var gi = _pxGrp.SelectedIndex;
-        if (gi > 0) { var set = D.GroupRows(GuiData.Groups[gi - 1].Id).ToHashSet(); src = src.Where(set.Contains); }
+        if (gi > 0 && gi - 1 < GuiData.Groups.Length) { var set = D.GroupRows(GuiData.Groups[gi - 1].Id).ToHashSet(); src = src.Where(set.Contains); }
         var q = JsText.Fuzzy(_pxQ.Text);
         if (q.Length > 0) src = src.Where(r => _pxSel.ContainsKey(r) || JsText.Fuzzy(string.Join(" ", r.MaHang, r.TenHang, r.SoLo, r.Size, r.PhieuNhap)).Contains(q, StringComparison.Ordinal));
         return src.ToList();
@@ -368,6 +368,8 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
 
     private void RenderPx()
     {
+        var gl = new[] { "Tất cả" }.Concat(GuiData.Groups.Select(g => g.Label)).ToList();   // 1.419: nhóm tự thêm
+        if (_pxGrp.ItemsSource is List<string> pl && !pl.SequenceEqual(gl)) { var was = _loading; _loading = true; try { var k = _pxGrp.SelectedIndex; _pxGrp.ItemsSource = gl; _pxGrp.SelectedIndex = k < gl.Count ? Math.Max(0, k) : 0; } finally { _loading = was; } }
         if (_pxTabs.SelectedIndex == 1) { RenderSlipList(); return; }
         if (!D.HasData) { _pxRows = new(); _pxInfo.Text = "Chưa có dữ liệu."; _pxm.Load(new[] { new GridColumn("x", "", 200) }, Array.Empty<string[]>()); _pxg.Refresh(); return; }
         _pxRows = PxSource();
@@ -500,18 +502,35 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     // =====================================================================================
     private readonly List<RowsPanel> _pl = new(); private TabControl _plTabs = null!;
 
+    private string _plKey = "";
     private Control BuildPl()
     {
         _plTabs = new TabControl();
-        foreach (var g in GuiData.Groups)
-        {
-            var id = g.Id; var panel = new RowsPanel(this, () => D.GroupRows(id), GuiExport.GroupSheetName(id), GuiExport.GroupFileName(id), false); _pl.Add(panel);
-            _plTabs.Items.Add(new TabItem { Header = g.Label.Replace("Tôm ", ""), Content = panel.Root });
-        }
+        SyncPlTabs();
         _plTabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _plTabs) && !_loading) RenderPl(); };
         return _plTabs;
     }
-    private void RenderPl() { var i = _plTabs.SelectedIndex; if (i >= 0 && i < _pl.Count) _pl[i].Render(); }
+    /// <summary>1.419: 1 tab mỗi nhóm (6 có sẵn + nhóm tự thêm) — dựng lại khi danh sách nhóm đổi, giữ tab đang chọn.</summary>
+    private void SyncPlTabs()
+    {
+        var gs = GuiData.Groups; var key = string.Join("|", gs.Select(g => g.Id + "=" + g.Label));
+        if (key == _plKey) return;
+        var keepId = _plTabs.SelectedIndex >= 0 && _plTabs.SelectedIndex < _plIds.Count ? _plIds[_plTabs.SelectedIndex] : null;
+        _plKey = key; _pl.Clear(); _plIds.Clear(); _plTabs.Items.Clear();
+        foreach (var g in gs)
+        {
+            var id = g.Id; var panel = new RowsPanel(this, () => D.GroupRows(id), GuiExport.GroupSheetName(id), GuiExport.GroupFileName(id), false); _pl.Add(panel); _plIds.Add(id);
+            _plTabs.Items.Add(new TabItem { Header = g.Label.Replace("Tôm ", ""), Content = panel.Root });
+        }
+        _plTabs.SelectedIndex = Math.Max(0, keepId is null ? 0 : _plIds.IndexOf(keepId));
+    }
+    private readonly List<string> _plIds = new();
+    private void RenderPl()
+    {
+        var was = _loading; _loading = true;
+        try { SyncPlTabs(); } finally { _loading = was; }
+        var i = _plTabs.SelectedIndex; if (i >= 0 && i < _pl.Count) _pl[i].Render();
+    }
 
     // 1.406: tab «Điều kiện lọc» — điều kiện mặc định (khóa) + quy tắc phân bổ tự lập (DieuKienLocPanel dùng chung với Tồn kho An An)
     private DieuKienLocPanel _dk = null!;
@@ -520,7 +539,11 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         var a = new DieuKienLocPanel.Adapter
         {
             Module = "Tồn kho gửi", Rest = GuiData.RestGroup, CanEdit = Svc.CanEditRules,
-            Groups = GuiData.Groups.Select(g => (g.Id, g.Label)).ToList(),
+            GroupsFn = () => GuiData.Groups.Select(g => (g.Id, g.Label)).ToList(),
+            IsCustom = GuiData.IsCustomGroup,
+            AddNhom = async ten => { string? id = null; return await Act(() => id = Svc.AddNhom(ten), $"Đã thêm nhóm «{ten}»") ? id : null; },
+            RenameNhom = (id, ten) => Act(() => Svc.RenameNhom(id, ten), $"Đã đổi tên nhóm thành «{ten}»"),
+            RemoveNhom = id => { var l = GuiData.LabelOf(id); return Act(() => Svc.RemoveNhom(id), $"Đã xóa nhóm «{l}»"); },
             Count = id => D.GroupRows(id).Count,
             Steps = id => D.FunnelOf(id).Steps.Select(s => new DieuKienLocPanel.Step(s.Kind switch { "main" or "extra" => "def", "rule" => "rule", _ => "custom" },
                 (s.Kind == "custom" ? "Tự thêm: " : s.Kind == "rule" ? "Quy tắc: " : "") + s.Label, s.Remaining, s.Removed, s.Warn)).ToList(),

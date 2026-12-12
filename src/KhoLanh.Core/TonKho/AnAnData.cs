@@ -15,14 +15,33 @@ public sealed class AnAnData
 
     public sealed record Module(string Id, string Label);
 
-    /// <summary>8 bảng Phân Loại theo đúng thứ tự menu / Báo Cáo.</summary>
-    public static readonly Module[] FilterModules =
+    /// <summary>8 bảng Phân Loại có sẵn theo đúng thứ tự menu / Báo Cáo.</summary>
+    public static readonly Module[] BuiltInModules =
     {
         new("tpc", "Thành Phẩm Chính"), new("tptam", "Thành Phẩm Tạm"), new("bm", "Tôm BM"), new("hlso", "Tôm HLSO"),
         new("tomgc", "Tôm Gia Công"), new("tomnk", "Tôm Nhập Khẩu"), new("tomnl", "Tôm Nguyên Liệu"), new("tomgs", "Tôm Giám Sát"),
     };
     /// <summary>Thứ tự khai báo trong FILTER_MODULES (Object.keys) — dùng cho ưu tiên / đối soát.</summary>
-    public static readonly string[] FilterOrder = { "tpc", "tptam", "hlso", "tomgc", "tomnk", "tomnl", "tomgs", "bm" };
+    public static readonly string[] BuiltInOrder = { "tpc", "tptam", "hlso", "tomgc", "tomnk", "tomnl", "tomgs", "bm" };
+
+    private sealed record Dyn(NhomMoi[] Src, Module[] Modules, string[] Order);
+    private static volatile Dyn _dyn = new(Array.Empty<NhomMoi>(), BuiltInModules, BuiltInOrder);
+    private static Dyn Cur
+    {
+        get
+        {
+            var src = NhomTuThem.AnAn; var d = _dyn;
+            if (ReferenceEquals(d.Src, src)) return d;
+            d = new Dyn(src, BuiltInModules.Concat(src.Select(g => new Module(g.Id, g.Ten))).ToArray(), BuiltInOrder.Concat(src.Select(g => g.Id)).ToArray());
+            _dyn = d; return d;
+        }
+    }
+    /// <summary>Các bảng Phân Loại: 8 bảng có sẵn + nhóm người dùng tự thêm (1.419, <see cref="NhomTuThem"/>) ở cuối.</summary>
+    public static Module[] FilterModules => Cur.Modules;
+    /// <summary>Thứ tự khai báo (8 bảng có sẵn như app cũ, rồi nhóm tự thêm) — dùng cho ưu tiên / đối soát.</summary>
+    public static string[] FilterOrder => Cur.Order;
+    /// <summary>1.419: nhóm người dùng tự thêm (không có điều kiện mặc định).</summary>
+    public static bool IsCustomGroup(string id) => !Cfgs.ContainsKey(id);
     public static string LabelOf(string id) => FilterModules.FirstOrDefault(m => m.Id == id)?.Label ?? id;
 
     public static readonly string[] RequiredColumns =
@@ -153,7 +172,9 @@ public sealed class AnAnData
         ["tomgs"] = new(TamOrT, new[] { new Extra("Mạ băng", v => Fuzzy(v).Contains(FzGs)) }),
         ["bm"] = new(TamOrT, new[] { new Extra("Mã hàng", v => { var x = MaPos(v); return x == "RBR" || x == "CBR"; }), new Extra("Khách hàng", v => JsTrim(v).Length == 0) }),
     };
-    private static bool HasKh(string id) => Cfgs[id].Extras.Any(e => e.Col == "Khách hàng");
+    private static bool HasKh(string id) => Cfgs.TryGetValue(id, out var c) && c.Extras.Any(e => e.Col == "Khách hàng");
+    /// <summary>Bảng có sẵn khác id (nhóm tự thêm không có điều kiện mặc định → không tham gia loại trừ / ưu tiên).</summary>
+    private static IEnumerable<string> OthersBuiltIn(string id) => BuiltInOrder.Where(x => x != id);
 
     /// <summary>Mô tả điều kiện của 1 bảng (cho tab Điều kiện lọc).</summary>
     public static readonly Dictionary<string, string[]> RuleText = new()
@@ -246,6 +267,8 @@ public sealed class AnAnData
 
     /// <summary>1.406: quy tắc phân bổ người dùng tự lập (sheet QuyTacPhanBo) — áp SAU điều kiện mặc định, xem <see cref="QuyTacPhanBo"/>.</summary>
     public List<QuyTac> Rules = new();
+    /// <summary>1.419: nhóm người dùng tự thêm của database này (cùng ô JSON sheet QuyTacPhanBo).</summary>
+    public List<NhomMoi> Nhom = new();
     private QuyTacPhanBo.Result? _rulesRes;
     public bool HasActiveRules => Rules.Any(r => r.On);
 
@@ -306,12 +329,16 @@ public sealed class AnAnData
     public List<int> DefaultRows(string id)
     {
         if (_base.TryGetValue(id, out var cached)) return cached;
-        var cfg = Cfgs[id];
+        if (!Cfgs.TryGetValue(id, out var cfg))
+        {   // 1.419: nhóm tự thêm — chỉ có dòng mã chuyển / chuyển tay vào (quy tắc «Đưa vào» áp sau ở RulesResult)
+            var mv = Moved.Where(kv => kv.Value == id && kv.Key >= 0 && kv.Key < Rows.Count).Select(kv => kv.Key).OrderBy(i => i).ToList();
+            _base[id] = mv; return mv;
+        }
         var all = Enumerable.Range(0, Rows.Count);
         List<int> b;
         if (cfg.ExcludeAllOthers)
         {
-            var ms = FilterOrder.Where(x => x != id).Select(Matcher).ToArray();
+            var ms = OthersBuiltIn(id).Select(Matcher).ToArray();
             b = all.Where(i => !ms.Any(fn => fn(Rows[i]))).ToList();
         }
         else if (cfg.Primary is not null)
@@ -328,7 +355,7 @@ public sealed class AnAnData
         foreach (var e in cfg.Extras) { var ci = Col(e.Col); if (ci != -1) b = b.Where(i => e.Test(C(Rows[i], ci))).ToList(); }
         if (!cfg.ExcludeAllOthers && !HasKh(id))
         {
-            var pri = FilterOrder.Where(x => x != id && HasKh(x)).Select(Matcher).ToArray();
+            var pri = OthersBuiltIn(id).Where(HasKh).Select(Matcher).ToArray();
             if (pri.Length > 0) b = b.Where(i => !pri.Any(fn => fn(Rows[i]))).ToList();
         }
         foreach (var cf in Custom.GetValueOrDefault(id) ?? new())
@@ -362,12 +389,19 @@ public sealed class AnAnData
     private List<(string Step, int Left, int Removed)> FunnelCore(string id)
     {
         var res = new List<(string, int, int)>();
-        var cfg = Cfgs[id];
         var all = Enumerable.Range(0, Rows.Count).ToList();
         List<int> b;
+        if (!Cfgs.TryGetValue(id, out var cfg))
+        {   // 1.419: nhóm tự thêm
+            res.Add(("Nhóm tự thêm — không có điều kiện mặc định", 0, all.Count));
+            var left0 = DefaultRows(id).Count;
+            res.Add(($"Chuyển mã: {left0} dòng chuyển vào", left0, -left0));
+            FunnelRules(id, left0, res);
+            return res;
+        }
         if (cfg.ExcludeAllOthers)
         {
-            var ms = FilterOrder.Where(x => x != id).Select(Matcher).ToArray();
+            var ms = OthersBuiltIn(id).Select(Matcher).ToArray();
             b = all.Where(i => !ms.Any(fn => fn(Rows[i]))).ToList();
             res.Add(("Không khớp bảng nào khác", b.Count, all.Count - b.Count));
         }
@@ -393,7 +427,7 @@ public sealed class AnAnData
         }
         if (!cfg.ExcludeAllOthers && !HasKh(id))
         {
-            var pri = FilterOrder.Where(x => x != id && HasKh(x)).ToArray();
+            var pri = OthersBuiltIn(id).Where(HasKh).ToArray();
             var ms = pri.Select(Matcher).ToArray(); var before = b.Count;
             b = b.Where(i => !ms.Any(fn => fn(Rows[i]))).ToList();
             res.Add(("Ưu tiên bảng có điều kiện Khách hàng (" + string.Join(", ", pri.Select(LabelOf)) + ")", b.Count, before - b.Count));
@@ -408,6 +442,12 @@ public sealed class AnAnData
         var inN = Moved.Count(kv => kv.Value == id && kv.Key < Rows.Count && !b.Contains(kv.Key));
         var left = DefaultRows(id).Count;
         res.Add(($"Chuyển mã: {outN} dòng chuyển đi, {inN} dòng chuyển vào", left, outN - inN));
+        FunnelRules(id, left, res);
+        return res;
+    }
+
+    private void FunnelRules(string id, int left, List<(string, int, int)> res)
+    {
         if (HasActiveRules)
         {
             var rr = RulesResult();
@@ -420,7 +460,6 @@ public sealed class AnAnData
                 res.Add(((st.Missing ? "Thiếu cột — bỏ qua quy tắc: " : "Quy tắc: ") + RuleLabel(r) + (vin > 0 ? $" (+{vin} dòng vào)" : ""), left, vout - vin));
             }
         }
-        return res;
     }
 
     public static string RuleLabel(QuyTac r) => (r.Ten.Length > 0 ? "«" + r.Ten + "» " : "") + QuyTacPhanBo.Desc(r, LabelOf);
@@ -824,7 +863,7 @@ public sealed class AnAnData
         }
         rc.Overlap = StableSort(rc.Overlap, (a, b) => Math.Sign((b.Excess ?? 0) - (a.Excess ?? 0)));
         rc.OrphanWeight = rc.Orphan.Sum(r => r.Weight ?? 0);
-        foreach (var id in FilterOrder)
+        foreach (var id in BuiltInOrder)
         {
             var miss = new List<string>();
             if (Cfgs[id].Primary is not null && Col("Tình trạng") == -1) miss.Add("Tình trạng");

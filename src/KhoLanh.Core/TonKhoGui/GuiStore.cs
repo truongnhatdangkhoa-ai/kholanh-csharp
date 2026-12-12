@@ -80,8 +80,10 @@ public static class GuiStore
         var d = new GuiData();
         d.Rows = ReadArr(src, SRows).OfType<JsonObject>().Select(RowFromDb).ToList();
         if (ReadJsonCell(src, SMeta) is JsonObject m) { d.ImportedAt = Num(m["importedAt"]); d.DataDate = S(m["dataDate"]); d.NapId = S(m["napId"]); }
+        var qt = ReadJsonCell(src, QuyTacPhanBo.Sheet);
+        d.Nhom = NhomTuThem.Parse(qt); NhomTuThem.SetGui(d.Nhom);   // 1.419: nhóm tự thêm
         LoadCustom(ReadJsonCell(src, SCustom), d);
-        d.Rules = QuyTacPhanBo.Parse(ReadJsonCell(src, QuyTacPhanBo.Sheet));   // 1.406
+        d.Rules = QuyTacPhanBo.Parse(qt);   // 1.406
         d.ChuyenMa = ChuyenMa.Parse(ReadJsonCell(src, ChuyenMa.Sheet));   // 1.410
         try { d.MaHoa = QuyTacPhanBo.MaHoaOf(JsonNode.Parse(src.Read(TongHop.TongHopService.Db, "MaHoa")) as JsonArray); } catch { d.MaHoa = new(); }   // 1.408
         d.DtManual = ReadArr(src, SManual).OfType<JsonObject>().Select(r => (S(r["Diễn giải đặc tính"]), S(r["Đặc tính"]))).Where(r => r.Item2.Length > 0).ToList();

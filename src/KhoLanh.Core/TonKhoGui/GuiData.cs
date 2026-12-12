@@ -208,8 +208,8 @@ public sealed class GuiData
     public static bool IsHlso(GuiRow r) => !IsEcuador(r.SoLo) && !IsAnDoLot(r.SoLo) && !IsTgc(r.SoLo) && !IsTgs(r.SoLo) && !IsNguyenLieu(r.Size);
 
     public sealed record Group(string Id, string Label, string Cat, string Prefix, Func<GuiRow, bool> Test);
-    /// <summary>6 nhóm theo thứ tự menu: id tab Phân Loại giữ như app cũ (nl · 5 · 4 · 3 · ad · 2).</summary>
-    public static readonly Group[] Groups =
+    /// <summary>6 nhóm có sẵn theo thứ tự menu: id tab Phân Loại giữ như app cũ (nl · 5 · 4 · 3 · ad · 2).</summary>
+    public static readonly Group[] BuiltInGroups =
     {
         new("nl", "Tôm Nguyên Liệu", "TÔM NGUYÊN LIỆU", "NL", r => IsNguyenLieu(r.Size)),
         new("5", "Tôm HLSO", "TÔM HLSO", "BTP", IsHlso),
@@ -218,12 +218,27 @@ public sealed class GuiData
         new("ad", "Tôm Ấn Độ", "TÔM ẤN ĐỘ", "AĐ", IsAnDoOnly),
         new("2", "Tôm Ecuador", "TÔM ECUADOR", "ECU", r => IsEcuador(r.SoLo)),
     };
+    private sealed record Dyn(NhomMoi[] Src, Group[] Groups, string[] Order);
+    private static volatile Dyn _dyn = new(Array.Empty<NhomMoi>(), BuiltInGroups, BuiltInGroups.Select(g => g.Id).ToArray());
+    private static Dyn Cur
+    {
+        get
+        {
+            var src = NhomTuThem.Gui; var d = _dyn;
+            if (ReferenceEquals(d.Src, src)) return d;
+            var gs = BuiltInGroups.Concat(src.Select(n => new Group(n.Id, n.Ten, n.Ten.ToUpperInvariant(), "", _ => false))).ToArray();
+            d = new Dyn(src, gs, gs.Select(g => g.Id).ToArray()); _dyn = d; return d;
+        }
+    }
+    /// <summary>Các nhóm: 6 nhóm có sẵn + nhóm người dùng tự thêm (1.419, không có điều kiện mặc định) ở cuối.</summary>
+    public static Group[] Groups => Cur.Groups;
+    public static bool IsCustomGroup(string id) => BuiltInGroups.All(g => g.Id != id);
     public static Group GroupOf(string id) => Groups.First(g => g.Id == id);
 
     /// <summary>Dòng của 1 nhóm theo điều kiện mặc định + điều kiện tự thêm (chưa áp quy tắc phân bổ).</summary>
     public List<GuiRow> DefaultGroupRows(string id)
     {
-        var b = ApplyCustom(Rows.Where(GroupOf(id).Test).ToList(), id);
+        var b = IsCustomGroup(id) ? new List<GuiRow>() : ApplyCustom(Rows.Where(GroupOf(id).Test).ToList(), id);
         var mv = Moved(); if (mv.Count == 0) return b;
         var idx = IndexOf();
         b = b.Where(r => !idx.TryGetValue(r, out var i) || !mv.TryGetValue(i, out var g) || g == id).ToList();
@@ -245,11 +260,13 @@ public sealed class GuiData
     }
 
     /// <summary>Dòng của 1 nhóm sau điều kiện tự thêm và quy tắc phân bổ người dùng (1.406).</summary>
-    public List<GuiRow> GroupRows(string id) => Rules.Any(r => r.On) ? RulesResult().Sets[id].Select(i => Rows[i]).ToList() : DefaultGroupRows(id);
+    public List<GuiRow> GroupRows(string id) => Rules.Any(r => r.On) ? (RulesResult().Sets.GetValueOrDefault(id) ?? new()).Select(i => Rows[i]).ToList() : DefaultGroupRows(id);
 
     // ------------------------------------------------------------------ 1.406: quy tắc phân bổ người dùng tự lập
     public List<QuyTac> Rules = new();
-    public static readonly string[] GroupOrder = Groups.Select(g => g.Id).ToArray();
+    public static string[] GroupOrder => Cur.Order;
+    /// <summary>1.419: nhóm người dùng tự thêm của database này (cùng ô JSON sheet QuyTacPhanBo).</summary>
+    public List<NhomMoi> Nhom = new();
     public const string RestGroup = "5";
 
     /// <summary>Áp quy tắc (tính mới mỗi lần — dữ liệu Kho gửi nhỏ, dòng có thể bị phiếu xuất sửa tại chỗ).</summary>
@@ -370,7 +387,9 @@ public sealed class GuiData
     public Funnel FunnelOf(string tab)
     {
         var rows = Rows; var prev = Rows.Count; var steps = new List<FunnelStep>();
-        foreach (var s in FunnelDef[tab]) { rows = rows.Where(s.Keep).ToList(); steps.Add(new(s.Kind, s.Label, rows.Count, prev - rows.Count, s.Col, false)); prev = rows.Count; }
+        if (FunnelDef.TryGetValue(tab, out var defs))
+            foreach (var s in defs) { rows = rows.Where(s.Keep).ToList(); steps.Add(new(s.Kind, s.Label, rows.Count, prev - rows.Count, s.Col, false)); prev = rows.Count; }
+        else { rows = new(); steps.Add(new("main", "Nhóm tự thêm — không có điều kiện mặc định", 0, prev, "", false)); prev = 0; }   // 1.419
         foreach (var cf in CustomFor(tab))
         {
             var col = TargetCols.FirstOrDefault(c => c.Label == cf.ColLabel);
