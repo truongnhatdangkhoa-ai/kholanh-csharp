@@ -29,7 +29,14 @@ public sealed class DieuKienLocPanel : DockPanel
         public string Module = "", Rest = "";
         /// <summary>1.409: «Đưa vào» giữ điều kiện mặc định của nhóm đích ở cột quy tắc không nhắc tới (Tồn kho An An).</summary>
         public bool KeepDefault;
-        public List<(string Id, string Label)> Groups = new();
+        /// <summary>Danh sách nhóm (đọc mỗi lần — 1.419 có nhóm tự thêm / xóa).</summary>
+        public Func<List<(string Id, string Label)>> GroupsFn = () => new();
+        public List<(string Id, string Label)> Groups => GroupsFn();
+        /// <summary>1.419: nhóm người dùng tự thêm (không có điều kiện mặc định) — đổi tên / xóa được.</summary>
+        public Func<string, bool> IsCustom = _ => false;
+        public Func<string, Task<string?>> AddNhom = _ => Task.FromResult<string?>(null);
+        public Func<string, string, Task<bool>> RenameNhom = (_, _) => Task.FromResult(false);
+        public Func<string, Task<bool>> RemoveNhom = _ => Task.FromResult(false);
         public Func<string, int> Count = _ => 0;
         public Func<string, List<Step>> Steps = _ => new();
         public Func<List<QuyTac>> Rules = () => new();
@@ -71,13 +78,21 @@ public sealed class DieuKienLocPanel : DockPanel
         _a = a;
         _fg = new SheetGrid(_fm) { SpareRows = 0, Height = 190, ShowTotals = false, CellBackground = (r, _) => r < _steps.Count ? _steps[r].Warn ? WarnBg : _steps[r].Kind == "def" ? LockBg : _steps[r].Kind == "rule" ? RuleBg : null : null };
         _list.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _list) && !_busy) RenderMain(); };
-        var left = new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(0, 4, 8, 0), Child = _list };
+        var leftDock = new DockPanel();
+        if (a.CanEdit)
+        {   // 1.419: thêm nhóm phân loại mới (không cần cập nhật phần mềm)
+            var addG = Btn("＋ Thêm nhóm mới…", async () => await AddGroup(), null, "Tạo nhóm phân loại mới: đặt tên rồi lập điều kiện (quy tắc «Đưa vào»). Nhóm mới hiện ở Phân Loại, Báo Cáo, file Excel (sheet riêng), điện thoại…");
+            addG.HorizontalAlignment = HorizontalAlignment.Stretch; addG.Margin = new Thickness(0, 8, 0, 4);
+            DockPanel.SetDock(addG, Dock.Bottom); leftDock.Children.Add(addG);
+        }
+        leftDock.Children.Add(_list);
+        var left = new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(0, 4, 8, 0), Child = leftDock };
         DockPanel.SetDock(left, Dock.Left);
         Children.Add(left);
         Children.Add(new ScrollViewer { Content = _main, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
     }
 
-    public string Current => _list.SelectedIndex == _a.Groups.Count ? ChuyenId : _list.SelectedIndex >= 0 && _list.SelectedIndex < _a.Groups.Count ? _a.Groups[_list.SelectedIndex].Id : _a.Groups.FirstOrDefault().Id ?? "";
+    public string Current { get { var gs = _a.Groups; return _list.SelectedIndex == gs.Count ? ChuyenId : _list.SelectedIndex >= 0 && _list.SelectedIndex < gs.Count ? gs[_list.SelectedIndex].Id : gs.FirstOrDefault().Id ?? ""; } }
 
     public void Select(string id) { var k = id == ChuyenId ? _a.Groups.Count : _a.Groups.FindIndex(g => g.Id == id); if (k >= 0) { _busy = true; _list.SelectedIndex = k; _busy = false; } Render(); }
 
@@ -87,8 +102,8 @@ public sealed class DieuKienLocPanel : DockPanel
         try
         {
             var sel = Math.Max(0, _list.SelectedIndex);
-            var rules = _a.Rules();
-            _list.ItemsSource = _a.Groups.Select(g =>
+            var rules = _a.Rules(); var groups = _a.Groups;
+            _list.ItemsSource = groups.Select(g =>
             {
                 var n = rules.Count(r => r.Target == g.Id);
                 var row = new DockPanel { Margin = new Thickness(2, 1) };
@@ -96,11 +111,12 @@ public sealed class DieuKienLocPanel : DockPanel
                 DockPanel.SetDock(cnt, Dock.Right); row.Children.Add(cnt);
                 var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
                 name.Children.Add(new TextBlock { Text = g.Label, VerticalAlignment = VerticalAlignment.Center });
+                if (_a.IsCustom(g.Id)) name.Children.Add(Pill("tự thêm", "ok"));
                 if (n > 0) name.Children.Add(Pill(n.ToString(), "info"));
                 row.Children.Add(name);
                 return (Control)row;
             }).Append(ChuyenItem()).ToList();
-            _list.SelectedIndex = Math.Min(sel, _a.Groups.Count);
+            _list.SelectedIndex = Math.Min(sel, groups.Count);
         }
         finally { _busy = false; }
         RenderMain();
@@ -199,6 +215,33 @@ public sealed class DieuKienLocPanel : DockPanel
         await Ui.Show(this, w);
     }
 
+    // ===================================================================================== 1.419: nhóm tự thêm
+
+    private async Task AddGroup()
+    {
+        var ten = await Ui.Prompt(this, "Tên nhóm phân loại mới (vd «Tôm Ấn Độ tạm»). Sau khi tạo, lập quy tắc «Đưa vào» để đặt điều kiện cho nhóm.", "Thêm nhóm mới · " + _a.Module);
+        if (ten is null || ten.Trim().Length == 0) return;
+        var id = await _a.AddNhom(ten.Trim());
+        if (id is null) return;
+        Render(); Select(id);
+        await Edit(null, id);   // đặt điều kiện ngay
+    }
+
+    private async Task RenameGroup(string id)
+    {
+        var ten = await Ui.Prompt(this, "Tên mới của nhóm:", "Đổi tên nhóm", _a.LabelOf(id));
+        if (ten is null || ten.Trim().Length == 0 || ten.Trim() == _a.LabelOf(id)) return;
+        if (await _a.RenameNhom(id, ten.Trim())) { Render(); Select(id); }
+    }
+
+    private async Task RemoveGroup(string id)
+    {
+        var nr = _a.Rules().Count(r => r.Target == id); var nc = _a.Chuyen().Count(m => m.Target == id);
+        var msg = $"Xóa nhóm «{_a.LabelOf(id)}»?" + (nr + nc > 0 ? $" Sẽ xóa luôn {nr} quy tắc và {nc} mã chuyển của nhóm này." : "") + " Các dòng đang ở nhóm trở về phân loại theo điều kiện mặc định.";
+        if (!await Ui.Confirm(this, msg, "Xóa nhóm", "Xóa")) return;
+        if (await _a.RemoveNhom(id)) { _busy = true; _list.SelectedIndex = 0; _busy = false; Render(); }
+    }
+
     private static Border Pill(string text, string kind) => new() { Classes = { "pill", kind }, VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = text, FontSize = 11 } };
     private static TextBlock T(string t, bool bold = false, double size = 12.5) => new() { Text = t, FontSize = size, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private static TextBlock Muted(string t, bool keep = false) => new() { Text = t, Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Tag = keep ? "keep" : null };   // keep: HintTrim không ẩn
@@ -216,10 +259,27 @@ public sealed class DieuKienLocPanel : DockPanel
         var id = Current; if (id.Length == 0) return;
         if (id == ChuyenId) { RenderChuyen(); return; }
         _main.Children.Clear();
+        var custom = _a.IsCustom(id);
+        if (custom)
+        {   // 1.419: nhóm tự thêm — đổi tên / xóa
+            var gh = new DockPanel();
+            if (_a.CanEdit)
+            {
+                var gb = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                gb.Children.Add(Btn("Đổi tên", async () => await RenameGroup(id)));
+                gb.Children.Add(Btn("Xóa nhóm", async () => await RemoveGroup(id), "danger"));
+                DockPanel.SetDock(gb, Dock.Right); gh.Children.Add(gb);
+            }
+            var gt = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            gt.Children.Add(T(_a.LabelOf(id), true, 15)); gt.Children.Add(Pill("Nhóm tự thêm", "ok"));
+            gh.Children.Add(gt);
+            _main.Children.Add(gh);
+            _main.Children.Add(Muted("Nhóm do người dùng tạo: KHÔNG có điều kiện mặc định. Dòng chỉ vào nhóm này nhờ quy tắc «Đưa vào» bên dưới (điều kiện chính + phụ) hoặc mục «Mã chuyển nhóm». Nhóm hiện ở Phân Loại, Báo Cáo, file Excel (sheet riêng), điện thoại như các nhóm có sẵn.", true));
+        }
         var head = new DockPanel();
         var total = T($"{_a.LabelOf(id)}: {Ui.Num(_a.Count(id))} dòng"); total.Classes.Add("muted"); DockPanel.SetDock(total, Dock.Right); head.Children.Add(total);
         var h1 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        h1.Children.Add(T("Các bước lọc", true, 13.5)); h1.Children.Add(Pill("Nền xám = điều kiện mặc định · khóa", "accent"));
+        h1.Children.Add(T("Các bước lọc", true, 13.5)); if (!custom) h1.Children.Add(Pill("Nền xám = điều kiện mặc định · khóa", "accent"));
         head.Children.Add(h1);
         _main.Children.Add(head);
         var cols = new[] { new GridColumn("k", "Loại", 120), new GridColumn("s", "Bước lọc", 520), new GridColumn("l", "Còn lại", 85, "number"), new GridColumn("r", "Bị loại / vào", 95) };
@@ -235,7 +295,7 @@ public sealed class DieuKienLocPanel : DockPanel
         if (_fg.Parent is Panel op) op.Children.Remove(_fg);
         if (_fg.Parent is Border ob) ob.Child = null;
         _main.Children.Add(new Border { BorderBrush = Line, BorderThickness = new Thickness(1), Child = _fg });
-        _main.Children.Add(Muted("Điều kiện mặc định là điều kiện gốc của phần mềm, không sửa được. Muốn đổi cách phân loại thì lập quy tắc bên dưới — tắt hoặc xóa quy tắc là dòng về như mặc định."));
+        if (!custom) _main.Children.Add(Muted("Điều kiện mặc định là điều kiện gốc của phần mềm, không sửa được. Muốn đổi cách phân loại thì lập quy tắc bên dưới — tắt hoặc xóa quy tắc là dòng về như mặc định."));
         if (_a.Extra?.Invoke(id) is { } extra) _main.Children.Add(extra);
 
         var rules = _a.Rules(); var mine = rules.Where(r => r.Target == id).ToList(); var stats = mine.Count > 0 ? _a.Stats() : null;
@@ -245,7 +305,7 @@ public sealed class DieuKienLocPanel : DockPanel
         t2.Children.Add(T("Quy tắc của người dùng", true, 13.5)); t2.Children.Add(Pill(mine.Count.ToString(), "info"));
         h2.Children.Add(t2);
         _main.Children.Add(h2);
-        if (mine.Count == 0) _main.Children.Add(Muted($"Chưa có quy tắc cho {_a.LabelOf(id)}. Phân loại đang theo đúng điều kiện mặc định ở trên." + (_a.CanEdit ? "" : " (Tài khoản này chỉ xem — cần quyền «Điều kiện phân loại» mức Sửa để lập quy tắc.)"), true));
+        if (mine.Count == 0) _main.Children.Add(Muted((custom ? $"Chưa có quy tắc cho {_a.LabelOf(id)} — nhóm đang trống. Bấm «Quy tắc mới» để đặt điều kiện đưa dòng vào nhóm." : $"Chưa có quy tắc cho {_a.LabelOf(id)}. Phân loại đang theo đúng điều kiện mặc định ở trên.") + (_a.CanEdit ? "" : " (Tài khoản này chỉ xem — cần quyền «Điều kiện phân loại» mức Sửa để lập quy tắc.)"), true));
         foreach (var r in mine) _main.Children.Add(Card(r, rules, stats));
         var note = new Border { Classes = { "pill", "warn" }, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), HorizontalAlignment = HorizontalAlignment.Stretch,
             Child = T($"Thứ tự ưu tiên: mã chuyển nhóm (mục «Mã chuyển nhóm» cuối danh sách) → quy tắc «Đưa vào nhóm» (số nhỏ xét trước, quy tắc đầu tiên khớp quyết định) → điều kiện mặc định → quy tắc «Loại khỏi nhóm» (dòng bị loại không còn nhóm nào thì về {_a.LabelOf(_a.Rest)}). Áp cho mọi nơi dùng phân loại: Phân Loại, Báo Cáo, phiếu xuất, điện thoại…", false, 12) };

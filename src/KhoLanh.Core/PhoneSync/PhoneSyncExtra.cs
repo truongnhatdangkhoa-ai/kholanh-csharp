@@ -264,7 +264,7 @@ public sealed partial class PhoneSyncService
     {
         var outp = new JsonObject { ["v"] = 1, ["nguon"] = "m02", ["loai"] = new JsonArray() };
         if (!d.HasData) return outp;
-        foreach (var (id, name, color) in M02Defs)
+        foreach (var (id, name, color) in M02Defs.Concat(GuiData.Groups.Where(g => GuiData.IsCustomGroup(g.Id)).Select(g => (g.Id, g.Label, "#94A3B8"))))   // 1.419: + nhóm tự thêm
         {
             var rows = d.GroupRows(id);
             var bySize = new Dictionary<string, PlSize>(); var cross = new Dictionary<string, Dictionary<string, double>>(); var dtTot = new Dictionary<string, double>(); double total = 0;

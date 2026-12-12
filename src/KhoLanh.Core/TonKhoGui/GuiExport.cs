@@ -30,8 +30,11 @@ public static class GuiExport
             }).ToArray());
         return Table(sheet, aoa, GuiData.TargetCols.Length);
     }
-    public static string GroupFileName(string id) => id switch { "nl" => "tom-nguyen-lieu.xlsx", "5" => "tom-hlso.xlsx", "4" => "tom-giam-sat.xlsx", "3" => "tom-gia-cong.xlsx", "ad" => "tom-an-do.xlsx", _ => "tom-ecuador.xlsx" };
-    public static string GroupSheetName(string id) => id switch { "nl" => "Tom Nguyen Lieu", "5" => "Tom HLSO", "4" => "Tom Giam Sat", "3" => "Tom Gia Cong", "ad" => "Tom An Do", _ => "Tom Ecuador" };
+    public static string GroupFileName(string id) => id switch { "nl" => "tom-nguyen-lieu.xlsx", "5" => "tom-hlso.xlsx", "4" => "tom-giam-sat.xlsx", "3" => "tom-gia-cong.xlsx", "ad" => "tom-an-do.xlsx", "2" => "tom-ecuador.xlsx",
+        _ => System.Text.RegularExpressions.Regex.Replace(JsText.Fuzzy(GuiData.LabelOf(id)), @"[^a-z0-9]+", "-").Trim('-') is { Length: > 0 } f ? f + ".xlsx" : "nhom-moi.xlsx" };
+    /// <summary>Tên sheet: nhóm có sẵn như app cũ (không dấu); nhóm tự thêm (1.419) = tên nhóm (≤ 31 ký tự).</summary>
+    public static string GroupSheetName(string id) => id switch { "nl" => "Tom Nguyen Lieu", "5" => "Tom HLSO", "4" => "Tom Giam Sat", "3" => "Tom Gia Cong", "ad" => "Tom An Do", "2" => "Tom Ecuador",
+        _ => GuiData.LabelOf(id) is var l && l.Length > 31 ? l[..31] : GuiData.LabelOf(id) };
 
     public static XlsxOut DacTinhManual(GuiData d) => Table("Dac tinh nhap tay", new List<object?[]> { new object?[] { "Diễn giải đặc tính", "Đặc tính" } }.Concat(d.DtManual.Select(r => new object?[] { r.MaHang, r.DacTinh })).ToList(), 2);
     public static XlsxOut DacTinhList(GuiData d)

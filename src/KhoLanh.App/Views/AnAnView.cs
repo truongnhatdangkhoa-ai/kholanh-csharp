@@ -427,7 +427,8 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private SheetGrid _plg = null!;
     private List<int> _plRows = new();
     private readonly TextBlock _plRuleHint = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-    private string PlId => AnAnData.FilterModules[Math.Max(0, _plMod.SelectedIndex)].Id;
+    private string PlId => PlIdSafe ?? "tpc";
+    private string? PlIdSafe { get { var ms = AnAnData.FilterModules; var k = _plMod.SelectedIndex; return k >= 0 && k < ms.Length ? ms[k].Id : ms.Length > 0 && k < 0 ? ms[0].Id : null; } }
 
     private const int DkTab = 6;   // 1.410: tab Điều kiện lọc ở cuối
 
@@ -471,7 +472,15 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     internal void RenderPl()
     {
         // Gán ItemsSource / SelectedIndex lần đầu bắn SelectionChanged → RenderPl lồng (trước 1.300 vẽ 2–3 lần mỗi lần mở tab, ~1,5 s / lần ở 50k dòng).
-        if (_plMod.ItemsSource is null) { _plInit = true; try { _plMod.ItemsSource = AnAnData.FilterModules.Select(m => m.Label).ToList(); _plMod.SelectedIndex = 0; } finally { _plInit = false; } }
+        // 1.419: danh sách nhóm đổi (thêm / đổi tên / xóa nhóm tự thêm) → dựng lại, giữ nhóm đang chọn nếu còn
+        var labels = AnAnData.FilterModules.Select(m => m.Label).ToList();
+        if (_plMod.ItemsSource is not List<string> curL || !curL.SequenceEqual(labels))
+        {
+            var keep = _plMod.ItemsSource is null ? null : PlIdSafe;
+            _plInit = true;
+            try { _plMod.ItemsSource = labels; _plMod.SelectedIndex = Math.Max(0, Array.FindIndex(AnAnData.FilterModules, m => m.Id == keep)); }
+            finally { _plInit = false; }
+        }
         _plThBox.IsVisible = PlId == "tpc";
         _plTh.Text = JsText.JsStr(D.TpcThreshold);
         RenderPlGrid();
@@ -520,7 +529,11 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         var a = new DieuKienLocPanel.Adapter
         {
             Module = "Tồn kho An An", Rest = "tptam", KeepDefault = true, CanEdit = Svc.CanEditRules,
-            Groups = AnAnData.FilterModules.Select(m => (m.Id, m.Label)).ToList(),
+            GroupsFn = () => AnAnData.FilterModules.Select(m => (m.Id, m.Label)).ToList(),
+            IsCustom = AnAnData.IsCustomGroup,
+            AddNhom = async ten => { string? id = null; return await Act(() => id = Svc.AddNhom(ten), $"Đã thêm nhóm «{ten}»") ? id : null; },
+            RenameNhom = (id, ten) => Act(() => Svc.RenameNhom(id, ten), $"Đã đổi tên nhóm thành «{ten}»"),
+            RemoveNhom = id => { var l = AnAnData.LabelOf(id); return Act(() => Svc.RemoveNhom(id), $"Đã xóa nhóm «{l}»"); },
             Count = id => D.HasData ? D.BaseRows(id).Count : 0,
             Steps = id => D.HasData ? D.Funnel(id).Select(f => new DieuKienLocPanel.Step(StepKind(f.Step), f.Step, f.Left, f.Removed, f.Step.StartsWith("Thiếu cột"))).ToList()
                                     : (AnAnData.RuleText.GetValueOrDefault(id) ?? Array.Empty<string>()).Select(t => new DieuKienLocPanel.Step("def", t + " (chưa có dữ liệu)", 0, 0, false)).ToList(),
@@ -936,7 +949,10 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private readonly TextBox _ngssManual = new() { Width = 160 };
     private readonly TextBox _ngssKhoGui = new() { Width = 160 };
 
-    private static readonly string[] XhSources = { "tpc", "tptam", "bm", "hlso", "tomgc", "tomnk", "tomnl", "tomgs" };
+    private static readonly string[] XhBuiltIn = { "tpc", "tptam", "bm", "hlso", "tomgc", "tomnk", "tomnl", "tomgs" };
+    /// <summary>Nguồn xuất hàng: 8 bảng có sẵn + nhóm tự thêm (1.419).</summary>
+    private static string[] XhSources => XhBuiltIn.Concat(AnAnData.FilterOrder.Where(AnAnData.IsCustomGroup)).ToArray();
+    private string XhId { get { var xs = XhSources; var k = _xhMod.SelectedIndex; return k >= 0 && k < xs.Length ? xs[k] : xs[0]; } }
 
     private Control BuildTh()
     {
@@ -956,7 +972,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             bar.Children.Add(Btn("Tạo phiếu xuất", async () =>
             {
                 if (_xhSel.Count == 0) { await Ui.Message(this, "Tích chọn dòng (ô đầu dòng) hoặc gõ số lượng vào cột “SL xuất ✎” trước."); return; }
-                var id = XhSources[Math.Max(0, _xhMod.SelectedIndex)];
+                var id = XhId;
                 JsonObject? s = null;
                 if (await Act(() => s = Svc.CreateSlip(id, _xhSel)) && s is not null) { _xhSel.Clear(); _status.Text = $"Đã tạo phiếu {AnAnService.SlipId(s)} — chưa trừ tồn (bấm “Trừ tồn kho” ở danh sách phiếu)."; RenderTh(); }
             }, primary: true));
@@ -1045,7 +1061,9 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
 
     private void RenderXh()
     {
-        var id = XhSources[Math.Max(0, _xhMod.SelectedIndex)];
+        var xl = XhSources.Select(AnAnData.LabelOf).ToList();
+        if (_xhMod.ItemsSource is List<string> ol && !ol.SequenceEqual(xl)) { var was = _loading; _loading = true; try { var k = _xhMod.SelectedIndex; _xhMod.ItemsSource = xl; _xhMod.SelectedIndex = k < xl.Count ? Math.Max(0, k) : 0; } finally { _loading = was; } }
+        var id = XhId;
         if (!D.HasData) { _xhRows = new(); _xhInfo.Text = "Chưa có dữ liệu."; _xhm.Load(new[] { new GridColumn("x", "", 200) }, Array.Empty<string[]>()); _xhg.Refresh(); return; }
         var cols = D.FilterCols().Where(c => c.Label is "Mã hàng" or "Tên hàng" or "Size" or "Đặc tính" or "Hợp đồng" or "Tồn cuối" or "Trọng lượng").ToList();
         var q = JsText.Fuzzy(_xhQ.Text);

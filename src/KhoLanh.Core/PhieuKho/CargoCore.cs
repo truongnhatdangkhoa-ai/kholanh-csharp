@@ -271,7 +271,7 @@ public static class CargoCore
         var f = KiemKe.PhanLoaiM1.Fuzzy(t);
         if (t == "-" || f is "khong" or "khong gan" or "khong co" or "chua phan loai") return "-";
         foreach (var id in KiemKe.PhanLoaiM1.Order)
-            if (f == id || f == KiemKe.PhanLoaiM1.Fuzzy(KiemKe.PhanLoaiM1.Label[id]) || "tom " + f == KiemKe.PhanLoaiM1.Fuzzy(KiemKe.PhanLoaiM1.Label[id])) return id;
+            if (f == id || f == KiemKe.PhanLoaiM1.Fuzzy(KiemKe.PhanLoaiM1.LabelOf(id)) || "tom " + f == KiemKe.PhanLoaiM1.Fuzzy(KiemKe.PhanLoaiM1.LabelOf(id))) return id;
         return null;
     }
 

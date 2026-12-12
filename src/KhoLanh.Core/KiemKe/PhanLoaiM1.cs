@@ -11,12 +11,24 @@ namespace KhoLanh.Core.KiemKe;
 /// </summary>
 public static class PhanLoaiM1
 {
-    public static readonly string[] Order = { "tpc", "tptam", "bm", "hlso", "tomgc", "tomnk", "tomnl", "tomgs" };
+    public static readonly string[] BuiltIn = { "tpc", "tptam", "bm", "hlso", "tomgc", "tomnk", "tomnl", "tomgs" };
+    private sealed record Ord(KhoLanh.Core.TonKho.NhomMoi[] Src, string[] Order);
+    private static volatile Ord _ord = new(Array.Empty<KhoLanh.Core.TonKho.NhomMoi>(), BuiltIn);
+    /// <summary>8 nhóm có sẵn + nhóm tự thêm của Tồn kho An An (1.419, <see cref="KhoLanh.Core.TonKho.NhomTuThem"/>).</summary>
+    public static string[] Order
+    {
+        get
+        {
+            var o = _ord; var src = KhoLanh.Core.TonKho.NhomTuThem.AnAn;
+            if (ReferenceEquals(o.Src, src)) return o.Order;
+            var n = BuiltIn.Concat(src.Select(g => g.Id)).ToArray(); _ord = new(src, n); return n;
+        }
+    }
     public static readonly Dictionary<string, string> Label = new()
     {
         ["tpc"] = "Thành Phẩm Chính", ["tptam"] = "Thành Phẩm Tạm", ["bm"] = "Tôm BM", ["hlso"] = "Tôm HLSO", ["tomgc"] = "Tôm Gia Công", ["tomnk"] = "Tôm Nhập Khẩu", ["tomnl"] = "Tôm Nguyên Liệu", ["tomgs"] = "Tôm Giám Sát",
     };
-    public static string LabelOf(string g) => g.Length == 0 ? "Chưa phân loại" : Label.GetValueOrDefault(g, g);
+    public static string LabelOf(string g) => g.Length == 0 ? "Chưa phân loại" : Label.TryGetValue(g, out var l) ? l : KhoLanh.Core.TonKho.NhomTuThem.AnAn.FirstOrDefault(x => x.Id == g)?.Ten ?? g;
 
     /// <summary>Điều kiện lọc tự thêm của người dùng ở Tồn kho An An (sheet DieuKienTuThem): { nhóm: [ {colLabel, op, value, from, to} ] }.</summary>
     public sealed class CustomFilter { public string ColLabel = "", Op = "", Value = ""; public int From, To; }
@@ -39,9 +51,17 @@ public static class PhanLoaiM1
     /// <summary>1.406: quy tắc phân bổ (sheet QuyTacPhanBo của ton-kho-an-an).</summary>
     /// <summary>1.410: chuyển tay theo số dòng (file đang nạp) + mã chuyển nhớ bền (sheet ChuyenMa của Tồn kho An An).</summary>
     public static Dictionary<int, string> MovedOf(IReadOnlyList<string> headers, IReadOnlyList<string[]> rows, IReadOnlyDictionary<int, string>? manual, System.Text.Json.Nodes.JsonArray? chuyenMa) =>
-        KhoLanh.Core.TonKho.ChuyenMa.Merge(manual, KhoLanh.Core.TonKho.ChuyenMa.MatchTable(headers, rows, KhoLanh.Core.TonKho.ChuyenMa.FromSheet(chuyenMa), Order));
+        MovedOf(headers, rows, manual, KhoLanh.Core.TonKho.ChuyenMa.FromSheet(chuyenMa));
+    private static Dictionary<int, string> MovedOf(IReadOnlyList<string> headers, IReadOnlyList<string[]> rows, IReadOnlyDictionary<int, string>? manual, List<KhoLanh.Core.TonKho.MaChuyen> cm) =>
+        // 1.419: nhận cả mã chuyển sang nhóm tự thêm (sheet nhóm có thể chưa đọc tới — Classify chỉ giữ nhóm còn trong Order)
+        KhoLanh.Core.TonKho.ChuyenMa.Merge(manual, KhoLanh.Core.TonKho.ChuyenMa.MatchTable(headers, rows, cm, Order.Concat(cm.Select(m => m.Target).Where(KhoLanh.Core.TonKho.NhomTuThem.IsCustomId)).Distinct().ToArray()));
 
-    public static List<KhoLanh.Core.TonKho.QuyTac> RulesOf(System.Text.Json.Nodes.JsonArray? rows) => KhoLanh.Core.TonKho.QuyTacPhanBo.FromSheet(rows);
+    /// <summary>Quy tắc phân bổ của sheet QuyTacPhanBo; đồng thời nạp nhóm tự thêm (1.419) cùng ô JSON để <see cref="Order"/> có nhóm mới.</summary>
+    public static List<KhoLanh.Core.TonKho.QuyTac> RulesOf(System.Text.Json.Nodes.JsonArray? rows)
+    {
+        KhoLanh.Core.TonKho.NhomTuThem.SetAnAn(KhoLanh.Core.TonKho.NhomTuThem.FromSheet(rows));
+        return KhoLanh.Core.TonKho.QuyTacPhanBo.FromSheet(rows);
+    }
 
     public static Dictionary<string, List<CustomFilter>> CustomOf(System.Text.Json.Nodes.JsonArray? rows)
     {
@@ -156,14 +176,17 @@ public static class PhanLoaiM1
                 return true;
             };
         }
-        var M = Order.Where(id => !C[id].ExcludeAllOthers).ToDictionary(id => id, Matcher);
+        var M = BuiltIn.Where(id => !C[id].ExcludeAllOthers).ToDictionary(id => id, Matcher);
         var sets = new Dictionary<string, HashSet<int>>();
-        foreach (var id in Order)
+        var order = Order;
+        foreach (var id in order.Where(x => !C.ContainsKey(x)))   // 1.419: nhóm tự thêm — chỉ dòng chuyển vào
+            sets[id] = manual.Where(kv => kv.Value == id && kv.Key >= 0 && kv.Key < rows.Count).Select(kv => kv.Key).ToHashSet();
+        foreach (var id in BuiltIn)
         {
             var c = C[id]; List<int> bas = new();
             if (c.ExcludeAllOthers)
             {
-                var others = Order.Where(x => x != id).Select(x => M[x]).ToList();
+                var others = BuiltIn.Where(x => x != id).Select(x => M[x]).ToList();
                 for (var i = 0; i < rows.Count; i++) if (!others.Any(fn => fn(rows[i]))) bas.Add(i);
             }
             else if (c.Primary is not null)
@@ -179,7 +202,7 @@ public static class PhanLoaiM1
             }
             if (!c.ExcludeAllOthers && !HasKh(id))   // ưu tiên nhóm có điều kiện Khách hàng
             {
-                var pri = Order.Where(x => x != id && HasKh(x)).Select(x => M[x]).ToList();
+                var pri = BuiltIn.Where(x => x != id && HasKh(x)).Select(x => M[x]).ToList();
                 if (pri.Count > 0) bas = bas.Where(i => !pri.Any(fn => fn(rows[i]))).ToList();
             }
             foreach (var cf in custom.GetValueOrDefault(id) ?? new()) { var ci = ColOf(cf.ColLabel); if (ci != -1) bas = bas.Where(i => TestCustom(Cell(rows[i], ci), cf)).ToList(); }
@@ -190,19 +213,19 @@ public static class PhanLoaiM1
         }
         if (rules is { Count: > 0 } && rules.Any(r => r.On))   // 1.406: quy tắc phân bổ người dùng (sheet QuyTacPhanBo) — như AnAnData.BaseRows
         {
-            var def = Order.ToDictionary(id => id, id => sets[id].OrderBy(i => i).ToList());
+            var def = order.ToDictionary(id => id, id => sets[id].OrderBy(i => i).ToList());
             var locked = manual.Keys.Where(i => i >= 0 && i < rows.Count).ToHashSet();
-            var ar = KhoLanh.Core.TonKho.QuyTacPhanBo.Apply(Order, "tptam", def, rows.Count, locked, rules,
+            var ar = KhoLanh.Core.TonKho.QuyTacPhanBo.Apply(order, "tptam", def, rows.Count, locked, rules,
                 cf =>
                 {
                     if (KhoLanh.Core.TonKho.QuyTacPhanBo.SegOf(cf.ColLabel) is not null) { var mc = ColOf("Mã hàng"); return KhoLanh.Core.TonKho.QuyTacPhanBo.SegPred(cf, maHoa, mc == -1 ? null : i => Cell(rows[i], mc)); }
                     var ci = ColOf(cf.ColLabel); return ci == -1 ? null : i => TestCustom(Cell(rows[i], ci), cf);
                 },
                 r => C.TryGetValue(r.Target, out var cg) && !cg.ExcludeAllOthers ? (Matcher2(r.Target, KhoLanh.Core.TonKho.QuyTacPhanBo.RuleCols(r)) is var mg ? i => mg(rows[i]) : null) : null);
-            foreach (var id in Order) sets[id] = ar.Sets[id].ToHashSet();
+            foreach (var id in order) sets[id] = ar.Sets[id].ToHashSet();
         }
         var res = new Result { Hit = new List<string>[rows.Count], Primary = new string[rows.Count] };
-        for (var i = 0; i < rows.Count; i++) { res.Hit[i] = Order.Where(id => sets[id].Contains(i)).ToList(); res.Primary[i] = res.Hit[i].FirstOrDefault() ?? ""; }
+        for (var i = 0; i < rows.Count; i++) { res.Hit[i] = order.Where(id => sets[id].Contains(i)).ToList(); res.Primary[i] = res.Hit[i].FirstOrDefault() ?? ""; }
         return res;
     }
 }

@@ -203,10 +203,56 @@ public sealed class GuiService
     private void WriteRules(List<QuyTac> rules, string action, string detail)
     {
         _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
-        Write(new() { [QuyTacPhanBo.Sheet] = AnAnStore.JsonCell(QuyTacPhanBo.ToJson(rules)) });
+        Write(new() { [QuyTacPhanBo.Sheet] = AnAnStore.JsonCell(QuyTacPhanBo.ToJson(rules, D.Nhom)) });
         D.Rules = rules;
         Log(action, detail);
     }
+    // ------------------------------------------------------------------ 1.419: nhóm phân loại tự thêm (không có điều kiện mặc định)
+
+    private void WriteNhom(List<NhomMoi> nhom, List<QuyTac> rules, List<MaChuyen>? chuyen, string action, string detail)
+    {
+        _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
+        var w = new Dictionary<string, JsonArray?> { [QuyTacPhanBo.Sheet] = AnAnStore.JsonCell(QuyTacPhanBo.ToJson(rules, nhom)) };
+        if (chuyen is not null) w[ChuyenMa.Sheet] = AnAnStore.JsonCell(ChuyenMa.ToJson(chuyen));
+        Write(w);
+        D.Nhom = nhom; NhomTuThem.SetGui(nhom);
+        if (chuyen is not null) D.ChuyenMa = chuyen;
+        D.Rules = rules;
+        Log(action, detail);
+    }
+
+    /// <summary>Thêm nhóm mới (tên không trùng nhóm nào). Trả mã nhóm.</summary>
+    public string AddNhom(string ten)
+    {
+        _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
+        ten = (ten ?? "").Trim();
+        if (NhomTuThem.ValidateTen(ten, GuiData.Groups.Select(g => g.Label)) is { } err) throw new BusinessException(err);
+        var g = new NhomMoi(NhomTuThem.NewId(), ten);
+        WriteNhom(D.Nhom.Append(g).ToList(), D.Rules.Select(x => x.Clone()).ToList(), null, "thêm nhóm phân loại", ten);
+        return g.Id;
+    }
+
+    public void RenameNhom(string id, string ten)
+    {
+        _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
+        ten = (ten ?? "").Trim();
+        var old = D.Nhom.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không tìm thấy nhóm (chỉ đổi tên được nhóm tự thêm).");
+        if (old.Ten == ten) return;
+        if (NhomTuThem.ValidateTen(ten, GuiData.Groups.Select(g => g.Label).Where(l => l != old.Ten)) is { } err) throw new BusinessException(err);
+        WriteNhom(D.Nhom.Select(x => x.Id == id ? x with { Ten = ten } : x).ToList(), D.Rules.Select(x => x.Clone()).ToList(), null, "đổi tên nhóm phân loại", $"{old.Ten} → {ten}");
+    }
+
+    /// <summary>Xóa nhóm tự thêm + các quy tắc đưa vào / loại khỏi nhóm đó + mã chuyển sang nhóm đó (dòng về phân loại mặc định).</summary>
+    public void RemoveNhom(string id)
+    {
+        _session.Require(QuyTacPhanBo.PermKey, Perm.Edit);
+        var old = D.Nhom.FirstOrDefault(x => x.Id == id); if (old is null) return;
+        var rules = D.Rules.Where(r => r.Target != id).Select(x => x.Clone()).ToList();
+        var chuyen = D.ChuyenMa.Any(m => m.Target == id) ? D.ChuyenMa.Where(m => m.Target != id).Select(m => m.Clone()).ToList() : null;
+        WriteNhom(D.Nhom.Where(x => x.Id != id).ToList(), rules, chuyen, "xóa nhóm phân loại",
+            $"{old.Ten} (bỏ {D.Rules.Count - rules.Count} quy tắc, {D.ChuyenMa.Count - (chuyen?.Count ?? D.ChuyenMa.Count)} mã chuyển)");
+    }
+
     // ------------------------------------------------------------------ 1.410: mã chuyển nhóm (Mã hàng + Đặc tính + Số lô, nhớ bền)
     private void WriteChuyen(List<MaChuyen> list, string action, string detail)
     {
