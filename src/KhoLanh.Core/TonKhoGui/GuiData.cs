@@ -274,15 +274,14 @@ public sealed class GuiData
     /// <summary>Thử 1 quy tắc chưa lưu: dòng khớp + đang ở nhóm nào. null = có cột không có.</summary>
     public (List<int> Rows, List<(string Group, int Count)> From)? Preview(QuyTac r)
     {
-        var ps = new List<Func<int, bool>>();
-        foreach (var c in r.Conds) { var p = CompileCond(c); if (p is null) return null; ps.Add(p); }
-        if (ps.Count == 0) return (new(), new());
+        if (r.Conds.Count == 0) return (new(), new());
+        if (QuyTacPhanBo.Match(r, CompileCond) is not { } m) return null;   // 1.416: chính + phụ
         var idx = new Dictionary<GuiRow, int>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < Rows.Count; i++) idx[Rows[i]] = i;
         var cur = new Dictionary<int, string>();
         foreach (var g in Enumerable.Reverse(GroupOrder)) foreach (var row in DefaultGroupRows(g)) if (idx.TryGetValue(row, out var i)) cur[i] = g;   // nhóm theo mặc định
         var mv = Moved();
-        var rows = Enumerable.Range(0, Rows.Count).Where(i => !mv.ContainsKey(i) && (r.Any ? ps.Any(p => p(i)) : ps.All(p => p(i)))).ToList();
+        var rows = Enumerable.Range(0, Rows.Count).Where(i => !mv.ContainsKey(i) && m(i)).ToList();
         return (rows, rows.GroupBy(i => cur.GetValueOrDefault(i, "")).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ToList());
     }
     public static string LabelOf(string id) => Groups.FirstOrDefault(g => g.Id == id)?.Label ?? (id.Length == 0 ? "Không nhóm nào" : id);
@@ -396,7 +395,7 @@ public sealed class GuiData
                 var (vin, vout) = st.ByGroup.GetValueOrDefault(tab);
                 if (!st.Missing && vin == 0 && vout == 0 && r.Target != tab) continue;
                 left += vin - vout;
-                steps.Add(new("rule", RuleLabel(r) + (vin > 0 ? $" (+{vin} dòng vào)" : ""), left, vout - vin, string.Join(", ", r.Conds.Select(c => c.ColLabel).Distinct()), st.Missing));
+                steps.Add(new("rule", RuleLabel(r) + (vin > 0 ? $" (+{vin} dòng vào)" : ""), left, vout - vin, string.Join(", ", r.AllConds.Select(c => c.ColLabel).Distinct()), st.Missing));
             }
             rows = GroupRows(tab);
         }

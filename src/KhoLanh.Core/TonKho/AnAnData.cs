@@ -292,13 +292,12 @@ public sealed class AnAnData
     /// <summary>Thử 1 quy tắc (chưa lưu) trên dữ liệu hiện có: số dòng khớp + theo mặc định đang ở bảng nào. null = có cột không thấy trong file.</summary>
     public (List<int> Rows, List<(string Group, int Count)> From)? Preview(QuyTac r)
     {
-        var ps = new List<Func<int, bool>>();
-        foreach (var c in r.Conds) { var p = CompileCond(c); if (p is null) return null; ps.Add(p); }
-        if (ps.Count == 0) return (new(), new());
+        if (r.Conds.Count == 0) return (new(), new());
+        if (QuyTacPhanBo.Match(r, CompileCond) is not { } m) return null;   // 1.416: chính + phụ
         var gate = r.IsIn ? RuleGate(r) : null;
         var cur = new Dictionary<int, string>();
         foreach (var g in Enumerable.Reverse(FilterOrder)) foreach (var i in DefaultRows(g)) cur[i] = g;   // nhóm THEO MẶC ĐỊNH (dòng nằm 2 bảng → lấy bảng đứng trước)
-        var rows = Enumerable.Range(0, Rows.Count).Where(i => !Moved.ContainsKey(i) && (gate is null || gate(i)) && (r.Any ? ps.Any(p => p(i)) : ps.All(p => p(i)))).ToList();
+        var rows = Enumerable.Range(0, Rows.Count).Where(i => !Moved.ContainsKey(i) && (gate is null || gate(i)) && m(i)).ToList();
         var from = rows.GroupBy(i => cur.GetValueOrDefault(i, "")).Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ToList();
         return (rows, from);
     }

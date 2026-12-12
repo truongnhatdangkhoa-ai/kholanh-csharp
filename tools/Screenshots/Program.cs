@@ -4517,6 +4517,38 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
         Check(pd is not null, "mở hộp chọn mã để chuyển");
         if (pd is not null) { var box = pd.GetVisualDescendants().OfType<TextBox>().First(); box.Text = "Hàn Quốc"; W(400); Snap(pd, "410b-hop-chon-ma"); pd.Close(); W(200); }
     }
+    {   // 1.416: điều kiện CHÍNH + PHỤ, phần phụ «Tất cả» / «Một trong»
+        an.Load(); D = an.D;
+        var segKh6 = KhoLanh.Core.TonKho.QuyTacPhanBo.SegCols.First(c => c.Seg == 6).Label;
+        var q = new KhoLanh.Core.TonKho.QuyTac { Ten = "Hàn Quốc 21/25 hoặc 26/30 bỏ khỏi HLSO", Kind = "out", Target = "hlso",
+            Conds = { new() { ColLabel = segKh6, Op = "eq", Value = "Hàn Quốc" } },
+            Phu = { new() { ColLabel = "Size", Op = "eq", Value = "21/25" }, new() { ColLabel = "Size", Op = "eq", Value = "26/30" } } };
+        var nAll = D.Preview(q)?.Rows.Count ?? -1;
+        q.PhuAny = true; var nAny = D.Preview(q)?.Rows.Count ?? -1;
+        var q0 = q.Clone(); q0.Phu.Clear(); var nMain = D.Preview(q0)?.Rows.Count ?? -1;
+        Check(nAll == 0 && nAny == 2 && nMain == 3, $"chính KO = {nMain} dòng · phụ «Tất cả» (21/25 và 26/30) = {nAll} · phụ «Một trong» = {nAny}");
+        an.SaveRule(q); an.Load(); D = an.D;
+        var saved = D.Rules.FirstOrDefault(r => r.Ten == q.Ten);
+        Check(saved is { PhuAny: true } && saved.Phu.Count == 2 && saved.Conds.Count == 1, "lưu + đọc lại quy tắc có 2 điều kiện phụ, chế độ «Một trong»");
+        main.Navigate("audit"); main.Navigate("m1"); W(900);
+        var tcp = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(); tcp.SelectedIndex = 6; W(400);
+        var dkp = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DieuKienLocPanel>().First(x => x.IsEffectivelyVisible);
+        dkp.Select("hlso"); W(700);
+        Snap(main, "416a-the-quy-tac-chinh-phu");
+        var tq = (Task)edit.Invoke(dkp, new object?[] { saved, "hlso" })!; W(700);
+        var dq = main.OwnedWindows.LastOrDefault();
+        Check(dq is not null, "mở hộp quy tắc chính / phụ");
+        if (dq is not null)
+        {
+            var radios = dq.GetVisualDescendants().OfType<RadioButton>().ToList();
+            Check(radios.Any(rb => rb.Content?.ToString() == "Một trong các điều kiện phụ" && rb.IsChecked == true && rb.IsEffectivelyVisible), "hộp quy tắc: chọn sẵn «Một trong các điều kiện phụ»");
+            var tryQ = dq.GetVisualDescendants().OfType<Button>().First(b => b.Content?.ToString() == "Thử ngay");
+            typeof(Button).GetMethod("OnClick", bf)!.Invoke(tryQ, null); W(900);
+            var pvq = dq.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").FirstOrDefault(t => t.StartsWith("Thử ngay:")) ?? "";
+            Check(pvq.Contains("2 dòng khớp"), "Thử ngay (chính + phụ): " + pvq);
+            Snap(dq, "416b-hop-chinh-phu"); dq.Close(); W(200);
+        }
+    }
     // Tồn kho gửi
     var gs = s.Gui; gs.Load();
     if (!gs.D.HasData)
