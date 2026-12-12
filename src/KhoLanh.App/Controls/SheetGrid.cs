@@ -540,6 +540,7 @@ public sealed class SheetGrid : UserControl
         _fEditor.Width = Filterable && w >= 46 ? Math.Max(w - SurfaceDropW + 1, 40) : Math.Max(w + 2, 90); _fEditor.Height = FilterH + 1;
     }
 
+    private bool _detaching;
     private void HideFilterEditor(bool focusGrid)
     {
         CloseFilterHints();
@@ -678,8 +679,8 @@ public sealed class SheetGrid : UserControl
         _surface.SizeChanged += (_, _) => UpdateScroll();
         // nghe Model chỉ khi đang hiện: lưới trong cửa sổ lớn (OpenLarge) đóng rồi thì thôi nghe, không giữ lại bộ nhớ.
         // Gắn lại vào màn hình → đồng bộ những gì Model đổi trong lúc ẩn.
-        AttachedToVisualTree += (_, _) => { Model.Changed -= OnModelChanged; Model.Changed += OnModelChanged; OnModelChanged(); };
-        DetachedFromVisualTree += (_, _) => Model.Changed -= OnModelChanged;
+        AttachedToVisualTree += (_, _) => { _detaching = false; Model.Changed -= OnModelChanged; Model.Changed += OnModelChanged; OnModelChanged(); };
+        DetachedFromVisualTree += (_, _) => { _detaching = true; Model.Changed -= OnModelChanged; };
         _seenLoads = Model.Loads; _seenRows = Model.RowCount;
         _editor.KeyDown += OnEditorKey;
         _sug.Child = new Border { Background = AppTheme.Card, BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(3), Child = _sugList, MinWidth = 380, MaxWidth = 620 };
@@ -689,7 +690,9 @@ public sealed class SheetGrid : UserControl
         _fEditor.TextChanged += (_, _) => { if (_fEditor.IsVisible) { _fTimer.Stop(); _fTimer.Start(); UpdateFilterHints(); } };
         _fHint.Child = new Border { Background = AppTheme.Card, BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(3), Child = _fHintList, MinWidth = 220, MaxWidth = 460 };
         _overlay.Children.Add(_fHint);
-        _fEditor.LostFocus += (_, _) => HideFilterEditor(false);
+        // 1.417: ô lọc mất focus VÌ bảng đang bị gỡ khỏi cây (đổi trang / Làm mới) → áp lọc ở lượt sau, không làm các khung khác
+        // dựng control giữa lúc cây đang gỡ (loi.log 1.408 «Visual is atached to visual tree but root could not be found»)
+        _fEditor.LostFocus += (_, _) => { if (_detaching) Avalonia.Threading.Dispatcher.UIThread.Post(() => HideFilterEditor(false)); else HideFilterEditor(false); };
         _fEditor.KeyDown += (_, e) =>
         {
             if (_fHint.IsOpen && _fHints.Count > 0)

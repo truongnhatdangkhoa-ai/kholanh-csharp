@@ -23,8 +23,21 @@ public static class GhiDe
     {
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
+        FileStream fs;
+        try { fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read); }
+        catch (IOException e) when (FileDangMo(e))
+        {   // 1.417: file đang mở bằng Excel → báo dễ hiểu thay cho «The process cannot access the file…» (loi.log Phiếu in vị trí)
+            throw new Services.BusinessException(DangMoText(path));
+        }
+        using var _ = fs;
         fs.Write(data);
         fs.SetLength(data.Length);
     }
+
+    /// <summary>Lỗi «file đang được chương trình khác mở» (Windows: chia sẻ 0x20 / khóa 0x21).</summary>
+    public static bool FileDangMo(Exception e) =>
+        e is IOException && ((e.HResult & 0xFFFF) is 0x20 or 0x21 || e.Message.Contains("being used by another process", StringComparison.OrdinalIgnoreCase));
+
+    public static string DangMoText(string? path) =>
+        $"File «{(string.IsNullOrEmpty(path) ? "này" : Path.GetFileName(path))}» đang mở ở Excel (hoặc chương trình khác) nên không ghi được.\nHãy đóng file đó rồi thử lại.";
 }
