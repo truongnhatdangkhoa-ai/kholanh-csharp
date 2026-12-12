@@ -4663,7 +4663,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (dkpl406): " + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.420: ô tích chọn dòng ở Gộp đặc tính (Tồn kho An An › Đặc Tính, Tồn kho gửi › Gộp đặc tính): SHOTS_ONLY=dt420 (tự kiểm, thoát mã 1)
+// 1.421: ô tích chọn dòng ở Gộp đặc tính (Tồn kho An An › Đặc Tính, Tồn kho gửi › Gộp đặc tính): SHOTS_ONLY=dt420 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dt420")
 {
     void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }

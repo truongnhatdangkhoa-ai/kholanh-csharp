@@ -868,7 +868,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         bool Locked(int r) => r < _dtRows.Count && D.GroupOf(_dtRows[r].Label) is not null;
         _dtg = new SheetGrid(_dtm)
         {
-            SpareRows = 0, RowChecks = _edit,   // 1.420: ô tích chọn nhiều dòng (ô góc = tích mọi dòng đang hiện sau lọc); bôi đen Ctrl/Shift vẫn dùng được
+            SpareRows = 0, RowChecks = _edit,   // 1.421: ô tích chọn nhiều dòng (ô góc = tích mọi dòng đang hiện sau lọc); bôi đen Ctrl/Shift vẫn dùng được
             CellBackground = (r, _) => r < _dtRows.Count && !_dtRows[r].Present ? WarnBg : Locked(r) ? LockedBg : null,
             CellForeground = (r, _) => Locked(r) ? LockedFg : null,
         };
