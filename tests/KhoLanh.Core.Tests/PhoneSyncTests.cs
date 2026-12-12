@@ -171,6 +171,32 @@ public class PhoneSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task Mo_lai_app_khong_ghi_lai_bang_khong_doi_va_bao_cao_khong_gui_lai_khi_chi_doi_phut_415()
+    {
+        // 1.415 (cham.log máy người dùng 12/12/2026): lượt đẩy đầu sau khi mở app ghi lại đủ 9 bảng (100 s); báo cáo gửi lại MỖI 5 phút vì tên file có giờ:phút
+        var all = new[] { "M01", "M01VT", "M01VTB", "M02", "M03", "M08", "LX", "C3D" };
+        var t = new DateTime(2026, 11, 24, 9, 0, 0, DateTimeKind.Utc);
+        var ps = Svc(); ps.Now = () => t;
+        var r0 = await ps.PushAsync(all, default, skipUnchanged: true);
+        Assert.Empty(r0.Errors); Assert.True(ps.TableWrites >= 8);
+        int Bc() => _fake.Payloads.Count(p => p["action"]?.ToString() == "pc.writeTable" && p["name"]?.ToString() is "BaoCao_M01" or "BaoCao_M02");
+        var bc0 = Bc(); Assert.True(bc0 >= 1);
+        // 5 phút sau (tên file báo cáo đổi giờ:phút), dữ liệu y nguyên → không gửi lại báo cáo, không dựng lại
+        t = t.AddMinutes(5);
+        var r1 = await ps.PushAsync(all, default, skipUnchanged: true);
+        Assert.Empty(r1.Errors); Assert.Equal(bc0, Bc());
+        // «mở lại app» = dịch vụ mới cùng máy (cài đặt máy giữ chữ ký) → lượt định kỳ đầu tiên bỏ qua bảng không đổi
+        var ps2 = new PhoneSyncService(_s, new KhoLanh.Core.Services.PhoneWebApp(_s.Settings, _fake)) { Now = () => t.AddMinutes(5) };
+        var r2 = await ps2.PushAsync(all, default, skipUnchanged: true);
+        Assert.Empty(r2.Errors);
+        Assert.True(r2.Skipped >= 8, "bỏ qua " + r2.Skipped);
+        Assert.True(ps2.TableWrites <= 1, $"mở lại app vẫn ghi {ps2.TableWrites} bảng");
+        Assert.Equal(bc0, Bc());
+        // nút bấm (không bỏ qua) vẫn ghi đủ
+        var r3 = await ps2.PushAsync(all); Assert.Equal(0, r3.Skipped); Assert.True(ps2.TableWrites >= 8);
+    }
+
+    [Fact]
     public async Task Dong_bo_dinh_ky_bo_qua_bang_khong_doi_va_ghi_du_moi_6_gio()
     {
         // 1.203: lượt định kỳ chỉ ghi bảng ĐỔI; nút bấm (skipUnchanged = false) luôn ghi đủ; quá FullEvery cũng ghi đủ

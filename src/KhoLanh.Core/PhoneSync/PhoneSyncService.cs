@@ -149,6 +149,7 @@ public sealed partial class PhoneSyncService
     private async Task<bool> WriteTabAsync(string tab, IList<string> cols, List<Dictionary<string, JsonNode?>> rows, bool skipUnchanged, CancellationToken ct, string? sigOverride = null)
     {
         var sig = sigOverride ?? Sig(new object[] { cols, rows });
+        LoadTabSig();
         lock (_tabSig)
         {
             if (skipUnchanged && _tabSig.TryGetValue(tab, out var old) && old.Sig == sig && Now() - old.At < FullEvery) return false;
@@ -156,8 +157,39 @@ public sealed partial class PhoneSyncService
         }
         await W.WriteTableAsync(tab, cols, rows.Select(r => (IDictionary<string, JsonNode?>)r), ct);
         lock (_tabSig) _tabSig[tab] = (sig, Now());
+        SaveTabSig();
         Interlocked.Increment(ref TableWrites);
         return true;
+    }
+
+    // 1.415: chữ ký bảng đã ghi NHỚ QUA LẦN MỞ APP (cài đặt máy «phone_tabsig»). Trước chỉ trong bộ nhớ → mỗi lần mở app, lượt đẩy đầu tiên ghi lại
+    // đủ 9 bảng dù không đổi (cham.log máy người dùng 12/12/2026: 100 giây, «dựng bảng 72 s», trùng lúc giao diện đứng 1–2 phút sau khi mở).
+    public const string KeyTabSig = "phone_tabsig";
+    private bool _tabSigLoaded;
+    private void LoadTabSig()
+    {
+        lock (_tabSig)
+        {
+            if (_tabSigLoaded) return; _tabSigLoaded = true;
+            try
+            {
+                if (JsonNode.Parse(_s.Settings.Get(KeyTabSig, "")) is not JsonObject o) return;
+                foreach (var (tab, v) in o)
+                    if (v is JsonObject e && S(e["sig"]) is { Length: > 0 } sg && DateTime.TryParse(S(e["at"]), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) && !_tabSig.ContainsKey(tab))
+                        _tabSig[tab] = (sg, at);
+            }
+            catch { /* hỏng thì ghi đủ 1 lượt như trước */ }
+        }
+    }
+    private void SaveTabSig()
+    {
+        try
+        {
+            JsonObject o;
+            lock (_tabSig) o = new JsonObject(_tabSig.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)new JsonObject { ["sig"] = kv.Value.Sig, ["at"] = kv.Value.At.ToString("o", CultureInfo.InvariantCulture) })));
+            _s.Settings.Set(KeyTabSig, o.ToJsonString());
+        }
+        catch { /* không lưu được: lần mở sau ghi đủ 1 lượt */ }
     }
 
     /// <summary>Dựng dữ liệu 1 bảng (tab + dòng) và ghi Meta — không gọi mạng (test được).</summary>
