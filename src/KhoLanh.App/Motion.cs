@@ -81,7 +81,7 @@ public static class Motion
         // đặt giá trị đích ở lượt sau (khung đầu vẽ với Opacity 0) → chạy hiệu ứng
         Dispatcher.UIThread.Post(() =>
         {
-            // 1.415: máy chậm (CI) — lượt Background này có thể chạy SAU Done() → đừng đặt lại translateY(0) cho hiệu ứng đã gỡ
+            // 1.417: máy chậm (CI) — lượt Background này có thể chạy SAU Done() → đừng đặt lại translateY(0) cho hiệu ứng đã gỡ
             if (!_running.TryGetValue(v, out var cur) || !ReferenceEquals(cur, tag)) { v.Opacity = 1; return; }
             v.Opacity = 1;
             if (moved) v.RenderTransform = TransformOperations.Parse("translateY(0px)");

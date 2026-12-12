@@ -273,6 +273,7 @@ public partial class MainWindow : Window
         // Trợ lý giai đoạn 5: mọi máy (mọi tài khoản) ghi ảnh chụp tình trạng lên database dùng chung — 2 phút sau khi mở rồi mỗi 15 phút
         s.TroLy.StartStatus(TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(15)); Closed += (_, _) => s.TroLy.StopStatus();
         StartPreload();   // 1.181: nạp sẵn trang hay mở lúc rảnh
+        StallWatch.Context = StallContext; Closed += (_, _) => { if (StallWatch.Context == StallContext) StallWatch.Context = null; };
         // 1.179: máy chủ ghi tình trạng hệ thống dùng chung (máy khác chỉ xem); thoát app → ghi dấu thoát / tắt theo lịch
         s.HeThong.Start(TimeSpan.FromSeconds(30)); Closed += (_, _) => { s.HeThong.Stop(); s.HeThong.PublishOnExit(); };
         // Trợ lý hệ thống: chỉ Quản trị — quét nhanh tự động 90 giây sau khi đăng nhập rồi mỗi 6 giờ; có cảnh báo Nặng thì hiện nút trên thanh menu.
@@ -615,6 +616,7 @@ public partial class MainWindow : Window
         }
         NoteUse(key);
         lock (_deps) _shownAt[key] = DateTime.UtcNow;
+        _lastShow = (key, DateTime.UtcNow, reused);
         PageHost.IsVisible = true;
         LastShowReused = reused;
         LastShowReloaded = reloadHere;
@@ -1039,6 +1041,15 @@ public partial class MainWindow : Window
         Ui.ApplyZoom(w);
         w.Show(this);
         return w;
+    }
+
+    // 1.415: ngữ cảnh cho «Giao diện đứng» trong cham.log — trang nào, vừa mở / giữ sẵn, bao lâu trước; đang nạp sẵn trang nào
+    private (string Key, DateTime At, bool Reused) _lastShow = ("", DateTime.MinValue, false);
+    private string StallContext()
+    {
+        var s = _lastShow; var pre = _preloading;
+        var t = s.Key.Length == 0 ? "chưa mở trang" : $"trang {s.Key} ({(s.Reused ? "giữ sẵn" : "dựng mới")}, {(DateTime.UtcNow - s.At).TotalSeconds:0} s trước)";
+        return pre is null ? t : t + $" · đang nạp sẵn {pre}";
     }
 
     private readonly LayoutTransformControl _zoom;

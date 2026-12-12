@@ -130,7 +130,7 @@ public static class Ui
     /// <summary>Nội dung lỗi luôn có chi tiết (kể cả khi lỗi không kèm lời nhắn) và ghi vào logs\loi.log để gửi cho người hỗ trợ.</summary>
     public static string Describe(Exception e)
     {
-        // 1.415: lỗi nghiệp vụ (hủy đăng nhập Google, chưa cấp quyền…) chỉ hiện lời nhắn, không ghi loi.log như lỗi phần mềm;
+        // 1.417: lỗi nghiệp vụ (hủy đăng nhập Google, chưa cấp quyền…) chỉ hiện lời nhắn, không ghi loi.log như lỗi phần mềm;
         // file đang mở ở Excel → nhắc đóng file rồi thử lại
         if (e is AggregateException { InnerExceptions.Count: 1 } ag) e = ag.InnerException!;
         if (e is BusinessException) return e.Message;

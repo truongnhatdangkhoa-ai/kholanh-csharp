@@ -164,7 +164,7 @@ public static class PhoneAutoSync
     {
         try
         {
-            // 1.415: đọc cài đặt cũng nằm trong try — lúc đổi / đóng database (đăng xuất, khôi phục) từng văng «no such table: settings»
+            // 1.417: đọc cài đặt cũng nằm trong try — lúc đổi / đóng database (đăng xuất, khôi phục) từng văng «no such table: settings»
             var m = Minutes; if (m < 0) m = 5; if (m <= 0 || !App.Services.Phone.Enabled || App.Services.Session.CurrentUser is null) return;
             if ((DateTime.Now - _last).TotalMinutes < m) return;
             _last = DateTime.Now;

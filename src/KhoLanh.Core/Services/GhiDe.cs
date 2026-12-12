@@ -26,7 +26,7 @@ public static class GhiDe
         FileStream fs;
         try { fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read); }
         catch (IOException e) when (FileDangMo(e))
-        {   // 1.415: file đang mở bằng Excel → báo dễ hiểu thay cho «The process cannot access the file…» (loi.log Phiếu in vị trí)
+        {   // 1.417: file đang mở bằng Excel → báo dễ hiểu thay cho «The process cannot access the file…» (loi.log Phiếu in vị trí)
             throw new Services.BusinessException(DangMoText(path));
         }
         using var _ = fs;

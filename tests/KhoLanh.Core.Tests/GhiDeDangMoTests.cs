@@ -3,7 +3,7 @@ using Xunit;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.415: file đang mở ở Excel → nhận ra để báo «đóng file rồi thử lại» (loi.log Phiếu in vị trí).</summary>
+/// <summary>1.417: file đang mở ở Excel → nhận ra để báo «đóng file rồi thử lại» (loi.log Phiếu in vị trí).</summary>
 public class GhiDeDangMoTests
 {
     [Fact]

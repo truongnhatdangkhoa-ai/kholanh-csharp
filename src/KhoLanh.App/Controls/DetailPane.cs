@@ -100,7 +100,7 @@ public sealed class DetailPane : UserControl
     }
 
     /// <summary>
-    /// 1.415: vẽ lại HOÃN sang lượt sau (gộp nhiều lần gọi). Trước đây vẽ ngay trong sự kiện của bảng — khi bảng đang bị gỡ khỏi cây
+    /// 1.417: vẽ lại HOÃN sang lượt sau (gộp nhiều lần gọi). Trước đây vẽ ngay trong sự kiện của bảng — khi bảng đang bị gỡ khỏi cây
     /// (đổi trang / Làm mới lúc ô lọc cột còn mở → ô lọc mất focus → áp lọc → đổi dòng chọn) thì thêm control vào khung lúc cây đang gỡ
     /// văng «Visual is atached to visual tree but root could not be found» (loi.log 1.408).
     /// </summary>

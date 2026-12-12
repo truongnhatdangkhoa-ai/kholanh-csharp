@@ -1872,7 +1872,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xe411")
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (xe411) — ĐẠT: " : "Xong (xe411) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.415: SHOTS_ONLY=loc415 — loi.log 1.408: ô lọc cột đang mở + khung «Chi tiết» mở, đổi trang (bảng gỡ khỏi cây) không văng
+// 1.417: SHOTS_ONLY=loc415 — loi.log 1.408: ô lọc cột đang mở + khung «Chi tiết» mở, đổi trang (bảng gỡ khỏi cây) không văng
 // «Visual is atached to visual tree but root could not be found»; quay lại trang thì khung chi tiết vẫn vẽ đủ. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loc415")
 {

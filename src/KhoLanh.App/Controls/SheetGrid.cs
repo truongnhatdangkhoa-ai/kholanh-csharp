@@ -690,7 +690,7 @@ public sealed class SheetGrid : UserControl
         _fEditor.TextChanged += (_, _) => { if (_fEditor.IsVisible) { _fTimer.Stop(); _fTimer.Start(); UpdateFilterHints(); } };
         _fHint.Child = new Border { Background = AppTheme.Card, BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(3), Child = _fHintList, MinWidth = 220, MaxWidth = 460 };
         _overlay.Children.Add(_fHint);
-        // 1.415: ô lọc mất focus VÌ bảng đang bị gỡ khỏi cây (đổi trang / Làm mới) → áp lọc ở lượt sau, không làm các khung khác
+        // 1.417: ô lọc mất focus VÌ bảng đang bị gỡ khỏi cây (đổi trang / Làm mới) → áp lọc ở lượt sau, không làm các khung khác
         // dựng control giữa lúc cây đang gỡ (loi.log 1.408 «Visual is atached to visual tree but root could not be found»)
         _fEditor.LostFocus += (_, _) => { if (_detaching) Avalonia.Threading.Dispatcher.UIThread.Post(() => HideFilterEditor(false)); else HideFilterEditor(false); };
         _fEditor.KeyDown += (_, e) =>
