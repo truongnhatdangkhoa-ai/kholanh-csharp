@@ -4663,6 +4663,48 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (dkpl406): " + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.421: ô tích chọn dòng ở Gộp đặc tính (Tồn kho An An › Đặc Tính, Tồn kho gửi › Gộp đặc tính): SHOTS_ONLY=dt420 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dt420")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[DT420] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    KhoLanh.App.Controls.SheetGrid? Grid(string tabHeader)
+    {
+        var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+        var k = tc.Items.OfType<TabItem>().ToList().FindIndex(t => t.Header?.ToString() == tabHeader);
+        if (k < 0) return null;
+        tc.SelectedIndex = k; W(600);
+        return main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().FirstOrDefault(x => x.IsEffectivelyVisible);
+    }
+    void Test(string nav, string tab, string name)
+    {
+        main.Navigate("audit"); main.Navigate(nav); W(900);
+        var g = Grid(tab);
+        Check(g is not null, $"{name}: có bảng đặc tính");
+        if (g is null) return;
+        Check(g.HasCheck, $"{name}: có cột ô tích");
+        var n = Math.Min(3, g.Model.RowCount);
+        Check(n >= 2, $"{name}: bảng có ≥ 2 dòng ({g.Model.RowCount})");
+        var pick = Enumerable.Range(0, g.Model.RowCount).Where(r => r % 2 == 0).Take(n).ToList();
+        g.SetChecked(pick, true); W(200);
+        Check(g.PickedRows.SequenceEqual(pick), $"{name}: dòng gộp = dòng đã tích ({string.Join(",", g.PickedRows)})");
+        Snap(main, $"420-{name}-o-tich");
+        g.SetChecked(pick, false); W(100);
+        Check(g.CheckedRows.Count == 0, $"{name}: bỏ tích → về cách bôi đen cũ");
+    }
+    {   // dữ liệu mẫu: 6 đặc tính An An (1 đã gộp = khóa), 5 đặc tính Kho gửi nhập tay (1 đã gộp)
+        s.AnAn.Load(); var ad = s.AnAn.D;
+        foreach (var l in new[] { "ASCNNA", "CML2 MKS", "DAT EU", "DEUNN", "EU-H", "MKS LON" })
+        { var k = KhoLanh.Core.TonKho.AnAnData.LabelKey(l); if (!ad.DtLabel.ContainsKey(k)) ad.DtKeys.Add(k); ad.DtLabel[k] = l; }
+        s.AnAn.SaveDacTinh(); s.AnAn.AssignGroup(new[] { "DEUNN" }, "EU");
+        s.Gui.Load();
+        s.Gui.SaveManual(new[] { ("0021", "21.MKS"), ("0023", "23.EU-H-M"), ("0083", "83.EU-H-M"), ("0090", "90.ASC"), ("0091", "91.NHAT") });
+        s.Gui.Load(); s.Gui.D.UniqueDacTinh(); s.Gui.MergeGroup(new[] { "90.ASC" }, KhoLanh.Core.TonKhoGui.GuiData.DtGroups[0]);
+    }
+    Test("m1", "Đặc Tính", "an-an");
+    Test("m2", "Đặc Tính", "kho-gui");
+    s.Lan.Dispose(); Console.WriteLine("Xong (dt420): " + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.403: Gia công rút gọn (4 tab Tồn kho · Xuất nguyên liệu · Nhật ký xuất · Định mức; số liệu từ Tồn kho An An): SHOTS_ONLY=giacong403 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong403")
 {

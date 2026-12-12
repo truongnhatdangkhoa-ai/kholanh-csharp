@@ -868,7 +868,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         bool Locked(int r) => r < _dtRows.Count && D.GroupOf(_dtRows[r].Label) is not null;
         _dtg = new SheetGrid(_dtm)
         {
-            SpareRows = 0,
+            SpareRows = 0, RowChecks = _edit,   // 1.421: ô tích chọn nhiều dòng (ô góc = tích mọi dòng đang hiện sau lọc); bôi đen Ctrl/Shift vẫn dùng được
             CellBackground = (r, _) => r < _dtRows.Count && !_dtRows[r].Present ? WarnBg : Locked(r) ? LockedBg : null,
             CellForeground = (r, _) => Locked(r) ? LockedFg : null,
         };
@@ -878,7 +878,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             bar.Children.Add(Btn("Gộp dòng chọn vào nhóm…", async () =>
             {
                 var sel = SelectedDt();
-                if (sel.Count == 0) { await Ui.Message(this, "Bôi đen các đặc tính cần gộp."); return; }
+                if (sel.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng (hoặc bôi đen) các đặc tính cần gộp."); return; }
                 var labels = sel.Where(l => D.GroupOf(l) is null).ToList();
                 if (labels.Count == 0) { await Ui.Message(this, "Các đặc tính đã chọn đều ĐÃ GỘP (đang khóa, hiện mờ). Muốn gộp lại vào nhóm khác: bấm “Bỏ gộp dòng chọn” trước."); return; }
                 var skip = sel.Count - labels.Count;
@@ -889,7 +889,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             bar.Children.Add(Btn("Bỏ gộp dòng chọn", async () =>
             {
                 var labels = SelectedDt();
-                if (labels.Count == 0) { await Ui.Message(this, "Bôi đen các đặc tính cần bỏ gộp."); return; }
+                if (labels.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng (hoặc bôi đen) các đặc tính cần bỏ gộp."); return; }
                 await Act(() => { foreach (var l in labels) Svc.Ungroup(AnAnData.LabelKey(l)); }, $"Đã bỏ gộp {labels.Count} đặc tính");
             }));
             bar.Children.Add(Btn("Xóa danh sách đặc tính", async () =>
