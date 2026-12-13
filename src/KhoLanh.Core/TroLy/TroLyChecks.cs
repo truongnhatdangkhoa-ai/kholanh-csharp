@@ -171,7 +171,7 @@ public static class TroLyChecks
     /// và trang Nhập liệu (người dùng gõ cùng một mã nhiều dòng là bình thường: nhiều pallet / nhiều lần đếm).
     /// </summary>
     public static bool SkipDupSheet(string db, string sheet) =>
-        db == "nhap-lieu" || sheet.StartsWith("FileNap", StringComparison.OrdinalIgnoreCase);
+        db is "nhap-lieu" or "gia-cong-nxt" || sheet.StartsWith("FileNap", StringComparison.OrdinalIgnoreCase);
 
     public static List<Finding> FindDupKeys(string modLabel, string sheetName, JsonArray? rows)
     {

@@ -81,7 +81,7 @@ public sealed partial class EntryService
             Save(p, cols, data.Select(r => (IReadOnlyList<string>)r).ToList()); names.Add(p.Name);
         }
         if (choChanged) ChoWrite(cur);
-        if (n > 0) _audit.Log(_session.Username, "Nhập liệu: tách phần còn lại", $"{n} dòng ({string.Join(", ", names)}) — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
+        if (n > 0) _audit.Log(_session.Username, _ten + ": tách phần còn lại", $"{n} dòng ({string.Join(", ", names)}) — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
         return new XuatResult(n, skipped);
     }
 
@@ -118,7 +118,7 @@ public sealed partial class EntryService
             Save(p, cols, data.Select(r => (IReadOnlyList<string>)r).ToList()); names.Add(p.Name);
         }
         if (choChanged) ChoWrite(cur);
-        if (n > 0) _audit.Log(_session.Username, "Nhập liệu: gộp lại dòng tách", $"{n} dòng ({string.Join(", ", names)})");
+        if (n > 0) _audit.Log(_session.Username, _ten + ": gộp lại dòng tách", $"{n} dòng ({string.Join(", ", names)})");
         return new XuatResult(n, skipped);
     }
 }

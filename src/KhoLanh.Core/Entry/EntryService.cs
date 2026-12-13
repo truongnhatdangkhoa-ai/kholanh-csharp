@@ -19,13 +19,23 @@ namespace KhoLanh.Core.Entry;
 /// </summary>
 public sealed partial class EntryService
 {
-    public const string Db = "nhap-lieu", PermKey = "m6";
+    public const string NhapLieuDb = "nhap-lieu", PermKey = "m6";
     private const string ListSheet = "DanhSach", TplSheet = "Mau";
     private readonly Func<ISheetSource> _src;
     private readonly Session _session;
     private readonly AuditService _audit;
+    /// <summary>1.423: database của bộ trang này — "nhap-lieu" (Nhập liệu / Kiểm kê) hoặc database riêng của module khác dùng lại cùng lõi (Gia công: "gia-cong-nxt").</summary>
+    public string Db { get; }
+    private readonly string _perm, _ten;
+    private readonly Template[] _builtIn;
+    /// <summary>Mẫu có sẵn của bộ trang này (Nhập liệu: <see cref="BuiltIn"/>; Gia công: <see cref="GiaCongTpl"/>).</summary>
+    public IReadOnlyList<Template> OwnBuiltIn => _builtIn;
 
-    public EntryService(Func<ISheetSource> source, Session session, AuditService audit) { _src = source; _session = session; _audit = audit; }
+    public EntryService(Func<ISheetSource> source, Session session, AuditService audit) : this(source, session, audit, NhapLieuDb, PermKey, "Nhập liệu", null) { }
+
+    /// <summary>1.423: cùng lõi trang Nhập liệu nhưng lưu ở database <paramref name="db"/>, quyền <paramref name="perm"/>, tên module <paramref name="ten"/> (nhật ký / thông báo), mẫu có sẵn riêng.</summary>
+    public EntryService(Func<ISheetSource> source, Session session, AuditService audit, string db, string perm, string ten, Template[]? builtIn)
+    { _src = source; _session = session; _audit = audit; Db = db; _perm = perm; _ten = ten; _builtIn = builtIn ?? BuiltIn; }
 
     public record PageInfo(string Id, string Name, string Template, string CreatedAt, string UpdatedAt, string UpdatedBy, int Rows, bool Deleted, List<GridColumn> Columns)
     {
@@ -58,6 +68,17 @@ public sealed partial class EntryService
     };
 
     public const string KkXuat = "Số lượng xuất", KkConLai = "Số lượng còn lại", KkNetConLai = "Tổng Net(kg) còn lại";
+
+    /// <summary>
+    /// 1.423: mẫu GIA CÔNG (người dùng duyệt 13/12/2026: Gia công có 3 tab Nhập · Xuất · Tồn theo cách của Kiểm kê) = các cột của mẫu Kiểm kê
+    /// + «Loại» (Nguyên liệu / Thành phẩm), «LSX», «Hợp đồng». Lưu ở database riêng của Gia công nên không lẫn vào số liệu kiểm kê.
+    /// </summary>
+    public static readonly Template GiaCongTpl = new("gia-cong", "Gia công", KkLoDt(Cols(("Loại", "text", 100, "", ""), ("Vị trí", "text", 110, "", ""), ("Mã hàng", "text", 190, "", ""),
+        ("Size", "text", 90, EntryRules.Size, ""), ("Trọng lượng", "number", 100, EntryRules.Tl, ""), ("Số lượng", "number", 90, "", ""), ("Tổng Net(kg)", "number", 110, "", "=[Số lượng]*[Trọng lượng]"),
+        ("LSX", "text", 100, "", ""), ("Hợp đồng", "text", 100, "", ""),
+        ("Ghi chú", "text", 200, "", ""), ("Ngày nhập", "date", 100, EntryRules.Today, ""),
+        (KkXuat, "number", 110, "", ""), (KkConLai, "number", 120, "", "=[Số lượng]-[Số lượng xuất]"),
+        (KkNetConLai, "number", 140, "", "=[Số lượng còn lại]*[Trọng lượng]"), ("Ngày xuất", "date", 100, EntryRules.NgayXuat, ""))), true);
 
     /// <summary>1.71: trang / mẫu kiểm kê tạo trước bản này → đổi tên Net(kg) thành Tổng Net(kg) và thêm 4 cột mới (dữ liệu cũ giữ nguyên;
     /// cột công thức tính lại khi lưu). Chỉ áp khi trang có đủ Số lượng + Trọng lượng.</summary>
@@ -97,7 +118,7 @@ public sealed partial class EntryService
     /// </summary>
     public static HashSet<string> SystemKeys(Template t)
     {
-        var def = t.BuiltIn ? BuiltIn.FirstOrDefault(b => b.Id == t.Id) : null;
+        var def = t.BuiltIn ? BuiltIn.Append(GiaCongTpl).FirstOrDefault(b => b.Id == t.Id) : null;
         if (def is null) return new();
         static bool Sys(GridColumn c) => c.Auto.Length > 0 || c.Formula.Length > 0;
         return t.Columns.Where(c => Sys(c) && def.Columns.Any(d => d.Key == c.Key && Sys(d))).Select(c => c.Key).ToHashSet();
@@ -141,12 +162,12 @@ public sealed partial class EntryService
 
     private void Require(string level)
     {
-        if (!_session.Can(PermKey, level))
-            throw new BusinessException(level == Perm.Edit ? "Tài khoản không có quyền sửa Nhập liệu." : "Tài khoản không có quyền xem Nhập liệu.");
+        if (!_session.Can(_perm, level))
+            throw new BusinessException(level == Perm.Edit ? $"Tài khoản không có quyền sửa {_ten}." : $"Tài khoản không có quyền xem {_ten}.");
     }
 
-    public bool CanEdit => _session.Can(PermKey, Perm.Edit);
-    public bool CanExport => _session.Can(PermKey, Perm.Export);
+    public bool CanEdit => _session.Can(_perm, Perm.Edit);
+    public bool CanExport => _session.Can(_perm, Perm.Export);
 
     // ------------------------------------------------------------------ danh sách trang
 
@@ -203,7 +224,7 @@ public sealed partial class EntryService
             names.Add(p.Name);
             return done ? p with { DoneAt = Now, DoneBy = _session.Username } : p with { DoneAt = "", DoneBy = "" };
         }).ToList());
-        _audit.Log(_session.Username, done ? "Nhập liệu: đánh dấu đã nhập xong" : "Nhập liệu: bỏ đánh dấu đã nhập", string.Join(", ", names));
+        _audit.Log(_session.Username, done ? _ten + ": đánh dấu đã nhập xong" : _ten + ": bỏ đánh dấu đã nhập", string.Join(", ", names));
     }
 
     public List<PageInfo> Pages(bool deleted = false)
@@ -259,7 +280,7 @@ public sealed partial class EntryService
         var p = new PageInfo(id, name, tpl.Id, Now, Now, _session.Username, 0, false, tpl.Columns.Select(Clone).ToList());
         SaveList(l => { l.Add(p); return l; });
         _src().Write(Db, new Dictionary<string, JsonArray?> { [DataSheet(id)] = new JsonArray() });
-        _audit.Log(_session.Username, "Nhập liệu: tạo trang", name);
+        _audit.Log(_session.Username, _ten + ": tạo trang", name);
         return p;
     }
 
@@ -283,7 +304,7 @@ public sealed partial class EntryService
             return forever ? l.Where(p => p.Id != id).ToList() : l.Select(p => p.Id == id ? p with { Deleted = true, UpdatedAt = Now } : p).ToList();
         });
         if (forever) _src().Write(Db, new Dictionary<string, JsonArray?> { [DataSheet(id)] = null });
-        _audit.Log(_session.Username, forever ? "Nhập liệu: xóa hẳn trang" : "Nhập liệu: xóa trang", name);
+        _audit.Log(_session.Username, forever ? _ten + ": xóa hẳn trang" : _ten + ": xóa trang", name);
     }
 
     public void Restore(string id)
@@ -304,7 +325,7 @@ public sealed partial class EntryService
     /// <summary>1.71: trang kiểm kê cũ vừa được thêm cột công thức (Số lượng còn lại…) → tính sẵn khi mở, không phải đợi lưu lại.</summary>
     private static List<string[]> Fill(PageInfo p, List<string[]> rows)
     {
-        if (p.Template != "kiem-ke" || rows.Count == 0) return rows;
+        if (p.Template is not ("kiem-ke" or "gia-cong") || rows.Count == 0) return rows;
         foreach (var (r, c, v) in EntryRules.RecomputeAll(p.Columns, rows)) if (c < rows[r].Length) rows[r][c] = v;
         return rows;
     }
@@ -360,8 +381,8 @@ public sealed partial class EntryService
         var rows = ReadArr(TplSheet).OfType<JsonObject>()
             .Select(o => new Template(S(o["id"]), S(o["ten"]), ParseCols(S(o["cot"])), false))
             .Where(t => t.Id.Length > 0 && t.Columns.Count > 0).ToList();
-        var over = rows.Where(t => BuiltIn.Any(b => b.Id == t.Id)).ToDictionary(t => t.Id);
-        var builtIn = BuiltIn.Select(b => over.TryGetValue(b.Id, out var o) ? o with { BuiltIn = true, Edited = true, Columns = b.Id == "kiem-ke" ? UpgradeKiemKe(o.Columns) : o.Columns } : b);
+        var over = rows.Where(t => _builtIn.Any(b => b.Id == t.Id)).ToDictionary(t => t.Id);
+        var builtIn = _builtIn.Select(b => over.TryGetValue(b.Id, out var o) ? o with { BuiltIn = true, Edited = true, Columns = b.Id == "kiem-ke" ? UpgradeKiemKe(o.Columns) : o.Columns } : b);
         return builtIn.Concat(rows.Where(t => !over.ContainsKey(t.Id)).OrderBy(t => t.Name, StringComparer.CurrentCulture)).ToList();
     }
 
@@ -382,7 +403,7 @@ public sealed partial class EntryService
         var arr = ReadArr(TplSheet);
         var nm = name.Trim();
         bool Same(JsonObject o) => S(o["ten"]).Equals(nm, StringComparison.CurrentCultureIgnoreCase);
-        var builtIn = id is not null ? BuiltIn.FirstOrDefault(b => b.Id == id) : BuiltIn.FirstOrDefault(b => b.Name.Equals(nm, StringComparison.CurrentCultureIgnoreCase));
+        var builtIn = id is not null ? _builtIn.FirstOrDefault(b => b.Id == id) : _builtIn.FirstOrDefault(b => b.Name.Equals(nm, StringComparison.CurrentCultureIgnoreCase));
         var existing = builtIn is not null ? arr.OfType<JsonObject>().FirstOrDefault(o => S(o["id"]) == builtIn.Id)
             : id is not null ? arr.OfType<JsonObject>().FirstOrDefault(o => S(o["id"]) == id)
             : arr.OfType<JsonObject>().FirstOrDefault(Same);
@@ -392,7 +413,7 @@ public sealed partial class EntryService
         if (existing is not null) arr.Remove(existing);
         arr.Add(new JsonObject { ["id"] = newId, ["ten"] = name.Trim(), ["cot"] = ColsJson(cols) });
         _src().Write(Db, new Dictionary<string, JsonArray?> { [TplSheet] = arr });
-        _audit.Log(_session.Username, "Nhập liệu: lưu mẫu", name.Trim());
+        _audit.Log(_session.Username, _ten + ": lưu mẫu", name.Trim());
         return new Template(newId, name.Trim(), cols, builtIn is not null, builtIn is not null);
     }
 
@@ -403,7 +424,7 @@ public sealed partial class EntryService
         var arr = ReadArr(TplSheet);
         foreach (var o in arr.OfType<JsonObject>().Where(o => S(o["id"]) == id).ToList()) arr.Remove(o);
         _src().Write(Db, new Dictionary<string, JsonArray?> { [TplSheet] = arr });
-        _audit.Log(_session.Username, BuiltIn.Any(b => b.Id == id) ? "Nhập liệu: mẫu về mặc định" : "Nhập liệu: xóa mẫu", id);
+        _audit.Log(_session.Username, _builtIn.Any(b => b.Id == id) ? _ten + ": mẫu về mặc định" : _ten + ": xóa mẫu", id);
     }
 
     // ------------------------------------------------------------------ áp dụng mẫu cho trang đã tạo (1.295)
@@ -476,7 +497,7 @@ public sealed partial class EntryService
         {
             var meta = new JsonObject { ["mau"] = tpl.Id, ["ten"] = tpl.Name, ["luc"] = Now, ["nguoi"] = _session.Username, ["trang"] = undo };
             _src().Write(Db, new Dictionary<string, JsonArray?> { [ApplyUndoSheet] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + meta.ToJsonString() }) });
-            _audit.Log(_session.Username, "Nhập liệu: áp dụng mẫu cho trang đã tạo", $"{tpl.Name} · {n} trang");
+            _audit.Log(_session.Username, _ten + ": áp dụng mẫu cho trang đã tạo", $"{tpl.Name} · {n} trang");
         }
         return n;
     }
@@ -508,7 +529,7 @@ public sealed partial class EntryService
         var n = 0;
         SaveList(l => { n = 0; return l.Select(p => { if (!old.TryGetValue(p.Id, out var cols) || cols.Count == 0) return p; n++; return p with { Columns = cols, UpdatedAt = Now, UpdatedBy = _session.Username }; }).ToList(); });
         _src().Write(Db, new Dictionary<string, JsonArray?> { [ApplyUndoSheet] = new JsonArray() });
-        _audit.Log(_session.Username, "Nhập liệu: hoàn tác áp dụng mẫu", $"{S(o["ten"])} · {n} trang");
+        _audit.Log(_session.Username, _ten + ": hoàn tác áp dụng mẫu", $"{S(o["ten"])} · {n} trang");
         return n;
     }
 
@@ -567,7 +588,7 @@ public sealed partial class EntryService
         using var wb = new XLWorkbook();
         WriteSheet(wb, title, columns, rows);
         wb.SaveInPlace(path);
-        _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{title} → {path}");
+        _audit.Log(_session.Username, _ten + ": xuất Excel", $"{title} → {path}");
     }
 
     /// <summary>1.324: xuất nhiều bảng vào 1 file Excel — mỗi nhóm (Kho / Khu / Dãy) 1 sheet (trùng tên thêm số).</summary>
@@ -578,7 +599,7 @@ public sealed partial class EntryService
         using var wb = new XLWorkbook();
         foreach (var s in sheets) WriteSheet(wb, s.Name, s.Columns, s.Rows);
         wb.SaveInPlace(path);
-        _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{sheets.Count} sheet ({string.Join(", ", sheets.Select(x => x.Name))}) → {path}");
+        _audit.Log(_session.Username, _ten + ": xuất Excel", $"{sheets.Count} sheet ({string.Join(", ", sheets.Select(x => x.Name))}) → {path}");
     }
 
     /// <summary>1.334: xuất tách theo mẫu Phiếu in vị trí (mỗi dãy 1 sheet, Số lượng = còn lại) + các bảng phụ (nếu có).</summary>
@@ -587,7 +608,7 @@ public sealed partial class EntryService
         Require(Perm.Export);
         if (pages.Count == 0) throw new BusinessException("Không có vị trí nào để xuất.");
         XuatPhieuViTri.Write(path, pages, wb => { if (extra is not null) foreach (var s in extra) WriteSheet(wb, s.Name, s.Columns, s.Rows); });
-        _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{pages.Count} sheet phiếu in vị trí → {path}");
+        _audit.Log(_session.Username, _ten + ": xuất Excel", $"{pages.Count} sheet phiếu in vị trí → {path}");
     }
 
     /// <summary>1.248: xuất nhiều trang vào 1 file Excel — mỗi trang 1 sheet (tên trang; trùng tên thì thêm số).</summary>
@@ -598,7 +619,7 @@ public sealed partial class EntryService
         using var wb = new XLWorkbook();
         foreach (var p in pages) WriteSheet(wb, p.Name, p.Columns, LoadWithColors(p).Select(r => (IReadOnlyList<string>)r).ToList());
         wb.SaveInPlace(path);
-        _audit.Log(_session.Username, "Nhập liệu: xuất Excel", $"{pages.Count} trang ({string.Join(", ", pages.Select(p => p.Name))}) → {path}");
+        _audit.Log(_session.Username, _ten + ": xuất Excel", $"{pages.Count} trang ({string.Join(", ", pages.Select(p => p.Name))}) → {path}");
     }
 
     /// <summary>
@@ -670,7 +691,7 @@ public sealed partial class EntryService
             return (IReadOnlyList<string>)nr;
         }).ToList();
         var saved = Save(np, cols, full);
-        _audit.Log(_session.Username, "Nhập liệu: gộp trang", $"{string.Join(" + ", pages.Select(p => p.Name))} → {saved.Name} ({rows.Count} dòng)");
+        _audit.Log(_session.Username, _ten + ": gộp trang", $"{string.Join(" + ", pages.Select(p => p.Name))} → {saved.Name} ({rows.Count} dòng)");
         return saved;
     }
 
@@ -836,12 +857,13 @@ public sealed partial class EntryService
             names.Add(p.Name);
         }
         if (n > 0) { try { SoDongBo(rows.Select(r => r.PageId).Distinct().ToList(), NguonHoan, uu); } catch (BusinessException) { } }   // 1.342: sổ xuất triệt tiêu lần xuất gốc
-        if (n > 0) _audit.Log(_session.Username, "Nhập liệu: hoàn xuất", $"{n} dòng ({string.Join(", ", names)}) — lý do: {lyDo.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
+        if (n > 0) _audit.Log(_session.Username, _ten + ": hoàn xuất", $"{n} dòng ({string.Join(", ", names)}) — lý do: {lyDo.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
         return n;
     }
 
     /// <summary>1.331: một dòng chọn xuất — mã trang, dòng (từ 0) trong trang, SL xuất ("" = xuất hết Số lượng của dòng).</summary>
-    public record XuatItem(string PageId, int Row, string Sl);
+    /// <summary>1.423: <paramref name="Set"/> = ô ghi thêm vào phần ĐÃ XUẤT của dòng (khóa = tên cột bỏ dấu, vd «lsx» → LSX xuất cho Gia công); cột không có / cột công thức bỏ qua.</summary>
+    public record XuatItem(string PageId, int Row, string Sl, IReadOnlyDictionary<string, string>? Set = null);
     public record XuatResult(int Rows, List<string> Skipped);
 
     /// <summary>
@@ -875,6 +897,8 @@ public sealed partial class EntryService
                 var tach = false;
                 if (sc >= 0) { tach = ApplyXuatTach(cols, data, ri, q, ngay); if (tach) splitAt.Add(ri); }   // 1.349: xuất một phần → tách dòng còn lại
                 else { row[x] = sl; if (nx >= 0) row[nx] = ngay.Trim(); }
+                if (it.Set is { Count: > 0 })   // 1.423: dòng ri luôn là phần đã xuất (phần còn lại chèn bên dưới)
+                    foreach (var (k, v) in it.Set) { var ci = HdrCol(cols, k); if (ci >= 0 && cols[ci].Formula.Length == 0) row[ci] = (v ?? "").Trim(); }
                 detail.Add($"{p.Name} #{ri + 1} {(vt >= 0 ? row[vt] : "")} {row[ma]} SL xuất {sl}{(tach ? " — tách dòng còn lại" : "")}".Replace("  ", " ").Trim());
                 n++; any = true;
             }
@@ -883,7 +907,7 @@ public sealed partial class EntryService
             Save(p, p.Columns, data.Select(r => (IReadOnlyList<string>)r).ToList());
             names.Add(p.Name);
         }
-        if (n > 0) _audit.Log(_session.Username, "Nhập liệu: xuất kiểm kê", $"{n} dòng ({string.Join(", ", names)}) ngày {ngay.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
+        if (n > 0) _audit.Log(_session.Username, _ten + ": xuất kiểm kê", $"{n} dòng ({string.Join(", ", names)}) ngày {ngay.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
         return new XuatResult(n, skipped);
     }
 
@@ -892,7 +916,7 @@ public sealed partial class EntryService
     {
         Require(Perm.Edit);
         if (pageId is not null) SoDongBo(new[] { pageId }, NguonHoan, uuTien);   // 1.342
-        _audit.Log(_session.Username, "Nhập liệu: hoàn xuất", $"{n} dòng ({pageName}) — lý do: {lyDo.Trim()} — {detail}");
+        _audit.Log(_session.Username, _ten + ": hoàn xuất", $"{n} dòng ({pageName}) — lý do: {lyDo.Trim()} — {detail}");
     }
 
     /// <summary>1.311: một ô sửa trên Bảng dữ liệu — mã trang + dòng (từ 0) trong trang + cột của <see cref="Aggregated.Columns"/> + giá trị cũ / mới.</summary>
@@ -930,7 +954,7 @@ public sealed partial class EntryService
             Save(p, p.Columns, rows.Select(r => (IReadOnlyList<string>)r).ToList());
             pages.Add(p.Name);
         }
-        if (cells > 0) _audit.Log(_session.Username, "Nhập liệu: sửa trên Bảng dữ liệu", $"{cells} ô → {string.Join(", ", pages)}");
+        if (cells > 0) _audit.Log(_session.Username, _ten + ": sửa trên Bảng dữ liệu", $"{cells} ô → {string.Join(", ", pages)}");
         return new ApplyResult(cells, pages, conflicts);
     }
 
@@ -977,7 +1001,7 @@ public sealed partial class EntryService
             }).ToList();
             outp.Add(Save(np, cols, data));
         }
-        _audit.Log(_session.Username, "Nhập liệu: tách trang gộp", $"{merged.Name} → {string.Join(", ", outp.Select(p => $"{p.Name} ({p.Rows} dòng)"))}");
+        _audit.Log(_session.Username, _ten + ": tách trang gộp", $"{merged.Name} → {string.Join(", ", outp.Select(p => $"{p.Name} ({p.Rows} dòng)"))}");
         return outp;
     }
 

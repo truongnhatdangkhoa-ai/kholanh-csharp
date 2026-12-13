@@ -68,7 +68,7 @@ public class KkPhone404Tests : IDisposable
     [Fact]
     public void Ghi_trang_kiem_ke_danh_dau_bang_KK_va_may_cu_tu_them_KK_404()
     {
-        Assert.Contains("KK", PhoneSyncService.TablesOfWrite(EntryService.Db, new[] { "x" }));
+        Assert.Contains("KK", PhoneSyncService.TablesOfWrite(EntryService.NhapLieuDb, new[] { "x" }));
         Assert.Contains("KK", PhoneSyncService.TablesOfWrite(KiemKeService.Db, new[] { "x" }));
         var ps = new PhoneSyncService(_s, new KhoLanh.Core.Services.PhoneWebApp(_s.Settings, new FakeWebApp()));
         _s.Settings.Set(PhoneSyncService.KeyPick, "M01VT,LX");

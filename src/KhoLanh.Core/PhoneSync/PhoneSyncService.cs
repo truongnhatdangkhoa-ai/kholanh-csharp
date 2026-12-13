@@ -535,7 +535,7 @@ public sealed partial class PhoneSyncService
             case "tong-hop": case "ket-qua-khang-sinh": case "danh-muc": l.Add("M08"); break;
             case "lichxuat": l.Add("LX"); break;
             case "container-3d": l.Add("C3D"); break;
-            case Entry.EntryService.Db: case KiemKe.KiemKeService.Db: l.Add("KK"); break;
+            case Entry.EntryService.NhapLieuDb: case KiemKe.KiemKeService.Db: l.Add("KK"); break;
             default: if (db == SoKhoCore.Db) l.Add("M03"); break;
         }
         return l;
