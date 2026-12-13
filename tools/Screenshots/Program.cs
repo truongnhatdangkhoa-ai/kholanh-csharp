@@ -2300,6 +2300,60 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu368")
     if (!okm) { Console.WriteLine("[menu368] HỎNG"); Environment.Exit(1); }
     Environment.Exit(0);
 }
+// 1.422: SHOTS_ONLY=luoi422 — Nhập kiểm kê: Ctrl+D 1 dòng nhiều cột chép cả dòng trên; bôi đen tất cả rồi kéo viền 1 cột / 1 dòng (chuột thật)
+// → mọi cột đang chọn cùng rộng, cả bảng cùng cao. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "luoi422")
+{
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Chk(string n, bool c) { Console.WriteLine($"[luoi422] {(c ? "ĐẠT" : "HỎNG")} {n}"); ok &= c; }
+    const Avalonia.Input.RawInputModifiers No = Avalonia.Input.RawInputModifiers.None;
+    void Key(Avalonia.Input.Key k, Avalonia.Input.RawInputModifiers md, Avalonia.Input.PhysicalKey pk) { main.KeyPress(k, md, pk, null); main.KeyRelease(k, md, pk, null); P(10); }
+    s.Entry.Create("Lưới 422", KhoLanh.Core.Entry.EntryService.BuiltIn.First(t => t.Id == "kiem-ke"));
+    main.Show("m6", new KhoLanh.App.Views.EntryView()); P(40);
+    var ev = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.EntryView>().First();
+    var combo = ev.GetVisualDescendants().OfType<ComboBox>().First(c => c.Name == "PageCombo");
+    combo.SelectedItem = combo.ItemsSource!.Cast<object>().First(i => i.ToString()!.Contains("Lưới 422")); P(30);
+    var grid = ev.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+    var m = grid.Model;
+    int Col(string h) => Enumerable.Range(0, m.ColCount).First(c => m.Columns[c].Header == h);
+    int vt = Col("Vị trí"), ma = Col("Mã hàng"), sz = Col("Size");
+    m.Set(0, vt, "TG4.L.12.7.3"); m.Set(0, ma, "VRHLITYXXXR003140JRA1"); m.Set(0, sz, "31/40"); P(10);
+    // Ctrl+D: chọn dòng 2 (trống), từ Vị trí đến Size
+    grid.Select(1, vt); grid.Select(1, sz, extend: true); P(5);
+    var sv = (Avalonia.Visual)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_surface", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(grid)!;
+    ((Avalonia.Input.IInputElement)sv).Focus(); P(3);
+    Key(Avalonia.Input.Key.D, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.D);
+    Chk("Ctrl+D 1 dòng × 3 cột chép cả dòng trên", m.Get(1, vt) == "TG4.L.12.7.3" && m.Get(1, ma) == "VRHLITYXXXR003140JRA1" && m.Get(1, sz) == "31/40");
+    // Ctrl+C / Ctrl+V vùng 2 dòng × 3 cột → dán vào dòng 3
+    grid.Select(0, vt); grid.Select(1, sz, extend: true); P(3);
+    Key(Avalonia.Input.Key.C, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.C);
+    grid.Select(2, vt); P(3);
+    Key(Avalonia.Input.Key.V, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.V); P(10);
+    Chk("Ctrl+C / Ctrl+V vùng 2 × 3", m.Get(2, vt) == "TG4.L.12.7.3" && m.Get(3, ma) == "VRHLITYXXXR003140JRA1" && m.Get(3, sz) == "31/40");
+    // bôi đen tất cả rồi kéo viền phải cột Mã hàng
+    Key(Avalonia.Input.Key.A, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.A);
+    Avalonia.Point At(double x, double y) => sv.TranslatePoint(new Avalonia.Point(x, y), main)!.Value;
+    var bx = grid.ColX(ma) + m.Columns[ma].Width; var by = KhoLanh.App.Controls.SheetGrid.HeadH / 2;
+    var w0 = m.Columns[ma].Width;
+    main.MouseMove(At(bx, by), No); main.MouseDown(At(bx, by), Avalonia.Input.MouseButton.Left, No); P(3);
+    main.MouseMove(At(bx + 40, by), Avalonia.Input.RawInputModifiers.LeftMouseButton); P(3);
+    main.MouseUp(At(bx + 40, by), Avalonia.Input.MouseButton.Left, No); P(10);
+    var vis = Enumerable.Range(0, m.ColCount).Where(c => m.Columns[c].Width >= 4).ToList();
+    Console.WriteLine($"[luoi422] rộng: {string.Join(", ", vis.Select(c => m.Columns[c].Width))}");
+    Chk("bôi đen tất cả + kéo 1 cột → mọi cột cùng rộng", vis.All(c => Math.Abs(m.Columns[c].Width - (w0 + 40)) < 0.6));
+    // kéo viền dưới dòng 3 ở cột số dòng xuống 10 px × 3
+    var rh0 = grid.RH; var ry = grid.TopH + 3 * rh0; var rx = grid.NumW / 2;
+    main.MouseMove(At(rx, ry), No); main.MouseDown(At(rx, ry), Avalonia.Input.MouseButton.Left, No); P(3);
+    main.MouseMove(At(rx, ry + 30), Avalonia.Input.RawInputModifiers.LeftMouseButton); P(3);
+    main.MouseUp(At(rx, ry + 30), Avalonia.Input.MouseButton.Left, No); P(10);
+    Console.WriteLine($"[luoi422] cao dòng {rh0} → {grid.RH}");
+    Chk("kéo viền dòng → cả bảng cao thêm 10", Math.Abs(grid.RH - (rh0 + 10)) < 0.6);
+    Chk("dữ liệu không đổi khi kéo", m.Get(0, vt) == "TG4.L.12.7.3" && m.Get(3, sz) == "31/40");
+    Snap(main, "422-chon-tat-ca-keo-cot-dong");
+    grid.RowHeightOverride = double.NaN; P(5);
+    Chk("bỏ chiều cao riêng → về mặc định", Math.Abs(grid.RH - rh0) < 0.1);
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (luoi422) — ĐẠT: " : "Xong (luoi422) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.307: SHOTS_ONLY=keodien307 — Nhập kiểm kê: kéo ô vuông góc cột Vị trí xuống DÒNG TRỐNG (chuột thật) → điền tăng dần. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "keodien307")
 {
