@@ -99,6 +99,13 @@ public sealed class SheetGrid : UserControl
 
     /// <summary>Chiều cao dòng theo mật độ bảng của tài khoản (Gọn 22 · Vừa 26 · Thoáng 32 — <see cref="AppTheme.Density"/>).</summary>
     internal static double RowH => AppTheme.RowHeight;
+    /// <summary>1.422: chiều cao dòng riêng của bảng này (kéo viền dưới số dòng / menu «Chiều cao dòng…») — mọi dòng của bảng cùng cao như nhau,
+    /// nên kéo 1 dòng = đổi cả bảng (giống Excel khi bôi đen tất cả rồi kéo). NaN = theo mật độ tài khoản (<see cref="RowH"/>).</summary>
+    public double RowHeightOverride { get => _rowH; set { _rowH = double.IsNaN(value) ? value : Math.Clamp(Math.Round(value), MinRowH, MaxRowH); UpdateScroll(); Redraw(); InvalidateMeasure(); } }
+    private double _rowH = double.NaN;
+    internal const double MinRowH = 16, MaxRowH = 160;
+    /// <summary>Chiều cao dòng đang dùng của bảng này.</summary>
+    internal double RH => double.IsNaN(_rowH) ? RowH : _rowH;
     internal const double HeadH = 28;
     /// <summary>Chiều cao dòng tìm kiếm theo cột (dưới tiêu đề).</summary>
     internal const double FilterH = 26;
@@ -112,7 +119,7 @@ public sealed class SheetGrid : UserControl
         rows = Math.Max(1, rows);
         return Math.Min(max, HeadH + RowH * rows + 22 + (rows >= 6 ? FilterH : 0));
     }
-    internal bool ShowFilterRow => _filterable && (_surface.Bounds.Height <= 0 || _surface.Bounds.Height >= HeadH + FilterH + RowH * 6
+    internal bool ShowFilterRow => _filterable && (_surface.Bounds.Height <= 0 || _surface.Bounds.Height >= HeadH + FilterH + RH * 6
         || _filters.Values.Any(f => f.Text.Trim().Length > 0));
     internal double NumW => Math.Max(44, (Math.Max(Model.RowCount + SpareRows, 1).ToString().Length) * 8 + 18);
     internal double RowHeadW => NumW + (HasCheck ? CheckW : 0);
@@ -803,7 +810,7 @@ public sealed class SheetGrid : UserControl
     internal double MinHeightFor(int rows)
     {
         if (rows <= 0) return 0;
-        var h = HeadH + RowH * rows + 2;
+        var h = HeadH + RH * rows + 2;
         if (_filterable && rows >= 6) h += FilterH;
         if (_totals.IsVisible && !double.IsNaN(_totals.Height)) h += _totals.Height;
         if (_hbar.IsVisible) h += Math.Max(12, _hbar.DesiredSize.Height);
@@ -817,7 +824,7 @@ public sealed class SheetGrid : UserControl
 
     internal int TotalRows => VCount + (Model.ReadOnly || _filterOn ? 0 : SpareRows);
     internal double TotalWidth => Model.Columns.Sum(c => c.Width);
-    internal int VisibleRows => Math.Max(1, (int)((_surface.Bounds.Height - TopH) / RowH));
+    internal int VisibleRows => Math.Max(1, (int)((_surface.Bounds.Height - TopH) / RH));
 
     private void UpdateScroll()
     {
@@ -846,7 +853,7 @@ public sealed class SheetGrid : UserControl
 
     internal (int r, int c) HitCell(Point p)
     {
-        var r = p.Y < TopH ? -1 : TopRow + (int)((p.Y - TopH) / RowH);
+        var r = p.Y < TopH ? -1 : TopRow + (int)((p.Y - TopH) / RH);
         var c = -1;
         if (p.X >= RowHeadW)
         {
@@ -888,7 +895,7 @@ public sealed class SheetGrid : UserControl
     private void ScrollIntoView(int r, int c)
     {
         var vis = VisibleRows;
-        if (_surface.Bounds.Height < TopH + RowH) vis = int.MaxValue / 2; // chưa có kích thước
+        if (_surface.Bounds.Height < TopH + RH) vis = int.MaxValue / 2; // chưa có kích thước
         if (r < TopRow) TopRow = r;
         else if (r >= TopRow + vis) TopRow = r - vis + 1;
         var x = ColX(c) + OffsetX - RowHeadW;
@@ -993,16 +1000,16 @@ public sealed class SheetGrid : UserControl
     private bool Locked(int c) => SoftLock is { } lk && Row < Model.RowCount && c >= 0 && c < Model.ColCount && lk(Row, c);
 
     /// <summary>Ctrl+D như Excel: chép ô trên cùng của vùng chọn xuống các ô còn lại (chọn 1 ô → lấy ô ngay trên).
-    /// 1.88: vùng chọn chỉ 1 dòng nhiều cột (vd hàng KIỆN / DÃY) → chép ô đầu tiên sang phải (= Ctrl+R).</summary>
+    /// 1.422: vùng 1 dòng nhiều cột → chép CẢ DÒNG NGAY TRÊN xuống mọi cột đang chọn (như Excel; trước đây 1.88 chép ô đầu sang phải — nay đó là Ctrl+R).
+    /// Chỉ khi vùng ở dòng đầu bảng (không có dòng trên) mới chép ô đầu sang phải.</summary>
     private void FillDownSelection()
     {
         if (Model.ReadOnly) return;
         if (Extra.Count > 0 && FillFromFirstRange()) return;   // 1.284: chọn nhiều vùng rời nhau (Ctrl + bấm) → chép vùng trên cùng sang các vùng còn lại
         var s = VSel;
-        if (s.Rows < 2 && s.Cols > 1) { FillRightSelection(); return; }
         if (s.Rows < 2)
-        {   // 1 ô: lấy giá trị ô ngay trên (Excel)
-            if (s.R1 < 1) return;
+        {   // 1 ô / 1 dòng nhiều cột: lấy giá trị các ô ngay trên (Excel)
+            if (s.R1 < 1) { if (s.Cols > 1) FillRightSelection(); return; }
             int up = ToModel(s.R1 - 1), me = ToModel(s.R1);
             Model.SetCells(Enumerable.Range(s.C1, s.Cols).Where(c => Writable(c)).Select(c => (me, c, Model.Get(up, c))));
             return;
@@ -1199,10 +1206,10 @@ public sealed class SheetGrid : UserControl
 
     private void PlaceEditor()
     {
-        var x = ColX(Col); var y = TopH + (VR - TopRow) * RowH;
+        var x = ColX(Col); var y = TopH + (VR - TopRow) * RH;
         var w = Col < Model.ColCount ? Model.Columns[Col].Width : 100;
         Canvas.SetLeft(_editor, x - 1); Canvas.SetTop(_editor, y - 1);
-        _editor.Width = Math.Max(w + 2, 60); _editor.Height = RowH + 2;
+        _editor.Width = Math.Max(w + 2, 60); _editor.Height = RH + 2;
         _editor.IsVisible = _editing && VR >= TopRow && VR < TopRow + VisibleRows + 1;
     }
 
@@ -1477,6 +1484,7 @@ public sealed class SheetGrid : UserControl
         var mSort = Sub("Sắp xếp", sAz, sZa, sNo);
         var sepCols = new Separator(); _sepBeforeCols = sepCols;
         var colW = Item("Độ rộng cột…", async () => await SetColumnWidthAsync());
+        var rowH = Item("Chiều cao dòng…", async () => await SetRowHeightAsync());
         var hide = Item("Ẩn", HideSelection);
         var unhide = Item("Hiện", UnhideAll);
         // 1.93: thao tác với dòng đã tích (ô tích chọn dòng)
@@ -1500,7 +1508,7 @@ public sealed class SheetGrid : UserControl
             new Separator(),
             sumItem, fit, big, selAll);
         foreach (var i in new Control[] { cut, copy, paste, pasteSp, new Separator(), insUp, insDown, delRows, clear, new Separator(), mFilter, mSort,
-                     sepCols, colW, hide, unhide, sepTick, tCopy, tDel, tClear, new Separator(), mMore })
+                     sepCols, colW, rowH, hide, unhide, sepTick, tCopy, tDel, tClear, new Separator(), mMore })
             menu.Items.Add(i);
         menu.Opening += (_, _) =>
         {
@@ -1593,6 +1601,24 @@ public sealed class SheetGrid : UserControl
         foreach (var c in cols) { Model.Columns[c].Width = w; _manualCols.Add(FKey(Model.Columns[c], c)); }
         UpdateScroll(); Redraw();
     }
+
+    /// <summary>1.422: «Chiều cao dòng…» — cả bảng (mọi dòng cùng cao).</summary>
+    private async Task SetRowHeightAsync()
+    {
+        var text = await Ui.Prompt(this, $"Chiều cao dòng của cả bảng (điểm ảnh, {MinRowH:0} – {MaxRowH:0}; để trống = mặc định):", "Chiều cao dòng", ((int)Math.Round(RH)).ToString());
+        if (text is null) return;
+        if (text.Trim().Length == 0) { RowHeightOverride = double.NaN; return; }
+        if (double.TryParse(text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h)) RowHeightOverride = h;
+    }
+
+    /// <summary>1.422: các cột đang được bôi đen NGUYÊN CỘT (bấm tiêu đề cột / chọn tất cả) — kéo viền 1 cột trong số đó thì đổi cả các cột này (như Excel).</summary>
+    internal List<int> WholeSelectedCols()
+    {
+        var last = Math.Max(0, VCount - 1);
+        return AllSel().Where(r => r.R1 <= 0 && r.R2 >= last).SelectMany(r => Enumerable.Range(r.C1, r.Cols))
+            .Where(c => c >= 0 && c < Model.ColCount && Model.Columns[c].Width >= 4).Distinct().ToList();
+    }
+    internal void MarkManualCol(int c) => _manualCols.Add(FKey(Model.Columns[c], c));
 
     // ------------------------------------------------------------------ Tìm / Thay thế (1.285 — Ctrl + F / Ctrl + H)
 
@@ -1912,7 +1938,7 @@ public sealed class SheetGrid : UserControl
             dc.DrawLine(pen, new Point(x + 8, y + 1), new Point(x + 12, y + 1));
             dc.DrawLine(pen, new Point(x + 12, y + 1), new Point(x + 12, y + 5));
         }
-        private enum Drag { None, Cells, Rows, Cols, Resize, Fill, RowMove }
+        private enum Drag { None, Cells, Rows, Cols, Resize, Fill, RowMove, RowResize }
         private int _moveFrom = -1, _moveTo = -1; private double _moveY0;
         private int _fillR = -1, _fillC = -1;
         /// <summary>1.285: hướng kéo ô vuông góc: 1 xuống · 2 lên · 3 phải · 4 trái (theo hướng kéo xa nhất), 0 = chưa ra khỏi vùng chọn.</summary>
@@ -1929,12 +1955,14 @@ public sealed class SheetGrid : UserControl
         {
             if (_g.Model.ReadOnly || _g.Model.ColCount == 0 || _g.Extra.Count > 0) return false;
             var sel = _g.VSel; var m = _g.Model;
-            var x2 = _g.ColX(sel.C2) + m.Columns[Math.Min(sel.C2, m.ColCount - 1)].Width; var y2 = _g.TopH + (sel.R2 - _g.TopRow + 1) * SheetGrid.RowH;
+            var x2 = _g.ColX(sel.C2) + m.Columns[Math.Min(sel.C2, m.ColCount - 1)].Width; var y2 = _g.TopH + (sel.R2 - _g.TopRow + 1) * _g.RH;
             return Math.Abs(p.X - x2) <= 6 && Math.Abs(p.Y - y2) <= 6;
         }
         private Drag _drag;
         private int _headDown = -1; private bool _headMoved;   // bấm tiêu đề không kéo sang cột khác = sắp xếp (1.71)
         private int _resizeCol; private double _resizeStartX, _resizeStartW;
+        private List<int> _resizeCols = new();   // 1.422: các cột cùng đổi bề rộng (đang bôi đen nguyên cột)
+        private int _rowResizeK;                  // 1.422: kéo viền dưới của dòng thứ k (tính từ dòng đầu đang thấy, 1 = dòng đầu)
 
         public GridSurface(SheetGrid g) { _g = g; Cursor = Cursor.Default; }
 
@@ -1960,7 +1988,7 @@ public sealed class SheetGrid : UserControl
         {
             var m = _g.Model;
             var b = Bounds;
-            var top = _g.TopH; var rh = SheetGrid.RowH; var hh = SheetGrid.HeadH;
+            var top = _g.TopH; var rh = _g.RH; var hh = SheetGrid.HeadH;
             dc.FillRectangle(AppTheme.Card, new Rect(b.Size));
             var rhw = _g.RowHeadW;
             var sel = _g.VSel;
@@ -2218,6 +2246,16 @@ public sealed class SheetGrid : UserControl
             s.Length is > 0 and < 20 && (char.IsDigit(s[0]) || s[0] is '-' or '+') && double.TryParse(s.Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out _)
             && !(s.Length > 1 && s[0] == '0' && char.IsDigit(s[1])); // mã như 0123 giữ canh trái
 
+        /// <summary>1.422: chuột ở viền dưới một dòng trong cột số dòng → số thứ tự k (≥ 1) của viền tính từ dòng đầu đang thấy; -1 nếu không.</summary>
+        private int RowResizeHit(Point p)
+        {
+            if (p.X < 0 || p.X >= _g.NumW || p.Y < _g.TopH + 6) return -1;
+            var y = p.Y - _g.TopH; var rh = _g.RH;
+            var k = (int)Math.Round(y / rh);
+            if (k < 1 || _g.TopRow + k > _g.TotalRows || Math.Abs(y - k * rh) > 3) return -1;
+            return k;
+        }
+
         private int ResizeHit(Point p)
         {
             if (p.Y > SheetGrid.HeadH) return -1;   // chỉ ở dòng tiêu đề (không ở dòng tìm kiếm)
@@ -2263,9 +2301,23 @@ public sealed class SheetGrid : UserControl
             }
             if (!props.IsLeftButtonPressed) return;
             var rc = ResizeHit(p);
-            if (rc >= 0 && e.ClickCount == 2) { _drag = Drag.None; e.Pointer.Capture(null); _g.AutoFitColumn(rc); e.Handled = true; return; }   // 1.94: bấm đúp viền cột = vừa dữ liệu
+            if (rc >= 0 && e.ClickCount == 2)
+            {   // 1.94: bấm đúp viền cột = vừa dữ liệu; 1.422: đang bôi đen nhiều cột nguyên cột (có cột này) → vừa dữ liệu cả các cột đó
+                _drag = Drag.None; e.Pointer.Capture(null);
+                var ws = _g.WholeSelectedCols();
+                foreach (var fc in ws.Contains(rc) ? ws : new List<int> { rc }) _g.AutoFitColumn(fc);
+                e.Handled = true; return;
+            }
+            var rk = rc < 0 ? RowResizeHit(p) : -1;
+            if (rk > 0 && e.ClickCount == 2) { _drag = Drag.None; e.Pointer.Capture(null); _g.RowHeightOverride = double.NaN; e.Handled = true; return; }   // 1.422: bấm đúp viền dòng = cao mặc định
+            if (rk > 0) { _drag = Drag.RowResize; _rowResizeK = rk; e.Pointer.Capture(this); e.Handled = true; return; }
             if (OnFillHandle(p)) { _drag = Drag.Fill; _fillR = _g.VSel.R2; _fillC = _g.VSel.C2; e.Pointer.Capture(this); e.Handled = true; return; }
-            if (rc >= 0) { _drag = Drag.Resize; _resizeCol = rc; _resizeStartX = p.X; _resizeStartW = _g.Model.Columns[rc].Width; e.Pointer.Capture(this); return; }
+            if (rc >= 0)
+            {
+                _drag = Drag.Resize; _resizeCol = rc; _resizeStartX = p.X; _resizeStartW = _g.Model.Columns[rc].Width;
+                var ws = _g.WholeSelectedCols(); _resizeCols = ws.Contains(rc) ? ws : new List<int> { rc };
+                e.Pointer.Capture(this); return;
+            }
             var (r, c) = _g.HitCell(p);
             if (_g.ShowFilterRow && p.Y >= SheetGrid.HeadH && p.Y < _g.TopH)
             {   // dòng tìm kiếm: ô góc = bỏ mọi bộ lọc; ô cột = gõ chữ tìm
@@ -2317,6 +2369,7 @@ public sealed class SheetGrid : UserControl
                 var onBig = _g.CanEnlarge && p.Y < SheetGrid.HeadH && p.X < _g.NumW;
                 Cursor = OnFillHandle(p) ? new Cursor(StandardCursorType.Cross)
                     : ResizeHit(p) >= 0 ? new Cursor(StandardCursorType.SizeWestEast)
+                    : RowResizeHit(p) > 0 ? new Cursor(StandardCursorType.SizeNorthSouth)
                     : onBig ? new Cursor(StandardCursorType.Hand)
                     : _g.CanMoveRows && p.X < _g.NumW && p.Y >= _g.TopH ? new Cursor(StandardCursorType.SizeAll)
                     : _g.ShowFilterRow && p.Y >= SheetGrid.HeadH && p.Y < _g.TopH ? new Cursor(StandardCursorType.Ibeam) : Cursor.Default;
@@ -2336,9 +2389,14 @@ public sealed class SheetGrid : UserControl
             }
             if (_drag == Drag.Resize)
             {
-                _g.Model.Columns[_resizeCol].Width = Math.Max(30, _resizeStartW + p.X - _resizeStartX);
-                _g._manualCols.Add(FKey(_g.Model.Columns[_resizeCol], _resizeCol));   // 1.218: cột người dùng tự kéo thì không tự giãn nữa
+                var nw = Math.Max(30, _resizeStartW + p.X - _resizeStartX);
+                foreach (var rcol in _resizeCols) { _g.Model.Columns[rcol].Width = nw; _g.MarkManualCol(rcol); }   // 1.218: cột người dùng tự kéo thì không tự giãn nữa; 1.422: cả các cột đang bôi đen
                 _g.UpdateScrollPublic(); _g.Redraw(); return;
+            }
+            if (_drag == Drag.RowResize)
+            {   // 1.422: viền dưới dòng thứ k đi theo chuột → mọi dòng cùng cao (y - đầu bảng) / k
+                _g.RowHeightOverride = Math.Clamp((p.Y - _g.TopH) / _rowResizeK, MinRowH, MaxRowH);
+                return;
             }
             // tự cuộn khi kéo ra mép
             if (p.Y > Bounds.Height - 4) _g.TopRow = Math.Min(_g.TopRow + 1, Math.Max(0, _g.TotalRows - _g.VisibleRows));
