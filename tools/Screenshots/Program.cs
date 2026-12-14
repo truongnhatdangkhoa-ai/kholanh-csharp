@@ -2621,7 +2621,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v202")
 {
     void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     var ok = true;
-    var sl = Path.Combine(KhoLanh.App.App.DataFolder, "SaoLuu"); Directory.CreateDirectory(sl); foreach (var f in Directory.GetFiles(sl)) File.Delete(f);
+    var sl = KhoLanh.Core.Data.ThuMucDuLieu.SaoLuuDir(KhoLanh.App.App.DataFolder); Directory.CreateDirectory(sl); foreach (var f in Directory.GetFiles(sl)) File.Delete(f);
     var r0 = s.TroLy.Scan(false);
     var fx = r0.Findings.Where(f => f.Fix.Length > 0).ToList();
     Console.WriteLine("[v202] có Sửa nhanh: " + string.Join(" · ", fx.Select(f => f.Title + " → " + f.FixLabel)));
@@ -2642,7 +2642,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v202")
     {
         btn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(120);
         var still = s.TroLy.Last!.Findings.Any(f => f.Title == "Chưa có bản sao lưu");
-        var n = Directory.GetFiles(Path.Combine(KhoLanh.App.App.DataFolder, "SaoLuu")).Length;
+        var n = Directory.GetFiles(KhoLanh.Core.Data.ThuMucDuLieu.SaoLuuDir(KhoLanh.App.App.DataFolder)).Length;
         Console.WriteLine($"[v202] sau Sửa nhanh: {n} bản sao lưu · còn cảnh báo: {still} · thông báo: {KhoLanh.App.Ui.LastNotify}");
         if (n == 0 || still) ok = false;
         Snap(main, "v202-sau-sua-nhanh");
