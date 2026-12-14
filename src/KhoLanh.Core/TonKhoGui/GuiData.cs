@@ -589,26 +589,37 @@ public sealed class GuiData
     }
 
     // ------------------------------------------------------------------ Đối Soát
-    public sealed record DsItem(string MaHang, string TenHang, string SoLo, string Size, double TrongLuong, string Extra);
+    /// <summary>
+    /// Một dòng gây lệch. <see cref="So"/> = số thứ tự dòng Load Data (từ 1); <see cref="TrongLuong"/> = kg góp vào mục đối soát
+    /// (đếm trùng = w × (số nhóm − 1), không đặc tính / chưa gộp = w × số nhóm, không thuộc nhóm nào = w); <see cref="W"/> = trọng lượng dòng;
+    /// <see cref="Nhom"/> = các nhóm Phân Loại chứa dòng; <see cref="Extra"/> = nhóm (đếm trùng) hoặc đặc tính (chưa gộp).
+    /// </summary>
+    public sealed record DsItem(string MaHang, string TenHang, string SoLo, string Size, double TrongLuong, string Extra, int So = 0, string DacTinh = "", string Nhom = "", double W = 0);
     public sealed class DoiSoat
     {
         public double LoadTotal, ModuleTotal, DupSum, MissingSum, NoDtSum, UngroupedSum; public int DupCount, MissingCount, NoDtCount, UngroupedCount;
         public List<DsItem> DupList = new(), MissingList = new(), NoDtList = new(), UngroupedList = new();
     }
+    /// <summary>
+    /// 1.428: đếm theo ĐÚNG các nhóm của tab Phân Loại (<see cref="GroupRows"/> — điều kiện lọc, mã chuyển nhóm, quy tắc, nhóm tự thêm), không theo luật
+    /// cố định như trước → số đối soát khớp cái người dùng thấy; dòng không vào nhóm nào (bị điều kiện lọc / quy tắc loại) = <see cref="DoiSoat.MissingList"/>.
+    /// Đẳng thức: ModuleTotal = LoadTotal + DupSum − MissingSum; Bảng Tổng Hợp = ModuleTotal − NoDtSum − UngroupedSum.
+    /// </summary>
     public DoiSoat ComputeDoiSoat()
     {
         var o = new DoiSoat();
-        foreach (var r in Rows)
+        var idx = IndexOf(); var hits = new List<string>?[Rows.Count];
+        foreach (var id in GroupOrder) foreach (var r in GroupRows(id)) if (idx.TryGetValue(r, out var i)) (hits[i] ??= new()).Add(LabelOf(id));
+        for (var i = 0; i < Rows.Count; i++)
         {
-            var w = r.TrongLuong; var mods = new List<string>();
-            if (IsEcuador(r.SoLo)) mods.Add("Ecuador"); if (IsAnDoOnly(r)) mods.Add("Ấn Độ"); if (IsTgc(r.SoLo)) mods.Add("Gia Công"); if (IsTgs(r.SoLo)) mods.Add("Giám Sát"); if (IsNguyenLieu(r.Size)) mods.Add("Nguyên Liệu");
-            var k = mods.Count; if (k == 0) mods.Add("HLSO");
-            var total = k + (k == 0 ? 1 : 0);
-            o.LoadTotal += w; o.ModuleTotal += w * total;
-            if (total >= 2) { o.DupSum += w * (total - 1); o.DupCount++; o.DupList.Add(new(r.MaHang, r.TenHang, r.SoLo, r.Size, w, string.Join(", ", mods))); }
+            var r = Rows[i]; var w = r.TrongLuong; var mods = hits[i] ?? new List<string>();
+            var total = mods.Count; var nhom = string.Join(", ", mods);
             var dt = DeriveDacTinh(r.TenHang, r.SoLo);
-            if (dt.Length == 0) { o.NoDtSum += w * total; o.NoDtCount++; o.NoDtList.Add(new(r.MaHang, r.TenHang, r.SoLo, r.Size, w * total, "")); }
-            else if (!DtGroupMap.ContainsKey(dt)) { o.UngroupedSum += w * total; o.UngroupedCount++; o.UngroupedList.Add(new(r.MaHang, r.TenHang, r.SoLo, r.Size, w * total, dt)); }
+            o.LoadTotal += w; o.ModuleTotal += w * total;
+            if (total == 0) { o.MissingSum += w; o.MissingCount++; o.MissingList.Add(new(r.MaHang, r.TenHang, r.SoLo, r.Size, w, "", i + 1, dt, "", w)); continue; }
+            if (total >= 2) { o.DupSum += w * (total - 1); o.DupCount++; o.DupList.Add(new(r.MaHang, r.TenHang, r.SoLo, r.Size, w * (total - 1), nhom, i + 1, dt, nhom, w)); }
+            if (dt.Length == 0) { o.NoDtSum += w * total; o.NoDtCount++; o.NoDtList.Add(new(r.MaHang, r.TenHang, r.SoLo, r.Size, w * total, "", i + 1, dt, nhom, w)); }
+            else if (!DtGroupMap.TryGetValue(dt, out var g) || string.IsNullOrEmpty(g)) { o.UngroupedSum += w * total; o.UngroupedCount++; o.UngroupedList.Add(new(r.MaHang, r.TenHang, r.SoLo, r.Size, w * total, dt, i + 1, dt, nhom, w)); }
         }
         int ByW(DsItem a, DsItem b) => Math.Abs(b.TrongLuong).CompareTo(Math.Abs(a.TrongLuong));
         o.DupList = AnAnData.StableSort(o.DupList, ByW); o.MissingList = AnAnData.StableSort(o.MissingList, ByW); o.NoDtList = AnAnData.StableSort(o.NoDtList, ByW); o.UngroupedList = AnAnData.StableSort(o.UngroupedList, ByW);
