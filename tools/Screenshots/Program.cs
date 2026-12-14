@@ -4653,6 +4653,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
         Check(labs.Contains("Tôm Hàn Quốc"), "Phân Loại: ô chọn bảng có nhóm mới");
         plMod.SelectedIndex = labs.IndexOf("Tôm Hàn Quốc"); W(900);
         Snap(main, "419b-an-an-phan-loai-nhom-moi");
+        {   // 1.424: nhóm tự thêm có dòng riêng ở Bảng Tổng Hợp HLSO (màn hình + Excel) → đối soát HLSO khớp tổng tồn
+            Check(D.HlsoRows().Any(r => r.Label == "Tôm Hàn Quốc" && r.Kind == "static") && KhoLanh.Core.TonKho.AnAnExport.HlsoSummary(D, "12/12/2026").Sheets[0].Aoa.Any(r => r[0] as string == "Tôm Hàn Quốc"), "1.424: Bảng Tổng Hợp HLSO + Excel có dòng nhóm tự thêm");
+            tcn.SelectedIndex = 1; W(700);
+            var sub = main.PageHost.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => t != tcn && t.IsEffectivelyVisible && t.Items.OfType<TabItem>().Any(i => i.Header?.ToString() == "Bảng Tổng Hợp HLSO"));
+            if (sub is not null) { sub.SelectedIndex = 1; W(800); Snap(main, "424-hlso-nhom-tu-them"); sub.SelectedIndex = 0; W(300); }
+            else Check(false, "1.424: không tìm thấy tab Bảng Tổng Hợp HLSO");
+        }
         an.RenameNhom(nid, "Tôm Hàn Quốc (KR)"); an.Load();
         Check(KhoLanh.Core.TonKho.AnAnData.LabelOf(nid) == "Tôm Hàn Quốc (KR)" && an.D.Rules.Any(r => r.Target == nid), "đổi tên nhóm, quy tắc giữ nguyên");
     }
