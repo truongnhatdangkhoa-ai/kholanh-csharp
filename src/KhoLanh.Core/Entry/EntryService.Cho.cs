@@ -166,7 +166,7 @@ public sealed partial class EntryService
                 n++;
             }
         }
-        if (n > 0) { ChoWrite(cur); _audit.Log(_session.Username, "Nhập liệu: hạ chờ xử lý", $"{n} dòng — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : "")); }
+        if (n > 0) { ChoWrite(cur); _audit.Log(_session.Username, _ten + ": hạ chờ xử lý", $"{n} dòng — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : "")); }
         return new XuatResult(n, skipped);
     }
 
@@ -241,7 +241,7 @@ public sealed partial class EntryService
         {
             SoAppend(soNew);
             ChoWrite(cur);
-            _audit.Log(_session.Username, "Nhập liệu: xác nhận xuất (chờ xử lý)", $"{n} khoản ({string.Join(", ", names)}) ngày {ngay.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
+            _audit.Log(_session.Username, _ten + ": xác nhận xuất (chờ xử lý)", $"{n} khoản ({string.Join(", ", names)}) ngày {ngay.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
         }
         return new XuatResult(n, skipped);
     }
@@ -288,7 +288,7 @@ public sealed partial class EntryService
         }
         cur[cur.FindIndex(c => c.Id == it.Id)] = it with { Sl = it.Sl - total };
         ChoWrite(cur);
-        _audit.Log(_session.Username, "Nhập liệu: trả về kệ", $"{p.Name} {it.Vt} {it.Ma}: " + string.Join(", ", ds.Select(d => $"{FmtQ(d.Sl)} → {d.Vt.Trim()}")) + (it.Sl - total > 1e-9 ? $" (còn chờ {FmtQ(it.Sl - total)})" : ""));
+        _audit.Log(_session.Username, _ten + ": trả về kệ", $"{p.Name} {it.Vt} {it.Ma}: " + string.Join(", ", ds.Select(d => $"{FmtQ(d.Sl)} → {d.Vt.Trim()}")) + (it.Sl - total > 1e-9 ? $" (còn chờ {FmtQ(it.Sl - total)})" : ""));
         return moved.Count;
     }
 
@@ -337,7 +337,7 @@ public sealed partial class EntryService
         var max = have - done - others;
         if (sl > max + 1e-9) throw new BusinessException($"Số lượng chờ {FmtQ(sl)} lớn hơn phần còn lại của dòng ({FmtQ(Math.Max(0, max))}).");
         cur[i] = it with { Sl = sl }; ChoWrite(cur);
-        _audit.Log(_session.Username, "Nhập liệu: sửa số lượng chờ", $"{p.Name} {it.Vt} {it.Ma}: {FmtQ(it.Sl)} → {FmtQ(sl)}");
+        _audit.Log(_session.Username, _ten + ": sửa số lượng chờ", $"{p.Name} {it.Vt} {it.Ma}: {FmtQ(it.Sl)} → {FmtQ(sl)}");
         return sl;
     }
 
@@ -379,7 +379,7 @@ public sealed partial class EntryService
         var set = ids.ToHashSet(); var cur = ChoRaw();
         var gone = cur.Where(c => set.Contains(c.Id)).ToList(); if (gone.Count == 0) return 0;
         ChoWrite(cur.Where(c => !set.Contains(c.Id)));
-        _audit.Log(_session.Username, "Nhập liệu: hủy chờ xử lý", $"{gone.Count} khoản — " + string.Join("; ", gone.Take(20).Select(g => $"{g.Vt} {g.Ma} {FmtQ(g.Sl)}")));
+        _audit.Log(_session.Username, _ten + ": hủy chờ xử lý", $"{gone.Count} khoản — " + string.Join("; ", gone.Take(20).Select(g => $"{g.Vt} {g.Ma} {FmtQ(g.Sl)}")));
         return gone.Count;
     }
 }

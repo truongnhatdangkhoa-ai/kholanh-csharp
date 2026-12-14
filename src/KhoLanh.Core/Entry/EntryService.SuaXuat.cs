@@ -87,7 +87,7 @@ public sealed partial class EntryService
             so.Add(NewSo(a.PageId, a.Vt, a.Ma, a.NewQ, a.NewD, NguonDieuChinh, ghi));
         }
         SoAppend(so);
-        _audit.Log(_session.Username, "Nhập liệu: sửa số xuất", $"{n} dòng ({string.Join(", ", names)}) — lý do: {lyDo.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
+        _audit.Log(_session.Username, _ten + ": sửa số xuất", $"{n} dòng ({string.Join(", ", names)}) — lý do: {lyDo.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
         return new SuaXuatResult(n, names, conflicts);
     }
 }

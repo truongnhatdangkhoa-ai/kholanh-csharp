@@ -4791,62 +4791,65 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dt420")
     Test("m2", "Đặc Tính", "kho-gui");
     s.Lan.Dispose(); Console.WriteLine("Xong (dt420): " + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.403: Gia công rút gọn (4 tab Tồn kho · Xuất nguyên liệu · Nhật ký xuất · Định mức; số liệu từ Tồn kho An An): SHOTS_ONLY=giacong403 (tự kiểm, thoát mã 1)
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong403")
+// 1.423: Gia công làm theo Kiểm kê (3 tab Nhập · Xuất · Tồn, trang riêng ở database «gia-cong-nxt»): SHOTS_ONLY=giacong423 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong423")
 {
     void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
-    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[GIACONG403] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
-    var gc = s.GiaCong; gc.Load();
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[GIACONG423] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var gc = s.GiaCongNhap; var tpl = KhoLanh.Core.Entry.EntryService.GiaCongTpl;
+    string D(int back) => DateTime.Today.AddDays(-back).ToString("dd/MM/yyyy");
     main.Navigate("m25gc"); W(900);
     for (var i = 0; i < 300 && !GiaCongView.SrcLoaded; i++) W(60);
-    var live = GiaCongView.Live.Values.Where(l => l.Tl > 0).OrderBy(l => l.Ma, StringComparer.Ordinal).ToList();
+    var live = GiaCongView.Live.Values.Where(l => l.Tl > 0 && l.Kien >= 4).OrderBy(l => l.Ma, StringComparer.Ordinal).ToList();
     Check(live.Count >= 5, $"đọc Tồn kho An An ({GiaCongView.Live.Count} khóa, {live.Count} có kg / kiện)");
-    var nl = live.Take(3).ToList(); var tpSrc = live.Skip(3).Take(2).ToList();
-    gc.AddItems(nl.Select(l => KhoLanh.Core.GiaCong.GiaCongCore.ItemOf(l, "nl")));
-    KhoLanh.Core.GiaCong.GcXuat X(KhoLanh.Core.GiaCong.GcLive l, int d, string lsx, double k) => new() { Ngay = DateTime.Today.AddDays(-d).ToString("yyyy-MM-dd"), Lsx = lsx, Ma = l.Ma, Dt = l.Dt, Hd = l.Hd, Ten = l.Ten, Size = l.Size, Kien = k, Kg = KhoLanh.Core.GiaCong.GiaCongCore.KgOf(l, k) };
-    double K(KhoLanh.Core.GiaCong.GcLive l, double f) => Math.Max(1, Math.Floor(l.Kien * f));
-    gc.GhiXuat(new List<KhoLanh.Core.GiaCong.GcXuat> { X(nl[0], 5, "LSX 25-118", K(nl[0], 0.4)), X(nl[1], 5, "LSX 25-118", K(nl[1], 0.3)) });
-    gc.GhiXuat(new List<KhoLanh.Core.GiaCong.GcXuat> { X(nl[0], 2, "LSX 25-118", K(nl[0], 0.2)) });
-    gc.GhiXuat(new List<KhoLanh.Core.GiaCong.GcXuat> { X(nl[2], 1, "LSX 25-121", K(nl[2], 0.5)) });
-    var tps = tpSrc.Select(l => KhoLanh.Core.GiaCong.GiaCongCore.ItemOf(l, "tp")).ToList();
-    tps[0].Lsx = "LSX 25-118"; tps[0].Kg = Math.Round(gc.Xuats.Where(x => x.Lsx == "LSX 25-118").Sum(x => x.Kg) * 0.68, 2);
-    tps[1].Lsx = "LSX 25-121"; tps[1].Kg = Math.Round(gc.Xuats.Where(x => x.Lsx == "LSX 25-121").Sum(x => x.Kg) * 0.71, 2);
-    gc.AddItems(tps);
-    GiaCongView.RaiseChanged(); W(600);
+    // trang nguyên liệu (lấy từ Tồn kho An An, nhập 12 ngày trước) + trang thành phẩm (nhập 1 ngày trước)
+    var p1 = gc.Create("Gia công nguyên liệu", tpl);
+    var r1 = KhoLanh.Core.GiaCong.GcNxt.RowsFromSrc(live.Take(3), "nl", p1.Columns, DateTime.Today.AddDays(-12));
+    p1 = gc.Save(p1, p1.Columns, r1.Select(r => (IReadOnlyList<string>)r).ToList());
+    var p2 = gc.Create("Gia công thành phẩm", tpl);
+    var r2 = KhoLanh.Core.GiaCong.GcNxt.RowsFromSrc(live.Skip(3).Take(2), "tp", p2.Columns, DateTime.Today.AddDays(-1));
+    var cLsx = p2.Columns.FindIndex(c => c.Header == "LSX"); r2[0][cLsx] = "LSX 25-118"; r2[1][cLsx] = "LSX 25-121";
+    p2 = gc.Save(p2, p2.Columns, r2.Select(r => (IReadOnlyList<string>)r).ToList());
+    KhoLanh.Core.Entry.EntryService.XuatItem X(int row, double sl, string lsx) => new(p1.Id, row, sl.ToString(System.Globalization.CultureInfo.InvariantCulture), new Dictionary<string, string> { ["lsx"] = lsx });
+    var half = Math.Floor(live[0].Kien / 2);
+    gc.XuatDong(new[] { X(0, half, "LSX 25-118"), X(1, live[1].Kien, "LSX 25-118") }, D(5));   // dòng 0 xuất một phần → tách dòng còn lại
+    gc.SoDongBo(new[] { p1.Id }, nguonTang: KhoLanh.Core.Entry.EntryService.NguonXacNhan);
+    var pg = gc.Pages().First(p => p.Id == p1.Id);
+    var rows = KhoLanh.Core.GiaCong.GcNxt.Rows(pg.Id, pg.Name, pg.Columns, gc.Load(pg));
+    var row3 = rows.First(r => r.Ma == live[2].Ma && !r.DaXuat).Row;
+    gc.XuatDong(new[] { X(row3, Math.Floor(live[2].Kien / 2), "LSX 25-121") }, D(2));
+    gc.SoDongBo(new[] { p1.Id }, nguonTang: KhoLanh.Core.Entry.EntryService.NguonXacNhan);
+    GiaCongView.RaiseChanged(); W(1200);
+    var view = main.PageHost.GetVisualDescendants().OfType<GiaCongView>().First();
     var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
-    Check(tc.Items.OfType<TabItem>().Select(t => t.Header?.ToString()).SequenceEqual(new[] { "Tồn kho", "Xuất nguyên liệu", "Nhật ký xuất", "Định mức" }), "4 tab: " + string.Join(" · ", tc.Items.OfType<TabItem>().Select(t => t.Header)));
+    Check(tc.Items.OfType<TabItem>().Select(t => t.Header?.ToString()).SequenceEqual(new[] { "Nhập", "Xuất", "Tồn" }), "3 tab: " + string.Join(" · ", tc.Items.OfType<TabItem>().Select(t => t.Header)));
     KhoLanh.App.Controls.SheetGrid Vis() => tc.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
-    tc.SelectedIndex = 0; W(500);
+    var entryTabs = view.Entry.GetVisualDescendants().OfType<TabControl>().First();
+    entryTabs.SelectedIndex = 1; W(500);
+    Check(gc.Pages().Count == 2 && s.Entry.Pages().All(p => p.Name != "Gia công nguyên liệu"), "trang Gia công ở database riêng (Nhập liệu không thấy)");
+    Check(view.Entry.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Content?.ToString() == "Lấy từ Tồn kho An An…"), "nút «Lấy từ Tồn kho An An…» ở Danh sách trang");
+    Snap(main, "423a-nhap-danh-sach");
+    _ = view.Entry.OpenPageById(p1.Id); W(900);
+    Snap(main, "423b-nhap-trang");
+    tc.SelectedIndex = 1; W(1200);
     var g = Vis();
-    Check(g.Model.RowCount == 3 && g.Model.Get(0, 0) == nl[0].Ma && g.Model.Get(0, 6) == KhoLanh.App.Views.SoKhoView.F(nl[0].Kien, 2), $"Tồn kho › Nguyên liệu: 3 dòng, tồn đọc từ An An ({g.Model.Get(0, 0)} · {g.Model.Get(0, 6)} kiện)");
-    Check(g.Model.Columns.Last().Header == "Đã xuất GC (kg)" && g.Model.Get(0, 8).Length > 0, "cột Đã xuất GC có số (" + g.Model.Get(0, 8) + ")");
-    Snap(main, "403a-ton-nguyen-lieu");
-    var sub = tc.GetVisualDescendants().OfType<TabControl>().First(x => !ReferenceEquals(x, tc) && x.IsEffectivelyVisible); sub.SelectedIndex = 1; W(400);
-    g = Vis();
-    Check(g.Model.RowCount == 2 && g.Model.Columns.Any(c => c.Header == "LSX"), "Tồn kho › Thành phẩm: 2 dòng, có cột LSX");
-    Snap(main, "403b-ton-thanh-pham");
+    Check(g.Model.RowCount == 3 && g.Model.Columns[1].Header == "LSX", $"Xuất: 3 dòng đã xuất ({g.Model.RowCount}), cột LSX");
+    Check(Enumerable.Range(0, g.Model.RowCount).Count(r => g.Model.Get(r, 1) == "LSX 25-118") == 2, "LSX ghi vào dòng đã xuất");
+    Snap(main, "423c-xuat");
+    tc.SelectedIndex = 2; W(1200); g = Vis();
+    var conNl = live[0].Kien - half + live[2].Kien - Math.Floor(live[2].Kien / 2);
+    double SumCol(KhoLanh.App.Controls.SheetGrid gg, string h, string loai) { var c = gg.Model.Columns.ToList().FindIndex(x => x.Header == h); return Enumerable.Range(0, gg.Model.RowCount).Where(r => gg.Model.Get(r, 0) == loai).Sum(r => double.Parse(gg.Model.Get(r, c), System.Globalization.CultureInfo.InvariantCulture)); }
+    Check(Math.Abs(SumCol(g, "Còn lại (kiện)", "Nguyên liệu") - conNl) < 1e-6, $"Tồn hôm nay: nguyên liệu còn {conNl} kiện");
+    Snap(main, "423d-ton-theo-ngay");
+    var sub = tc.GetVisualDescendants().OfType<TabControl>().First(x => !ReferenceEquals(x, tc) && x.IsEffectivelyVisible);
+    sub.SelectedIndex = 1; W(500); g = Vis();
+    Check(g.Model.RowCount == 3, $"Sổ xuất: 3 dòng ({g.Model.RowCount})");
+    Snap(main, "423e-so-xuat");
+    sub.SelectedIndex = 2; W(500); g = Vis();
+    Check(g.Model.RowCount == 2 && Enumerable.Range(0, 2).All(r => g.Model.Get(r, 5).Length > 0), "Định mức theo LSX: 2 LSX có định mức");
+    Snap(main, "423f-dinh-muc");
     sub.SelectedIndex = 0;
-    tc.SelectedIndex = 1; W(500); g = Vis();
-    Check(g.Model.RowCount == 3 && g.Model.Columns[9].Header == "Xuất (kiện)", "Xuất nguyên liệu: bảng chọn 3 dòng, cột Xuất (kiện)");
-    g.Model.Set(1, 9, "2"); W(200);
-    var shown = g.Display?.Invoke(1, 10, "") ?? "";
-    Check(shown == KhoLanh.App.Views.SoKhoView.F(KhoLanh.Core.GiaCong.GiaCongCore.KgOf(nl[1], 2), 2), $"gõ 2 kiện → kg xuất = {shown}");
-    var lsxBox = tc.GetVisualDescendants().OfType<AutoCompleteBox>().First(x => x.IsEffectivelyVisible); lsxBox.Text = "LSX 25-121"; W(100);
-    Snap(main, "403c-xuat-nguyen-lieu");
-    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-    var ghi = tc.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("Ghi xuất") == true) || b.Content?.ToString()?.Contains("Ghi xuất") == true));
-    var before = gc.Xuats.Count;
-    typeof(Button).GetMethod("OnClick", bf)!.Invoke(ghi, null); W(1200);
-    Check(gc.Xuats.Count == before + 1 && gc.Xuats.Any(x => x.Lsx == "LSX 25-121" && x.Ma == nl[1].Ma && x.Kien == 2), "Ghi xuất → thêm 1 dòng nhật ký LSX 25-121");
-    Check(Vis().Model.Get(1, 9).Length == 0, "ghi xong xóa số đã gõ");
-    tc.SelectedIndex = 2; W(500); g = Vis();
-    Check(g.Model.RowCount == gc.Xuats.Count, $"Nhật ký xuất: {g.Model.RowCount} dòng");
-    Snap(main, "403d-nhat-ky-xuat");
-    tc.SelectedIndex = 3; W(600); g = Vis();
-    var dm = KhoLanh.Core.GiaCong.GiaCongCore.DinhMuc(gc.Xuats, gc.Items);
-    Check(g.Model.RowCount == 2 && dm.All(d => d.DinhMuc is not null), $"Định mức: 2 LSX ({string.Join(", ", dm.Select(d => d.Lsx + " = " + d.DinhMuc + " / " + KhoLanh.Core.GiaCong.GiaCongCore.Pct(d.HaoHut)))})");
-    Snap(main, "403e-dinh-muc");
-    s.Lan.Dispose(); Console.WriteLine("Xong (giacong403): " + outDir); if (!ok) Environment.Exit(1); return;
+    s.Lan.Dispose(); Console.WriteLine("Xong (giacong423): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.389: Nhập kiểm kê › «Thêm hàng nhập sau kiểm kê (F6)»: SHOTS_ONLY=nhapsau389 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau389")

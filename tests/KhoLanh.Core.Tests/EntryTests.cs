@@ -41,7 +41,7 @@ public class EntryTests : IDisposable
         Assert.Single(e.Pages());
         e.Delete(p.Id); e.Delete(p.Id, forever: true);
         Assert.Empty(e.Pages(true));
-        Assert.DoesNotContain("T-" + p.Id, _s.Modules.ListSheets(EntryService.Db));
+        Assert.DoesNotContain("T-" + p.Id, _s.Modules.ListSheets(EntryService.NhapLieuDb));
     }
 
     [Fact]

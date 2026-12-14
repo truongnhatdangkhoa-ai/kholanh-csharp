@@ -49,6 +49,8 @@ public sealed record GcDm(string Lsx, string NgayTu, string NgayDen, int LanXuat
 public static class GiaCongCore
 {
     public const string Db = "gia-cong", SList = "DanhSach", SXuat = "XuatNL";
+    /// <summary>1.423: database của Gia công 3 tab Nhập · Xuất · Tồn (trang kiểu Kiểm kê + sổ xuất, cùng lõi <see cref="Entry.EntryService"/>). «gia-cong» (1.403) giữ nguyên, không hiện.</summary>
+    public const string DbNxt = "gia-cong-nxt";
     public const string Nl = "nl", Tp = "tp";
     private const double Eps = 1e-6;
     private static readonly CultureInfo Ic = CultureInfo.InvariantCulture;

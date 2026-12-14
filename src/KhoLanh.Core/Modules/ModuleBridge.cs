@@ -313,6 +313,7 @@ public static class ModuleBridge
         "phieu-nhap-xuat" => "m13",
         "container-3d" => "m14",
         "so-lieu-cuoi-ky" => "m7ck",
+        "gia-cong" or "gia-cong-nxt" => "m25gc",
         _ => null,
     };
 }

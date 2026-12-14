@@ -41,7 +41,7 @@ public partial class EntryView
     {
         if (_nsBtn is null) return;
         var hs = cols.Select(c => c.Header).ToList();
-        _nsBtn.IsVisible = Svc.CanEdit && EntryRules.VtCol(cols) >= 0 && KiemKeCore.IsKiemKe(hs);
+        _nsBtn.IsVisible = !GcMode && Svc.CanEdit && EntryRules.VtCol(cols) >= 0 && KiemKeCore.IsKiemKe(hs);   // 1.423: Gia công không có «nhập sau kiểm kê»
     }
 
     private async Task OpenNhapSau()

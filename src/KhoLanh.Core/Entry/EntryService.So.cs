@@ -86,7 +86,7 @@ public sealed partial class EntryService
     /// ngày = Ngày xuất mới nhất của dòng (trống → hôm nay); trang xuất ít hơn sổ → ghi dòng âm triệt tiêu từ lần xuất MỚI nhất lùi về (nguồn <paramref name="nguonGiam"/>).
     /// Trả số dòng sổ đã ghi.
     /// </summary>
-    public int SoDongBo(IEnumerable<string>? pageIds = null, string nguonGiam = NguonDieuChinh, IReadOnlyList<(string PageId, string Vt, string Ma, string Ngay)>? uuTien = null)
+    public int SoDongBo(IEnumerable<string>? pageIds = null, string nguonGiam = NguonDieuChinh, IReadOnlyList<(string PageId, string Vt, string Ma, string Ngay)>? uuTien = null, string? nguonTang = null)
     {
         Require(Perm.Edit);
         var diffs = SoLech(pageIds); if (diffs.Count == 0) return 0;
@@ -95,7 +95,9 @@ public sealed partial class EntryService
         {
             var mine = so.Where(s => SoKey(s.PageId, s.Vt, s.Ma) == SoKey(d.PageId, d.Vt, d.Ma)).ToList();
             var delta = d.Xuat - d.So;
-            if (delta > 0)
+            if (delta > 0 && nguonTang is not null)   // 1.423: Gia công ghi xuất thẳng (không qua Chờ xử lý) → sổ ghi «Xác nhận xuất»
+                add.Add(NewSo(d.PageId, d.Vt, d.Ma, delta, d.Ngay.Length > 0 ? d.Ngay : today, nguonTang));
+            else if (delta > 0)
                 add.Add(NewSo(d.PageId, d.Vt, d.Ma, delta, d.Ngay.Length > 0 ? d.Ngay : today, mine.Count == 0 ? NguonNapCu : NguonDieuChinh,
                     mine.Count == 0 ? (d.NoNgay ? "nạp từ dữ liệu cũ — thiếu Ngày xuất, tạm lấy ngày nạp" : "nạp từ dữ liệu cũ — chỉ có Ngày xuất cuối") : "điều chỉnh cho khớp Số lượng xuất trên trang"));
             else
@@ -114,7 +116,7 @@ public sealed partial class EntryService
         }
         if (add.Count == 0) return 0;
         SoAppend(add);
-        _audit.Log(_session.Username, "Nhập liệu: sổ xuất kiểm kê", $"{add.Count} dòng sổ — " + string.Join("; ", add.Take(15).Select(a => $"{a.Vt} {a.Ma} {(a.Sl > 0 ? "+" : "")}{FmtQ(a.Sl)} {a.Ngay} ({SoNguonText(a.Nguon)})")) + (add.Count > 15 ? "…" : ""));
+        _audit.Log(_session.Username, _ten + ": sổ xuất kiểm kê", $"{add.Count} dòng sổ — " + string.Join("; ", add.Take(15).Select(a => $"{a.Vt} {a.Ma} {(a.Sl > 0 ? "+" : "")}{FmtQ(a.Sl)} {a.Ngay} ({SoNguonText(a.Nguon)})")) + (add.Count > 15 ? "…" : ""));
         return add.Count;
     }
 }

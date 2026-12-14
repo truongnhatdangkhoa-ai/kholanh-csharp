@@ -21,7 +21,8 @@ public partial class EntryView : UserControl, IPage
     public string Title => "Nhập liệu";
     public string Subtitle => "Bảng nhập kiểu Excel: chép / dán thẳng từ Excel, tự lưu, dùng chung qua mạng LAN.";
 
-    private static EntryService Svc => App.Services.Entry;
+    private readonly EntryService _svc;
+    private EntryService Svc => _svc;
     private readonly GridModel _model = new();
     private readonly SheetGrid _grid;
     private EntryService.PageInfo? _page;
@@ -65,6 +66,12 @@ public partial class EntryView : UserControl, IPage
 
     public EntryView() : this(false) { }
 
+    /// <summary>1.423: chế độ GIA CÔNG (nhúng trong Gia công › Nhập) — dùng lõi riêng <see cref="KhoLanh.Core.AppServices.GiaCongNhap"/> (database «gia-cong-nxt»), mẫu Gia công, trang mới tên «Gia công …».</summary>
+    public bool GcMode { get; }
+    /// <summary>Lõi trang đang dùng (Nhập liệu / Kiểm kê: <c>App.Services.Entry</c>; Gia công: <c>App.Services.GiaCongNhap</c>).</summary>
+    public EntryService Service => _svc;
+    public static EntryView GiaCong() => new(true, App.Services.GiaCongNhap, gc: true);
+
     /// <summary>1.302: chế độ CHỈ KIỂM KÊ (nhúng trong Kiểm kê › Nhập kiểm kê) — danh sách chỉ trang kiểm kê, trang mới / bảng trống theo mẫu Kiểm kê, bỏ tab Bảng dữ liệu (tổng hợp ở tab Số liệu tổng hợp của Kiểm kê).</summary>
     public bool KkOnly { get; }
     /// <summary>Trang đang sửa chưa lưu (Kiểm kê hỏi khi rời trang).</summary>
@@ -81,12 +88,15 @@ public partial class EntryView : UserControl, IPage
     }
     /// <summary>Lưu trang đang sửa dở (nếu có).</summary>
     public async Task<bool> FlushAsync() => !_dirty || _model.ReadOnly || await SaveAsync(quiet: true);
-    private EntryService.Template KkTpl() => Svc.Templates().FirstOrDefault(t => t.Id == "kiem-ke") ?? EntryService.BuiltIn[1];
+    private EntryService.Template KkTpl() => GcMode ? Svc.Templates().FirstOrDefault(t => t.Id == "gia-cong") ?? EntryService.GiaCongTpl : Svc.Templates().FirstOrDefault(t => t.Id == "kiem-ke") ?? EntryService.BuiltIn[1];
     private EntryService.Template DraftTpl() => KkOnly ? KkTpl() : Svc.Templates().FirstOrDefault(t => t.Id == "trong") ?? EntryService.BuiltIn[0];
     private List<EntryService.PageInfo> ListPages(bool trash) => Svc.Pages(trash).Where(p => !KkOnly || KhoLanh.Core.KiemKe.KiemKeService.IsKkPage(p)).ToList();
 
-    public EntryView(bool kkOnly)
+    public EntryView(bool kkOnly) : this(kkOnly, App.Services.Entry, false) { }
+
+    private EntryView(bool kkOnly, EntryService svc, bool gc)
     {
+        _svc = svc; GcMode = gc;
         KkOnly = kkOnly;
         InitializeComponent();
         _grid = new SheetGrid(_model) { IsVisible = false, RowChecks = false };   // 1.94: bảng Nhập liệu không cần ô tích
@@ -157,7 +167,7 @@ public partial class EntryView : UserControl, IPage
         NewButton.IsEnabled = RenameButton.IsEnabled = DeleteButton.IsEnabled = RestoreButton.IsEnabled = edit;
         SaveButton.IsVisible = ImportButton.IsVisible = FormatBar.IsVisible = ColorButton.IsVisible = TextColorButton.IsVisible = ColorQuick.IsVisible = TextQuick.IsVisible = edit;
         ExportButton.IsVisible = ExportPagesButton.IsVisible = Svc.CanExport;
-        LuuTruButton.IsVisible = Svc.CanExport && App.Services.LuuTru.CanUse;
+        LuuTruButton.IsVisible = !GcMode && Svc.CanExport && App.Services.LuuTru.CanUse;   // 1.423: Gia công không cất vào ngăn «Nhập liệu»
         MergeButton.IsEnabled = DoneButton.IsEnabled = SplitButton.IsEnabled = edit;
         _model.ReadOnly = !edit;
         _closed = true;   // 1.256: mở module KHÔNG tự mở trang cũ — hiện bảng trống như Excel (tránh nhập nhầm vào trang đã nhập)
@@ -196,7 +206,7 @@ public partial class EntryView : UserControl, IPage
         try
         {
             var tpl = DraftTpl();
-            var p = Svc.Create($"{(KkOnly ? "Kiểm kê" : "Trang")} {DateTime.Now:dd/MM/yyyy HH:mm}", tpl with { Columns = PageCols });
+            var p = Svc.Create($"{(GcMode ? "Gia công" : KkOnly ? "Kiểm kê" : "Trang")} {DateTime.Now:dd/MM/yyyy HH:mm}", tpl with { Columns = PageCols });
             _page = p; _closed = false;
             var ticked = _items.Where(i => i.Checked).Select(i => i.Page.Id).ToHashSet();
             RefreshTplNames();
@@ -417,6 +427,19 @@ public partial class EntryView : UserControl, IPage
 
     private void OnOpenPage(object? sender, RoutedEventArgs e) { if (_page is not null) Tabs.SelectedIndex = 0; }
 
+    /// <summary>1.423: thêm nút vào thanh Danh sách trang (Gia công: «Lấy từ Tồn kho An An…»), đứng trước «Mở trang».</summary>
+    public void AddListButton(Button b)
+    {
+        if (OpenButton.Parent is Panel wp) wp.Children.Insert(Math.Max(0, wp.Children.IndexOf(OpenButton) - 1), b);
+    }
+    /// <summary>1.423: đọc lại danh sách trang rồi mở trang <paramref name="id"/> ở tab bảng nhập (trang vừa tạo từ nơi khác).</summary>
+    public async Task OpenPageById(string id)
+    {
+        if (_dirty && !await SaveAsync(quiet: true)) return;
+        ReloadList(id);
+        if (_items.FirstOrDefault(i => i.Page.Id == id) is { } it) { Open(it.Page); Tabs.SelectedIndex = 0; }
+    }
+
     private async void OnPageSelected()
     {
         if (_pg.Selection.Rows != 1 || CurItem is not { } it || it.Page.Id == _page?.Id) return;
@@ -500,7 +523,8 @@ public partial class EntryView : UserControl, IPage
     private async void OnNew(object? sender, RoutedEventArgs e)
     {
         var tpls = Svc.Templates();
-        if (KkOnly) tpls = tpls.Where(t => t.Id == "kiem-ke" || (t.Id is not ("trong" or "nhap-kho" or "xuat-kho") && KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(t.Columns.Select(c => c.Header)))).ToList();
+        if (GcMode) tpls = tpls.Where(t => t.Id == "gia-cong" || (!t.BuiltIn && KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(t.Columns.Select(c => c.Header)))).ToList();
+        else if (KkOnly) tpls = tpls.Where(t => t.Id == "kiem-ke" || (t.Id is not ("trong" or "nhap-kho" or "xuat-kho") && KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(t.Columns.Select(c => c.Header)))).ToList();
         if (tpls.Count == 0) tpls = new() { KkTpl() };
         var r = await Ui.Choose(this, "Chọn mẫu cột cho trang mới (đổi cột được sau, ở tab Mẫu › Cột của trang đang mở).", "Trang mới",
             tpls.Select(t => t.BuiltIn ? t.Name + (t.Edited ? " (đã sửa)" : "") : t.Name + " (mẫu tự tạo)").ToList(), 0, "Tên trang", "", "Tạo trang");
@@ -874,7 +898,7 @@ public partial class EntryView : UserControl, IPage
     {
         get
         {
-            if (!ReferenceEquals(_kkOf, _page)) { _kkOf = _page; _kkIs = _page is not null && (_page.Template == "kiem-ke" || KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(_page.Columns.Select(c => c.Header))); }
+            if (!ReferenceEquals(_kkOf, _page)) { _kkOf = _page; _kkIs = _page is not null && (_page.Template is "kiem-ke" or "gia-cong" || KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(_page.Columns.Select(c => c.Header))); }
             return _kkIs;
         }
     }
