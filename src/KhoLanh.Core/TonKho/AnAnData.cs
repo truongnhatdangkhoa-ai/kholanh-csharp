@@ -628,7 +628,7 @@ public sealed class AnAnData
     public static readonly string[] DtExcludeGroups = { "tpc", "tptam" };
 
     /// <summary>
-    /// getDacTinhBreakdown: đặc tính của 5 bảng HLSO / Gia Công / Nhập Khẩu / Nguyên Liệu / Giám Sát trong FILE HIỆN TẠI.
+    /// getDacTinhBreakdown: đặc tính của 5 bảng HLSO / Gia Công / Nhập Khẩu / Nguyên Liệu / Giám Sát + nhóm tự thêm (1.427) trong FILE HIỆN TẠI.
     /// 1.423: bỏ dòng thuộc Thành Phẩm Chính / Thành Phẩm Tạm (<see cref="DtExcludeGroups"/>); đặc tính đã ghi nhận / đã gộp
     /// nhưng không còn trong file thì KHÔNG hiện (vẫn giữ trong sheet DacTinh — dữ liệu gộp không mất, có lại trong file thì hiện lại).
     /// Đặc tính mới gặp được thêm vào danh sách ghi nhận (<paramref name="knownChanged"/> = true → cần lưu sheet DacTinh).
@@ -643,7 +643,7 @@ public sealed class AnAnData
         {
             var seen = new HashSet<int>();
             foreach (var g in DtExcludeGroups) foreach (var i in BaseRows(g)) seen.Add(i);
-            foreach (var (mod, _) in HlsoGroups)
+            foreach (var (mod, _) in HlsoGroupsAll)
                 foreach (var i in BaseRows(mod))
                 {
                     if (!seen.Add(i)) continue;
@@ -726,6 +726,12 @@ public sealed class AnAnData
     };
     public static readonly string[] HlsoStaticRows = { "Thành phẩm chính", "Thành phẩm tạm", "Tôm BM", "Bột + Sốt + Bếp" };
     public static readonly (string Mod, string Title)[] HlsoGroups = { ("hlso", "TÔM HLSO"), ("tomgc", "TÔM GIA CÔNG"), ("tomnk", "TÔM NHẬP KHẨU"), ("tomnl", "TÔM NGUYÊN LIỆU"), ("tomgs", "TÔM GIÁM SÁT") };
+    /// <summary>
+    /// 1.427: 5 cụm tôm có sẵn + mỗi nhóm người dùng tự thêm (Điều kiện lọc) thành 1 cụm Size riêng (tiêu đề = tên nhóm viết hoa) —
+    /// dùng cho Bảng Tổng Hợp HLSO (màn hình + Excel), danh sách Đặc tính và dòng chưa gộp đặc tính, để tổng HLSO khớp tổng tồn.
+    /// </summary>
+    public static (string Mod, string Title)[] HlsoGroupsAll =>
+        HlsoGroups.Concat(FilterModules.Where(m => IsCustomGroup(m.Id)).Select(m => (m.Id, m.Label.ToUpper(System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))))).ToArray();
 
     public sealed class SizeEntry { public double Total; public bool HasTotal; public Dictionary<string, double> ByGroup = new(); }
     public sealed class SizeStats { public List<string> Order = new(); public Dictionary<string, SizeEntry> BySize = new(); }
@@ -764,12 +770,7 @@ public sealed class AnAnData
     public List<HlsoRow> HlsoRows()
     {
         var rows = HlsoStaticRows.Select(l => new HlsoRow(l, l, "static", "")).ToList();
-        // 1.425: nhóm người dùng tự thêm (Điều kiện lọc) = 1 dòng tổng như Thành phẩm chính / tạm, đặt sau «Tôm BM»
-        // → Bảng Tổng Hợp HLSO (màn hình + Excel) cộng đủ, khớp Báo Cáo Tổng Tồn. Không tách Size / thị trường
-        // (nhóm tự thêm không có trong 5 cụm Size và danh sách Đặc tính).
-        var at = rows.FindIndex(r => r.Label == "Tôm BM") + 1;
-        rows.InsertRange(at, FilterModules.Where(m => IsCustomGroup(m.Id)).Select(m => new HlsoRow(m.Label, m.Label, "static", m.Id)));
-        foreach (var (mod, title) in HlsoGroups)
+        foreach (var (mod, title) in HlsoGroupsAll)
         {
             rows.Add(new HlsoRow(title, title, "group-title", mod));
             if (HasData) foreach (var s in Sizes(mod).Order) rows.Add(new HlsoRow(s, SizePrefix(mod, "Size", s), "group-size", mod));
@@ -886,7 +887,7 @@ public sealed class AnAnData
         if (!HasData) return null;
         int dci = Col("Đặc tính"), ma = Col("Mã hàng"), ten = Col("Tên hàng"), sz = Col("Size");
         var list = new List<GapRow>(); double gw = 0;
-        foreach (var (mod, title) in HlsoGroups)
+        foreach (var (mod, title) in HlsoGroupsAll)
         {
             var b = WeightBasis(); if (b is null) continue;
             foreach (var i in BaseRows(mod))
