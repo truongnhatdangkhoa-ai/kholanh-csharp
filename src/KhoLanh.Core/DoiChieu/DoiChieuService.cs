@@ -126,8 +126,13 @@ public sealed class DoiChieuService
     private void RequireEdit() { if (!CanEdit) throw new BusinessException("Tài khoản không có quyền sửa Đối chiếu hàng ngày (ghi vào file Excel Kho)."); }
     private string User => _session.Username;
     private string StateKey => "dcx_state:" + User.ToLowerInvariant();
-    public string BackupDefault => Path.Combine(_dataDir, "dcx-backup");
-    public string BackupDir => St.BackupDir.Length > 0 ? St.BackupDir : BackupDefault;
+    public string BackupDefault => KhoLanh.Core.Data.ThuMucDuLieu.DoiChieuDir(_dataDir);   // 1.424: «dcx-backup» → «sao-luu/doi-chieu»
+    /// <summary>Thư mục đã chọn; chọn đúng thư mục mặc định cũ «dcx-backup» (đã tự chuyển) thì dùng thư mục mặc định mới.</summary>
+    public string BackupDir => St.BackupDir.Length > 0 && !SameDir(St.BackupDir, Path.Combine(_dataDir, KhoLanh.Core.Data.ThuMucDuLieu.DoiChieuCu)) ? St.BackupDir : BackupDefault;
+    private static bool SameDir(string a, string b)
+    {
+        try { return KhoLanh.Core.Data.DataLocation.Same(a, b); } catch { return false; }
+    }
     public static string NowTxt() => DateTime.Now.ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture);
     public static string NewId() => "e" + DateTimeOffset.Now.ToUnixTimeMilliseconds().ToString("x") + Guid.NewGuid().ToString("N")[..4];
 

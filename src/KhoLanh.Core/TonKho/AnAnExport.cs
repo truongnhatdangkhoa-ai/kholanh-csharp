@@ -120,7 +120,7 @@ public static class AnAnExport
     // ------------------------------------------------------------------ Báo cáo tổng tồn (7 module / HLSO)
 
     public static readonly string[] HlsoExportIds = { "hlso", "tomgc", "tomnk", "tomnl", "tomgs" };
-    /// <summary>1.424: sheet của file «HLSO tự chọn» = 5 loại tôm + nhóm người dùng tự thêm (Điều kiện lọc) — cho khớp Bảng Tổng Hợp HLSO.</summary>
+    /// <summary>1.425: sheet của file «HLSO tự chọn» = 5 loại tôm + nhóm người dùng tự thêm (Điều kiện lọc) — cho khớp Bảng Tổng Hợp HLSO.</summary>
     public static string[] HlsoExportIdsAll => HlsoExportIds.Concat(AnAnData.FilterOrder.Where(AnAnData.IsCustomGroup)).ToArray();
 
     /// <summary>

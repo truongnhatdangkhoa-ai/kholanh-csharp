@@ -12,6 +12,8 @@ public sealed class PerfStore
 {
     public const int KeepDays = 30;
     public const string FileName = "hieu-nang.db";
+    /// <summary>1.424: nằm trong he-thong/ của thư mục dữ liệu.</summary>
+    public static string PathIn(string dataDir) => KhoLanh.Core.Data.ThuMucDuLieu.HeThongFile(dataDir, FileName);
     private readonly string _cs;
     private readonly object _lock = new();
 

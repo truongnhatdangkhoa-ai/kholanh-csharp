@@ -869,7 +869,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _dtg = new SheetGrid(_dtm)
         {
             SpareRows = 0, RowChecks = _edit,   // 1.421: ô tích chọn nhiều dòng (ô góc = tích mọi dòng đang hiện sau lọc); bôi đen Ctrl/Shift vẫn dùng được
-            CellBackground = (r, _) => r < _dtRows.Count && !_dtRows[r].Present ? WarnBg : Locked(r) ? LockedBg : null,
+            CellBackground = (r, _) => Locked(r) ? LockedBg : null,   // 1.423: chỉ đặc tính trong file hiện tại (bỏ nền cam)
             CellForeground = (r, _) => Locked(r) ? LockedFg : null,
         };
         var bar = Bar();
@@ -921,11 +921,11 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _dtm.Load(new[] { new GridColumn("l", "Đặc Tính", 220), new GridColumn("n", "Số dòng", 75, "number"), new GridColumn("w", "Trọng lượng (kg)", 130, "number"), new GridColumn("g", "Nhóm đã gộp", 200) },
             _dtRows.Select(r => new[] { r.Label, r.Present ? N(r.Count) : "", r.HasWeight ? Kg(r.Weight) : "", D.GroupOf(r.Label) ?? "" }));
         _dtg.Refresh();
-        _dtStats.Text = $"{N(_dtRows.Count)} đặc tính · {N(_dtRows.Count(r => D.GroupOf(r.Label) is not null))} đã gộp · nền cam = không còn trong dữ liệu hiện tại, xám mờ = đã gộp (đang khóa — bỏ gộp để sửa)";
+        _dtStats.Text = $"{N(_dtRows.Count)} đặc tính · {N(_dtRows.Count(r => D.GroupOf(r.Label) is not null))} đã gộp · chỉ lấy file hiện tại, không lấy Thành phẩm chính / Thành phẩm tạm · xám mờ = đã gộp (đang khóa — bỏ gộp để sửa)";
         var rows = new List<string[]>();
         foreach (var g in AnAnData.HlsoColumns)
         {
-            var m = D.GroupMembers(g);
+            var m = D.GroupMembers(g).Where(x => D.DtInFile(x.Key)).ToList();   // 1.423: đã gộp nhưng không còn trong file → ẩn (vẫn lưu)
             if (m.Count == 0) rows.Add(new[] { g, "" }); else rows.AddRange(m.Select(x => new[] { g, x.Label }));
         }
         _dgm.Load(new[] { new GridColumn("g", "Nhóm", 170), new GridColumn("d", "Đặc Tính", 200) }, rows);

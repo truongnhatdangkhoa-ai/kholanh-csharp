@@ -261,8 +261,8 @@ public sealed class KetNoiView : UserControl, IPage, IKeepFresh
     {
         string? script = null;
         if (!await Ui.Run(this, () => script = S.Accounts.UpgradeScript())) return;
-        var file = Path.Combine(App.DataFolder, "TaiKhoan-AppsScript.gs");
-        try { File.WriteAllText(file, script!); } catch { }
+        var file = KhoLanh.Core.Data.ThuMucDuLieu.HeThongFile(App.DataFolder, "TaiKhoan-AppsScript.gs");
+        try { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, script!); } catch { }
         await Copy(script!);
         _msg.Text = $"Đã chép mã Apps Script bản mới cho Sheet TÀI KHOẢN RIÊNG (lưu ở {file}). Không dán vào Sheet điện thoại. Nên bấm \"Gộp vào Sheet điện thoại\" để chỉ còn 1 Sheet.";
     }

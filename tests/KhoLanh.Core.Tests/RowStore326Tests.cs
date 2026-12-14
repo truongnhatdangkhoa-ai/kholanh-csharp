@@ -93,7 +93,7 @@ public class RowStore326Tests : IDisposable
         Assert.Equal("[1,2]", st2.ReadSheetJson("d", "la"));
         Assert.Equal(5L, st2.ReadVersioned("d", "cu").Version);                      // giữ nguyên số phiên bản (LAN)
         Assert.Contains("a", c2.ExecuteScalar<string>("SELECT data FROM module_sheets_cu WHERE sheet='cu'"));
-        Assert.NotEmpty(Directory.GetFiles(_dir, "truoc-chuan-hoa_*.db"));           // đã tự sao lưu trước khi chuyển
+        Assert.NotEmpty(Directory.GetFiles(Path.Combine(_dir, "sao-luu"), "truoc-chuan-hoa_*.db"));           // đã tự sao lưu trước khi chuyển (1.424: vào sao-luu/)
         // chạy lại không đổi gì; ghi tiếp trên bảng đã chuyển
         Assert.Equal(0, RowStore.Migrate(c2).Converted);
         st2.WriteSheets("d", new Dictionary<string, JsonArray?> { ["cu"] = Rows(new[] { "a", "c" }) });

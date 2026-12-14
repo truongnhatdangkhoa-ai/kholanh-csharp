@@ -148,7 +148,7 @@ public class Database
     private void SafetyCopy(Microsoft.Data.Sqlite.SqliteConnection c)
     {
         if (string.IsNullOrEmpty(FilePath) || !File.Exists(FilePath)) return;
-        var dir = Path.GetDirectoryName(FilePath)!;
+        var dir = ThuMucDuLieu.SaoLuuDir(Path.GetDirectoryName(FilePath)!); Directory.CreateDirectory(dir);   // 1.424: vào sao-luu/
         var target = Path.Combine(dir, $"truoc-chuan-hoa_{DateTime.Now:yyyyMMdd-HHmmss}.db");
         using var dst = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = target, Pooling = false }.ToString());
         dst.Open();

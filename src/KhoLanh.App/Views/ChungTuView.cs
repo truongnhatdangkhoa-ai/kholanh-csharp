@@ -358,7 +358,7 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
         if (!int.TryParse(ans.Trim(), out var n) || n < 1) { await Ui.Message(this, "Số bản phải là số nguyên từ 1 đến 20."); return; }
         n = Math.Min(20, n);
         _form["fSoBanMoiNgay"].Text = n.ToString(); SaveForm();
-        var dir = Path.Combine(App.DataFolder, "in-chung-tu");
+        var dir = KhoLanh.Core.Data.ThuMucDuLieu.InChungTuDir(App.DataFolder);
         string path = "";
         if (await Act(() => path = Svc.WritePrintFile(_mod, list, n, dir)))
         {
@@ -380,7 +380,7 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
         var name = list.Count == 1 ? list[0].SoPhieu : (Svc.Meta().SoPhieu is { Length: > 1 } sp && sp != "—" ? sp : K(_mod).Prefix);
         var path = await Ui.SaveFile(this, "Xuất PDF phiếu xuất", Ui.SafeFileName(name) + ".pdf", "pdf", "PDF");
         if (path is null) return;
-        var tmp = Path.Combine(App.DataFolder, "in-chung-tu");
+        var tmp = KhoLanh.Core.Data.ThuMucDuLieu.InChungTuDir(App.DataFolder);
         _status.Text = "Đang tạo PDF…";
         if (await Act(() => Svc.WritePdf(_mod, list, n, path, tmp), $"Đã xuất {list.Count} phiếu ra {Path.GetFileName(path)}")) Ui.Exported(this, path);
         else if (_status.Text == "Đang tạo PDF…") _status.Text = "";

@@ -32,7 +32,7 @@ public sealed class PerfMonitor : IDisposable
 
     public PerfMonitor(string dataDir, Func<string?> lanServerAddr)
     {
-        Store = new PerfStore(Path.Combine(dataDir, PerfStore.FileName));
+        Store = new PerfStore(PerfStore.PathIn(dataDir));
         _probe = new PerfProbe(dataDir);
         _lanAddr = lanServerAddr;
     }
