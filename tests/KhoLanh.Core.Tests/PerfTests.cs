@@ -41,4 +41,23 @@ public class PerfTests : IDisposable
         var mine = seen.Where(e => e.Op == "Thử đo thời gian thực").ToList();
         Assert.Single(mine); Assert.Equal("a", mine[0].Detail);
     }
+
+    [Fact]
+    public async Task Viec_dang_chay_ghi_kem_buoc_hien_tai_428()
+    {
+        // 1.428: giao diện đứng lúc Trợ lý quét / đẩy điện thoại → cham.log ghi bước đang chạy
+        const string op = "Thử bước 428";
+        using (Perf.Measure(op))
+        {
+            Assert.Contains(op, Perf.ActiveOps()); Assert.DoesNotContain(op + " [", Perf.ActiveOps());
+            Perf.Step("Dòng trùng khóa");
+            Assert.Contains(op + " [Dòng trùng khóa]", Perf.ActiveOps());
+            await Task.Yield();   // qua await (luồng khác) vẫn đúng thao tác
+            Perf.Step("ghi meta");
+            Assert.Contains(op + " [ghi meta]", Perf.ActiveOps());
+        }
+        Assert.DoesNotContain(op, Perf.ActiveOps());
+        Perf.Step("ngoài thao tác");   // không có thao tác đang đo: bỏ qua, không lỗi
+        Assert.DoesNotContain("ngoài thao tác", Perf.ActiveOps());
+    }
 }

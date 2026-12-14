@@ -21,22 +21,34 @@ public static class Perf
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _active = new();
     /// <summary>1.287: tên các thao tác đang chạy (đo bằng <see cref="Measure"/>) — ghi kèm khi giao diện đứng để biết việc nền nào gây ra.</summary>
-    public static string ActiveOps() => string.Join(", ", _active.Where(x => x.Value > 0).Select(x => x.Key));
+    /// <remarks>1.428: kèm bước đang chạy (<see cref="Step"/>) — vd «Nền: Trợ lý quét nhanh [Dòng trùng khóa]».</remarks>
+    public static string ActiveOps() => string.Join(", ", _active.Where(x => x.Value > 0).Select(x => _steps.TryGetValue(x.Key, out var st) && st.Length > 0 ? $"{x.Key} [{st}]" : x.Key));
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _steps = new();
+    private static readonly AsyncLocal<Scope?> _cur = new();
+    /// <summary>
+    /// 1.428: ghi tên bước đang chạy của thao tác đang đo (<see cref="Measure"/> gần nhất trên luồng / tác vụ này) — khi giao diện đứng,
+    /// cham.log ghi rõ bước nào (cham.log máy thật 12/12/2026: đứng 5,5 s đúng lúc «Trợ lý quét nhanh» chạy, không biết bước nào).
+    /// </summary>
+    public static void Step(string name) { if (_cur.Value is { } c) _steps[c.Op] = name; }
 
     public sealed class Scope : IDisposable
     {
         private readonly Stopwatch _sw = Stopwatch.StartNew();
-        private readonly string _op; private bool _done;
+        private readonly string _op; private bool _done; private readonly Scope? _parent;
+        internal string Op => _op;
         public int Rows { get; set; }
         /// <summary>Chi tiết (đổi được trước khi kết thúc, vd ghi rõ phần nào tốn thời gian).</summary>
         public string Detail { get; set; }
-        internal Scope(string op, string detail) { _op = op; Detail = detail; _active.AddOrUpdate(op, 1, (_, n) => n + 1); }
+        internal Scope(string op, string detail) { _op = op; Detail = detail; _active.AddOrUpdate(op, 1, (_, n) => n + 1); _parent = _cur.Value; _cur.Value = this; }
         public long ElapsedMs => _sw.ElapsedMilliseconds;
         public void Dispose()
         {
             if (_done) return; _done = true;
             _sw.Stop();
             _active.AddOrUpdate(_op, 0, (_, n) => Math.Max(0, n - 1));
+            _steps.TryRemove(_op, out _);
+            if (ReferenceEquals(_cur.Value, this)) _cur.Value = _parent;
             Record(_op, Detail, _sw.ElapsedMilliseconds, Rows);
             PerfMonitor.MarkOp(_op, _sw.ElapsedMilliseconds);   // 1.100: mọi lượt đồng bộ (kể cả nhanh) vào biểu đồ Hiệu năng
         }
