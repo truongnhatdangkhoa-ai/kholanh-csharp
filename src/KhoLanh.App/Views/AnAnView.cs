@@ -643,7 +643,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             bar.Children.Add(Btn("⬇ Xuất File Tổng tồn", async () => await ExportTongTon(), tip: "Một file Excel chung: tổng tồn + Kho Gửi + 8 module"));
             bar.Children.Add(Btn("⬇ Xuất file Tổng tồn tự chọn", async () => await ExportPick(false), tip: "Chọn sheet cần xuất trong file Tổng tồn (Tổng Tồn + 8 module)"));
             bar.Children.Add(Btn("⬇ Xuất File Tổng hợp HLSO", async () => await SaveXlsx(AnAnExport.HlsoSummary(D, D.DataDate.Length > 0 ? D.DataDate : Today), $"BangTongHopHLSO_{AnAnExport.Stamp(DateTime.Now)}.xlsx")));
-            bar.Children.Add(Btn("⬇ Xuất file HLSO tự chọn", async () => await ExportPick(true), tip: "Chọn sheet: Tổng Tồn, Tôm HLSO, Tôm Gia Công, Tôm Nhập Khẩu, Tôm Nguyên Liệu, Tôm Giám Sát"));
+            bar.Children.Add(Btn("⬇ Xuất file HLSO tự chọn", async () => await ExportPick(true), tip: "Chọn sheet: Tổng Tồn, Tôm HLSO, Tôm Gia Công, Tôm Nhập Khẩu, Tôm Nguyên Liệu, Tôm Giám Sát + nhóm tự thêm"));
         }
         if (_edit) bar.Children.Add(Btn("Lấy Kho Gửi từ Tồn kho gửi", async () => await PullKhoGui()));
         // 1.69: Báo Cáo Tổng Tồn (gồm Tồn Kho Gửi) + Đối Soát chung 1 tab con, 2 bảng cạnh nhau như app cũ (PC 5.35; màn hình hẹp tự xuống dòng);
@@ -679,10 +679,10 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         return v;
     }
 
-    /// <summary>Xuất file tự chọn sheet: hlso = 5 loại tôm (Tổng Tồn chỉ gồm 5 loại), không = mọi sheet của file Tổng tồn (Tổng Tồn đầy đủ).</summary>
+    /// <summary>Xuất file tự chọn sheet: hlso = 5 loại tôm + nhóm tự thêm (Tổng Tồn chỉ gồm các nhóm đó), không = mọi sheet của file Tổng tồn (Tổng Tồn đầy đủ).</summary>
     private async Task ExportPick(bool hlso)
     {
-        var ids = hlso ? AnAnExport.HlsoExportIds : AnAnData.FilterModules.Select(m => m.Id).ToArray();
+        var ids = hlso ? AnAnExport.HlsoExportIdsAll : AnAnData.FilterModules.Select(m => m.Id).ToArray();
         var title = hlso ? "Xuất file HLSO tự chọn" : "Xuất file Tổng tồn tự chọn";
         var body = new StackPanel { Spacing = 4 };
         body.Children.Add(Label("Chọn sheet cần xuất:"));
@@ -713,7 +713,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             var d = await AskReportDate(); if (d is null) return; date = d;
         }
         var file = hlso ? $"BaoCao_TongTon_HLSO_{AnAnExport.Stamp(DateTime.Now)}.xlsx" : $"BaoCao_TongTon_TuChon_{AnAnExport.Stamp(DateTime.Now)}.xlsx";
-        await SaveXlsx(AnAnExport.BaoCaoAll(D, date, hlso ? AnAnExport.HlsoExportIds.ToHashSet() : null, pick, sum.IsChecked == true), file);
+        await SaveXlsx(AnAnExport.BaoCaoAll(D, date, hlso ? AnAnExport.HlsoExportIdsAll.ToHashSet() : null, pick, sum.IsChecked == true), file);
     }
 
     private async Task PullKhoGui()
@@ -869,7 +869,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _dtg = new SheetGrid(_dtm)
         {
             SpareRows = 0, RowChecks = _edit,   // 1.421: ô tích chọn nhiều dòng (ô góc = tích mọi dòng đang hiện sau lọc); bôi đen Ctrl/Shift vẫn dùng được
-            CellBackground = (r, _) => r < _dtRows.Count && !_dtRows[r].Present ? WarnBg : Locked(r) ? LockedBg : null,
+            CellBackground = (r, _) => Locked(r) ? LockedBg : null,   // 1.423: chỉ đặc tính trong file hiện tại (bỏ nền cam)
             CellForeground = (r, _) => Locked(r) ? LockedFg : null,
         };
         var bar = Bar();
@@ -921,11 +921,11 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _dtm.Load(new[] { new GridColumn("l", "Đặc Tính", 220), new GridColumn("n", "Số dòng", 75, "number"), new GridColumn("w", "Trọng lượng (kg)", 130, "number"), new GridColumn("g", "Nhóm đã gộp", 200) },
             _dtRows.Select(r => new[] { r.Label, r.Present ? N(r.Count) : "", r.HasWeight ? Kg(r.Weight) : "", D.GroupOf(r.Label) ?? "" }));
         _dtg.Refresh();
-        _dtStats.Text = $"{N(_dtRows.Count)} đặc tính · {N(_dtRows.Count(r => D.GroupOf(r.Label) is not null))} đã gộp · nền cam = không còn trong dữ liệu hiện tại, xám mờ = đã gộp (đang khóa — bỏ gộp để sửa)";
+        _dtStats.Text = $"{N(_dtRows.Count)} đặc tính · {N(_dtRows.Count(r => D.GroupOf(r.Label) is not null))} đã gộp · chỉ lấy file hiện tại, không lấy Thành phẩm chính / Thành phẩm tạm · xám mờ = đã gộp (đang khóa — bỏ gộp để sửa)";
         var rows = new List<string[]>();
         foreach (var g in AnAnData.HlsoColumns)
         {
-            var m = D.GroupMembers(g);
+            var m = D.GroupMembers(g).Where(x => D.DtInFile(x.Key)).ToList();   // 1.423: đã gộp nhưng không còn trong file → ẩn (vẫn lưu)
             if (m.Count == 0) rows.Add(new[] { g, "" }); else rows.AddRange(m.Select(x => new[] { g, x.Label }));
         }
         _dgm.Load(new[] { new GridColumn("g", "Nhóm", 170), new GridColumn("d", "Đặc Tính", 200) }, rows);

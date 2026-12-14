@@ -283,7 +283,7 @@ public static class TroLyChecks
         var latest = PickLatest(backups);
         if (latest is null)
         {
-            if (liveRows > 0) o.Add(Mk("sao-luu", "vang", M, "Chưa có bản sao lưu", $"Dữ liệu có {liveRows:#,0} dòng nhưng thư mục SaoLuu chưa có bản nào (app tự sao lưu mỗi ngày khi mở)."));
+            if (liveRows > 0) o.Add(Mk("sao-luu", "vang", M, "Chưa có bản sao lưu", $"Dữ liệu có {liveRows:#,0} dòng nhưng thư mục sao-luu chưa có bản nào (app tự sao lưu mỗi ngày khi mở)."));
             return o;
         }
         var age = (now - latest.Modified).TotalDays;

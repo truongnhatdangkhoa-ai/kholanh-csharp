@@ -456,7 +456,7 @@ public static class Ui
     /// <summary>"In trực tiếp": chạy hàm xuất Excel ra file tạm, chuyển thành trang in A4 rồi mở bằng trình duyệt (In / Lưu PDF). Dùng lại đúng hàm xuất Excel nên in ra đúng như bản Excel.</summary>
     public static async Task<bool> PrintVia(Visual v, string title, Action<string> exportToXlsx)
     {
-        var dir = Path.Combine(App.DataFolder, "in"); Directory.CreateDirectory(dir);
+        var dir = KhoLanh.Core.Data.ThuMucDuLieu.InBangDir(App.DataFolder); Directory.CreateDirectory(dir);
         var tmp = Path.Combine(dir, "tam-" + Guid.NewGuid().ToString("N")[..8] + ".xlsx");
         string html = "";
         var ok = await Run(v, () => { try { exportToXlsx(tmp); html = XlsxHtml.WritePage(tmp, title, dir); } finally { try { File.Delete(tmp); } catch { } } });

@@ -94,6 +94,8 @@ public class AppServices
 
     public AppServices(string dbPath)
     {
+        // 1.424: gom file phụ ở gốc thư mục dữ liệu vào thư mục theo loại (TRƯỚC khi mở database: bản chụp «truoc-chuan-hoa» ghi vào sao-luu/)
+        try { KhoLanh.Core.Data.ThuMucDuLieu.ChuyenFileCu(Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? "."); } catch { /* không chặn mở app */ }
         Db = new Database(dbPath);
         Db.Initialize();
         Audit = new AuditService(Db);
@@ -174,7 +176,7 @@ public class AppServices
         Auth.PasswordSeen = PhoneAccounts.RememberPassword;   // 1.76: tài khoản PC dùng chung trên điện thoại
         LichXuat = new KhoLanh.Core.LichXuat.LichXuatService(() => Lan, Session, Audit, Settings, () => new PhieuKhoService(() => Lan, Session, Audit, new TongHopService(() => Lan, Session, Audit, Settings)));
         // 1.121: đệm thư lịch xuất đã đọc cạnh database (lượt quét sau chỉ tải thư mới)
-        if (LichXuat.Mail is KhoLanh.Core.LichXuat.ImapMailSource ims) ims.CachePath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "email-lich-xuat-dem.json");
+        if (LichXuat.Mail is KhoLanh.Core.LichXuat.ImapMailSource ims) ims.CachePath = KhoLanh.Core.Data.ThuMucDuLieu.HeThongFile(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "email-lich-xuat-dem.json");
         TroLy = new KhoLanh.Core.TroLy.TroLyService(Db, () => Lan, Session, Audit, Backup, () => Lan, Drive, Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".") { Settings = Settings };
         TroLy.LichXuat = () => LichXuat;   // 1.186: Trợ lý kiểm tra lịch xuất / email
         HeThong = new KhoLanh.Core.Lan.HeThongService(this);

@@ -56,7 +56,7 @@ public sealed class HieuNangView : UserControl
         get
         {
             if (App.Perf?.Store is { } s) return s;
-            try { return _store ??= new PerfStore(Path.Combine(App.DataFolder, PerfStore.FileName)); } catch { return null; }
+            try { return _store ??= new PerfStore(PerfStore.PathIn(App.DataFolder)); } catch { return null; }
         }
     }
 

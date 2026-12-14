@@ -46,7 +46,7 @@ public sealed partial class TroLyService
         _db = db; _src = src; _session = session; _audit = audit; _backup = backup; _lan = lan; _drive = drive; _dataDir = dataDir;
     }
 
-    public string StateFile => Path.Combine(_dataDir, "tro-ly-state.json");
+    public string StateFile => KhoLanh.Core.Data.ThuMucDuLieu.HeThongFile(_dataDir, "tro-ly-state.json");
     public string ErrorLogFile => Path.Combine(_dataDir, "logs", "loi.log");
     public bool CanUse => Roles.IsAdmin(_session.Role);
     private void Require() { if (!CanUse) throw new BusinessException("Trợ lý hệ thống chỉ dành cho Quản trị."); }
@@ -68,7 +68,7 @@ public sealed partial class TroLyService
     }
     private void SaveState(State s)
     {
-        Directory.CreateDirectory(_dataDir);
+        Directory.CreateDirectory(Path.GetDirectoryName(StateFile)!);
         var tmp = StateFile + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(s, Json));
         File.Move(tmp, StateFile, true);
@@ -469,7 +469,7 @@ public sealed partial class TroLyService
     internal List<Finding> CheckPerf(DateTime now)
     {
         var res = new List<Finding>();
-        var path = Path.Combine(_dataDir, PerfStore.FileName);
+        var path = PerfStore.PathIn(_dataDir);
         var st = PerfMonitor.Current?.Store ?? (File.Exists(path) ? new PerfStore(path) : null);
         if (st is not null)
         {

@@ -55,7 +55,7 @@ public static class DriveRetire
             var pend = 0;
             try { pend = s.Lan.PendingCount(); } catch { }
             msg = "Máy này từng là máy xem từ xa qua Thư mục / Drive dùng chung: đã tắt Drive dùng chung, dữ liệu trên máy giữ nguyên"
-                  + (snap.Length > 0 ? $" (đã chụp vào SaoLuu: {Path.GetFileName(snap)})" : "")
+                  + (snap.Length > 0 ? $" (đã chụp vào sao-luu: {Path.GetFileName(snap)})" : "")
                   + (pend > 0 ? $", {pend} bảng thay đổi chờ gửi sẽ gửi lên máy chủ khi nối được" : "")
                   + ". Đăng nhập tài khoản dùng chung là máy tự nối máy chủ.";
         }

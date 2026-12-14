@@ -15,11 +15,11 @@ public sealed partial class TroLyService
     private DateTime _lsPruned;
 
     public TroLyMayStore MayStore => new(_src);
-    public TroLyLichSu LichSu => _lichSu ??= new TroLyLichSu(Path.Combine(_dataDir, PerfStore.FileName));
+    public TroLyLichSu LichSu => _lichSu ??= new TroLyLichSu(PerfStore.PathIn(_dataDir));
 
     private PerfStore? PerfSt()
     {
-        var path = Path.Combine(_dataDir, PerfStore.FileName);
+        var path = PerfStore.PathIn(_dataDir);
         return PerfMonitor.Current?.Store ?? (File.Exists(path) ? new PerfStore(path) : null);
     }
 

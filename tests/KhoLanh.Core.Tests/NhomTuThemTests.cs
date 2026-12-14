@@ -66,6 +66,33 @@ public class NhomTuThemTests : IDisposable
     }
 
     [Fact]
+    public void Nhom_moi_co_dong_rieng_o_Bang_Tong_Hop_HLSO_va_doi_soat_khop()
+    {
+        var d = Data();
+        d.SetRules(new() { new QuyTac { Id = "a", Target = Nm, Conds = { C("Khách hàng", "eq", "HÀN QUỐC") } } });
+        var rows = d.HlsoRows();
+        var row = Assert.Single(rows, r => r.Label == "Tôm Hàn Quốc");
+        Assert.Equal("static", row.Kind);
+        Assert.Equal(rows.FindIndex(r => r.Label == "Tôm BM") + 1, rows.IndexOf(row));   // ngay sau Tôm BM
+        Assert.Equal(d.WeightByLabel("Tôm Hàn Quốc"), d.HlsoTotal(row));
+        Assert.True(d.HlsoTotal(row) > 0);
+        Assert.Contains(d.HlsoRowsInStock(), r => r.Label == "Tôm Hàn Quốc");
+        // Excel Bảng Tổng Hợp HLSO có dòng nhóm mới
+        var x = AnAnExport.HlsoSummary(d, "12/12/2026");
+        Assert.Contains(x.Sheets[0].Aoa, r => r[0] as string == "Tôm Hàn Quốc");
+        // File «HLSO tự chọn» có sheet nhóm mới + dòng ở sheet Tổng Tồn
+        var ids = AnAnExport.HlsoExportIdsAll;
+        Assert.Equal(AnAnExport.HlsoExportIds.Append(Nm), ids);
+        var hx = AnAnExport.BaoCaoAll(d, "12/12/2026", ids.ToHashSet())!;
+        Assert.Contains(hx.Sheets, s => s.Name == "Tôm Hàn Quốc");
+        Assert.Contains(hx.Sheets[0].Aoa, r => r[0] as string == "Tôm Hàn Quốc");
+        // Đối soát: HLSO − Tổng tồn kho chỉ còn phần dòng chưa gộp đặc tính (dữ liệu mẫu không gộp), nhóm mới không làm lệch
+        var ds = BaoCaoTongTon.DoiSoat(d);
+        var dHl = ds.Rows.Single(r => r.Key == "dhlso").Value!.Value;
+        Assert.Equal(0, dHl + d.HlsoGap()!.Value.Weight, 6);
+    }
+
+    [Fact]
     public void Ma_chuyen_vao_nhom_moi()
     {
         var d = Data();
