@@ -70,7 +70,7 @@ public sealed class DataFolderWindow : Window
                 new TextBlock
                 {
                     Classes = { "muted" }, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10),
-                    Text = "Database (khodata.db) và các bản sao lưu tự động (thư mục SaoLuu) sẽ nằm trong thư mục này. " +
+                    Text = "Database (khodata.db) và các bản sao lưu tự động (thư mục sao-luu) sẽ nằm trong thư mục này. " +
                            "Nên chọn ổ dữ liệu, ví dụ D:\\KhoLanhData, để không mất khi cài lại Windows. Đổi lại được sau ở Hệ thống › Sao lưu và cài đặt.",
                 },
                 new TextBlock { Text = "Thư mục dữ liệu", Classes = { "label" } },

@@ -279,7 +279,17 @@ public sealed class NapUndoStore
     public NapUndoStore(string root) { _root = root; }
     public static NapUndoStore Default() => new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KhoLanhCS", "nap"));
 
-    private string Dir(string module, string id) => Path.Combine(_root, Safe(module), Safe(id));
+    /// <summary>1.424: thư mục mỗi đợt nạp đặt theo ngày giờ — «nap/ton-kho-gui/2026-12-01_08-58-26_o42» (mã «n20261201085826o42»).</summary>
+    private string Dir(string module, string id) => Path.Combine(_root, Safe(module), Data.ThuMucDuLieu.NapFolderName(Safe(id)) ?? Safe(id));
+    /// <summary>Tên cũ (trước 1.424) = chính mã đợt nạp — còn đọc nếu chưa đổi tên được.</summary>
+    private string OldDir(string module, string id) => Path.Combine(_root, Safe(module), Safe(id));
+    private string Found(string module, string id, string file)
+    {
+        var p = Path.Combine(Dir(module, id), file);
+        if (File.Exists(p)) return p;
+        var o = Path.Combine(OldDir(module, id), file);
+        return File.Exists(o) ? o : p;
+    }
     private static string Safe(string s) => Regex.Replace(s ?? "", @"[^A-Za-z0-9_.-]", "_");
 
     public void Save(string module, string id, IDictionary<string, string> beforeSheets, byte[]? file, string fileName)
@@ -291,11 +301,11 @@ public sealed class NapUndoStore
         if (file is not null) File.WriteAllBytes(Path.Combine(d, "goc_" + Regex.Replace(fileName, @"[\\/:*?""<>|]", "_")), file);
     }
 
-    public bool Has(string module, string id) => File.Exists(Path.Combine(Dir(module, id), "before.json"));
+    public bool Has(string module, string id) => File.Exists(Found(module, id, "before.json"));
 
     public Dictionary<string, JsonArray?> Before(string module, string id)
     {
-        var p = Path.Combine(Dir(module, id), "before.json");
+        var p = Found(module, id, "before.json");
         if (!File.Exists(p)) throw new Services.BusinessException("Không còn bản hoàn tác của đợt nạp này trên máy này.");
         var o = JsonNode.Parse(File.ReadAllText(p)) as JsonObject ?? new();
         return o.ToDictionary(kv => kv.Key, kv => kv.Value?.DeepClone() as JsonArray ?? new JsonArray());

@@ -477,11 +477,11 @@ public sealed class MayChuView : UserControl
     {
         var p = new StackPanel { Spacing = 8 };
         p.Children.Add(new TextBlock { Text = "Máy này đã tách khỏi mạng LAN sau khi khôi phục", FontWeight = FontWeight.Bold, Foreground = AppTheme.Brush("#9A5B00") });
-        p.Children.Add(new TextBlock { Text = "Dữ liệu riêng, không tự nối lại máy chủ khi đăng nhập. Nối lại: dữ liệu riêng của máy này được chụp vào thư mục SaoLuu (truoc-noi-lai-…) rồi thay bằng dữ liệu máy chủ.", TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Tag = "keep" });
+        p.Children.Add(new TextBlock { Text = "Dữ liệu riêng, không tự nối lại máy chủ khi đăng nhập. Nối lại: dữ liệu riêng của máy này được chụp vào thư mục sao-luu (truoc-noi-lai-…) rồi thay bằng dữ liệu máy chủ.", TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Tag = "keep" });
         var b = new Button { Content = "Nối lại mạng LAN", HorizontalAlignment = HorizontalAlignment.Left };
         b.Click += async (_, _) =>
         {
-            if (!await Ui.Confirm(b, "Nối lại mạng LAN: dữ liệu riêng trên máy này (đã chụp vào SaoLuu) sẽ được thay bằng dữ liệu máy chủ. Tiếp tục?", "Nối lại mạng LAN", "Nối lại")) return;
+            if (!await Ui.Confirm(b, "Nối lại mạng LAN: dữ liệu riêng trên máy này (đã chụp vào sao-luu) sẽ được thay bằng dữ liệu máy chủ. Tiếp tục?", "Nối lại mạng LAN", "Nối lại")) return;
             string msg = "";
             if (await Ui.Run(b, () => msg = LanPlanSync.Rejoin(S))) await Ui.Message(b, msg + "\n\nNên đăng nhập lại để app nạp dữ liệu máy chủ.", "Nối lại mạng LAN");
             Render();

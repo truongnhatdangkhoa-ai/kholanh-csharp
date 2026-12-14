@@ -15,7 +15,8 @@ public class BackupService
         _db = db; _session = session; _audit = audit;
     }
 
-    public string AutoBackupFolder => Path.Combine(Path.GetDirectoryName(_db.FilePath)!, "SaoLuu");
+    public string AutoBackupFolder => KhoLanh.Core.Data.ThuMucDuLieu.SaoLuuDir(Path.GetDirectoryName(_db.FilePath)!);   // 1.424: «SaoLuu» → «sao-luu»
+    private string OldBackupFolder => KhoLanh.Core.Data.ThuMucDuLieu.SaoLuuCuDir(Path.GetDirectoryName(_db.FilePath)!);
 
     /// <summary>Chép CSDL ra file .db (an toàn cả khi app đang mở).</summary>
     public string BackupTo(string targetPath)
@@ -54,10 +55,10 @@ public class BackupService
         return targetPath;
     }
 
+    /// <summary>Bản sao lưu tự động (mới nhất trước). 1.424: còn bản ở thư mục cũ «SaoLuu» chưa chuyển được (file bị khóa) thì vẫn liệt kê.</summary>
     public IEnumerable<FileInfo> ListAutoBackups() =>
-        Directory.Exists(AutoBackupFolder)
-            ? new DirectoryInfo(AutoBackupFolder).GetFiles("*.db").OrderByDescending(f => f.Name)
-            : Enumerable.Empty<FileInfo>();
+        new[] { AutoBackupFolder, OldBackupFolder }.Distinct(StringComparer.Ordinal).Where(Directory.Exists)
+            .SelectMany(d => new DirectoryInfo(d).GetFiles("*.db")).OrderByDescending(f => f.Name);
 
     /// <summary>
     /// Khôi phục từ file sao lưu: kiểm tra file hợp lệ, sao lưu bản hiện tại trước, rồi chép đè nội dung.

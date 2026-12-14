@@ -51,7 +51,7 @@ internal static class DuLieuView
     }
 }
 
-/// <summary>Sao lưu trên máy này: bản tự động mỗi ngày (thư mục SaoLuu, giữ 30 bản), sao lưu ra file, khôi phục (Quản trị). Chuyển từ "Sao lưu và cài đặt".</summary>
+/// <summary>Sao lưu trên máy này: bản tự động mỗi ngày (thư mục sao-luu, giữ 30 bản), sao lưu ra file, khôi phục (Quản trị). Chuyển từ "Sao lưu và cài đặt".</summary>
 internal sealed class LocalBackupPanel : UserControl
 {
     private sealed record Row(string Name, string FullName, DateTime LastWriteTime, long Kb);
@@ -78,7 +78,7 @@ internal sealed class LocalBackupPanel : UserControl
                 if (path is not null) await Restore(path);
             }, "danger"));
         }
-        bar.Children.Add(DuLieuView.Btn("Mở thư mục SaoLuu", () => { Directory.CreateDirectory(s.Backup.AutoBackupFolder); Ui.OpenExternal(s.Backup.AutoBackupFolder); return Task.CompletedTask; }));
+        bar.Children.Add(DuLieuView.Btn("Mở thư mục sao lưu", () => { Directory.CreateDirectory(s.Backup.AutoBackupFolder); Ui.OpenExternal(s.Backup.AutoBackupFolder); return Task.CompletedTask; }));
         var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 8), Children =
         {
             bar,
@@ -265,7 +265,7 @@ internal sealed class DriveCaNhanPanel : UserControl
         if (Sel is not { } it) { await Ui.Message(this, "Chọn một bản trong danh sách trước."); return; }
         if (DuLieuView.RestoreLocked(this) is { } t) { await t; return; }
         if (!await Ui.Confirm(this,
-                $"Khôi phục MÁY NÀY về bản trên Drive:\n{it.Machine} · {it.At:dd/MM/yyyy HH:mm}\n\nToàn bộ dữ liệu module trên máy này sẽ được thay bằng bản này (cài đặt máy giữ nguyên). App tự chụp bản hiện tại vào thư mục SaoLuu (truoc-khoi-phuc_…) trước khi ghi đè, rồi yêu cầu đăng nhập lại."
+                $"Khôi phục MÁY NÀY về bản trên Drive:\n{it.Machine} · {it.At:dd/MM/yyyy HH:mm}\n\nToàn bộ dữ liệu module trên máy này sẽ được thay bằng bản này (cài đặt máy giữ nguyên). App tự chụp bản hiện tại vào thư mục sao-luu (truoc-khoi-phuc_…) trước khi ghi đè, rồi yêu cầu đăng nhập lại."
                 + DuLieuView.DetachNote(),
                 "Khôi phục từ Google Drive", "Khôi phục")) return;
         _msg.Text = "Đang tải và khôi phục…";
