@@ -115,7 +115,11 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     {
         if (x is null) { await Ui.Message(this, "Không có gì để xuất."); return; }
         var path = await Ui.SaveFile(this, "Xuất Excel", fileName, "xlsx", "Excel"); if (path is null) return;
-        if (await Ui.Run(this, () => x.Save(path))) Ui.Exported(this, path);
+        // 1.428: ghi file trên luồng nền (như Tồn kho An An) — file lớn không làm đứng giao diện
+        try { await Ui.Busy(this, $"Đang xuất file Excel “{System.IO.Path.GetFileName(path)}”…", () => x.Save(path), op: "Xuất file Excel", detail: "Tồn kho gửi"); }
+        catch (BusinessException e) { await Ui.Message(this, e.Message, "Không thực hiện được"); return; }
+        catch (Exception e) { await Ui.Message(this, Ui.Describe(e), "Lỗi"); return; }
+        Ui.Exported(this, path);
     }
 
     private void RenderAll()
