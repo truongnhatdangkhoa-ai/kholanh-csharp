@@ -643,7 +643,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             bar.Children.Add(Btn("⬇ Xuất File Tổng tồn", async () => await ExportTongTon(), tip: "Một file Excel chung: tổng tồn + Kho Gửi + 8 module"));
             bar.Children.Add(Btn("⬇ Xuất file Tổng tồn tự chọn", async () => await ExportPick(false), tip: "Chọn sheet cần xuất trong file Tổng tồn (Tổng Tồn + 8 module)"));
             bar.Children.Add(Btn("⬇ Xuất File Tổng hợp HLSO", async () => await SaveXlsx(AnAnExport.HlsoSummary(D, D.DataDate.Length > 0 ? D.DataDate : Today), $"BangTongHopHLSO_{AnAnExport.Stamp(DateTime.Now)}.xlsx")));
-            bar.Children.Add(Btn("⬇ Xuất file HLSO tự chọn", async () => await ExportPick(true), tip: "Chọn sheet: Tổng Tồn, Tôm HLSO, Tôm Gia Công, Tôm Nhập Khẩu, Tôm Nguyên Liệu, Tôm Giám Sát"));
+            bar.Children.Add(Btn("⬇ Xuất file HLSO tự chọn", async () => await ExportPick(true), tip: "Chọn sheet: Tổng Tồn, Tôm HLSO, Tôm Gia Công, Tôm Nhập Khẩu, Tôm Nguyên Liệu, Tôm Giám Sát + nhóm tự thêm"));
         }
         if (_edit) bar.Children.Add(Btn("Lấy Kho Gửi từ Tồn kho gửi", async () => await PullKhoGui()));
         // 1.69: Báo Cáo Tổng Tồn (gồm Tồn Kho Gửi) + Đối Soát chung 1 tab con, 2 bảng cạnh nhau như app cũ (PC 5.35; màn hình hẹp tự xuống dòng);
@@ -679,10 +679,10 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         return v;
     }
 
-    /// <summary>Xuất file tự chọn sheet: hlso = 5 loại tôm (Tổng Tồn chỉ gồm 5 loại), không = mọi sheet của file Tổng tồn (Tổng Tồn đầy đủ).</summary>
+    /// <summary>Xuất file tự chọn sheet: hlso = 5 loại tôm + nhóm tự thêm (Tổng Tồn chỉ gồm các nhóm đó), không = mọi sheet của file Tổng tồn (Tổng Tồn đầy đủ).</summary>
     private async Task ExportPick(bool hlso)
     {
-        var ids = hlso ? AnAnExport.HlsoExportIds : AnAnData.FilterModules.Select(m => m.Id).ToArray();
+        var ids = hlso ? AnAnExport.HlsoExportIdsAll : AnAnData.FilterModules.Select(m => m.Id).ToArray();
         var title = hlso ? "Xuất file HLSO tự chọn" : "Xuất file Tổng tồn tự chọn";
         var body = new StackPanel { Spacing = 4 };
         body.Children.Add(Label("Chọn sheet cần xuất:"));
@@ -713,7 +713,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             var d = await AskReportDate(); if (d is null) return; date = d;
         }
         var file = hlso ? $"BaoCao_TongTon_HLSO_{AnAnExport.Stamp(DateTime.Now)}.xlsx" : $"BaoCao_TongTon_TuChon_{AnAnExport.Stamp(DateTime.Now)}.xlsx";
-        await SaveXlsx(AnAnExport.BaoCaoAll(D, date, hlso ? AnAnExport.HlsoExportIds.ToHashSet() : null, pick, sum.IsChecked == true), file);
+        await SaveXlsx(AnAnExport.BaoCaoAll(D, date, hlso ? AnAnExport.HlsoExportIdsAll.ToHashSet() : null, pick, sum.IsChecked == true), file);
     }
 
     private async Task PullKhoGui()

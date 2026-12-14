@@ -764,6 +764,11 @@ public sealed class AnAnData
     public List<HlsoRow> HlsoRows()
     {
         var rows = HlsoStaticRows.Select(l => new HlsoRow(l, l, "static", "")).ToList();
+        // 1.425: nhóm người dùng tự thêm (Điều kiện lọc) = 1 dòng tổng như Thành phẩm chính / tạm, đặt sau «Tôm BM»
+        // → Bảng Tổng Hợp HLSO (màn hình + Excel) cộng đủ, khớp Báo Cáo Tổng Tồn. Không tách Size / thị trường
+        // (nhóm tự thêm không có trong 5 cụm Size và danh sách Đặc tính).
+        var at = rows.FindIndex(r => r.Label == "Tôm BM") + 1;
+        rows.InsertRange(at, FilterModules.Where(m => IsCustomGroup(m.Id)).Select(m => new HlsoRow(m.Label, m.Label, "static", m.Id)));
         foreach (var (mod, title) in HlsoGroups)
         {
             rows.Add(new HlsoRow(title, title, "group-title", mod));
