@@ -241,7 +241,7 @@ public sealed class AnAnData
     private Dictionary<string, double>? _tpcTotals;
 
     /// <summary>Gọi sau mọi thay đổi dữ liệu / điều kiện / chuyển dòng / đặc tính.</summary>
-    public void Invalidate() { _filterCols = null; _base.Clear(); _rulesRes = null; _moved = null; _sizeStats = null; _tpcTotals = null; ClearMemo(); }
+    public void Invalidate() { _filterCols = null; _base.Clear(); _rulesRes = null; _moved = null; _sizeStats = null; _tpcTotals = null; _dtLive = null; ClearMemo(); }
 
     /// <summary>1.410: mã đã chuyển nhóm (nhớ bền theo Mã hàng + Đặc tính + Hợp đồng, sheet ChuyenMa) — áp cho mọi lần nạp file.</summary>
     public List<MaChuyen> ChuyenMa = new();
@@ -624,8 +624,13 @@ public sealed class AnAnData
 
     public sealed record DtRow(string Label, int Count, double Weight, bool HasWeight, bool Present);
 
+    /// <summary>Phân loại KHÔNG lấy đặc tính (1.423): Thành Phẩm Chính + Thành Phẩm Tạm — tránh nhiều đặc tính gộp không liên quan.</summary>
+    public static readonly string[] DtExcludeGroups = { "tpc", "tptam" };
+
     /// <summary>
-    /// getDacTinhBreakdown: đặc tính của 5 bảng HLSO / Gia Công / Nhập Khẩu / Nguyên Liệu / Giám Sát + mọi đặc tính đã ghi nhận trước đó.
+    /// getDacTinhBreakdown: đặc tính của 5 bảng HLSO / Gia Công / Nhập Khẩu / Nguyên Liệu / Giám Sát trong FILE HIỆN TẠI.
+    /// 1.423: bỏ dòng thuộc Thành Phẩm Chính / Thành Phẩm Tạm (<see cref="DtExcludeGroups"/>); đặc tính đã ghi nhận / đã gộp
+    /// nhưng không còn trong file thì KHÔNG hiện (vẫn giữ trong sheet DacTinh — dữ liệu gộp không mất, có lại trong file thì hiện lại).
     /// Đặc tính mới gặp được thêm vào danh sách ghi nhận (<paramref name="knownChanged"/> = true → cần lưu sheet DacTinh).
     /// </summary>
     public List<DtRow> DacTinhBreakdown(out bool knownChanged)
@@ -637,6 +642,7 @@ public sealed class AnAnData
         if (Rows.Count > 0 && ci != -1)
         {
             var seen = new HashSet<int>();
+            foreach (var g in DtExcludeGroups) foreach (var i in BaseRows(g)) seen.Add(i);
             foreach (var (mod, _) in HlsoGroups)
                 foreach (var i in BaseRows(mod))
                 {
@@ -654,18 +660,13 @@ public sealed class AnAnData
             if (!DtLabel.ContainsKey(key) || DtLabel[key].Length == 0) { if (!DtLabel.ContainsKey(key)) DtKeys.Add(key); DtLabel[key] = label; knownChanged = true; }
         }
         var result = live.Select(l => new DtRow(l, map[l].C, map[l].W, map[l].H, true)).ToList();
-        var liveKeys = live.Select(LabelKey).ToHashSet();
-        var names = live.ToHashSet(StringComparer.Ordinal);
-        foreach (var key in DtKeys)
-        {
-            if (liveKeys.Contains(key)) continue;
-            var kl = DtLabel[key];
-            var row = new DtRow(kl, 0, 0, false, false);
-            var at = result.FindIndex(r => r.Label == kl);
-            if (at >= 0) result[at] = row; else result.Add(row);
-        }
+        _dtLive = live.Select(LabelKey).ToHashSet();
         return StableSort(result, (a, b) => ViNumericCompare(a.Label, b.Label));
     }
+
+    private HashSet<string>? _dtLive;
+    /// <summary>1.423: đặc tính (khóa) có trong file hiện tại — theo lần gọi <see cref="DacTinhBreakdown"/> gần nhất.</summary>
+    public bool DtInFile(string key) { if (_dtLive is null) DacTinhBreakdown(out _); return _dtLive!.Contains(key); }
 
     /// <summary>Các đặc tính đã gộp vào 1 nhóm (getDacTinhGroupMembers).</summary>
     public List<(string Key, string Label)> GroupMembers(string group) =>
