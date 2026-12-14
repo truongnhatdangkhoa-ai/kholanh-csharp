@@ -79,27 +79,9 @@ public sealed class XlsxOut
                 else { var s = v.ToString() ?? ""; if (s.Length > 0) cell.Value = s; }
             }
         }
-        foreach (var ((r, c), st) in sh.Styles)
-        {
-            var cell = ws.Cell(r + 1, c + 1);
-            var s = cell.Style;
-            if (st.Font is not null) s.Font.FontName = st.Font;
-            s.Font.FontSize = st.Size;
-            s.Font.Bold = st.Bold;
-            if (st.Color is not null) s.Font.FontColor = XLColor.FromHtml("#" + st.Color);
-            if (st.Fill is not null) s.Fill.SetBackgroundColor(XLColor.FromHtml("#" + st.Fill));
-            s.Alignment.Horizontal = st.HAlign switch { "center" => XLAlignmentHorizontalValues.Center, "right" => XLAlignmentHorizontalValues.Right, _ => XLAlignmentHorizontalValues.Left };
-            s.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            if (st.Wrap) s.Alignment.WrapText = true;
-            if (st.Border)
-            {
-                s.Border.LeftBorder = s.Border.RightBorder = s.Border.BottomBorder = XLBorderStyleValues.Thin;
-                s.Border.TopBorder = st.TopMedium ? XLBorderStyleValues.Medium : XLBorderStyleValues.Thin;
-                s.Border.LeftBorderColor = s.Border.RightBorderColor = s.Border.BottomBorderColor = s.Border.TopBorderColor = XLColor.Black;
-            }
-            var val = r < sh.Aoa.Count && c < sh.Aoa[r].Length ? sh.Aoa[r][c] : null;
-            if (st.NumFmt is not null && val is double or int) s.NumberFormat.Format = st.NumFmt;
-        }
+        // 1.428: kiểu ô áp theo KHỐI ô liền nhau cùng kiểu (mỗi cột) thay vì từng ô — ClosedXML đặt kiểu từng ô rất chậm
+        // (file Tổng tồn 24.000 dòng mất ~10 s chỉ riêng bước này, chạy trên luồng giao diện → app «Not responding»).
+        foreach (var (key, r1, r2, c) in StyleRuns(sh)) ApplyStyle(ws.Range(r1 + 1, c + 1, r2 + 1, c + 1).Style, key);
         foreach (var ((r, c), f) in sh.Formulas) ws.Cell(r + 1, c + 1).FormulaA1 = f;
         foreach (var (r1, c1, r2, c2) in sh.Merges) ws.Range(r1 + 1, c1 + 1, r2 + 1, c2 + 1).Merge();
         var widths = sh.Widths ?? AutoWidths(sh.Aoa);
@@ -108,6 +90,50 @@ public sealed class XlsxOut
         if (sh.AutoFilter is var (ar, ac1, ac2) && sh.Aoa.Count > ar)
             ws.Range(ar + 1, ac1 + 1, Math.Max(ar + 1, sh.Aoa.Count), ac2 + 1).SetAutoFilter();
         if (sh.FitToPage) { ws.PageSetup.PageOrientation = XLPageOrientation.Portrait; ws.PageSetup.FitToPages(1, 0); }
+    }
+
+    /// <summary>
+    /// Các khối kiểu: mỗi cột, các dòng liền nhau có cùng kiểu gộp thành 1 khối (ô chữ bỏ định dạng số như khi áp từng ô; ô trống giữ).
+    /// Ô có giá trị nào cũng y như áp từng ô (kiểm ở <c>XlsxOutKieuKhoiTests</c>).
+    /// </summary>
+    public static List<(St Style, int R1, int R2, int C)> StyleRuns(Sheet sh)
+    {
+        var runs = new List<(St, int, int, int)>();
+        foreach (var col in sh.Styles.GroupBy(kv => kv.Key.c))
+        {
+            St? cur = null; int r1 = -1, prev = -2;
+            foreach (var kv in col.OrderBy(kv => kv.Key.r))
+            {
+                var (r, c) = kv.Key;
+                var val = r < sh.Aoa.Count && c < sh.Aoa[r].Length ? sh.Aoa[r][c] : null;
+                // ô chữ không nhận định dạng số (như cũ); ô trống thì nhận — không đổi gì khi xem, khỏi cắt khối ở mỗi ô trống
+                var st = kv.Value.NumFmt is not null && val is not (double or int or null) && !(val is string { Length: 0 }) ? kv.Value with { NumFmt = null } : kv.Value;
+                if (cur is not null && r == prev + 1 && st == cur) { prev = r; continue; }
+                if (cur is not null) runs.Add((cur, r1, prev, c));
+                cur = st; r1 = prev = r;
+            }
+            if (cur is not null) runs.Add((cur, r1, prev, col.Key));
+        }
+        return runs;
+    }
+
+    private static void ApplyStyle(IXLStyle s, St st)
+    {
+        if (st.Font is not null) s.Font.FontName = st.Font;
+        s.Font.FontSize = st.Size;
+        s.Font.Bold = st.Bold;
+        if (st.Color is not null) s.Font.FontColor = XLColor.FromHtml("#" + st.Color);
+        if (st.Fill is not null) s.Fill.SetBackgroundColor(XLColor.FromHtml("#" + st.Fill));
+        s.Alignment.Horizontal = st.HAlign switch { "center" => XLAlignmentHorizontalValues.Center, "right" => XLAlignmentHorizontalValues.Right, _ => XLAlignmentHorizontalValues.Left };
+        s.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        if (st.Wrap) s.Alignment.WrapText = true;
+        if (st.Border)
+        {
+            s.Border.LeftBorder = s.Border.RightBorder = s.Border.BottomBorder = XLBorderStyleValues.Thin;
+            s.Border.TopBorder = st.TopMedium ? XLBorderStyleValues.Medium : XLBorderStyleValues.Thin;
+            s.Border.LeftBorderColor = s.Border.RightBorderColor = s.Border.BottomBorderColor = s.Border.TopBorderColor = XLColor.Black;
+        }
+        if (st.NumFmt is not null) s.NumberFormat.Format = st.NumFmt;
     }
 
     private static string SafeName(string s)
