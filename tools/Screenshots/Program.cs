@@ -4653,8 +4653,10 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
         Check(labs.Contains("Tôm Hàn Quốc"), "Phân Loại: ô chọn bảng có nhóm mới");
         plMod.SelectedIndex = labs.IndexOf("Tôm Hàn Quốc"); W(900);
         Snap(main, "419b-an-an-phan-loai-nhom-moi");
-        {   // 1.425: nhóm tự thêm có dòng riêng ở Bảng Tổng Hợp HLSO (màn hình + Excel) → đối soát HLSO khớp tổng tồn
-            Check(D.HlsoRows().Any(r => r.Label == "Tôm Hàn Quốc" && r.Kind == "static") && KhoLanh.Core.TonKho.AnAnExport.HlsoSummary(D, "12/12/2026").Sheets[0].Aoa.Any(r => r[0] as string == "Tôm Hàn Quốc"), "1.425: Bảng Tổng Hợp HLSO + Excel có dòng nhóm tự thêm");
+        {   // 1.427: nhóm tự thêm = cụm Size riêng ở Bảng Tổng Hợp HLSO
+            var dtc = D.Col("Đặc tính");
+            if (dtc != -1) D.AssignGroup(D.BaseRows(nid).Select(i => D.Cell(i, dtc).Trim()).Where(x => x.Length > 0).Distinct().ToList(), "NHẬT, ASC, HQ, MỸ");   // gộp tạm (không lưu) để cụm có số theo thị trường (màn hình + Excel) → đối soát HLSO khớp tổng tồn
+            Check(D.HlsoRows().Any(r => r.Label == "TÔM HÀN QUỐC" && r.Kind == "group-title") && D.HlsoRows().Any(r => r.Mod == nid && r.Kind == "group-size") && KhoLanh.Core.TonKho.AnAnExport.HlsoSummary(D, "12/12/2026").Sheets[0].Aoa.Any(r => r[0] as string == "TÔM HÀN QUỐC"), "1.427: Bảng Tổng Hợp HLSO + Excel có cụm Size của nhóm tự thêm");
             tcn.SelectedIndex = 1; W(700);
             var sub = main.PageHost.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => t != tcn && t.IsEffectivelyVisible && t.Items.OfType<TabItem>().Any(i => i.Header?.ToString() == "Bảng Tổng Hợp HLSO"));
             if (sub is not null) { sub.SelectedIndex = 1; W(800); Snap(main, "424-hlso-nhom-tu-them"); sub.SelectedIndex = 0; W(300); }
@@ -4784,7 +4786,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dt420")
         Check(!labels.Contains("CU-KHONG-CON") && ad.GroupOf("CU-KHONG-CON") == "EU", "an-an: đặc tính đã gộp không còn trong file → ẩn, vẫn giữ nhóm");
         var dci = ad.Col("Đặc tính");
         var tp = ad.BaseRows("tpc").Concat(ad.BaseRows("tptam")).Select(i => ad.Cell(i, dci).Trim()).Where(x => x.Length > 0).ToHashSet();
-        var tomL = KhoLanh.Core.TonKho.AnAnData.HlsoGroups.SelectMany(g => ad.BaseRows(g.Mod)).Select(i => ad.Cell(i, dci).Trim()).ToHashSet();
+        var tomL = KhoLanh.Core.TonKho.AnAnData.HlsoGroupsAll.SelectMany(g => ad.BaseRows(g.Mod)).Select(i => ad.Cell(i, dci).Trim()).ToHashSet();
         Check(labels.All(tomL.Contains) && !labels.Any(l => tp.Contains(l) && !tomL.Contains(l)), $"an-an: không lấy đặc tính Thành phẩm chính / tạm ({tp.Count} đặc tính TP bị bỏ)");
         Snap(main, "423-an-an-dac-tinh-file-hien-tai");
     }

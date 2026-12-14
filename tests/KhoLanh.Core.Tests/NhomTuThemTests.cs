@@ -66,30 +66,42 @@ public class NhomTuThemTests : IDisposable
     }
 
     [Fact]
-    public void Nhom_moi_co_dong_rieng_o_Bang_Tong_Hop_HLSO_va_doi_soat_khop()
+    public void Nhom_moi_la_cum_Size_rieng_o_Bang_Tong_Hop_HLSO_va_doi_soat_khop()
     {
-        var d = Data();
+        // 1.427: nhóm tự thêm chia theo Size + thị trường (đặc tính đã gộp) như TÔM HLSO
+        var h = H.Append("Đặc tính").ToList();
+        var d = new AnAnData { Headers = h, Rows = Rows().Select((r, k) => r.Append(k == 2 ? "KR-ASC" : "EU-X").ToArray()).ToList() };
+        d.Rows[2][6] = "21/25";
+        d.AssignGroup(new[] { "EU-X" }, "EU"); d.AssignGroup(new[] { "KR-ASC" }, "ASC");
         d.SetRules(new() { new QuyTac { Id = "a", Target = Nm, Conds = { C("Khách hàng", "eq", "HÀN QUỐC") } } });
+        Assert.Equal(AnAnData.HlsoGroups.Select(g => g.Mod).Append(Nm), AnAnData.HlsoGroupsAll.Select(g => g.Mod));
         var rows = d.HlsoRows();
-        var row = Assert.Single(rows, r => r.Label == "Tôm Hàn Quốc");
-        Assert.Equal("static", row.Kind);
-        Assert.Equal(rows.FindIndex(r => r.Label == "Tôm BM") + 1, rows.IndexOf(row));   // ngay sau Tôm BM
-        Assert.Equal(d.WeightByLabel("Tôm Hàn Quốc"), d.HlsoTotal(row));
-        Assert.True(d.HlsoTotal(row) > 0);
-        Assert.Contains(d.HlsoRowsInStock(), r => r.Label == "Tôm Hàn Quốc");
-        // Excel Bảng Tổng Hợp HLSO có dòng nhóm mới
+        Assert.DoesNotContain(rows, r => r.Kind == "static" && r.Label == "Tôm Hàn Quốc");
+        var title = Assert.Single(rows, r => r.Kind == "group-title" && r.Mod == Nm);
+        Assert.Equal("TÔM HÀN QUỐC", title.Label);
+        var size = Assert.Single(rows, r => r.Kind == "group-size" && r.Mod == Nm);
+        Assert.Equal("21/25", size.Label);
+        Assert.Equal(d.WeightByLabel("Tôm Hàn Quốc"), d.HlsoTotal(title));
+        Assert.True(d.HlsoCell(size, "ASC") > 0);
+        Assert.Equal(d.HlsoTotal(size), d.HlsoCell(size, "ASC"));
+        Assert.Contains(d.DacTinhBreakdown(out _), r => r.Label == "KR-ASC");   // đặc tính của nhóm mới có ở Đặc Tính để gộp
+        // Excel Bảng Tổng Hợp HLSO có cụm nhóm mới
         var x = AnAnExport.HlsoSummary(d, "12/12/2026");
-        Assert.Contains(x.Sheets[0].Aoa, r => r[0] as string == "Tôm Hàn Quốc");
+        Assert.Contains(x.Sheets[0].Aoa, r => r[0] as string == "TÔM HÀN QUỐC");
+        Assert.Contains(x.Sheets[0].Aoa, r => r[0] as string == "21/25");
         // File «HLSO tự chọn» có sheet nhóm mới + dòng ở sheet Tổng Tồn
         var ids = AnAnExport.HlsoExportIdsAll;
         Assert.Equal(AnAnExport.HlsoExportIds.Append(Nm), ids);
         var hx = AnAnExport.BaoCaoAll(d, "12/12/2026", ids.ToHashSet())!;
         Assert.Contains(hx.Sheets, s => s.Name == "Tôm Hàn Quốc");
         Assert.Contains(hx.Sheets[0].Aoa, r => r[0] as string == "Tôm Hàn Quốc");
-        // Đối soát: HLSO − Tổng tồn kho chỉ còn phần dòng chưa gộp đặc tính (dữ liệu mẫu không gộp), nhóm mới không làm lệch
-        var ds = BaoCaoTongTon.DoiSoat(d);
-        var dHl = ds.Rows.Single(r => r.Key == "dhlso").Value!.Value;
-        Assert.Equal(0, dHl + d.HlsoGap()!.Value.Weight, 6);
+        // Đối soát: mọi đặc tính đã gộp → HLSO = Tổng tồn kho
+        Assert.Empty(d.HlsoGap()!.Value.Rows);
+        var dHl = BaoCaoTongTon.DoiSoat(d).Rows.Single(r => r.Key == "dhlso").Value!.Value;
+        Assert.Equal(0, dHl, 6);
+        // Đặc tính nhóm mới chưa gộp → báo ở «dòng chưa gộp đặc tính» (đúng nhóm)
+        d.Ungroup(AnAnData.LabelKey("KR-ASC"));
+        Assert.Contains(d.HlsoGap()!.Value.Rows, g => g.DacTinh == "KR-ASC" && g.Module == "TÔM HÀN QUỐC");
     }
 
     [Fact]
