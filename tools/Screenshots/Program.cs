@@ -1190,6 +1190,27 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "perf2")
             Thread.Sleep(20);
         }
         Console.WriteLine($"[KHOIDONG] {bootSec} s đầu: {stalls} lần đứng > 150 ms, tổng {total:0} ms, dài nhất {worst:0} ms · đã nạp sẵn: {string.Join(",", boot.Preloaded)}");
+        // 1.428: Trợ lý quét nhanh chạy NỀN trong lúc người dùng chuyển trang (cham.log máy thật: đứng 5–9 s ~100 s sau khi mở, cùng lúc Trợ lý quét)
+        if (Environment.GetEnvironmentVariable("TROLY_NEN") is "1" or "0")
+        {
+            var scanT = Environment.GetEnvironmentVariable("TROLY_NEN") == "0" ? Task.FromResult(new KhoLanh.Core.TroLy.TroLyService.ScanResult()) : Task.Run(() => { using (KhoLanh.Core.Services.LowPriority.Scope()) return s.TroLy.Scan(false); });
+            var tn = System.Diagnostics.Stopwatch.StartNew(); var keysN = new[] { "m7", "lx", "m1", "m2", "m7", "m3sk", "lx" }; var ki = 0; double worstN = 0;
+            while (!scanT.IsCompleted || tn.Elapsed.TotalSeconds < 12)
+            {
+                var a = tn.Elapsed.TotalMilliseconds;
+                if (ki < keysN.Length * 4 && tn.ElapsedMilliseconds > ki * 400) { try { boot.Navigate(keysN[ki % keysN.Length]); } catch (Exception ex) { Console.WriteLine("[TROLY_NEN] " + ex.Message); } ki++; }
+                Dispatcher.UIThread.RunJobs(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); Dispatcher.UIThread.RunJobs();
+                var d = tn.Elapsed.TotalMilliseconds - a; worstN = Math.Max(worstN, d);
+                if (d > 300) Console.WriteLine($"[TROLY_NEN] t={a / 1000,6:0.0}s  đứng {d,6:0} ms (trang {keysN[(ki + keysN.Length - 1) % keysN.Length]})");
+                Thread.Sleep(15);
+            }
+            {   // 1.428: StallWatch mô tả chỗ vừa bấm (thao tác cuối ghi kèm «Giao diện đứng»)
+                var btn = boot.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.Content is string { Length: > 0 });
+                var tb = boot.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(x => x.IsEffectivelyVisible && x.FindAncestorOfType<Button>() is not null);
+                Console.WriteLine($"[TROLY_NEN] mô tả: «{KhoLanh.App.StallWatch.Describe(btn)}» · «{KhoLanh.App.StallWatch.Describe(tb)}» · «{KhoLanh.App.StallWatch.Describe(boot)}»");
+            }
+            Console.WriteLine($"[TROLY_NEN] quét {(scanT.IsCompletedSuccessfully ? scanT.Result.Ms + " ms: " + string.Join(" | ", scanT.Result.Steps.Where(x => x.Ms > 30).Select(x => $"{x.Name} {x.Ms} ms")) : "lỗi " + scanT.Exception?.InnerException?.Message)} · đứng dài nhất {worstN:0} ms");
+        }
         {
             var gb0 = GC.GetTotalAllocatedBytes(true); var gp0 = GC.GetTotalPauseDuration().TotalMilliseconds; var sws = System.Diagnostics.Stopwatch.StartNew();
             try { var sr = s.TroLy.Scan(false); Console.WriteLine("[KHOIDONG] bước: " + string.Join(" | ", sr.Steps.Where(x => x.Ms > 30).Select(x => $"{x.Name} {x.Ms} ms"))); } catch (Exception ex) { Console.WriteLine("[KHOIDONG] Scan lỗi: " + ex.Message); }

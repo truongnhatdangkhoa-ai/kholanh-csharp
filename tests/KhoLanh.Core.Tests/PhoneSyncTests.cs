@@ -233,10 +233,35 @@ public class PhoneSyncTests : IDisposable
         // nút bấm: ghi đủ, không bỏ qua
         var w2 = ps.TableWrites; var r3 = await ps.PushAsync(all);
         Assert.Equal(0, r3.Skipped); Assert.True(ps.TableWrites - w2 >= 8);
-        // quá FullEvery → định kỳ cũng ghi đủ
+        // quá FullEvery → định kỳ ghi lại bảng không đổi, nhưng 1.428: mỗi lượt chỉ 1 bảng (rải ra, không dồn cả 9 bảng vào 1 lượt)
         ps.FullEvery = TimeSpan.Zero; var w3 = ps.TableWrites;
         var r4 = await ps.PushAsync(all, default, skipUnchanged: true);
-        Assert.Equal(0, r4.Skipped); Assert.True(ps.TableWrites - w3 >= 8);
+        Assert.Empty(r4.Errors); Assert.Equal(1, ps.TableWrites - w3);
+    }
+
+    [Fact]
+    public async Task Qua_dem_luot_dau_buoi_sang_khong_ghi_lai_ca_9_bang_428()
+    {
+        // 1.428 (cham.log máy người dùng 13–14/12/2026): chữ ký nhớ qua lần mở app (1.415) nhưng qua đêm đã quá FullEvery 6 giờ
+        // → lượt đẩy đầu buổi sáng vẫn ghi lại đủ bảng («bỏ qua 0 bảng không đổi», 85–100 s). Nay mỗi lượt chỉ ghi lại 1 bảng quá hạn.
+        var all = new[] { "M01", "M01VT", "M01VTB", "M02", "M03", "M08", "LX", "C3D" };
+        var t = new DateTime(2026, 12, 13, 18, 0, 0, DateTimeKind.Utc);
+        var ps = Svc(); ps.Now = () => t;
+        var r0 = await ps.PushAsync(all, default, skipUnchanged: true);
+        Assert.Empty(r0.Errors); var nTab = ps.TableWrites; Assert.True(nTab >= 8);
+        // sáng hôm sau mở lại app (dịch vụ mới, cài đặt máy giữ chữ ký) — dữ liệu không đổi
+        var t2 = t.AddHours(14);
+        var ps2 = new PhoneSyncService(_s, new KhoLanh.Core.Services.PhoneWebApp(_s.Settings, _fake)) { Now = () => t2 };
+        var r1 = await ps2.PushAsync(all, default, skipUnchanged: true);
+        Assert.Empty(r1.Errors);
+        Assert.True(ps2.TableWrites <= 1, $"lượt đầu buổi sáng ghi {ps2.TableWrites} bảng");
+        // các lượt 5 phút sau lần lượt ghi lại từng bảng quá hạn → sau đủ số lượt, mọi bảng đều đã được ghi lại (vẫn giữ việc phòng Sheet bị sửa tay)
+        for (var i = 0; i < nTab + 2; i++) { t2 = t2.AddMinutes(5); await ps2.PushAsync(all, default, skipUnchanged: true); }
+        var w = ps2.TableWrites; Assert.True(w >= nTab - 1, $"chỉ ghi lại {w}/{nTab} bảng");
+        t2 = t2.AddMinutes(5); await ps2.PushAsync(all, default, skipUnchanged: true);
+        Assert.Equal(w, ps2.TableWrites);   // đã ghi lại hết → lượt sau không ghi gì
+        // nút bấm (không bỏ qua) vẫn ghi đủ ngay
+        var r3 = await ps2.PushAsync(all); Assert.Equal(0, r3.Skipped); Assert.True(ps2.TableWrites - w >= 8);
     }
 
     [Fact]

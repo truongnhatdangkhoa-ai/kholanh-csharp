@@ -110,6 +110,7 @@ public sealed partial class TroLyService
         void StepRun(string name, Action fn)
         {
             var t = Stopwatch.StartNew(); var err = "";
+            Perf.Step(name);   // 1.428: giao diện đứng lúc đang quét → cham.log ghi bước nào
             try { fn(); }
             catch (Exception e)
             {
@@ -143,6 +144,7 @@ public sealed partial class TroLyService
         StepRun("Sau cập nhật", () => f.AddRange(CheckSauCapNhatMay(deep)));       // 1.186
         StepRun("Hiệu năng", () => f.AddRange(CheckPerf(now)));   // 1.101: CPU / RAM cao kéo dài, ổ sắp đầy, chậm dần sau cập nhật
 
+        Perf.Step("lưu kết quả");
         var st = LoadState();
         var fin = Sort(f);
         TroLyFix.Assign(fin);   // 1.102: nút "Sửa nhanh" cho lỗi đã biết
@@ -153,6 +155,7 @@ public sealed partial class TroLyService
         res.Findings = fin; res.Changes = ch; res.Ms = sw.ElapsedMilliseconds;
         Count(res);
         Last = res;
+        Perf.Step("lịch sử + tình trạng máy");
         AfterScan(res);   // giai đoạn 5: lịch sử quét (hieu-nang.db) + ảnh chụp tình trạng máy (database dùng chung) — TroLyService.May.cs
         Scanned?.Invoke(res);
         return res;
