@@ -625,7 +625,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private List<BaoCaoTongTon.Dong> _bcRows = new();
     private HashSet<string> _bdLech = new();
     private List<string> _bdKeys = new();
-    private BaoCaoTongTon.DsKq? _bdKq;   // 1.430: chi tiết từng dòng gây lệch (cửa sổ Chi tiết chênh lệch)
+    private BaoCaoTongTon.DsKq? _bdKq;   // 1.434: chi tiết từng dòng gây lệch (cửa sổ Chi tiết chênh lệch)
     private static readonly IBrush MissBg = AppTheme.Brush("#FFF2D6"), BadBg = AppTheme.Brush("#FDE8E6"), KhoGuiBg = AppTheme.Brush("#EEEBFC");
 
     private Control BuildBc()
@@ -650,7 +650,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         {
             SpareRows = 0, Filterable = false, ShowTotals = false,
             CellBackground = (r, _) => r < _bdKeys.Count && _bdLech.Contains(_bdKeys[r]) ? (_bdKeys[r] == "diff" ? BadBg : MissBg) : null,
-            // 1.430: dòng nguyên nhân (dòng con) chữ xanh = bấm đúp được
+            // 1.434: dòng nguyên nhân (dòng con) chữ xanh = bấm đúp được
             CellForeground = (r, c) => c == 0 && _bdKq is { } q && r < q.Rows.Count && q.Rows[r].Con ? AppTheme.Brush("#1F6FD6") : null,
             CellTip = (r, _) => _bdKq is { } q && r < q.Rows.Count && (q.Rows[r].Con || q.Rows[r].Key is "diff" or "dhlso") ? "Bấm đúp để xem từng dòng gây lệch" : null,
         };
@@ -674,7 +674,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         goNgss.Click += (_, _) => GoNgss(false); left.Children.Add(goNgss);
         var right = new StackPanel { Width = 600, Spacing = 4 };
         right.Children.Add(Label("Đối Soát: 8 Module vs Load Data", true, 13.5)); right.Children.Add(_bcAlert);
-        // 1.430: truy nguồn chênh lệch — bấm đúp dòng Chênh lệch / nguyên nhân mở cửa sổ chi tiết; xuất Excel chi tiết
+        // 1.434: truy nguồn chênh lệch — bấm đúp dòng Chênh lệch / nguyên nhân mở cửa sổ chi tiết; xuất Excel chi tiết
         var dsBar = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
         var see = new Button { Content = "🔍 Xem chi tiết dòng chọn", Classes = { "ghost" }, Padding = new Thickness(6, 2), FontSize = 12.5 };
         see.Click += async (_, _) => await BdDetail(); dsBar.Children.Add(see);
@@ -793,7 +793,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _bhg.Refresh();
     }
 
-    /// <summary>1.430: cửa sổ Chi tiết chênh lệch của dòng đang chọn (dòng Chênh lệch = mọi nguyên nhân, dòng con = 1 nguyên nhân).</summary>
+    /// <summary>1.434: cửa sổ Chi tiết chênh lệch của dòng đang chọn (dòng Chênh lệch = mọi nguyên nhân, dòng con = 1 nguyên nhân).</summary>
     private async Task BdDetail()
     {
         if (_bdKq is not { } q || !D.HasData) return;

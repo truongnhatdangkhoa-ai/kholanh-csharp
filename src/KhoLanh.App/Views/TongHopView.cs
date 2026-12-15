@@ -289,9 +289,18 @@ public sealed class TongHopView : UserControl, IPage, IReloadOnShow
         var def = TongHopService.Segs[_seg - 1];
         var list = Svc.SegmentData[_seg];
         int add = 0, upd = 0, wrong = 0;
+        // 1.430: cột mã = cột có nhiều ô đúng độ dài mã nhất (trước đây luôn lấy cột A — file có cột STT đầu thì sai hết);
+        // tên = các ô chữ còn lại của dòng (bỏ cột STT / số)
+        var width = rows.Count == 0 ? 0 : rows.Max(r => r.Count);
+        var maCol = Enumerable.Range(0, width).OrderByDescending(c => rows.Count(r => (r.ElementAtOrDefault(c)?.Trim().Length ?? 0) == def.Length)).ThenBy(c => c).FirstOrDefault();
+        static bool LaSo(string x) => double.TryParse(x, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _);
+        var dau = true;
         foreach (var r in rows)
         {
-            var code = r.ElementAtOrDefault(0)?.Trim() ?? ""; var name = string.Join(" ", r.Skip(1).Where(x => x.Trim().Length > 0)).Trim();
+            var code = r.ElementAtOrDefault(maCol)?.Trim() ?? "";
+            var name = string.Join(" ", r.Where((x, i) => i != maCol && x.Trim().Length > 0 && !LaSo(x.Trim()))).Trim();
+            var laTieuDe = dau && code.Length > 0 && code.Length != def.Length; if (code.Length > 0) dau = false;
+            if (laTieuDe) continue;   // dòng tiêu đề («Mã», «Tên»…) không tính là mã sai
             if (code.Length == 0) continue;
             if (code.Length != def.Length) { wrong++; continue; }
             var e = Svc.Find(_seg, code);
@@ -299,7 +308,7 @@ public sealed class TongHopView : UserControl, IPage, IReloadOnShow
             else if (name.Length > 0 && e.Name != name) { e.Name = name; upd++; }
         }
         Reload(); MarkDirty();
-        await Ui.Message(this, $"Đã thêm {add} mã mới, cập nhật tên {upd} mã." + (wrong > 0 ? $" Bỏ qua {wrong} dòng sai độ dài ({def.Length} ký tự)." : "") + " Ctrl+Z trong lưới không hoàn tác được thao tác này — kiểm tra trước khi tiếp tục.");
+        await Ui.Message(this, $"Lấy mã ở cột {KhoLanh.Core.Grid.GridModel.ColumnName(maCol)}. Đã thêm {add} mã mới, cập nhật tên {upd} mã." + (wrong > 0 ? $" Bỏ qua {wrong} dòng sai độ dài ({def.Length} ký tự)." : "") + " Ctrl+Z trong lưới không hoàn tác được thao tác này — kiểm tra trước khi tiếp tục.");
     }
 
     private async Task ExportSegment()
@@ -380,11 +389,26 @@ public sealed class TongHopView : UserControl, IPage, IReloadOnShow
 
     private async Task ImportTab2()
     {
-        var path = await Ui.OpenFile(this, "Chọn file Excel", "xlsx", "Excel");
+        var path = await Ui.OpenFile(this, "Chọn file Excel", "xlsx;xlsm", "Excel");
         if (path is null) return;
         TongHopService.Table? t = null;
         if (!await Ui.RunAsync(this, () => Task.Run(() => t = TongHopService.ReadTable(path)))) return;
-        if (t!.Rows.Count == 0) { await Ui.Message(this, "File không có dòng dữ liệu nào (dòng đầu là tiêu đề)."); return; }
+        if (t!.Rows.Count == 0) { await Ui.Message(this, "File không có dòng dữ liệu nào dưới dòng tiêu đề."); return; }
+        // 1.430: không thấy cột Mã hàng theo tên → chọn (trước đây lấy cột đầu tiên); có cột ngày nhưng không chắc cột nào → chọn
+        if (t.CodeCol.Length == 0)
+        {
+            var pick = await Ui.Choose(this, $"Không thấy cột «Mã hàng» trong file (dòng tiêu đề: dòng {t.HeaderRow}). Chọn cột chứa mã hàng:", "Nạp file Excel", t.Headers, 0, null, "", "Dùng cột này");
+            if (pick is not { } pk) return;
+            t.CodeCol = t.Headers[pk.Index];
+        }
+        var cotNgay = TongHopService.CotNgay(t).Where(h => h != t.CodeCol).ToList();
+        if (t.DateCol.Length == 0 && cotNgay.Count > 0)
+        {
+            var opts = cotNgay.Prepend("(Không gộp theo ngày)").ToList();
+            var pick = await Ui.Choose(this, "File có nhiều cột ngày, app không chắc cột nào là ngày để gộp Bảng 2. Chọn cột ngày:", "Nạp file Excel", opts, 1, null, "", "Dùng cột này");
+            if (pick is not { } pd) return;
+            t.DateCol = pd.Index == 0 ? "" : cotNgay[pd.Index - 1];
+        }
         if (Svc.Tab2.Rows.Count > 0 && !await Ui.Confirm(this, $"Thay Bảng 1 hiện có ({Svc.Tab2.Rows.Count:#,0} dòng) bằng {t.Rows.Count:#,0} dòng từ file {Path.GetFileName(path)}?", "Nạp file Excel", "Thay")) return;
         Svc.Tab2 = t;
         ShowTab2(); MarkDirty();

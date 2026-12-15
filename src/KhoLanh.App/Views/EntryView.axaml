@@ -64,7 +64,6 @@
             <Button x:Name="OpenButton" Content="Mở trang" Classes="primary" Click="OnOpenPage"/>
             <Button x:Name="RenameButton" Content="Đổi tên" Click="OnRename"/>
             <Button x:Name="RestoreButton" Content="Khôi phục" Click="OnRestore" IsVisible="False"/>
-            <Button x:Name="DoneButton" Content="✓ Đã nhập" Click="OnDone" ToolTip.Tip="Đánh dấu các trang đã tích (chưa tích thì trang đang chọn) là ĐÃ NHẬP XONG — bấm lại để bỏ đánh dấu"/>
             <Button x:Name="MergeButton" Content="Gộp trang" Click="OnMerge" ToolTip.Tip="Tích 2 trang trở lên → gộp thành 1 trang mới (trang cũ giữ nguyên)"/>
             <Button x:Name="SplitButton" Content="Tách trang" Click="OnSplit" ToolTip.Tip="Chọn 1 trang đã gộp → tách lại thành các trang theo trang gốc (dòng thêm sau khi gộp đi theo dòng phía trên)"/>
             <Button x:Name="ExportPagesButton" Content="Xuất Excel" Click="OnExportPages" ToolTip.Tip="Xuất các trang đã tích (chưa tích thì trang đang chọn) — mỗi trang 1 sheet"/>

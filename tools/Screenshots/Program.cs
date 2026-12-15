@@ -1859,6 +1859,28 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "hieuung")
     if ((pg2?.Opacity ?? 0) < 0.999) ok = false;
     Console.WriteLine(ok ? "[hieuung] ĐẠT" : "[hieuung] HỎNG"); Environment.Exit(ok ? 0 : 1);
 }
+// 1.430: SHOTS_ONLY=nap430 — hộp «Cột đã nhận» khi thêm file Excel vào trang Kiểm kê (cột khác tên được nhận theo tên đồng nghĩa) +
+// hộp «Cột chưa nhận được» của Chấm công. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nap430")
+{
+    var ok = true;
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var cols = new[] { "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Ghi chú", "Lô", "Đặc tính" }.Select((h, i) => new KhoLanh.Core.Grid.GridColumn("c" + i, h)).ToList();
+    var defs = KhoLanh.Core.Entry.EntryService.CotNapCua(cols);
+    var heads = new List<string> { "STT", "VT", "Mã HH", "Tên hàng", "SL tồn", "Số lô", "Ghi chú KK" };
+    var rows = new List<string[]> { new[] { "1", "TG2.E.04.2.4", "VRHL13CTRXAI0RMF0080D", "Tôm HLSO", "48", "5RO-010192", "" } };
+    var auto = KhoLanh.Core.Entry.EntryService.KhopCot(heads, defs, null);
+    Console.WriteLine("[nap430] tự nhận: " + string.Join(", ", defs.Select((d, i) => $"{d.Label}={(auto[i] < 0 ? "-" : heads[auto[i]])}")));
+    if (auto[0] != 1 || auto[1] != 2 || auto[4] != 4 || auto[6] != 5) ok = false;
+    _ = KhoLanh.App.Controls.EntryNapCot.Ask(main, defs, heads, rows, auto); P(40);
+    var w1 = main.OwnedWindows.LastOrDefault();
+    if (w1 is null) { Console.WriteLine("[nap430] LỖI: không mở được hộp Cột đã nhận"); ok = false; } else { Snap(w1, "430a-cot-da-nhan-kiem-ke"); w1.Close(); P(10); }
+    _ = KhoLanh.App.Controls.CotNapBox.Ask(main, "Nhận cột cho file chấm công", KhoLanh.Core.ChamCong.ChamCongService.Db,
+        new[] { "Mã NV", "Tên nhân viên", "Ngày", "In", "Out" }, KhoLanh.Core.ChamCong.ChamCongService.CotBatBuoc); P(40);
+    var w2 = main.OwnedWindows.LastOrDefault();
+    if (w2 is null) { Console.WriteLine("[nap430] LỖI: không mở được hộp chọn cột Chấm công"); ok = false; } else { Snap(w2, "430b-cham-cong-chon-cot"); w2.Close(); P(10); }
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (nap430) — ĐẠT: " : "Xong (nap430) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xe411")
 {
     var ok = true;
@@ -2490,15 +2512,6 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v260")
     var btns = ev.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.Name).ToList();
     Console.WriteLine($"[v260] nút Danh sách trang: {string.Join(", ", btns.Where(n => n is not null))}");
     if (!btns.Contains("MergeButton") || !btns.Contains("ExportPagesButton") || !btns.Contains("LuuTruButton")) ok = false;
-    // 1.250: tích xanh «Đã nhập» — tích 1 trang, bấm nút, dòng hiện nhãn
-    var lst = ev.GetVisualDescendants().OfType<ListBox>().First(l => l.Name == "PageList");
-    var pg1 = lst.ItemsSource!.Cast<KhoLanh.App.Views.EntryView.Item>().First();
-    pg1.Checked = true; P(3);
-    ev.GetVisualDescendants().OfType<Button>().First(b => b.Name == "DoneButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(30);
-    var after = lst.ItemsSource!.Cast<KhoLanh.App.Views.EntryView.Item>().First(i => i.Page.Id == pg1.Page.Id);
-    var pills = lst.GetVisualDescendants().OfType<TextBlock>().Count(t => t.Text == "✓ Đã nhập" && t.IsEffectivelyVisible);
-    Console.WriteLine($"[v260] đã nhập: {after.Done} · nhãn hiện {pills}");
-    if (!after.Done || pills != 1) ok = false;
     Snap(main, "v260-danh-sach-trang");
     {   // 1.256: mở module = bảng trống như Excel (không tự mở trang cũ); gõ vào mới tạo trang
         var bfD = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
@@ -4747,11 +4760,11 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (dkpl406): " + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.430: truy nguồn chênh lệch bảng Đối soát (Tồn kho An An › Báo Cáo, Tồn kho gửi › Đối Soát) + cửa sổ Chi tiết chênh lệch: SHOTS_ONLY=doisoat430 (tự kiểm, thoát mã 1)
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "doisoat430")
+// 1.434: truy nguồn chênh lệch bảng Đối soát (Tồn kho An An › Báo Cáo, Tồn kho gửi › Đối Soát) + cửa sổ Chi tiết chênh lệch: SHOTS_ONLY=doisoat434 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "doisoat434")
 {
     void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
-    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[DOISOAT430] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[DOISOAT434] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
     const System.Reflection.BindingFlags NP = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
     void Tab(string header)
     {
@@ -4814,7 +4827,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "doisoat430")
             var sum = kq.Truy.Of(p).Sum(n => n.Kg);
             Check(Math.Abs(sum - v) < 0.01, $"an-an: tổng các nguyên nhân «{p}» = chênh lệch ({sum:0.##} = {v:0.##})");
         }
-        Snap(main, "430a-an-an-doi-soat-nguyen-nhan");
+        Snap(main, "434a-an-an-doi-soat-nguyen-nhan");
         var g = (KhoLanh.App.Controls.SheetGrid)av.GetType().GetField("_bdg", NP)!.GetValue(av)!;
         var r0 = kq.Rows.FindIndex(r => r.Key == "dhlso" && !r.Con);
         g.Select(r0, 0); W(150);
@@ -4824,9 +4837,9 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "doisoat430")
         {
             var sg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
             Check(sg.Model.RowCount == kq.Truy.RowsOf("dhlso").Count(), $"an-an: cửa sổ hiện đủ dòng ({sg.Model.RowCount})");
-            Snap(dlg, "430b-an-an-chi-tiet-chenh-lech");
+            Snap(dlg, "434b-an-an-chi-tiet-chenh-lech");
             var cb = dlg.GetVisualDescendants().OfType<ComboBox>().First(); cb.SelectedIndex = 1; W(400);
-            Snap(dlg, "430c-an-an-chi-tiet-gop-theo-ten-hang");
+            Snap(dlg, "434c-an-an-chi-tiet-gop-theo-ten-hang");
             dlg.Close(); W(300);
         }
     }
@@ -4856,15 +4869,15 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "doisoat430")
     var keys = (List<string>)gv.GetType().GetField("_dsKeys", NP)!.GetValue(gv)!;
     Check(truy.Get("!dup")?.Count == 1, "kho-gui: lô Ecuador gia công nằm ở dòng «đếm trùng»");
     Check(!keys.Contains("c") || gv.GetType().GetField("_dsLech", NP)!.GetValue(gv) is System.Collections.IDictionary dl && !dl.Contains("c"), "kho-gui: không còn báo sai «chưa giải thích»");
-    Snap(main, "430d-kho-gui-doi-soat");
+    Snap(main, "434d-kho-gui-doi-soat");
     {
         var g = (KhoLanh.App.Controls.SheetGrid)gv.GetType().GetField("_dsg", NP)!.GetValue(gv)!;
         g.Select(keys.IndexOf("m"), 0); W(150);
         var dlg = OpenDlg(gv, "DsDetail");
         Check(dlg is not null, "kho-gui: dòng Tổng các nhóm mở cửa sổ Chi tiết chênh lệch");
-        if (dlg is not null) { Snap(dlg, "430e-kho-gui-chi-tiet-chenh-lech"); dlg.Close(); W(300); }
+        if (dlg is not null) { Snap(dlg, "434e-kho-gui-chi-tiet-chenh-lech"); dlg.Close(); W(300); }
     }
-    s.Lan.Dispose(); Console.WriteLine("Xong (doisoat430): " + outDir); if (!ok) Environment.Exit(1); return;
+    s.Lan.Dispose(); Console.WriteLine("Xong (doisoat434): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.421: ô tích chọn dòng ở Gộp đặc tính (Tồn kho An An › Đặc Tính, Tồn kho gửi › Gộp đặc tính): SHOTS_ONLY=dt420 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dt420")

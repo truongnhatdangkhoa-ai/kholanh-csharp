@@ -535,52 +535,6 @@ public sealed partial class EntryService
 
     // ------------------------------------------------------------------ Excel
 
-    /// <summary>Đọc một trang tính Excel: dòng đầu (có chữ) làm tiêu đề cột.</summary>
-    public static (List<GridColumn> cols, List<string[]> rows, List<string> sheets) ReadExcel(string path, string? sheetName = null, bool firstRowHeader = true)
-    {
-        try
-        {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var wb = new XLWorkbook(fs);
-            var names = wb.Worksheets.Select(w => w.Name).ToList();
-            var ws = sheetName is not null && wb.Worksheets.TryGetWorksheet(sheetName, out var w0) ? w0 : wb.Worksheets.First();
-            var used = ws.RangeUsed();
-            if (used is null) return (new(), new(), names);
-            int r1 = used.FirstRow().RowNumber(), r2 = used.LastRow().RowNumber(), c1 = 1, c2 = used.LastColumn().ColumnNumber();
-            string Cell(int r, int c)
-            {
-                var cell = ws.Cell(r, c);
-                if (cell.IsEmpty()) return "";
-                if (cell.DataType == XLDataType.DateTime) return cell.GetDateTime().ToString(cell.GetDateTime().TimeOfDay == TimeSpan.Zero ? "dd/MM/yyyy" : "dd/MM/yyyy HH:mm");
-                if (cell.DataType == XLDataType.Number) return cell.GetDouble().ToString("0.############", CultureInfo.InvariantCulture);
-                return cell.GetFormattedString();
-            }
-            var cols = new List<GridColumn>();
-            for (var c = c1; c <= c2; c++)
-            {
-                var h = firstRowHeader ? Cell(r1, c).Trim() : "";
-                cols.Add(new GridColumn("c" + (c - c1), h.Length > 0 ? h : GridModel.ColumnName(c - 1), 110));
-            }
-            var rows = new List<string[]>();
-            for (var r = firstRowHeader ? r1 + 1 : r1; r <= r2; r++)
-                rows.Add(Enumerable.Range(c1, c2 - c1 + 1).Select(c => Cell(r, c)).ToArray());
-            // đoán kiểu cột số / độ rộng
-            for (var i = 0; i < cols.Count; i++)
-            {
-                var vals = rows.Select(x => x[i]).Where(v => v.Length > 0).Take(200).ToList();
-                if (vals.Count > 0 && vals.All(v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) && !vals.Any(v => v.Length > 1 && v[0] == '0' && char.IsDigit(v[1])))
-                    cols[i].Type = "number";
-                var len = Math.Max(cols[i].Header.Length, vals.Count == 0 ? 6 : vals.Max(v => v.Length));
-                cols[i].Width = Math.Clamp(len * 8 + 20, 60, 320);
-            }
-            return (cols, rows, names);
-        }
-        catch (Exception e) when (e is not BusinessException)
-        {
-            throw new BusinessException("Không đọc được file Excel: " + e.Message);
-        }
-    }
-
     /// <summary>Xuất Excel (dòng dài hơn số cột 1 phần tử → phần tử cuối là màu ô, tô nền ô tương ứng).</summary>
     public void ExportExcel(string path, string title, IReadOnlyList<GridColumn> columns, IReadOnlyList<IReadOnlyList<string>> rows)
     {

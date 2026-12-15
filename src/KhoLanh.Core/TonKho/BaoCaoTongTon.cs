@@ -47,14 +47,14 @@ public static class BaoCaoTongTon
     public sealed class DsKq
     {
         public List<DsDong> Rows = new(); public List<CanhBao> CanhBao = new(); public bool Lech => CanhBao.Count > 0;
-        /// <summary>1.430: chi tiết từng dòng gây lệch (cửa sổ chi tiết + Xuất chi tiết chênh lệch).</summary>
+        /// <summary>1.434: chi tiết từng dòng gây lệch (cửa sổ chi tiết + Xuất chi tiết chênh lệch).</summary>
         public TruyNguonLech.KetQua Truy = new();
     }
 
     /// <summary>
     /// Bảng "Đối Soát: 8 Module vs Load Data". Khác app cũ: tổng 8 module KHÔNG gồm dòng nhập tay Bột + Sốt + Bếp (số đó không có trong
     /// Load Data — trước đây nhập số là "lệch" ngay); so với Bảng Tổng Hợp HLSO thì dùng tổng tồn kho (có Bột + Sốt + Bếp, HLSO cũng có dòng này).
-    /// 1.430: dưới mỗi chênh lệch có dòng con theo nguyên nhân (số dòng + kg, <see cref="TruyNguonLech"/>); cảnh báo cả khi dư và thiếu bù nhau ra 0.
+    /// 1.434: dưới mỗi chênh lệch có dòng con theo nguyên nhân (số dòng + kg, <see cref="TruyNguonLech"/>); cảnh báo cả khi dư và thiếu bù nhau ra 0.
     /// </summary>
     public static DsKq DoiSoat(AnAnData d)
     {
@@ -107,7 +107,7 @@ public static class BaoCaoTongTon
     }
 
     /// <summary>
-    /// 1.430: phần Bảng Tổng Hợp không giải thích được = tổng các nhóm − (không đặc tính) − (chưa gộp) − Bảng Tổng Hợp. Trước đây trừ thêm phần đếm trùng,
+    /// 1.434: phần Bảng Tổng Hợp không giải thích được = tổng các nhóm − (không đặc tính) − (chưa gộp) − Bảng Tổng Hợp. Trước đây trừ thêm phần đếm trùng,
     /// nhưng Bảng Tổng Hợp cộng dòng đếm trùng ở MỖI nhóm của nó (như tổng các nhóm) → có dòng trùng là báo «chưa giải thích» sai đúng bằng phần trùng.
     /// </summary>
     public static double GuiUnexplained(GuiData.DoiSoat ds, double pivotTotal) => ds.ModuleTotal - ds.NoDtSum - ds.UngroupedSum - pivotTotal;
