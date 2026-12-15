@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using KhoLanh.Core.Services;
+using KhoLanh.Core.TonKho;
 
 namespace KhoLanh.Core.DoiChieu;
 
@@ -35,6 +36,8 @@ public static class XuatKiem
         public List<Group> Groups = new();
         public List<string> Warn = new();
         public double TotSl, TotNet;
+        /// <summary>1.430: lỗi thiếu cột → tiêu đề đọc được (để màn hình mời chọn cột).</summary>
+        public List<string> Headers = new();
     }
     public sealed record TenChange(string Key, string Ngay, string Ma, string Cu, string Moi, string Src);
     public sealed record TenPlan(List<TenChange> List, int Same, int NoName);
@@ -49,41 +52,64 @@ public static class XuatKiem
     private static double R6(double x) => Math.Round(x * 1e6) / 1e6;
     private static bool IsXuatKiem(string loai) => Strip(loai).StartsWith("xuat kiem", StringComparison.Ordinal);
 
-    private static readonly (string Key, string[] Names)[] Want =
+    /// <summary>1.430: tên lưu «tên gọi khác» của cột file gốc (sheet NapAlias, mọi máy dùng chung).</summary>
+    public const string Db = "xuat-kiem";
+
+    /// <summary>
+    /// 1.430: cột file gốc theo TÊN chuẩn + tên đồng nghĩa (trước đây phải ĐÚNG «Mã hàng» / «Ngày chứng từ» / «Số lượng tồn» / «Loại chứng từ»…,
+    /// phần mềm kho đổi tên cột là báo «Không tìm thấy dòng tiêu đề»). Tên gọi khác người dùng chọn ở hộp «Cột chưa nhận được» được nhớ (<see cref="Db"/>).
+    /// </summary>
+    public static readonly (string Key, MauFile.Cot Cot)[] Want =
     {
-        ("ngay", new[] { "ngay chung tu" }), ("ma", new[] { "ma hang" }), ("ten", new[] { "ten hang" }), ("tlg", new[] { "tlg net" }), ("sl", new[] { "so luong ton", "so luong" }),
-        ("net", new[] { "net" }), ("loai", new[] { "loai chung tu" }), ("size", new[] { "qui cach dong", "quy cach dong", "size" }), ("hd", new[] { "hop dong", "so hop dong" }), ("dt", new[] { "dac tinh" }),
+        ("ngay", new("Ngày chứng từ", "Ngày CT", "Ngày", "Ngày xuất")), ("ma", new("Mã hàng", "Mã HH", "Mã SP", "Mã sản phẩm", "Item code")),
+        ("ten", new("Tên hàng", "Tên sản phẩm", "Tên SP", "Tên hàng hóa")), ("tlg", new("TLg Net", "Trọng lượng Net", "Trọng lượng", "T.Lượng", "TL")),
+        ("sl", new("Số lượng tồn", "Số lượng", "SL", "SL tồn", "Số kiện")), ("net", new("Net", "Net (kg)", "Tổng Net", "Net kg")),
+        ("loai", new("Loại chứng từ", "Loại CT", "Loại phiếu", "Loại")), ("size", new("Qui cách đóng", "Quy cách đóng", "Size")),
+        ("hd", new("Hợp đồng", "Số hợp đồng", "HĐ", "Số HĐ")), ("dt", new("Đặc tính")),
     };
     private static readonly string[] RutgonKeys = { "ngay", "ma", "ten", "tlg", "sl", "net", "size", "hd" };
     private static readonly (string Key, string Label)[] Need = { ("ngay", "Ngày chứng từ"), ("ma", "Mã hàng"), ("sl", "Số lượng tồn"), ("net", "Net"), ("loai", "Loại chứng từ") };
+    /// <summary>Cột bắt buộc (cho hộp chọn cột khi thiếu).</summary>
+    public static IReadOnlyList<MauFile.Cot> CotBatBuoc => Want.Where(w => Need.Any(n => n.Key == w.Key)).Select(w => w.Cot).ToList();
 
-    /// <summary>Tìm dòng tiêu đề (≤ 40 dòng đầu) và vị trí các cột theo TÊN cột.</summary>
-    public static (int Header, Dictionary<string, int> Cols)? FindColumns(IReadOnlyList<object?[]> aoa)
+    /// <summary>Tìm dòng tiêu đề (≤ 40 dòng đầu, dòng có cả Mã hàng + Ngày chứng từ, khớp nhiều cột nhất) và vị trí các cột theo TÊN cột.</summary>
+    public static (int Header, Dictionary<string, int> Cols)? FindColumns(IReadOnlyList<object?[]> aoa, IReadOnlyDictionary<string, List<string>>? alias = null)
     {
+        (int, Dictionary<string, int>)? best = null; var bestN = 0;
+        var defs = Want.Select(w => w.Cot).ToList();
         for (var r = 0; r < Math.Min(aoa.Count, 40); r++)
         {
-            var h = (aoa[r] ?? Array.Empty<object?>()).Select(Strip).ToList();
-            if (!h.Contains("ma hang") || !h.Contains("ngay chung tu")) continue;
-            var cols = new Dictionary<string, int>();
-            foreach (var (k, names) in Want) foreach (var n in names) { var c = h.IndexOf(n); if (c >= 0) { cols[k] = c; break; } }
-            return (r, cols);
+            var h = (aoa[r] ?? Array.Empty<object?>()).Select(Str).ToList();
+            var m = NapLuoi.Khop(h, defs, alias);
+            var cols = Want.Where(w => m.ContainsKey(w.Cot.Label)).ToDictionary(w => w.Key, w => m[w.Cot.Label]);
+            if (!cols.ContainsKey("ma") || !cols.ContainsKey("ngay")) continue;
+            if (cols.Count > bestN) { bestN = cols.Count; best = (r, cols); }
         }
-        return null;
+        return best;
+    }
+
+    /// <summary>Tiêu đề (chữ) của dòng giống dòng tiêu đề nhất trong 40 dòng đầu — để hộp chọn cột khi file thiếu cột.</summary>
+    public static List<string> TieuDeGanNhat(IReadOnlyList<object?[]> aoa)
+    {
+        var grid = aoa.Take(40).Select(r => (r ?? Array.Empty<object?>()).Select(Str).ToArray()).ToList();
+        var i = NapLuoi.DongTieuDe(grid, Want.Select(w => w.Cot).ToList());
+        return i < 0 ? new() : grid[i].Where(x => x.Length > 0).ToList();
     }
 
     private static object? At(object?[] row, int c) => c >= 0 && c < row.Length ? row[c] : null;
 
     /// <summary>aoa (mảng các dòng; ngày dạng số Excel / DateTime / chữ đều được) → kết quả rút gọn.</summary>
-    public static Result Build(IReadOnlyList<object?[]> aoa)
+    public static Result Build(IReadOnlyList<object?[]> aoa, IReadOnlyDictionary<string, List<string>>? alias = null)
     {
-        var f = FindColumns(aoa);
-        if (f is null) return new Result { Err = "Không tìm thấy dòng tiêu đề (cần có cột Ngày chứng từ và Mã hàng)." };
+        var f = FindColumns(aoa, alias);
+        if (f is null) return new Result { Err = "Không tìm thấy dòng tiêu đề (cần có cột Ngày chứng từ và Mã hàng).", Headers = TieuDeGanNhat(aoa) };
         var c = f.Value.Cols;
         // 1.169: file RÚT GỌN do chính tab này xuất ra (Ngày · Mã hàng · Tên hàng · TLg Net · Số lượng tồn · Net · SIZE · Hợp đồng) không có cột "Loại chứng từ"
         // → nhận ra bằng đủ 8 cột đó, mọi dòng có mã + ngày coi là Xuất kiểm hàng. Thiếu cột khác thì vẫn báo lỗi như file gốc.
         var rutgon = !c.ContainsKey("loai") && RutgonKeys.All(c.ContainsKey);
         var miss = Need.Where(n => !(rutgon && n.Key == "loai") && !c.ContainsKey(n.Key)).Select(n => n.Label).ToList();
-        if (miss.Count > 0) return new Result { Err = "Thiếu cột: " + string.Join(", ", miss) + ". Hãy dùng file gốc “Nhập xuất chi tiết” của phần mềm kho (hoặc file rút gọn đã xuất từ tab này)." };
+        if (miss.Count > 0) return new Result { Err = "Thiếu cột: " + string.Join(", ", miss) + ". Hãy dùng file gốc “Nhập xuất chi tiết” của phần mềm kho (hoặc file rút gọn đã xuất từ tab này).",
+            Headers = (aoa[f.Value.Header] ?? Array.Empty<object?>()).Select(Str).Where(x => x.Length > 0).ToList() };
         var res = new Result { Ok = true, Header = f.Value.Header, Rutgon = rutgon };
         var other = new Dictionary<string, int>(); var otherOrder = new List<string>(); var byKey = new Dictionary<string, Group>(); var order = new List<Group>();
         for (var r = f.Value.Header + 1; r < aoa.Count; r++)
@@ -157,12 +183,13 @@ public static class XuatKiem
             {
                 var used = ws.RangeUsed(); var aoa = new List<object?[]>(); if (used is null) { res[ws.Name] = aoa; continue; }
                 int r2 = used.LastRow().RowNumber(), c2 = used.LastColumn().ColumnNumber();
+                var gop = NapLuoi.Gop(ws);   // 1.430: ô gộp → mọi ô của vùng gộp cùng giá trị
                 for (var r = 1; r <= r2; r++)
                 {
                     var row = new object?[c2];
                     for (var c = 1; c <= c2; c++)
                     {
-                        var cell = ws.Cell(r, c);
+                        var cell = NapLuoi.O(ws, gop, r, c);
                         row[c - 1] = cell.IsEmpty() ? null : cell.DataType switch
                         {
                             XLDataType.Number => cell.GetDouble(), XLDataType.DateTime => cell.GetDateTime().ToOADate(),
@@ -180,10 +207,10 @@ public static class XuatKiem
     }
 
     /// <summary>Thử lần lượt từng sheet, lấy sheet đầu nhận ra được; không sheet nào thì trả lỗi của sheet đầu.</summary>
-    public static Result BuildFromBook(Dictionary<string, List<object?[]>> book)
+    public static Result BuildFromBook(Dictionary<string, List<object?[]>> book, IReadOnlyDictionary<string, List<string>>? alias = null)
     {
         Result? first = null;
-        foreach (var (_, aoa) in book) { var r = Build(aoa); if (r.Ok) return r; first ??= r; }
+        foreach (var (_, aoa) in book) { var r = Build(aoa, alias); if (r.Ok) return r; first ??= r; }
         return first ?? new Result { Err = "Không có dữ liệu." };
     }
 

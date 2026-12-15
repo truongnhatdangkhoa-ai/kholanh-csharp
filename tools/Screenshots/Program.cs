@@ -1859,6 +1859,28 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "hieuung")
     if ((pg2?.Opacity ?? 0) < 0.999) ok = false;
     Console.WriteLine(ok ? "[hieuung] ĐẠT" : "[hieuung] HỎNG"); Environment.Exit(ok ? 0 : 1);
 }
+// 1.430: SHOTS_ONLY=nap430 — hộp «Cột đã nhận» khi thêm file Excel vào trang Kiểm kê (cột khác tên được nhận theo tên đồng nghĩa) +
+// hộp «Cột chưa nhận được» của Chấm công. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nap430")
+{
+    var ok = true;
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var cols = new[] { "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Ghi chú", "Lô", "Đặc tính" }.Select((h, i) => new KhoLanh.Core.Grid.GridColumn("c" + i, h)).ToList();
+    var defs = KhoLanh.Core.Entry.EntryService.CotNapCua(cols);
+    var heads = new List<string> { "STT", "VT", "Mã HH", "Tên hàng", "SL tồn", "Số lô", "Ghi chú KK" };
+    var rows = new List<string[]> { new[] { "1", "TG2.E.04.2.4", "VRHL13CTRXAI0RMF0080D", "Tôm HLSO", "48", "5RO-010192", "" } };
+    var auto = KhoLanh.Core.Entry.EntryService.KhopCot(heads, defs, null);
+    Console.WriteLine("[nap430] tự nhận: " + string.Join(", ", defs.Select((d, i) => $"{d.Label}={(auto[i] < 0 ? "-" : heads[auto[i]])}")));
+    if (auto[0] != 1 || auto[1] != 2 || auto[4] != 4 || auto[6] != 5) ok = false;
+    _ = KhoLanh.App.Controls.EntryNapCot.Ask(main, defs, heads, rows, auto); P(40);
+    var w1 = main.OwnedWindows.LastOrDefault();
+    if (w1 is null) { Console.WriteLine("[nap430] LỖI: không mở được hộp Cột đã nhận"); ok = false; } else { Snap(w1, "430a-cot-da-nhan-kiem-ke"); w1.Close(); P(10); }
+    _ = KhoLanh.App.Controls.CotNapBox.Ask(main, "Nhận cột cho file chấm công", KhoLanh.Core.ChamCong.ChamCongService.Db,
+        new[] { "Mã NV", "Tên nhân viên", "Ngày", "In", "Out" }, KhoLanh.Core.ChamCong.ChamCongService.CotBatBuoc); P(40);
+    var w2 = main.OwnedWindows.LastOrDefault();
+    if (w2 is null) { Console.WriteLine("[nap430] LỖI: không mở được hộp chọn cột Chấm công"); ok = false; } else { Snap(w2, "430b-cham-cong-chon-cot"); w2.Close(); P(10); }
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (nap430) — ĐẠT: " : "Xong (nap430) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xe411")
 {
     var ok = true;

@@ -214,13 +214,22 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
 
     private async Task ImportFile()
     {
-        var path = await Ui.OpenFile(this, "Chọn file Excel xuất kho", "xlsx", "Excel (.xlsx)");
+        var path = await Ui.OpenFile(this, "Chọn file Excel xuất kho", "xlsx;xlsm", "Excel (.xlsx)");
         if (path is null) return;
         if (Svc.Rows[_mod].Count > 0 && !await Ui.Confirm(this, $"{K(_mod).Label} đang có {Svc.Rows[_mod].Count:#,0} dòng. Nạp file mới sẽ thay toàn bộ dữ liệu và các ngày đã gộp của loại phiếu này. Tiếp tục?", "Nạp file mới", "Nạp")) return;
         _warn.IsVisible = false;
         string warning = "";
         try
         {
+            // 1.430: thiếu cột (file đổi tên cột) → hộp chọn cột, nhớ cho lần sau, nạp lại
+            for (var lan = 0; lan < 5; lan++)
+            {
+                KhoLanh.Core.TonKho.CotThieuException? thieu = null;
+                try { await Task.Run(() => { var p = ChungTuService.Parse(ChungTuService.ReadRaw(path), KhoLanh.Core.TonKho.CotNap.Doc(App.Services.Lan, ChungTuService.Db)); if (p.Error.Length > 0 && p.Headers.Count > 0) thieu = new(p.Error, p.Headers); }); }
+                catch (BusinessException) { break; }   // lỗi đọc file: để bước nạp bên dưới báo
+                if (thieu is null || Ui.Owner(this) is not { } ow) break;
+                if (!await CotNapBox.Ask(ow, "Nhận cột cho file xuất kho", ChungTuService.Db, thieu.Headers, ChungTuService.CotDefs)) break;
+            }
             if (await Act(() => warning = Svc.Import(_mod, path), $"Đã nạp {Path.GetFileName(path)}"))
             { _warn.Text = warning; _warn.IsVisible = warning.Length > 0; _tabs.SelectedIndex = 0; }
         }

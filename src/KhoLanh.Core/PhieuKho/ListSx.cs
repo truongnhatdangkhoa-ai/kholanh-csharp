@@ -425,8 +425,7 @@ public static class ListSx
     {
         try
         {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var wb = new XLWorkbook(fs);
+            using var wb = KhoLanh.Core.TonKho.WorkbookIo.OpenXlsx(path);   // 1.430: cổng mở file chung
             ListData? first = null;
             foreach (var ws in wb.Worksheets)
             {

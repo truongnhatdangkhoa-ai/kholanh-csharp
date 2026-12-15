@@ -9,6 +9,7 @@ using KhoLanh.Core.Models;
 using KhoLanh.Core.Modules;
 using KhoLanh.Core.Services;
 using KhoLanh.Core.TongHop;
+using KhoLanh.Core.TonKho;
 
 namespace KhoLanh.Core.ChungTu;
 
@@ -298,6 +299,19 @@ public sealed class ChungTuService
         ("size", "Size", new[] { "size", "kich thuoc", "kichthuoc", "kich_thuoc" }, false),
     };
 
+    /// <summary>1.430: cột bắt buộc của file xuất kho (cho hộp «Cột chưa nhận được» — tên gọi khác người dùng chọn lưu ở sheet NapAlias của <see cref="Db"/>).</summary>
+    public static IReadOnlyList<MauFile.Cot> CotDefs { get; } = Fields.Where(f => f.Required).Select(f => new MauFile.Cot(f.Label)).ToList();
+
+    /// <summary>Tên gọi khác đã nhớ → khóa trường (so theo <see cref="MauFile.Key"/>).</summary>
+    private static string? MatchAlias(string cell, IReadOnlyDictionary<string, List<string>>? alias)
+    {
+        if (alias is not { Count: > 0 }) return null;
+        var k = MauFile.Key(cell); if (k.Length == 0) return null;
+        foreach (var f in Fields)
+            if (alias.TryGetValue(MauFile.Key(f.Label), out var names) && names.Any(n => MauFile.Key(n) == k)) return f.Key;
+        return null;
+    }
+
     internal static string? MatchField(string cell)
     {
         var norm = NormHead(cell);
@@ -325,26 +339,30 @@ public sealed class ChungTuService
         return null;
     }
 
-    public sealed record ParseResult(List<Row> Rows, string Warning, string Error);
+    public sealed record ParseResult(List<Row> Rows, string Warning, string Error)
+    {
+        /// <summary>1.430: tiêu đề dòng tiêu đề đọc được (để hộp chọn cột khi thiếu cột).</summary>
+        public List<string> Headers { get; init; } = new();
+    }
 
     /// <summary>Đọc ô Excel thành danh sách dòng (giá trị: string / double / DateTime) của sheet đầu.</summary>
     public static List<List<object?>> ReadRaw(string path)
     {
         try
         {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var wb = new XLWorkbook(fs);
+            using var wb = WorkbookIo.OpenXlsx(path);   // 1.430: cổng mở file chung (không khóa file đang mở ở Excel)
             var ws = wb.Worksheets.First();
             var used = ws.RangeUsed();
             var res = new List<List<object?>>();
             if (used is null) return res;
             int r2 = used.LastRow().RowNumber(), c2 = used.LastColumn().ColumnNumber();
+            var gop = NapLuoi.Gop(ws);   // ô gộp → mọi ô của vùng gộp cùng giá trị (trước đây dòng dưới trống, mất Mã hàng / ngày)
             for (var r = 1; r <= r2; r++)
             {
                 var row = new List<object?>();
                 for (var c = 1; c <= c2; c++)
                 {
-                    var cell = ws.Cell(r, c);
+                    var cell = NapLuoi.O(ws, gop, r, c);
                     row.Add(cell.IsEmpty() ? "" : cell.DataType switch
                     {
                         XLDataType.Number => cell.GetDouble(),
@@ -361,6 +379,7 @@ public sealed class ChungTuService
         catch (Exception e) when (e is not BusinessException) { throw new BusinessException("Không đọc được file. Vui lòng kiểm tra định dạng file Excel (.xlsx). " + e.Message); }
     }
 
+    private static string Col(int c) { var s = ""; c++; while (c > 0) { var m = (c - 1) % 26; s = (char)('A' + m) + s; c = (c - 1) / 26; } return s; }
     private static string Str(object? v) => v switch { null => "", double d => d.ToString("0.############", CultureInfo.InvariantCulture), DateTime t => t.ToString("dd/MM/yyyy"), _ => v.ToString() ?? "" };
     private static double Num(object? v) => DcxEngine.ParseNum(v is DateTime ? null : v) ?? 0;
 
@@ -385,7 +404,7 @@ public sealed class ChungTuService
     private static double Ms(DateTime t) => new DateTimeOffset(DateTime.SpecifyKind(t, DateTimeKind.Local)).ToUnixTimeMilliseconds();
 
     /// <summary>Tìm dòng tiêu đề trong 15 dòng đầu + nhận tiêu đề gần đúng, Size không tiêu đề, Trọng lượng suy từ Net ÷ SL, ghi chú gợi ý.</summary>
-    public static ParseResult Parse(List<List<object?>> raw)
+    public static ParseResult Parse(List<List<object?>> raw, IReadOnlyDictionary<string, List<string>>? alias = null)
     {
         if (raw.Count == 0) return new(new(), "", "File không có dữ liệu.");
         int bestIdx = 0, bestScore = -1;
@@ -395,6 +414,7 @@ public sealed class ChungTuService
             var row = raw[r];
             var map = new Dictionary<string, int>();
             for (var c = 0; c < row.Count; c++) if (MatchField(Str(row[c])) is { } k && !map.ContainsKey(k)) map[k] = c;
+            for (var c = 0; c < row.Count; c++) if (!map.ContainsValue(c) && MatchAlias(Str(row[c]), alias) is { } k && !map.ContainsKey(k)) map[k] = c;   // 1.430: tên đã nhớ
             var claimed = map.Values.ToHashSet();
             for (var c = 0; c < row.Count; c++)
             {
@@ -407,18 +427,20 @@ public sealed class ChungTuService
         }
         var header = raw[bestIdx];
         var col = best;
+        var sizeDoan = -1;
         if (!col.ContainsKey("size") && col.TryGetValue("tenHang", out var ct) && col.TryGetValue("soLuong", out var cs))
         {
             var claimed = col.Values.ToHashSet();
             var between = Enumerable.Range(ct + 1, Math.Max(0, cs - ct - 1)).Where(i => !claimed.Contains(i)).ToList();
-            if (between.Count == 1) col["size"] = between[0];
+            if (between.Count == 1) { col["size"] = between[0]; sizeDoan = between[0]; }
         }
         var derivedTL = !col.ContainsKey("trongLuong") && col.ContainsKey("net") && col.ContainsKey("soLuong");
         var missing = Fields.Where(f => f.Required && !col.ContainsKey(f.Key) && !(derivedTL && f.Key == "trongLuong")).ToList();
         if (missing.Count > 0)
         {
             var heads = string.Join(" | ", header.Select(c => Str(c).Trim()).Where(s => s.Length > 0));
-            return new(new(), "", "Thiếu cột: " + string.Join(", ", missing.Select(f => f.Label)) + ". Vui lòng kiểm tra lại tiêu đề cột trong file. (Dòng tiêu đề app đọc được: " + (heads.Length > 0 ? heads : "không có") + ")");
+            return new(new(), "", "Thiếu cột: " + string.Join(", ", missing.Select(f => f.Label)) + ". Vui lòng kiểm tra lại tiêu đề cột trong file. (Dòng tiêu đề app đọc được: " + (heads.Length > 0 ? heads : "không có") + ")")
+                { Headers = header.Select(c => Str(c).Trim()).Where(x => x.Length > 0).ToList() };
         }
         var noteStart = col.Values.Max() + 1;
         string Hint(List<object?> r)
@@ -450,15 +472,26 @@ public sealed class ChungTuService
             });
         }
         if (rows.Count == 0) return new(new(), "", "Không tìm thấy dòng dữ liệu hợp lệ (cột Mã hàng đang trống ở mọi dòng sau dòng tiêu đề).");
-        return new(rows, derivedTL ? "Lưu ý: file không có cột Trọng lượng — app lấy Trọng lượng = Net ÷ Số lượng từ file." : "", "");
+        var notes = new List<string>();
+        if (derivedTL) notes.Add("Lưu ý: file không có cột Trọng lượng — app lấy Trọng lượng = Net ÷ Số lượng từ file.");
+        // 1.430: báo cột nhận GẦN ĐÚNG / cột Size đoán theo vị trí (trước đây nhận im lặng)
+        var gan = Fields.Where(f => col.TryGetValue(f.Key, out var c) && c < header.Count && MatchField(Str(header[c])) is null && MatchAlias(Str(header[c]), alias) is null && c != sizeDoan)
+            .Select(f => $"{f.Label} = cột “{Str(header[col[f.Key]]).Trim()}”").ToList();
+        if (gan.Count > 0) notes.Add("Cột nhận gần đúng theo tên: " + string.Join(" · ", gan) + ". Nếu sai, sửa tên cột trong file rồi nạp lại.");
+        if (sizeDoan >= 0)
+        {
+            var mau = rows.Select(r => r.Size).Where(x => x.Length > 0).Distinct().Take(3).ToList();
+            notes.Add($"Cột Size không có tiêu đề — app lấy cột {Col(sizeDoan)} (nằm giữa Tên hàng và Số lượng)" + (mau.Count > 0 ? $", vd: {string.Join(", ", mau)}" : "") + ". Nếu không phải Size, đặt tiêu đề «Size» cho đúng cột rồi nạp lại.");
+        }
+        return new(rows, string.Join("\n", notes), "");
     }
 
     /// <summary>Nạp file Excel cho loại phiếu đang chọn (thay dữ liệu cũ của loại này). Trả về cảnh báo (nếu có).</summary>
     public string Import(string mod, string path)
     {
         RequireEdit();
-        var p = Parse(ReadRaw(path));
-        if (p.Error.Length > 0) throw new BusinessException(p.Error);
+        var p = Parse(ReadRaw(path), CotNap.Doc(_src(), Db));
+        if (p.Error.Length > 0) throw p.Headers.Count > 0 ? new CotThieuException(p.Error, p.Headers) : new BusinessException(p.Error);
         Rows[mod] = p.Rows;
         Files[mod] = Path.GetFileName(path);
         Merged[mod] = new();

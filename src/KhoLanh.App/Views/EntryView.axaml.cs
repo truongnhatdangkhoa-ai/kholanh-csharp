@@ -781,31 +781,37 @@ public partial class EntryView : UserControl, IPage
 
     private async void OnImport(object? sender, RoutedEventArgs e)
     {
-        var path = await Ui.OpenFile(this, "Chọn file Excel", "xlsx", "Excel");
+        var path = await Ui.OpenFile(this, "Chọn file Excel", "xlsx;xlsm;xls;csv", "Excel / CSV");
         if (path is null) return;
-        (List<GridColumn> cols, List<string[]> rows, List<string> sheets) data = default;
-        if (!await Ui.RunAsync(this, async () => data = await Task.Run(() => EntryService.ReadExcel(path)))) return;
-        var sheet = data.sheets.FirstOrDefault();
-        if (data.sheets.Count > 1)
+        // 1.430: có trang đang mở → tìm dòng tiêu đề theo cột của trang (dòng khớp nhiều cột nhất), ô gộp điền xuống mọi dòng
+        var canAppend = _page is not null && !_model.ReadOnly;
+        var defs = canAppend ? EntryService.CotNapCua(PageCols) : null;
+        Dictionary<string, List<string>>? alias = null;
+        EntryService.ExcelDoc data = null!;
+        if (!await Ui.RunAsync(this, async () => data = await Task.Run(() => { alias = canAppend ? Svc.TenCotDaNho() : null; return EntryService.ReadExcelDoc(path, null, true, defs, alias); }))) return;
+        var sheet = data.Sheets.FirstOrDefault();
+        if (data.Sheets.Count > 1)
         {
-            var pick = await Ui.Choose(this, "File có nhiều trang tính. Chọn trang cần nhập:", "Nhập Excel", data.sheets);
+            var pick = await Ui.Choose(this, "File có nhiều trang tính. Chọn trang cần nhập:", "Nhập Excel", data.Sheets);
             if (pick is not { } p) return;
-            sheet = data.sheets[p.Index];
-            if (!await Ui.RunAsync(this, async () => data = await Task.Run(() => EntryService.ReadExcel(path, sheet)))) return;
+            sheet = data.Sheets[p.Index];
+            if (!await Ui.RunAsync(this, async () => data = await Task.Run(() => EntryService.ReadExcelDoc(path, sheet, true, defs, alias)))) return;
         }
-        var options = new List<string> { "Tạo trang mới từ file (lấy dòng đầu làm tên cột)" };
-        if (_page is not null && !_model.ReadOnly) options.Add($"Thêm vào cuối trang “{_page.Name}” (khớp theo tên cột)");
-        var how = await Ui.Choose(this, $"Đọc được {data.rows.Count:#,0} dòng, {data.cols.Count} cột.", "Nhập Excel", options, 0, null, "", "Nhập");
+        var options = new List<string> { "Tạo trang mới từ file (dòng tiêu đề làm tên cột)" };
+        if (canAppend) options.Add($"Thêm vào cuối trang “{_page!.Name}” (chọn cột ở bước sau)");
+        var info = $"Đọc được {data.Rows.Count:#,0} dòng, {data.Cols.Count} cột · dòng tiêu đề: dòng {data.HeaderRow} của file"
+                 + (data.MergedCells > 0 ? $" · {data.MergedCells:#,0} ô gộp đã điền cùng giá trị cho mọi dòng của ô gộp" : "") + ".";
+        var how = await Ui.Choose(this, info, "Nhập Excel", options, canAppend ? 1 : 0, null, "", "Tiếp");
         if (how is not { } h) return;
         if (h.Index == 0)
         {
             if (_dirty && !await SaveAsync(quiet: true)) return;
             EntryService.PageInfo? page = null;
-            var name = Path.GetFileNameWithoutExtension(path) + (data.sheets.Count > 1 ? " - " + sheet : "");
+            var name = Path.GetFileNameWithoutExtension(path) + (data.Sheets.Count > 1 ? " - " + sheet : "");
             if (!await Ui.RunAsync(this, () => Task.Run(() =>
             {
-                page = Svc.Create(name, new EntryService.Template("excel", "Excel", data.cols, false));
-                page = Svc.Save(page, data.cols, data.rows);
+                page = Svc.Create(name, new EntryService.Template("excel", "Excel", data.Cols, false));
+                page = Svc.Save(page, data.Cols, data.Rows);
             }))) return;
             TrashToggle.IsChecked = false;
             ReloadList(page!.Id);
@@ -813,18 +819,37 @@ public partial class EntryView : UserControl, IPage
             Tabs.SelectedIndex = 0;
             return;
         }
-        // thêm vào cuối, khớp tên cột (không phân biệt hoa thường); cột không khớp bỏ qua
-        var map = data.cols.Select(c => PageCols.FindIndex(x => x.Header.Trim().Equals(c.Header.Trim(), StringComparison.CurrentCultureIgnoreCase) && x.Formula.Length == 0)).ToList();
-        var matched = map.Count(i => i >= 0);
-        if (matched == 0) { await Ui.Message(this, "Không có cột nào trùng tên với trang đang mở. Hãy tạo trang mới từ file."); return; }
+        // thêm vào cuối: hộp «Cột đã nhận» — mỗi cột của trang chọn 1 cột của file (đã chọn sẵn theo tên / tên đồng nghĩa / đã nhớ)
+        var pageCols = PageCols;
+        var heads = data.Cols.Select(c => c.Header).ToList();
+        var auto = EntryService.KhopCot(heads, defs!, alias);
+        var chon = await EntryNapCot.Ask(this, defs!, heads, data.Rows, auto);
+        if (chon is null) return;
+        var map = new List<(int File, int Page)>();
+        for (var i = 0; i < defs!.Count; i++)
+        {
+            if (chon[i] < 0) continue;
+            var pi = pageCols.FindIndex(c => c.Header.Trim() == defs[i].Label);
+            if (pi >= 0) map.Add((chon[i], pi));
+        }
+        if (map.Count == 0) { await Ui.Message(this, "Chưa chọn cột nào để thêm."); return; }
+        // nhớ cột người dùng tự chọn (khác tên cột của trang) cho lần sau
+        var nho = new List<(string, string)>();
+        for (var i = 0; i < defs.Count; i++)
+            if (chon[i] >= 0 && chon[i] != auto[i] && KhoLanh.Core.TonKho.MauFile.Key(heads[chon[i]]) != KhoLanh.Core.TonKho.MauFile.Key(defs[i].Label)) nho.Add((defs[i].Label, heads[chon[i]]));
+        if (nho.Count > 0) _ = Task.Run(() => { foreach (var (lab, f) in nho) Svc.NhoTenCot(lab, f); });
         var start = _model.UsedRows();
         var cells = new List<(int, int, string)>();
-        for (var r = 0; r < data.rows.Count; r++)
-            for (var c = 0; c < map.Count; c++)
-                if (map[c] >= 0 && data.rows[r][c].Length > 0) cells.Add((start + r, map[c], data.rows[r][c]));
+        var added = 0;
+        foreach (var row in data.Rows)
+        {
+            if (map.All(m => row[m.File].Trim().Length == 0)) continue;   // dòng trống / dòng chỉ có cột không nhận
+            foreach (var (f, pc) in map) if (row[f].Length > 0) cells.Add((start + added, pc, row[f]));
+            added++;
+        }
         _model.SetCells(cells);
         _grid.Select(start, 0);
-        await Ui.Message(this, $"Đã thêm {data.rows.Count:#,0} dòng ({matched}/{data.cols.Count} cột khớp tên). Ctrl+Z để hoàn tác.");
+        await Ui.Message(this, $"Đã thêm {added:#,0} dòng ({map.Count} cột). Ctrl+Z để hoàn tác.");
     }
 
     private async void OnExport(object? sender, RoutedEventArgs e)
