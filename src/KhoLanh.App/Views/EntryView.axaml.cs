@@ -54,8 +54,6 @@ public partial class EntryView : UserControl, IPage
         public string Name => Page.Name;
         /// <summary>1.288: tên mẫu của trang (phân loại file) — tra từ <see cref="TplNames"/>; trang nạp từ Excel không có mẫu → «Excel».</summary>
         public string Loai => TplNames.TryGetValue(Page.Template, out var n) ? n : Page.Template == "excel" ? "Excel (nạp file)" : Page.Template.Length > 0 ? Page.Template : "Trống";
-        public bool Done => Page.Done;
-        public string DoneTip => Page.Done ? $"Đã nhập xong · {Short(Page.DoneAt)}" + (Page.DoneBy.Length > 0 ? " · " + Page.DoneBy : "") : "";
         public string Line => $"{Page.Rows:#,0} dòng · {Short(Page.UpdatedAt)}" + (Page.UpdatedBy.Length > 0 ? " · " + Page.UpdatedBy : "");
         public string RowsText => Page.Rows.ToString("#,0", CultureInfo.InvariantCulture);
         public string When => DateTime.TryParse(Page.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yy HH:mm") : Page.UpdatedAt;
@@ -168,7 +166,7 @@ public partial class EntryView : UserControl, IPage
         SaveButton.IsVisible = ImportButton.IsVisible = FormatBar.IsVisible = ColorButton.IsVisible = TextColorButton.IsVisible = ColorQuick.IsVisible = TextQuick.IsVisible = edit;
         ExportButton.IsVisible = ExportPagesButton.IsVisible = Svc.CanExport;
         LuuTruButton.IsVisible = !GcMode && Svc.CanExport && App.Services.LuuTru.CanUse;   // 1.423: Gia công không cất vào ngăn «Nhập liệu»
-        MergeButton.IsEnabled = DoneButton.IsEnabled = SplitButton.IsEnabled = edit;
+        MergeButton.IsEnabled = SplitButton.IsEnabled = edit;
         _model.ReadOnly = !edit;
         _closed = true;   // 1.256: mở module KHÔNG tự mở trang cũ — hiện bảng trống như Excel (tránh nhập nhầm vào trang đã nhập)
         ReloadList(selectId: null);
@@ -257,7 +255,7 @@ public partial class EntryView : UserControl, IPage
         CountText.Text = $"{shown.Count} trang";
         SyncChecks();
         var trash = TrashToggle.IsChecked == true;
-        RestoreButton.IsVisible = trash; RenameButton.IsVisible = MergeButton.IsVisible = DoneButton.IsVisible = SplitButton.IsVisible = !trash;
+        RestoreButton.IsVisible = trash; RenameButton.IsVisible = MergeButton.IsVisible = SplitButton.IsVisible = !trash;
         var target = shown.FirstOrDefault(i => i.Page.Id == selectId) ?? (_page is null && !trash && !_closed ? shown.FirstOrDefault() : null);
         if (target is not null && !ReferenceEquals(target, CurItem)) SelectItem(target);
         SyncCombo();
@@ -314,8 +312,6 @@ public partial class EntryView : UserControl, IPage
     {
         _pg = new SheetGrid(_pgModel) { SpareRows = 0, RowChecks = true, MinRows = 8, AutoGrow = false };
         _pg.Display = (r, c, t) => t;
-        _pg.CellForeground = (r, c) => c == 2 && r < _shown.Count && _shown[r].Done ? AppTheme.Brush("#1E7B4A") : null;
-        _pg.CellTip = (r, c) => r < _shown.Count && c == 2 && _shown[r].Done ? _shown[r].DoneTip : null;
         _pg.ChecksChanged += () =>
         {
             if (_pgSync) return;
@@ -337,7 +333,6 @@ public partial class EntryView : UserControl, IPage
             {
                 new GridColumn("name", "Tên trang", 480) { ReadOnly = true },
                 new GridColumn("loai", "Phân loại (mẫu)", 190) { ReadOnly = true },
-                new GridColumn("done", "Đã nhập", 120) { ReadOnly = true },
                 new GridColumn("rows", "Số dòng", 80, "number") { ReadOnly = true },
                 new GridColumn("kien", "Số kiện", 90, "number") { ReadOnly = true },
                 new GridColumn("net", "Tổng Net (kg)", 120, "number") { ReadOnly = true },
@@ -346,7 +341,7 @@ public partial class EntryView : UserControl, IPage
             };
             _pgModel.Load(cols, _shown.Select(i => (IEnumerable<string?>)new[]
             {
-                i.Name, i.Loai, i.Done ? "✓ " + Item.Short(i.Page.DoneAt) : "", i.Page.Rows.ToString(CultureInfo.InvariantCulture), SumOf(i.Page).Kien, SumOf(i.Page).Net,
+                i.Name, i.Loai, i.Page.Rows.ToString(CultureInfo.InvariantCulture), SumOf(i.Page).Kien, SumOf(i.Page).Net,
                 DateTime.TryParse(i.Page.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yyyy HH:mm") : i.Page.UpdatedAt, i.By,
             }));
             _pg.SetChecked(Enumerable.Range(0, _shown.Count).Where(r => _shown[r].Checked), true);
@@ -420,7 +415,6 @@ public partial class EntryView : UserControl, IPage
         DeleteButton.Content = n > 0 ? $"{del} {n} trang" : del;
         RestoreButton.Content = n > 0 ? $"Khôi phục {n} trang" : "Khôi phục";
         MergeButton.Content = n >= 2 ? $"Gộp {n} trang" : "Gộp trang";
-        DoneButton.Content = tk.Count > 0 && tk.All(i => i.Done) ? $"Bỏ đã nhập ({tk.Count})" : tk.Count > 0 ? $"✓ Đã nhập ({tk.Count})" : "✓ Đã nhập";
         ExportPagesButton.Content = n > 0 ? $"Xuất Excel {n} trang" : "Xuất Excel";
         CountText.Text = n > 0 ? $"{shown.Count} trang · đã tích {n}" : $"{shown.Count} trang";
     }
@@ -584,19 +578,6 @@ public partial class EntryView : UserControl, IPage
         if (_dirty && _page is not null && ids.Contains(_page.Id) && !await SaveAsync(quiet: true)) return null;
         var all = Svc.Pages(TrashToggle.IsChecked == true);
         return all.Where(p => ids.Contains(p.Id)).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
-    }
-
-    /// <summary>1.250: người dùng xác nhận trang đã nhập xong → tích xanh «✓ Đã nhập». Mọi trang chọn đều đã đánh dấu → bấm = bỏ đánh dấu.</summary>
-    private async void OnDone(object? sender, RoutedEventArgs e)
-    {
-        var picked = Ticked();
-        if (picked.Count == 0 && CurItem is { } it) picked = new() { it };
-        if (picked.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng các trang đã nhập xong (hoặc chọn 1 trang) rồi bấm «✓ Đã nhập».", "Đã nhập"); return; }
-        var done = !picked.All(i => i.Done);
-        var ids = picked.Select(i => i.Page.Id).ToList();
-        if (!await Ui.Run(this, () => Svc.SetDone(ids, done))) return;
-        foreach (var i in _items) i.Checked = false;
-        ReloadList(_page?.Id);
     }
 
     private async void OnMerge(object? sender, RoutedEventArgs e)

@@ -362,8 +362,6 @@ public sealed partial class KiemKeView
         }
         _xtSide.Children.Add(Label("Kiểm tra trước khi xuất", true, 13));
         void Chk(bool ok, string t) => _xtSide.Children.Add(Label((ok ? "✔ " : "⚠ ") + t, size: 12.5, fg: ok ? AppTheme.Brush("#2E7D32") : AppTheme.Brush("#9A6700")));
-        var notDone = _xtPages.Count(p => !p.Done);
-        Chk(notDone == 0, notDone == 0 ? "Mọi trang đã tích «Đã nhập»" : $"{notDone} trang chưa tích «Đã nhập»");   // 1.327
         Chk(a.DupPositions == 0, a.DupPositions == 0 ? "Không có vị trí trùng giữa các trang" : $"{a.DupPositions} vị trí trùng giữa các trang");
         if (_xtRange is { Chot: true }) Chk(Svc.Summary.Open == 0 || true, $"Bản chốt v{_xtRange.Ver}");
         else Chk(!Svc.Loaded || Svc.Summary.Open == 0, !Svc.Loaded ? "Chưa nạp đối chiếu" : Svc.Summary.Open == 0 ? "Không còn mã lệch" : $"Chưa chốt kỳ — còn {Svc.Summary.Open} mã lệch");
