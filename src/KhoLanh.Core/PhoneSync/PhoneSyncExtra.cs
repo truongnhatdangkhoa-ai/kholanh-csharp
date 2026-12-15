@@ -142,7 +142,8 @@ public sealed partial class PhoneSyncService
             // 1.415: dữ liệu nguồn (số phiên bản sheet tồn + Mã hóa, ngày, bản dữ liệu đang nạp) y như lần ghi trước → khỏi dựng lại file Excel
             // (cham.log 12/12/2026: «báo cáo 8–9 s» MỖI lượt định kỳ 5 phút, cả ngày)
             var input = ReportInput(code);
-            lock (_reportInput) if (skipUnchanged && input.Length > 0 && _reportInput.GetValueOrDefault(code) == input && FreshTab(tab)) return;
+            // 1.428: báo cáo không đổi chỉ quá hạn FullEvery mà lượt này đã hết phần «ghi lại bảng quá hạn» → khỏi dựng (sẽ bị bỏ qua)
+            lock (_reportInput) if (skipUnchanged && input.Length > 0 && _reportInput.GetValueOrDefault(code) == input && (FreshTab(tab) || !StaleTurn())) return;
             var snap = code == "M01" ? BuildReportM01() : BuildReportM02();
             if (snap is null) return;
             var rows = ReportRows(snap);

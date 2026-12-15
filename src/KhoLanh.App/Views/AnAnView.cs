@@ -138,9 +138,24 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private async Task SaveXlsx(XlsxOut? x, string fileName)
     {
         if (x is null) { await Ui.Message(this, "Không có gì để xuất."); return; }
+        await SaveXlsx(() => x, fileName);
+    }
+
+    /// <summary>
+    /// 1.428: dựng + ghi file Excel trên LUỒNG NỀN (cửa sổ «Đang xuất…» có số giây) — trước đây chạy trên luồng giao diện,
+    /// file Tổng tồn lớn mất hàng chục giây khiến Windows báo «Not responding», người dùng tưởng treo phải tắt app.
+    /// <paramref name="build"/> KHÔNG được đọc control (lấy giá trị trước khi gọi).
+    /// </summary>
+    private async Task SaveXlsx(Func<XlsxOut?> build, string fileName)
+    {
         var path = await Ui.SaveFile(this, "Xuất Excel", fileName, "xlsx", "Excel");
         if (path is null) return;
-        if (await Ui.Run(this, () => x.Save(path))) Ui.Exported(this, path);
+        bool wrote;
+        try { (_, wrote) = await Ui.Busy(this, $"Đang xuất file Excel “{System.IO.Path.GetFileName(path)}”…", () => { var x = build(); if (x is null) return false; x.Save(path); return true; }, op: "Xuất file Excel", detail: "Tồn kho An An"); }
+        catch (BusinessException e) { await Ui.Message(this, e.Message, "Không thực hiện được"); return; }
+        catch (Exception e) { await Ui.Message(this, Ui.Describe(e), "Lỗi"); return; }
+        if (!wrote) { await Ui.Message(this, "Không có gì để xuất."); return; }
+        Ui.Exported(this, path);
     }
 
     private void RenderAll()
@@ -199,7 +214,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         bar.Children.Add(ToolRow.Gap());
         bar.Children.Add(Btn("⟲ Lịch sử nạp", async () => await ShowHistory(), tip: "Các đợt nạp (ai · máy nào · file nào); hoàn tác đợt mới nhất."));
         bar.Children.Add(ToolRow.More(Btn("⇄ So sánh 2 lần nạp", async () => await ShowCompare(), tip: "So dữ liệu hiện tại với lần nạp trước: mã mới / đã hết / tăng / giảm.")));
-        if (_export) bar.Children.Add(Btn("⬇ Xuất Excel", async () => await SaveXlsx(AnAnExport.DuLieu(D, LdRows()), $"DuLieu_{AnAnExport.Stamp(DateTime.Now)}.xlsx")));
+        if (_export) bar.Children.Add(Btn("⬇ Xuất Excel", async () => { var d = D; var rows = LdRows(); await SaveXlsx(() => AnAnExport.DuLieu(d, rows), $"DuLieu_{AnAnExport.Stamp(DateTime.Now)}.xlsx"); }));
         if (_edit) bar.Children.Add(ToolRow.More(Btn("Xóa dữ liệu", async () =>
         {
             if (!await Ui.Confirm(this, "Xóa toàn bộ dữ liệu Load Data đang lưu?\n\nĐặc Tính và Báo cáo ngoài sổ sách vẫn giữ nguyên.", "Xóa dữ liệu", "Xóa")) return;
@@ -442,7 +457,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _plThBox.Children.Add(Label("Ngưỡng Sắp hết ≤")); _plThBox.Children.Add(_plTh);
         _plThBox.Children.Add(Btn("Áp dụng", () => { Svc.SetTpcThreshold(Ui.TryParseNumber(_plTh.Text, out var v) ? v : AnAnData.TpcThresholdDefault); RenderPl(); }));
         bar.Children.Add(_plThBox);
-        if (_export) bar.Children.Add(Btn("⬇ Xuất Excel", async () => await SaveXlsx(AnAnExport.Module(D, PlId, _plRows), AnAnExport.ModuleFileName(PlId, DateTime.Now))));
+        if (_export) bar.Children.Add(Btn("⬇ Xuất Excel", async () => { var d = D; var id = PlId; var rows = _plRows; await SaveXlsx(() => AnAnExport.Module(d, id, rows), AnAnExport.ModuleFileName(id, DateTime.Now)); }));
         var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(_plStats);
         var exp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };   // 1.406: điều kiện lọc lên tab riêng
         exp.Children.Add(Btn("Điều kiện lọc của bảng này ›", () => { var id = PlId; _tabs.SelectedIndex = DkTab; _dk.Select(id); }, tip: "Mở tab Điều kiện lọc: điều kiện mặc định (khóa) + quy tắc phân bổ tự lập"));
@@ -610,7 +625,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private List<BaoCaoTongTon.Dong> _bcRows = new();
     private HashSet<string> _bdLech = new();
     private List<string> _bdKeys = new();
-    private BaoCaoTongTon.DsKq? _bdKq;   // 1.428: chi tiết từng dòng gây lệch (cửa sổ Chi tiết chênh lệch)
+    private BaoCaoTongTon.DsKq? _bdKq;   // 1.430: chi tiết từng dòng gây lệch (cửa sổ Chi tiết chênh lệch)
     private static readonly IBrush MissBg = AppTheme.Brush("#FFF2D6"), BadBg = AppTheme.Brush("#FDE8E6"), KhoGuiBg = AppTheme.Brush("#EEEBFC");
 
     private Control BuildBc()
@@ -635,7 +650,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         {
             SpareRows = 0, Filterable = false, ShowTotals = false,
             CellBackground = (r, _) => r < _bdKeys.Count && _bdLech.Contains(_bdKeys[r]) ? (_bdKeys[r] == "diff" ? BadBg : MissBg) : null,
-            // 1.428: dòng nguyên nhân (dòng con) chữ xanh = bấm đúp được
+            // 1.430: dòng nguyên nhân (dòng con) chữ xanh = bấm đúp được
             CellForeground = (r, c) => c == 0 && _bdKq is { } q && r < q.Rows.Count && q.Rows[r].Con ? AppTheme.Brush("#1F6FD6") : null,
             CellTip = (r, _) => _bdKq is { } q && r < q.Rows.Count && (q.Rows[r].Con || q.Rows[r].Key is "diff" or "dhlso") ? "Bấm đúp để xem từng dòng gây lệch" : null,
         };
@@ -647,7 +662,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             // 1.126: tên mới + "Tổng tồn tự chọn" (như HLSO tự chọn, chọn từ mọi sheet của file Tổng tồn)
             bar.Children.Add(Btn("⬇ Xuất File Tổng tồn", async () => await ExportTongTon(), tip: "Một file Excel chung: tổng tồn + Kho Gửi + 8 module"));
             bar.Children.Add(Btn("⬇ Xuất file Tổng tồn tự chọn", async () => await ExportPick(false), tip: "Chọn sheet cần xuất trong file Tổng tồn (Tổng Tồn + 8 module)"));
-            bar.Children.Add(Btn("⬇ Xuất File Tổng hợp HLSO", async () => await SaveXlsx(AnAnExport.HlsoSummary(D, D.DataDate.Length > 0 ? D.DataDate : Today), $"BangTongHopHLSO_{AnAnExport.Stamp(DateTime.Now)}.xlsx")));
+            bar.Children.Add(Btn("⬇ Xuất File Tổng hợp HLSO", async () => { var d = D; var date = d.DataDate.Length > 0 ? d.DataDate : Today; await SaveXlsx(() => AnAnExport.HlsoSummary(d, date), $"BangTongHopHLSO_{AnAnExport.Stamp(DateTime.Now)}.xlsx"); }));
             bar.Children.Add(Btn("⬇ Xuất file HLSO tự chọn", async () => await ExportPick(true), tip: "Chọn sheet: Tổng Tồn, Tôm HLSO, Tôm Gia Công, Tôm Nhập Khẩu, Tôm Nguyên Liệu, Tôm Giám Sát + nhóm tự thêm"));
         }
         if (_edit) bar.Children.Add(Btn("Lấy Kho Gửi từ Tồn kho gửi", async () => await PullKhoGui()));
@@ -659,7 +674,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         goNgss.Click += (_, _) => GoNgss(false); left.Children.Add(goNgss);
         var right = new StackPanel { Width = 600, Spacing = 4 };
         right.Children.Add(Label("Đối Soát: 8 Module vs Load Data", true, 13.5)); right.Children.Add(_bcAlert);
-        // 1.428: truy nguồn chênh lệch — bấm đúp dòng Chênh lệch / nguyên nhân mở cửa sổ chi tiết; xuất Excel chi tiết
+        // 1.430: truy nguồn chênh lệch — bấm đúp dòng Chênh lệch / nguyên nhân mở cửa sổ chi tiết; xuất Excel chi tiết
         var dsBar = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
         var see = new Button { Content = "🔍 Xem chi tiết dòng chọn", Classes = { "ghost" }, Padding = new Thickness(6, 2), FontSize = 12.5 };
         see.Click += async (_, _) => await BdDetail(); dsBar.Children.Add(see);
@@ -678,7 +693,8 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         var warn = BaoCaoTongTon.CanhBaoXuat(D);
         if (warn.Count > 0 && !await Ui.Confirm(this, "Báo cáo tổng tồn còn thiếu số liệu:\n\n" + string.Join("\n", warn.Select(w => "• " + w)) + "\n\nVẫn xuất file Excel?", "Thiếu số liệu", "Vẫn xuất")) return;
         var d = await AskReportDate();
-        if (d is not null) await SaveXlsx(AnAnExport.BaoCaoAll(D, d), $"BaoCao_TongTon_7Module_{AnAnExport.Stamp(DateTime.Now)}.xlsx");
+        var data = D;
+        if (d is not null) await SaveXlsx(() => AnAnExport.BaoCaoAll(data, d), $"BaoCao_TongTon_7Module_{AnAnExport.Stamp(DateTime.Now)}.xlsx");
     }
 
     private async Task<string?> AskReportDate()
@@ -724,7 +740,8 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             var d = await AskReportDate(); if (d is null) return; date = d;
         }
         var file = hlso ? $"BaoCao_TongTon_HLSO_{AnAnExport.Stamp(DateTime.Now)}.xlsx" : $"BaoCao_TongTon_TuChon_{AnAnExport.Stamp(DateTime.Now)}.xlsx";
-        await SaveXlsx(AnAnExport.BaoCaoAll(D, date, hlso ? AnAnExport.HlsoExportIdsAll.ToHashSet() : null, pick, sum.IsChecked == true), file);
+        var data = D; var only = hlso ? AnAnExport.HlsoExportIdsAll.ToHashSet() : null; var withSum = sum.IsChecked == true;
+        await SaveXlsx(() => AnAnExport.BaoCaoAll(data, date, only, pick, withSum), file);
     }
 
     private async Task PullKhoGui()
@@ -776,7 +793,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _bhg.Refresh();
     }
 
-    /// <summary>1.428: cửa sổ Chi tiết chênh lệch của dòng đang chọn (dòng Chênh lệch = mọi nguyên nhân, dòng con = 1 nguyên nhân).</summary>
+    /// <summary>1.430: cửa sổ Chi tiết chênh lệch của dòng đang chọn (dòng Chênh lệch = mọi nguyên nhân, dòng con = 1 nguyên nhân).</summary>
     private async Task BdDetail()
     {
         if (_bdKq is not { } q || !D.HasData) return;
@@ -929,7 +946,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         if (_export)
         {
             bar.Children.Add(Btn("⬇ Xuất Đặc Tính", async () => await SaveXlsx(AnAnExport.DacTinh(_dtRows), $"DacTinh_{AnAnExport.Stamp(DateTime.Now)}.xlsx")));
-            bar.Children.Add(Btn("⬇ Xuất Gộp Đặc Tính", async () => await SaveXlsx(AnAnExport.GopDacTinh(D), $"GopDacTinh_{AnAnExport.Stamp(DateTime.Now)}.xlsx")));
+            bar.Children.Add(Btn("⬇ Xuất Gộp Đặc Tính", async () => { var d = D; await SaveXlsx(() => AnAnExport.GopDacTinh(d), $"GopDacTinh_{AnAnExport.Stamp(DateTime.Now)}.xlsx"); }));
         }
         var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(_dtStats);
         // 1.57: 2 bảng thành 2 tab con (màn hình nhỏ)

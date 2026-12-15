@@ -100,7 +100,7 @@ public class BaoCaoTongTonTests : IDisposable
         Assert.Empty(BaoCaoTongTon.GuiCanhBao(ok, 100));
         var w = BaoCaoTongTon.GuiCanhBao(ok, 90);                                // Bảng Tổng Hợp thiếu 10 kg không rõ lý do → lỗi
         Assert.Contains(w, c => c.Key == "c" && c.Loi && c.Text.Contains("10.00"));
-        // 1.428: Bảng Tổng Hợp cộng dòng trùng ở mỗi nhóm của nó (như tổng các nhóm) → 120 − 30 chưa gộp = 90
+        // 1.430: Bảng Tổng Hợp cộng dòng trùng ở mỗi nhóm của nó (như tổng các nhóm) → 120 − 30 chưa gộp = 90
         var dup = new GuiData.DoiSoat { LoadTotal = 100, ModuleTotal = 120, DupSum = 20, DupCount = 1, UngroupedSum = 30, UngroupedCount = 2 };
         var w2 = BaoCaoTongTon.GuiCanhBao(dup, 90);
         Assert.DoesNotContain(w2, c => c.Key == "c");                            // lệch đã giải thích được (đếm trùng + chưa gộp)
@@ -108,7 +108,7 @@ public class BaoCaoTongTonTests : IDisposable
         Assert.Contains(w2, c => c.Key == "!ung" && !c.Loi);
     }
 
-    // ------------------------------------------------------------------ 1.428: truy nguồn chênh lệch
+    // ------------------------------------------------------------------ 1.430: truy nguồn chênh lệch
 
     /// <summary>Tồn kho An An: 1 dòng Thành phẩm chính + 3 dòng Tôm HLSO (Tình trạng Tạm, Mã vị trí 2–4 «RHL») lệch Bảng Tổng Hợp HLSO vì 3 lý do.</summary>
     private string AnAnHlsoXlsx()
@@ -205,7 +205,7 @@ public class BaoCaoTongTonTests : IDisposable
         Assert.Equal(1, ds.DupCount); Assert.Equal(100, ds.DupSum, 6);
         Assert.Equal(ds.LoadTotal + ds.DupSum - ds.MissingSum, ds.ModuleTotal, 6);
         Assert.Equal(ds.ModuleTotal - ds.NoDtSum - ds.UngroupedSum, pivot, 6);   // Bảng Tổng Hợp cộng dòng trùng ở cả 2 nhóm
-        Assert.Equal(0, BaoCaoTongTon.GuiUnexplained(ds, pivot), 6);              // trước 1.428: báo sai −100 kg «chưa giải thích»
+        Assert.Equal(0, BaoCaoTongTon.GuiUnexplained(ds, pivot), 6);              // trước 1.430: báo sai −100 kg «chưa giải thích»
         Assert.DoesNotContain(BaoCaoTongTon.GuiCanhBao(ds, pivot), c => c.Key == "c");
         var dup = ds.DupList.Single();
         Assert.Equal((2, "Tôm Gia Công, Tôm Ecuador"), (dup.So, dup.Nhom));

@@ -601,7 +601,7 @@ public sealed class GuiData
         public List<DsItem> DupList = new(), MissingList = new(), NoDtList = new(), UngroupedList = new();
     }
     /// <summary>
-    /// 1.428: đếm theo ĐÚNG các nhóm của tab Phân Loại (<see cref="GroupRows"/> — điều kiện lọc, mã chuyển nhóm, quy tắc, nhóm tự thêm), không theo luật
+    /// 1.430: đếm theo ĐÚNG các nhóm của tab Phân Loại (<see cref="GroupRows"/> — điều kiện lọc, mã chuyển nhóm, quy tắc, nhóm tự thêm), không theo luật
     /// cố định như trước → số đối soát khớp cái người dùng thấy; dòng không vào nhóm nào (bị điều kiện lọc / quy tắc loại) = <see cref="DoiSoat.MissingList"/>.
     /// Đẳng thức: ModuleTotal = LoadTotal + DupSum − MissingSum; Bảng Tổng Hợp = ModuleTotal − NoDtSum − UngroupedSum.
     /// </summary>

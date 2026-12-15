@@ -152,7 +152,15 @@ public sealed partial class PhoneSyncService
         LoadTabSig();
         lock (_tabSig)
         {
-            if (skipUnchanged && _tabSig.TryGetValue(tab, out var old) && old.Sig == sig && Now() - old.At < FullEvery) return false;
+            if (skipUnchanged && _tabSig.TryGetValue(tab, out var old) && old.Sig == sig)
+            {
+                if (Now() - old.At < FullEvery) return false;
+                // 1.428: bảng KHÔNG đổi, chỉ quá FullEvery (ghi lại phòng Sheet bị sửa tay) → mỗi lượt định kỳ chỉ ghi lại 1 bảng như vậy.
+                // Trước: qua đêm mọi chữ ký đều quá 6 giờ → lượt đầu buổi sáng ghi lại cả 9 bảng (cham.log 13–14/12/2026: 85–100 s, «bỏ qua 0 bảng»),
+                // giữa ngày mỗi 6 giờ thêm 1 lượt 50–66 s.
+                if (_staleLeft <= 0) return false;
+                _staleLeft--;
+            }
             _tabSig.Remove(tab);   // đang ghi: lỗi giữa chừng thì lần sau ghi lại
         }
         await W.WriteTableAsync(tab, cols, rows.Select(r => (IDictionary<string, JsonNode?>)r), ct);
@@ -161,6 +169,13 @@ public sealed partial class PhoneSyncService
         Interlocked.Increment(ref TableWrites);
         return true;
     }
+
+    /// <summary>1.428: số bảng «không đổi nhưng quá <see cref="FullEvery"/>» còn được ghi lại trong lượt đẩy đang chạy (lượt định kỳ: <see cref="StalePerRound"/>).</summary>
+    private int _staleLeft = int.MaxValue;
+    /// <summary>Mỗi lượt định kỳ chỉ ghi lại chừng này bảng không đổi đã quá hạn — rải việc «ghi đủ phòng sửa tay» ra nhiều lượt.</summary>
+    public int StalePerRound { get; set; } = 1;
+    /// <summary>Còn lượt ghi lại bảng quá hạn trong lượt này không (báo cáo: khỏi dựng file Excel khi chắc chắn sẽ bỏ qua).</summary>
+    private bool StaleTurn() { lock (_tabSig) return _staleLeft > 0; }
 
     // 1.415: chữ ký bảng đã ghi NHỚ QUA LẦN MỞ APP (cài đặt máy «phone_tabsig»). Trước chỉ trong bộ nhớ → mỗi lần mở app, lượt đẩy đầu tiên ghi lại
     // đủ 9 bảng dù không đổi (cham.log máy người dùng 12/12/2026: 100 giây, «dựng bảng 72 s», trùng lúc giao diện đứng 1–2 phút sau khi mở).
@@ -666,6 +681,7 @@ public sealed partial class PhoneSyncService
         var pick = (tables ?? Pick).Where(SyncTables.Contains).Where(CanTable).Distinct().ToList();
         var res = new PushResult(pick, new(), new());
         if (pick.Count == 0) return res;
+        lock (_tabSig) _staleLeft = skipUnchanged ? StalePerRound : int.MaxValue;
         var tabs = new Dictionary<string, string[]?> { [Tab.Meta] = null, [Tab.Px] = PhoneWebApp.PhieuHeaders, [Tab.Pxi] = PhoneWebApp.PhieuItemHeaders };
         var tabOf = new Dictionary<string, string[]> { ["M01"] = new[] { Tab.M01 }, ["M01VT"] = new[] { Tab.M01VT }, ["M01VTB"] = new[] { Tab.M01VTB }, ["M02"] = new[] { Tab.M02 }, ["M03"] = new[] { Tab.M03, Tab.M03Lsx }, ["M08"] = new[] { Tab.M08MaHoa, Tab.M08MaDaTao, Tab.M08TongHop, Tab.M08Ks }, ["LX"] = new[] { Tab.Lx, Tab.LxThang }, ["C3D"] = new[] { Tab.C3d }, ["KK"] = new[] { Tab.Kk } };
         foreach (var t in pick) foreach (var n in tabOf[t]) tabs[n] = null;
@@ -686,6 +702,7 @@ public sealed partial class PhoneSyncService
             try
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew(); var wrote = 0;
+                KhoLanh.Core.TroLy.Perf.Step(t);   // 1.428: giao diện đứng lúc đang đẩy → cham.log ghi bảng nào
                 var built = Build(t, meta); var n = 0;
                 foreach (var b in built)
                 {
@@ -703,9 +720,11 @@ public sealed partial class PhoneSyncService
         }
         timing.Add($"dựng bảng {swp.Elapsed.TotalSeconds:0.0}s"); swp.Restart();
         // 1.55: báo cáo Excel (+ Phân loại) cho điện thoại tải về; kháng sinh "chỉ phần mới" — lỗi không làm hỏng lần đẩy tồn
+        KhoLanh.Core.TroLy.Perf.Step("báo cáo");
         if (pick.Contains("M01")) await PushReportAsync("M01", meta, res.Errors, ct, skipUnchanged);
         if (pick.Contains("M02")) await PushReportAsync("M02", meta, res.Errors, ct, skipUnchanged);
         timing.Add($"báo cáo {swp.Elapsed.TotalSeconds:0.0}s"); swp.Restart();
+        KhoLanh.Core.TroLy.Perf.Step("phiếu PC + KS");
         if (pick.Contains("M08") && _s.Session.Can(KhangSinh.KhangSinhService.PermKey, Perm.View))
         {
             try { var k = await PushKhangSinhAsync(ct); res.Rows["KS"] = k.Sent; }
@@ -737,6 +756,7 @@ public sealed partial class PhoneSyncService
         var stampOf = SyncTables.Where(t => t != "KK").ToList();
         var stamps = stampOf.Select(t => meta.GetValueOrDefault("lastPushAt_" + t) is { } v ? S(v) : "").Where(x => x.Length > 0).OrderBy(x => x, StringComparer.Ordinal).ToList();
         meta["lastPushAt"] = stamps.Count == stampOf.Count ? stamps[0] : oldLast;
+        KhoLanh.Core.TroLy.Perf.Step("ghi meta");
         _metaCache = null;   // đang ghi: lỗi giữa chừng thì lần sau đọc lại
         await WriteMetaAsync(meta, ct);
         _metaCache = meta.ToDictionary(kv => kv.Key, kv => kv.Value?.DeepClone()); _metaAt = Now();

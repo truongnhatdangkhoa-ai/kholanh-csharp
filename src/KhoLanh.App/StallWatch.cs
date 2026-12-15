@@ -1,5 +1,11 @@
 using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using KhoLanh.Core.TroLy;
 
 namespace KhoLanh.App;
@@ -20,9 +26,59 @@ internal static class StallWatch
         if (Interlocked.Exchange(ref _started, 1) == 1) return;
         var t = new Thread(Loop) { IsBackground = true, Name = "StallWatch", Priority = ThreadPriority.BelowNormal };
         t.Start();
+        // 1.428: nhớ thao tác cuối của người dùng (bấm / phím, mọi cửa sổ) — cham.log 13/12/2026 đứng 9 s ở Lịch xuất «không có việc đo», không biết vừa bấm gì
+        try
+        {
+            InputElement.PointerPressedEvent.AddClassHandler<Window>((_, e) => Note("bấm " + Describe(e.Source)), RoutingStrategies.Tunnel, handledEventsToo: true);
+            InputElement.KeyDownEvent.AddClassHandler<Window>((_, e) => { if (e.Key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt)) Note("phím " + (e.KeyModifiers == KeyModifiers.None ? "" : e.KeyModifiers + "+") + e.Key); }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        }
+        catch { /* không gắn được thì thôi */ }
     }
 
-    private static string Ctx() { try { return Context?.Invoke() ?? ""; } catch { return ""; } }
+    private static volatile string _last = "";
+    private static long _lastAt;
+    private static void Note(string what) { _last = what; Interlocked.Exchange(ref _lastAt, Stopwatch.GetTimestamp()); }
+
+    /// <summary>Thao tác cuối + cách đây bao lâu (đọc từ luồng theo dõi), rỗng nếu chưa có.</summary>
+    internal static string LastAction()
+    {
+        var w = _last; if (w.Length == 0) return "";
+        var s = Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastAt)).TotalSeconds;
+        return $"thao tác cuối: {w} ({s:0.0} s trước)";
+    }
+
+    /// <summary>Mô tả ngắn chỗ vừa bấm: chữ của nút / tab / mục menu gần nhất, không có thì tên loại control.</summary>
+    internal static string Describe(object? src)
+    {
+        try
+        {
+            for (var v = src as Visual; v is not null; v = v.GetVisualParent())
+            {
+                string? text = v switch
+                {
+                    Button or TabItem or MenuItem or ToggleButton or ComboBox or CheckBox or ListBoxItem => (v as ContentControl)?.Content as string ?? (v as HeaderedSelectingItemsControl)?.Header as string ?? (v as HeaderedContentControl)?.Header as string ?? FirstText(v),
+                    TextBox tb => "ô nhập" + (string.IsNullOrEmpty(tb.Watermark) ? "" : " «" + tb.Watermark + "»"),
+                    _ => null,
+                };
+                if (text is null) continue;
+                var kind = v switch { TabItem => "tab", MenuItem => "menu", TextBox => "", ComboBox => "ô chọn", CheckBox => "ô tích", ListBoxItem => "dòng", _ => "nút" };
+                text = text.Replace('\n', ' ').Trim(); if (text.Length > 40) text = text[..40] + "…";
+                return kind.Length == 0 ? text : $"{kind} «{text}»";
+            }
+            if (src is Visual sv && sv.GetVisualAncestors().FirstOrDefault(a => a.GetType().Name == "SheetGrid") is not null) return "bảng";
+            return src?.GetType().Name ?? "?";
+        }
+        catch { return "?"; }
+    }
+    private static string? FirstText(Visual v) => v.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? "";
+
+    private static string Ctx()
+    {
+        string a = "", b = "";
+        try { a = Context?.Invoke() ?? ""; } catch { }
+        try { b = LastAction(); } catch { }
+        return a.Length == 0 ? b : b.Length == 0 ? a : a + " · " + b;
+    }
 
     private static void Loop()
     {
