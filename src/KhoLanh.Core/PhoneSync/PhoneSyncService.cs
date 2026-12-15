@@ -776,6 +776,12 @@ public sealed partial class PhoneSyncService
         await W.EnsureTabsAsync(new Dictionary<string, string[]?> { [PhoneAccounts.PqTab] = PhoneAccounts.PqCols }, ct);
         var cur = (await W.ReadTableAsync(PhoneAccounts.PqTab, ct)).Rows.Select(r => (IDictionary<string, JsonNode?>)r).ToList();
         var plan = PhoneAccounts.BuildPlan(cur, _s.Auth.UsersForPhone(), _s.PhoneAccounts.List(), Now());
+        if (plan.Adopt.Count > 0)
+        {
+            // 1.431: Quản trị vừa sửa quyền / mật khẩu ngay trên điện thoại (ĐT 3.2) → nhận về bảng quyền điện thoại của PC
+            _s.PhoneAccounts.Adopt(plan.Adopt);
+            _s.Audit.Log(_s.Session.Username, "Điện thoại: nhận thay đổi tài khoản", string.Join(", ", plan.Adopt.Select(a => a.Ten)));
+        }
         if (!PhoneAccounts.SameTable(cur, plan.Rows.Select(r => (IDictionary<string, JsonNode?>)r).ToList()))
         {
             await W.WriteTableAsync(PhoneAccounts.PqTab, PhoneAccounts.PqCols, plan.Rows.Select(r => (IDictionary<string, JsonNode?>)r), ct);

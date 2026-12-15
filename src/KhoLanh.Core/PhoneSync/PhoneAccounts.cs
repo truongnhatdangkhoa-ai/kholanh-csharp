@@ -47,16 +47,19 @@ public sealed class PhoneAccounts
         public List<string> Kho = new();
         public string Hash = "";         // sha256 hex của mật khẩu (rỗng = chưa có — cần đăng nhập PC 1 lần)
         public string HashLuc = "";      // ISO: lần ghi mã gần nhất
+        /// <summary>1.431: lần Quản trị PC đổi quyền điện thoại (bật / vai trò / kho) của người này, hoặc mốc dòng điện thoại đã nhận về.</summary>
+        public string SuaLuc = "";
 
         public JsonObject ToJson() => new()
         {
-            ["ten"] = Ten, ["bat"] = Bat ? "1" : "0", ["vaiTro"] = VaiTro, ["kho"] = string.Join(",", Kho), ["hash"] = Hash, ["hashLuc"] = HashLuc,
+            ["ten"] = Ten, ["bat"] = Bat ? "1" : "0", ["vaiTro"] = VaiTro, ["kho"] = string.Join(",", Kho), ["hash"] = Hash, ["hashLuc"] = HashLuc, ["suaLuc"] = SuaLuc,
         };
         public static Entry From(JsonObject o) => new()
         {
             Ten = Str(o["ten"]).ToLowerInvariant(), Bat = Str(o["bat"]) == "1", VaiTro = NormRole(Str(o["vaiTro"])),
-            Kho = NormKho(Str(o["kho"]).Split(',')), Hash = Str(o["hash"]).ToLowerInvariant(), HashLuc = Str(o["hashLuc"]),
+            Kho = NormKho(Str(o["kho"]).Split(',')), Hash = Str(o["hash"]).ToLowerInvariant(), HashLuc = Str(o["hashLuc"]), SuaLuc = Str(o["suaLuc"]),
         };
+        internal bool SameRights(Entry o) => Bat == o.Bat && VaiTro == o.VaiTro && Kho.OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(o.Kho.OrderBy(x => x, StringComparer.Ordinal));
     }
 
     private readonly Func<ISheetSource> _src;
@@ -109,14 +112,41 @@ public sealed class PhoneAccounts
             var ten = r.Ten.Trim().ToLowerInvariant(); if (ten.Length == 0) continue;
             var e = list.FirstOrDefault(x => x.Ten == ten);
             if (e is null) { e = new Entry { Ten = ten }; list.Add(e); }
+            var before = new Entry { Bat = e.Bat, VaiTro = e.VaiTro, Kho = e.Kho.ToList() };
             e.Bat = r.Bat; e.VaiTro = NormRole(r.VaiTro); e.Kho = NormKho(r.Kho);
             if (e.Bat && e.VaiTro == "quantri" && e.Kho.Count == 0) e.Kho = Kho.Select(k => k.Key).ToList();   // như Code.gs: Quản trị chưa chọn kho = đủ kho
+            if (!e.SameRights(before)) e.SuaLuc = Now().ToString("yyyy-MM-ddTHH:mm:ss");   // 1.431: chỉ đóng mốc dòng thật sự đổi
         }
         Save(list);
     }
 
+    /// <summary>
+    /// 1.431: nhận quyền / mã điện thoại mà Quản trị vừa sửa NGAY TRÊN ĐIỆN THOẠI (Code.gs tk.* / pq.*) vào bảng quyền của PC
+    /// (<see cref="Plan.Adopt"/>), để màn hình Tài khoản › Điện thoại thấy đúng và lần đẩy sau không ghi đè. Không cần đăng nhập Quản trị.
+    /// </summary>
+    public void Adopt(IEnumerable<Entry> adopt)
+    {
+        var add = adopt.ToList(); if (add.Count == 0) return;
+        var list = List();
+        foreach (var a in add)
+        {
+            var e = list.FirstOrDefault(x => x.Ten == a.Ten);
+            if (e is null) { e = new Entry { Ten = a.Ten }; list.Add(e); }
+            e.Bat = a.Bat; e.VaiTro = a.VaiTro; e.Kho = a.Kho.ToList(); e.SuaLuc = a.SuaLuc;
+            if (a.Hash.Length > 0) { e.Hash = a.Hash; e.HashLuc = a.HashLuc; }
+        }
+        Save(list);
+    }
+
+    /// <summary>Mốc thời gian ("yyyy-MM-ddTHH:mm:ss" giờ máy, hoặc ISO có Z / múi giờ) → giờ UTC; không đọc được → null.</summary>
+    internal static DateTime? Moc(string? s) =>
+        DateTimeOffset.TryParse((s ?? "").Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var d) ? d.UtcDateTime : null;
+    /// <summary>Dòng PhanQuyen do ĐIỆN THOẠI ghi (Code.gs ghi capNhat kiểu ISO giờ UTC có "Z"; PC ghi giờ máy không có "Z").</summary>
+    internal static bool PhoneWrote(string capNhat) => capNhat.Trim().EndsWith('Z');
+
     public sealed record PlanRow(string Ten, string HienThi, bool FromPc, string Note);
-    public sealed record Plan(List<Dictionary<string, JsonNode?>> Rows, List<PlanRow> Info, List<string> Warnings);
+    /// <param name="Adopt">1.431: quyền / mã điện thoại sửa trên điện thoại mới hơn bản của PC — PC nhận về (<see cref="PhoneAccounts.Adopt"/>).</param>
+    public sealed record Plan(List<Dictionary<string, JsonNode?>> Rows, List<PlanRow> Info, List<string> Warnings, List<Entry> Adopt);
 
     /// <summary>
     /// Dựng nội dung tab PhanQuyen mới từ tab hiện có (<paramref name="current"/>) + tài khoản PC + quyền điện thoại.
@@ -125,7 +155,7 @@ public sealed class PhoneAccounts
     /// </summary>
     public static Plan BuildPlan(IReadOnlyList<IDictionary<string, JsonNode?>> current, IReadOnlyList<User> users, IReadOnlyList<Entry> rights, DateTime now)
     {
-        var rows = new List<Dictionary<string, JsonNode?>>(); var info = new List<PlanRow>(); var warn = new List<string>();
+        var rows = new List<Dictionary<string, JsonNode?>>(); var info = new List<PlanRow>(); var warn = new List<string>(); var adopt = new List<Entry>();
         var byTen = users.GroupBy(u => u.Username.Trim().ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First());
         var rightOf = rights.ToDictionary(r => r.Ten, r => r);
         var cur = current.Select(r => PqCols.ToDictionary(c => c, c => (JsonNode?)JsonValue.Create(Str(r.TryGetValue(c, out var v) ? v : null)))).ToList();
@@ -137,26 +167,46 @@ public sealed class PhoneAccounts
         {
             var ten = T(r, "ten").ToLowerInvariant();
             if (ten.Length == 0 || done.Contains(ten)) continue;
-            if (byTen.TryGetValue(ten, out var u)) { done.Add(ten); var x = PcRow(u, rightOf.GetValueOrDefault(ten), r, nowS, info, warn); if (x is not null) rows.Add(x); }
+            if (byTen.TryGetValue(ten, out var u)) { done.Add(ten); var x = PcRow(u, rightOf.GetValueOrDefault(ten), r, nowS, info, warn, adopt); if (x is not null) rows.Add(x); }
             else { done.Add(ten); rows.Add(r); info.Add(new PlanRow(T(r, "ten"), T(r, "tenHienThi"), false, "tạo trên điện thoại — giữ nguyên")); }
         }
         // 2) tài khoản PC mới bật điện thoại
         foreach (var (ten, u) in byTen.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
             if (done.Contains(ten)) continue;
-            var x = PcRow(u, rightOf.GetValueOrDefault(ten), null, nowS, info, warn); if (x is not null) rows.Add(x);
+            var x = PcRow(u, rightOf.GetValueOrDefault(ten), null, nowS, info, warn, adopt); if (x is not null) rows.Add(x);
         }
         // 3) trùng mật khẩu giữa các dòng đang bật — Code.gs dừng ở dòng đầu cùng mã băm nên người sau không vào được
         foreach (var g in rows.Where(r => T(r, "trangThai") == "Bật" && T(r, "tokenHash").Length > 0).GroupBy(r => T(r, "tokenHash").ToLowerInvariant()).Where(g => g.Count() > 1))
             warn.Add("Trùng mật khẩu: " + string.Join(", ", g.Select(r => T(r, "ten"))) + " — điện thoại chỉ nhận người đầu; đổi mật khẩu cho khác nhau.");
-        return new Plan(rows, info, warn);
+        return new Plan(rows, info, warn, adopt);
     }
 
-    private static Dictionary<string, JsonNode?>? PcRow(User u, Entry? e, Dictionary<string, JsonNode?>? old, string nowS, List<PlanRow> info, List<string> warn)
+    private static Dictionary<string, JsonNode?>? PcRow(User u, Entry? e, Dictionary<string, JsonNode?>? old, string nowS, List<PlanRow> info, List<string> warn, List<Entry> adopt)
     {
         var ten = u.Username.Trim();
-        var on = e is { Bat: true } && u.IsActive;
         string O(string c) => old is null ? "" : Str(old.GetValueOrDefault(c));
+        // 1.431: dòng do điện thoại ghi (Quản trị tạo / sửa tài khoản ngay trên điện thoại) và mới hơn lần PC sửa quyền / ghi mã → giữ phần
+        // điện thoại (bật, vai trò, kho / mã) thay vì ghi đè bằng bảng quyền cũ của PC, rồi nhận về PC (Adopt).
+        var oldAt = old is not null && PhoneWrote(O("capNhat")) ? Moc(O("capNhat")) : null;
+        bool Newer(string? pcAt) => oldAt is { } oa && (Moc(pcAt) is not { } pa || oa > pa);
+        var takeRights = Newer(e?.SuaLuc);
+        var takeHash = O("tokenHash").Length > 0 && !string.Equals(O("tokenHash"), e?.Hash, StringComparison.OrdinalIgnoreCase) && Newer(e?.HashLuc);
+        if (takeRights || takeHash)
+        {
+            var a = new Entry
+            {
+                Ten = ten.ToLowerInvariant(),
+                Bat = takeRights ? O("trangThai") == "Bật" : e?.Bat ?? false,
+                VaiTro = takeRights ? NormRole(O("quyen")) : e?.VaiTro ?? "xem",
+                Kho = takeRights ? NormKho(O("kho").Split(',')) : e?.Kho.ToList() ?? new(),
+                SuaLuc = takeRights ? O("capNhat") : e?.SuaLuc ?? "",
+                Hash = takeHash ? O("tokenHash").ToLowerInvariant() : "", HashLuc = takeHash ? O("capNhat") : "",
+            };
+            if (e is null || !e.SameRights(a) || (takeHash && e.Hash != a.Hash) || e.SuaLuc != a.SuaLuc) adopt.Add(a);
+            e = new Entry { Ten = a.Ten, Bat = a.Bat, VaiTro = a.VaiTro, Kho = a.Kho, Hash = takeHash ? a.Hash : e?.Hash ?? "", SuaLuc = a.SuaLuc, HashLuc = takeHash ? a.HashLuc : e?.HashLuc ?? "" };
+        }
+        var on = e is { Bat: true } && u.IsActive;
         if (!on && old is null) return null;   // chưa từng lên điện thoại và không bật → không tạo dòng
         var hash = e?.Hash ?? "";
         if (on && hash.Length == 0) { hash = O("tokenHash"); warn.Add($"{ten}: chưa có mật khẩu điện thoại — người này cần đăng nhập PC 1 lần (hoặc Quản trị đặt lại mật khẩu)."); }
