@@ -109,6 +109,58 @@ public class PhoneAccountsTests : IDisposable
         Assert.Equal("Tắt", PhoneAccounts.BuildPlan(had, _s.Auth.UsersForPhone(), _s.PhoneAccounts.List(), Now).Rows.Single()["trangThai"]!.ToString());
     }
 
+    [Fact]
+    public void Quyen_va_mat_khau_sua_tren_dien_thoai_khong_bi_PC_ghi_de_1431()
+    {
+        // ĐT 3.2: Quản trị tạo "nv01" ngay trên điện thoại → TaiKhoan (PC tải về khi đăng nhập) + dòng PhanQuyen capNhat ISO "Z"
+        _s.Auth.CreateUser("nv01", "Nhân viên 1", "pcpass1", Roles.Staff);      // = PC đã tải tài khoản về; PC chưa có quyền điện thoại (Bat = false)
+        var dtRow = Row(PhoneAccounts.Sha256Hex("dtpass9"), "nv01", "Nhân viên 1", "xuat", "M01,M02", "Bật");
+        dtRow["capNhat"] = "2026-11-26T01:00:00.000Z";                            // mới hơn mọi mốc của PC (Now = 25/11 9:00 giờ máy)
+        var cur = new List<IDictionary<string, JsonNode?>> { dtRow };
+        var plan = PhoneAccounts.BuildPlan(cur, _s.Auth.UsersForPhone(), _s.PhoneAccounts.List(), Now);
+        var r = plan.Rows.Single(x => x["ten"]!.ToString() == "nv01");
+        Assert.Equal("Bật", r["trangThai"]!.ToString());                                         // trước 1.431: PC ghi "Tắt"
+        Assert.Equal("xuat", r["quyen"]!.ToString());
+        Assert.Equal("M01,M02", r["kho"]!.ToString());
+        Assert.Equal(PhoneAccounts.Sha256Hex("dtpass9"), r["tokenHash"]!.ToString());          // mật khẩu đặt trên điện thoại mới hơn
+        Assert.True(PhoneAccounts.SameTable(cur, plan.Rows.Select(x => (IDictionary<string, JsonNode?>)x).ToList()));   // không ghi lại
+        var a = Assert.Single(plan.Adopt);
+        Assert.Equal("nv01", a.Ten); Assert.True(a.Bat); Assert.Equal(new[] { "M01", "M02" }, a.Kho);
+
+        // PC nhận về → màn hình Tài khoản › Điện thoại thấy đúng; lần sau không còn gì để nhận
+        _s.PhoneAccounts.Adopt(plan.Adopt);
+        Assert.True(E("nv01").Bat); Assert.Equal("xuat", E("nv01").VaiTro); Assert.Equal(PhoneAccounts.Sha256Hex("dtpass9"), E("nv01").Hash);
+        var again = PhoneAccounts.BuildPlan(cur, _s.Auth.UsersForPhone(), _s.PhoneAccounts.List(), Now.AddHours(1));
+        Assert.Empty(again.Adopt);
+        Assert.True(PhoneAccounts.SameTable(cur, again.Rows.Select(x => (IDictionary<string, JsonNode?>)x).ToList()));
+
+        // Quản trị PC sửa SAU đó → PC thắng; lưu mà không đổi gì thì không đóng mốc (không giành quyền của điện thoại)
+        var before = E("nv01").SuaLuc;
+        _s.PhoneAccounts.SaveRights(new[] { new PhoneAccounts.Entry { Ten = "nv01", Bat = true, VaiTro = "xuat", Kho = new() { "M01", "M02" } } });
+        Assert.Equal(before, E("nv01").SuaLuc);
+        _s.PhoneAccounts.Now = () => new DateTime(2026, 11, 28, 9, 0, 0);
+        _s.PhoneAccounts.SaveRights(new[] { new PhoneAccounts.Entry { Ten = "nv01", Bat = true, VaiTro = "xem", Kho = new() { "M02" } } });
+        var pcWins = PhoneAccounts.BuildPlan(cur, _s.Auth.UsersForPhone(), _s.PhoneAccounts.List(), Now);
+        var r2 = pcWins.Rows.Single(x => x["ten"]!.ToString() == "nv01");
+        Assert.Equal("xem", r2["quyen"]!.ToString()); Assert.Equal("M02", r2["kho"]!.ToString());
+        Assert.Empty(pcWins.Adopt);
+
+        // tài khoản bị khóa ở PC → vẫn Tắt trên điện thoại dù dòng điện thoại đang Bật
+        var id = _s.Auth.ListUsers().First(u => u.Username == "nv01").Id;
+        _s.Auth.UpdateUser(id, "Nhân viên 1", Roles.Staff, false);
+        _s.PhoneAccounts.Now = () => Now;
+        Assert.Equal("Tắt", PhoneAccounts.BuildPlan(cur, _s.Auth.UsersForPhone(), new List<PhoneAccounts.Entry>(), Now).Rows.Single()["trangThai"]!.ToString());
+    }
+
+    [Fact]
+    public void Moc_doc_gio_may_va_ISO_Z()
+    {
+        Assert.Equal(new DateTime(2026, 12, 15, 7, 0, 0, DateTimeKind.Utc), PhoneAccounts.Moc("2026-12-15T07:00:00.000Z"));
+        Assert.Equal(new DateTime(2026, 12, 15, 9, 0, 0, DateTimeKind.Local).ToUniversalTime(), PhoneAccounts.Moc("2026-12-15T09:00:00"));
+        Assert.Null(PhoneAccounts.Moc("")); Assert.Null(PhoneAccounts.Moc("không phải ngày"));
+        Assert.True(PhoneAccounts.PhoneWrote("2026-12-15T07:00:00.000Z")); Assert.False(PhoneAccounts.PhoneWrote("2026-12-15T09:00:00"));
+    }
+
     private static IDictionary<string, JsonNode?> Row(string hash, string ten, string hienThi, string quyen, string kho, string tt) =>
         new Dictionary<string, JsonNode?>
         {
