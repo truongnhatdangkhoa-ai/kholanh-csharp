@@ -44,6 +44,8 @@ public sealed class TongHopService
         public List<string> Headers = new();
         public string CodeCol = "", DateCol = "";
         public List<Dictionary<string, JsonNode?>> Rows = new();
+        /// <summary>1.430: dòng tiêu đề trong file (đếm từ 1; chỉ để báo, không lưu).</summary>
+        public int HeaderRow;
     }
 
     public Dictionary<int, List<Entry>> SegmentData { get; private set; } = Segs.ToDictionary(s => s.Seg, _ => new List<Entry>());
@@ -410,22 +412,42 @@ public sealed class TongHopService
         return (numeric, order, hasDate);
     }
 
-    /// <summary>Nạp Excel vào Bảng 1 (thay toàn bộ).</summary>
+    /// <summary>Cột Mã hàng theo tên (không đoán cột đầu tiên); "" = không thấy.</summary>
+    public static string TimCotMa(List<string> headers)
+    {
+        var i = headers.FindIndex(h => { var n = NormSearch(h); return n is "ma hang" or "mahang" or "code" or "ma hh" or "ma sp" or "ma san pham" or "item code" || n.Contains("ma hang"); });
+        return i >= 0 ? headers[i] : "";
+    }
+
+    /// <summary>
+    /// Nạp Excel vào Bảng 1 (thay toàn bộ). 1.430: không khóa file (<see cref="TonKho.WorkbookIo"/>); ô gộp → mọi ô của vùng gộp cùng giá trị;
+    /// dòng tiêu đề tìm trong 30 dòng đầu (dòng có Mã hàng, không thì dòng nhiều ô chữ nhất — bỏ dòng tên báo cáo phía trên);
+    /// cột Mã hàng chỉ nhận theo tên (trước đây không thấy thì lấy CỘT ĐẦU TIÊN), cột ngày theo thứ tự ưu tiên và bỏ ngày sản xuất / hết hạn
+    /// (trước đây lấy cột đầu tiên có chữ «ngày»). Không chắc → để trống, màn hình hỏi.
+    /// </summary>
     public static Table ReadTable(string path, string? sheetName = null)
     {
         try
         {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var wb = new XLWorkbook(fs);
+            using var wb = TonKho.WorkbookIo.OpenXlsx(path);
             var ws = sheetName is not null && wb.Worksheets.TryGetWorksheet(sheetName, out var w0) ? w0 : wb.Worksheets.First();
             var used = ws.RangeUsed();
             var t = new Table();
             if (used is null) return t;
-            int r1 = used.FirstRow().RowNumber(), r2 = used.LastRow().RowNumber(), c2 = used.LastColumn().ColumnNumber();
+            var gop = TonKho.NapLuoi.Gop(ws);
+            int r2 = used.LastRow().RowNumber(), c2 = used.LastColumn().ColumnNumber();
+            IXLCell O(int r, int c) => TonKho.NapLuoi.O(ws, gop, r, c);
+            var top = new List<string[]>();
+            for (var r = 1; r <= Math.Min(r2, TonKho.NapLuoi.SoDongXet); r++)
+                top.Add(Enumerable.Range(1, c2).Select(c => O(r, c).GetFormattedString().Trim()).ToArray());
+            var maDef = new[] { new TonKho.MauFile.Cot("Mã hàng", "Mã HH", "Mã SP", "Mã sản phẩm", "Item code", "Code") };
+            var hi = TonKho.NapLuoi.DongTieuDe(top, maDef);
+            if (hi < 0) return t;
+            var r1 = hi + 1;
             var seen = new Dictionary<string, int>();
             for (var c = 1; c <= c2; c++)
             {
-                var h = ws.Cell(r1, c).GetFormattedString().Trim();
+                var h = O(r1, c).GetFormattedString().Trim();
                 if (h.Length == 0) h = "Cột " + c;
                 if (seen.TryGetValue(h, out var n)) { seen[h] = n + 1; h = h + " (" + (n + 1) + ")"; } else seen[h] = 1;
                 t.Headers.Add(h);
@@ -435,7 +457,7 @@ public sealed class TongHopService
                 var o = new Dictionary<string, JsonNode?>(); var any = false;
                 for (var c = 1; c <= c2; c++)
                 {
-                    var cell = ws.Cell(r, c);
+                    var cell = O(r, c);
                     JsonNode? v = cell.IsEmpty() ? "" : cell.DataType switch
                     {
                         XLDataType.Number => JsonValue.Create(cell.GetDouble()),
@@ -448,12 +470,17 @@ public sealed class TongHopService
                 }
                 if (any) t.Rows.Add(o);
             }
-            t.CodeCol = FindCodeColumn(t.Headers);
-            t.DateCol = FindDateColumn(t.Headers);
+            t.HeaderRow = r1;
+            t.CodeCol = TimCotMa(t.Headers);
+            t.DateCol = RaDong.RaDongCot.FindNgay(t.Headers);
             return t;
         }
-        catch (Exception e) { throw new BusinessException("Không đọc được file Excel: " + e.Message); }
+        catch (IOException e) { throw new BusinessException("Không mở được file (có thể đang mở ở chương trình khác): " + e.Message); }
+        catch (Exception e) when (e is not BusinessException) { throw new BusinessException("Không đọc được file Excel: " + e.Message); }
     }
+
+    /// <summary>Các cột có chữ ngày / date (để chọn khi app không chắc cột ngày nào).</summary>
+    public static List<string> CotNgay(Table t) => RaDong.RaDongCot.CotNgay(t.Headers);
 
     public static string Cell(Table t, Dictionary<string, JsonNode?> r, string h)
     {

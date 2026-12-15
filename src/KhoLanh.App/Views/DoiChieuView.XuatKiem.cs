@@ -68,10 +68,18 @@ public sealed partial class DoiChieuView
         if (files.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(files[0]) is not { } path) return;
         XuatKiem.Result? res = null;
         _status.Text = "Đang đọc file gốc…";
-        try { res = await Task.Run(() => XuatKiem.BuildFromBook(XuatKiem.ReadBook(path))); }
-        catch (BusinessException e) { _status.Text = ""; await Ui.Message(this, e.Message, "Không đọc được file"); return; }
-        catch (Exception e) { _status.Text = ""; await Ui.Message(this, Ui.Describe(e), "Lỗi"); return; }
-        if (!res.Ok) { _status.Text = ""; await Ui.Message(this, res.Err.Length > 0 ? res.Err : "Không có dữ liệu.", "Không nhận ra file gốc"); return; }
+        for (var lan = 0; ; lan++)
+        {
+            try { res = await Task.Run(() => XuatKiem.BuildFromBook(XuatKiem.ReadBook(path), KhoLanh.Core.TonKho.CotNap.Doc(App.Services.Lan, XuatKiem.Db))); }
+            catch (BusinessException e) { _status.Text = ""; await Ui.Message(this, e.Message, "Không đọc được file"); return; }
+            catch (Exception e) { _status.Text = ""; await Ui.Message(this, Ui.Describe(e), "Lỗi"); return; }
+            if (res.Ok) break;
+            _status.Text = "";
+            // 1.430: thiếu cột (phần mềm kho đổi tên cột) → hộp chọn cột, nhớ cho lần sau, đọc lại
+            if (lan < 5 && res.Headers.Count > 0 && Ui.Owner(this) is { } ow
+                && await CotNapBox.Ask(ow, "Nhận cột cho file gốc (Xuất kiểm)", XuatKiem.Db, res.Headers, XuatKiem.CotBatBuoc)) continue;
+            await Ui.Message(this, res.Err.Length > 0 ? res.Err : "Không có dữ liệu.", "Không nhận ra file gốc"); return;
+        }
         _xk = res; _xkFile = Path.GetFileName(path); _xkUndo = null; _xkRenamed.Clear();
         XkRender();
         _status.Text = res.Groups.Count > 0 ? $"Đã tách {res.Groups.Count:#,0} dòng Xuất kiểm hàng." : "File không có dòng Xuất kiểm hàng.";

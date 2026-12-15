@@ -126,15 +126,29 @@ public sealed class ChamCongService
     };
 
     /// <summary>Đọc bảng "Chi tiết chấm công" (dòng tiêu đề có Mã nhân viên + Ngày + Giờ vào + Giờ ra, ở bất kỳ dòng nào trong 20 dòng đầu).</summary>
-    public static FileNap Parse(SheetText.Book book, string path = "")
+    /// <summary>1.430: cột bắt buộc (cho hộp «Cột chưa nhận được»; tên gọi khác người dùng chọn lưu ở sheet NapAlias của <see cref="Db"/>).</summary>
+    public static MauFile.Cot[] CotBatBuoc => new[] { ("ma", "Mã nhân viên"), ("ngay", "Ngày"), ("vao", "Giờ vào"), ("ra", "Giờ ra") }
+        .Select(x => new MauFile.Cot(x.Item2, Alias[x.Item1])).ToArray();
+    private static readonly Dictionary<string, string> NhanCot = new() { ["ma"] = "Mã nhân viên", ["ngay"] = "Ngày", ["vao"] = "Giờ vào", ["ra"] = "Giờ ra" };
+
+    public static FileNap Parse(SheetText.Book book, string path = "", IReadOnlyDictionary<string, List<string>>? alias = null)
     {
+        List<string>? gan = null; var ganN = 0;
         foreach (var name in book.SheetNames)
         {
             var rows = book.Sheets[name];
             for (var h = 0; h < Math.Min(20, rows.Count); h++)
             {
                 var head = rows[h].Select(x => CcCoreText.Fold(x)).ToArray();
-                int Col(string k) { var al = Alias[k].Select(CcCoreText.Fold).ToArray(); for (var c = 0; c < head.Length; c++) if (al.Contains(head[c])) return c; return -1; }
+                int Col(string k)
+                {
+                    var al = Alias[k].Select(CcCoreText.Fold).ToList();
+                    if (alias is not null && NhanCot.TryGetValue(k, out var lab) && alias.TryGetValue(MauFile.Key(lab), out var nho)) al.AddRange(nho.Select(CcCoreText.Fold));
+                    for (var c = 0; c < head.Length; c++) if (al.Contains(head[c])) return c;
+                    return -1;
+                }
+                var co = new[] { "ma", "ngay", "vao", "ra" }.Count(k => Col(k) >= 0);
+                if (co > ganN) { ganN = co; gan = rows[h].Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToList(); }
                 int ma = Col("ma"), ngay = Col("ngay"), vao = Col("vao"), ra = Col("ra");
                 if (ma < 0 || ngay < 0 || vao < 0 || ra < 0) continue;
                 int ten = Col("ten"), pb = Col("pb"), cv = Col("cv"), ca = Col("ca"), vs = Col("vsom");
@@ -156,21 +170,24 @@ public sealed class ChamCongService
                 return f;
             }
         }
-        throw new BusinessException("Không thấy bảng chấm công trong file (cần dòng tiêu đề có Mã nhân viên, Ngày, Giờ vào, Giờ ra).");
+        const string msg = "Không thấy bảng chấm công trong file (cần dòng tiêu đề có Mã nhân viên, Ngày, Giờ vào, Giờ ra).";
+        // 1.430: có dòng giống tiêu đề (khớp ≥ 2 cột) → mời người dùng chọn cột còn thiếu
+        if (gan is { Count: > 0 } && ganN >= 2) throw new CotThieuException(msg, gan);
+        throw new BusinessException(msg);
     }
 
     /// <summary>
     /// Đọc file máy chấm công. xlsx đọc SỐ GỐC (ngày = số ngày Excel): phần mềm máy chấm công định dạng ngày kiểu Mỹ "10/1/26"
     /// (tháng/ngày/năm 2 số) — đọc chữ đang hiện dễ nhầm ngày ↔ tháng.
     /// </summary>
-    public static FileNap ReadFile(string path)
+    public static FileNap ReadFile(string path, IReadOnlyDictionary<string, List<string>>? alias = null)
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (ext is ".xlsx" or ".xlsm")
-            try { return Parse(SheetText.ReadXlsxFast(path, rawNumbers: true), path); }
+            try { return Parse(SheetText.ReadXlsxFast(path, rawNumbers: true), path, alias); }
             catch (BusinessException) { throw; }
             catch (Exception e) when (e is not OutOfMemoryException) { /* file lạ → cách đọc chung */ }
-        return Parse(SheetText.Read(path), path);
+        return Parse(SheetText.Read(path), path, alias);
     }
 
     public sealed record KetQuaNap(int Dong, int NvMoi, string Thang, int VSom);

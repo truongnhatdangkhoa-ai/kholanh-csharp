@@ -33,8 +33,7 @@ public static class XlsxHtml
 
     public static string Render(string xlsxPath, string title)
     {
-        using var fs = new FileStream(xlsxPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var wb = new XLWorkbook(fs);
+        using var wb = KhoLanh.Core.TonKho.WorkbookIo.OpenXlsx(xlsxPath);   // 1.430: cổng mở file chung
         var sb = new StringBuilder();
         sb.Append("<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><title>").Append(H(title)).Append("</title><style>")
           .Append("""

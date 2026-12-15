@@ -167,8 +167,24 @@ public sealed partial class ChamCongView : UserControl, IPage, IReloadOnShow
     {
         var path = await Ui.OpenFile(this, "Chọn file chi tiết chấm công (máy chấm công)", "xlsx;xls;csv", "Excel / CSV");
         if (path is null) return;
-        var (ok, f) = await Ui.Busy(this, "Đang đọc file chấm công…", () => ChamCongService.ReadFile(path), op: "Chấm công: đọc file");
-        if (!ok || f is null) return;
+        ChamCongService.FileNap? f = null;
+        for (var lan = 0; ; lan++)
+        {
+            KhoLanh.Core.TonKho.CotThieuException? cotThieu = null;
+            var (ok, docKq) = await Ui.Busy(this, "Đang đọc file chấm công…", () =>
+            {
+                try { return ChamCongService.ReadFile(path, KhoLanh.Core.TonKho.CotNap.Doc(App.Services.Lan, ChamCongService.Db)); }
+                catch (KhoLanh.Core.TonKho.CotThieuException e) when (lan < 5) { cotThieu = e; return null; }
+            }, op: "Chấm công: đọc file");
+            // 1.430: file đổi tên cột → hộp chọn cột, nhớ cho lần sau, đọc lại
+            if (cotThieu is not null && Ui.Owner(this) is { } ow)
+            {
+                if (await CotNapBox.Ask(ow, "Nhận cột cho file chấm công", ChamCongService.Db, cotThieu.Headers, ChamCongService.CotBatBuoc)) continue;
+                await Ui.Message(this, cotThieu.Message); return;
+            }
+            if (!ok || docKq is null) return;
+            f = docKq; break;
+        }
         // chọn phòng ban
         var want = Svc.CauHinh.PhongBanList().Select(CcCoreText.Fold).ToHashSet();
         var boxes = f.PhongBan.OrderByDescending(p => p.Value).Select(p => new CheckBox

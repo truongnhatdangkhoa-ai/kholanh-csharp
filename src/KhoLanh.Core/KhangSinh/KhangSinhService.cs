@@ -386,8 +386,7 @@ public sealed class KhangSinhService
     /// <summary>Đọc file Excel: mỗi sheet = 1 ngày; tự dò dòng tiêu đề và đoán ngày từ tên sheet.</summary>
     public static List<SheetIn> ReadExcel(string path)
     {
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var wb = new XLWorkbook(fs);
+        using var wb = KhoLanh.Core.TonKho.WorkbookIo.OpenXlsx(path);   // 1.430: cổng mở file chung
         var o = new List<SheetIn>();
         foreach (var ws in wb.Worksheets)
         {
