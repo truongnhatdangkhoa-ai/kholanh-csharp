@@ -751,7 +751,10 @@ public sealed partial class PhoneSyncService
             try { var pa = await PushAccountsAsync(ct); _acctAt = Now(); res.Errors.AddRange(pa.Warnings.Select(w => "Tài khoản điện thoại: " + w)); }
             catch (Exception e) { res.Errors.Add("Tài khoản điện thoại: " + e.Message); }
             timing.Add($"tài khoản {swp.Elapsed.TotalSeconds:0.0}s"); swp.Restart();
+            try { await PullAccountLogAsync(ct); } catch { /* Code.gs cũ chưa có pc.nhatKyTk: bỏ qua */ }
         }
+        // 1.432 (ĐT 3.3): thông báo điện thoại chỉ PC biết (thư «Thông tin xe», Trợ lý lỗi đỏ) — chỉ gọi Google khi có sự kiện mới
+        try { await PushNotifyAsync(ct); } catch (Exception e) { if (!e.Message.Contains("Không có chức năng")) res.Errors.Add("Thông báo điện thoại: " + e.Message); }
         // 1.404: «Kiểm kê» (bảng thêm sau, cần quyền riêng) không tính vào mốc chung
         var stampOf = SyncTables.Where(t => t != "KK").ToList();
         var stamps = stampOf.Select(t => meta.GetValueOrDefault("lastPushAt_" + t) is { } v ? S(v) : "").Where(x => x.Length > 0).OrderBy(x => x, StringComparer.Ordinal).ToList();
@@ -776,12 +779,49 @@ public sealed partial class PhoneSyncService
         await W.EnsureTabsAsync(new Dictionary<string, string[]?> { [PhoneAccounts.PqTab] = PhoneAccounts.PqCols }, ct);
         var cur = (await W.ReadTableAsync(PhoneAccounts.PqTab, ct)).Rows.Select(r => (IDictionary<string, JsonNode?>)r).ToList();
         var plan = PhoneAccounts.BuildPlan(cur, _s.Auth.UsersForPhone(), _s.PhoneAccounts.List(), Now());
+        if (plan.Adopt.Count > 0) _s.PhoneAccounts.Adopt(plan.Adopt);   // 1.431: Quản trị vừa sửa quyền / mật khẩu ngay trên điện thoại (ĐT 3.2) → nhận về PC
         if (!PhoneAccounts.SameTable(cur, plan.Rows.Select(r => (IDictionary<string, JsonNode?>)r).ToList()))
         {
             await W.WriteTableAsync(PhoneAccounts.PqTab, PhoneAccounts.PqCols, plan.Rows.Select(r => (IDictionary<string, JsonNode?>)r), ct);
             _s.Audit.Log(_s.Session.Username, "Điện thoại: cập nhật tài khoản", $"{plan.Info.Count(i => i.FromPc)} tài khoản PC, {plan.Info.Count(i => !i.FromPc)} tài khoản riêng điện thoại");
         }
         return plan;
+    }
+
+    /// <summary>1.432: gửi thông báo thư «Thông tin xe» / Trợ lý lỗi đỏ chưa gửi lên tab ThongBao (Code.gs pc.thongBao).</summary>
+    public async Task<int> PushNotifyAsync(CancellationToken ct = default)
+    {
+        List<KhoLanh.Core.LichXuat.LichXuatEmail.Row> mail;
+        try { mail = _s.LichXuat.EmailRows(); } catch { mail = new(); }
+        var all = PhoneNotify.Build(mail, _s.TroLy.LoadState().Items, Now());
+        var (send, remember) = PhoneNotify.Pending(all, _s.Settings.Get(PhoneNotify.KeySent, ""));
+        if (send.Count == 0) return 0;
+        for (var i = 0; i < send.Count; i += 50)
+            await W.CallAsync("pc.thongBao", new JsonObject { ["items"] = new JsonArray(send.Skip(i).Take(50).Select(x => (JsonNode)x.DeepClone()).ToArray()) }, 60, ct);
+        _s.Settings.Set(PhoneNotify.KeySent, remember);
+        return send.Count;
+    }
+
+    /// <summary>
+    /// 1.432: nhật ký tài khoản sửa trên điện thoại (ĐT 3.2, tab NhatKyTaiKhoan — lệnh pc.nhatKyTk) → Nhật ký thao tác của PC
+    /// (thiết kế: «PC xem nhật ký ở Nhật ký thao tác»). Nhớ mốc dòng cuối đã nhận.
+    /// </summary>
+    public async Task<int> PullAccountLogAsync(CancellationToken ct = default)
+    {
+        var sau = _s.Settings.Get(PhoneNotify.KeyTkLog, "");
+        var r = await W.CallAsync("pc.nhatKyTk", new JsonObject { ["sau"] = sau }, 60, ct);
+        var rows = (r["rows"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList();
+        string G(JsonObject o, string k) => PhoneWebApp.Str(o[k]);
+        var n = 0;
+        foreach (var o in rows.OrderBy(o => G(o, "luc"), StringComparer.Ordinal))
+        {
+            var luc = G(o, "luc"); if (string.CompareOrdinal(luc, sau) <= 0) continue;
+            _s.Audit.Log(G(o, "nguoi").Length > 0 ? G(o, "nguoi") : "Điện thoại", "Tài khoản (điện thoại): " + G(o, "viec"),
+                G(o, "taiKhoan") + (G(o, "chiTiet").Length > 0 ? " · " + G(o, "chiTiet") : "") + " · lúc " + luc);
+            sau = luc; n++;
+        }
+        if (n > 0) _s.Settings.Set(PhoneNotify.KeyTkLog, sau);
+        return n;
     }
 
     private async Task<Dictionary<string, JsonNode?>> ReadMetaAsync(CancellationToken ct)
