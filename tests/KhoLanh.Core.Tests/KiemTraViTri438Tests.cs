@@ -58,8 +58,8 @@ public class KiemTraViTri438Tests
     public void Mot_o_phan_mem_tach_ra_hai_o_thuc_te()
     {
         var b = Map(("TG1.A.03.1.3", "MA1", "Lô a1", 52));
-        var r = Run(b, Count(new[] { "TG1.A.03.1.4", "MA1", "lô A1", "", "30" }, new[] { "TG1.A.04.1.1", "MA1", "Lô a1", "", "22" }));
-        Assert.Equal(new[] { ("TG1.A.03.1.4", 30.0), ("TG1.A.04.1.1", 22.0) }, r.SaiViTri.Select(x => (x.Den, x.Kien)));
+        var r = Run(b, Count(new[] { "TG1.A.03.2.4", "MA1", "lô A1", "", "30" }, new[] { "TG1.A.04.1.1", "MA1", "Lô a1", "", "22" }));
+        Assert.Equal(new[] { ("TG1.A.03.2.4", 30.0), ("TG1.A.04.1.1", 22.0) }, r.SaiViTri.Select(x => (x.Den, x.Kien)));
         Assert.All(r.SaiViTri, x => Assert.Equal("TG1.A.03.1.3", x.Tu));
         Assert.All(r.SaiViTri, x => Assert.Equal("Lô a1", x.Lo));                   // lô so không phân biệt hoa thường, hiện đúng chữ như phần mềm
         Assert.All(r.SaiViTri, x => Assert.Contains("Mã này ở 2 ô thực tế", x.Note));
@@ -125,6 +125,38 @@ public class KiemTraViTri438Tests
         var s = Assert.Single(r.SaiViTri);
         Assert.Equal(("TG1.A.01.1.1", "TG1.A.02.1.1", 4.0), (s.Tu, s.Den, s.Kien));
         Assert.Equal("Phần mềm ghi 34 kiện ở TG1.A.01.1.1, 30 kiện vẫn đúng chỗ", s.Note);
+        Assert.Empty(r.LechSl);
+    }
+
+    [Fact]
+    public void Khoang_cung_tang_doi_cho_khong_tinh_sai_vi_tri()
+    {
+        // 1.439: A.01.2.1 … A.01.2.4 đổi chỗ qua lại được, miễn tổng của tầng khớp
+        var b = Map(("TG1.A.01.2.1", "MA1", "L1", 10), ("TG1.A.01.2.2", "MA2", "L2", 20));
+        var r = Run(b, Count(new[] { "TG1.A.01.2.3", "MA1", "L1", "", "10" }, new[] { "TG1.A.01.2.1", "MA2", "L2", "", "20" }));
+        Assert.Empty(r.SaiViTri);
+        Assert.Empty(r.LechSl);
+        Assert.Equal(2, r.NDung);
+    }
+
+    [Fact]
+    public void Khoang_cung_tang_lech_so_luong_van_bao_lech()
+    {
+        var b = Map(("TG1.A.01.2.1", "MA1", "L1", 10));
+        var r = Run(b, Count(new[] { "TG1.A.01.2.4", "MA1", "L1", "", "8" }));
+        Assert.Empty(r.SaiViTri);
+        var l = Assert.Single(r.LechSl);
+        Assert.Equal(("TG1.A.01.2", 10.0, 8.0, -2.0), (l.Vt, l.PhanMem, l.ThucTe, l.Chenh));   // 2 ô trong tầng → ghi tầng
+    }
+
+    [Fact]
+    public void Chuyen_khac_tang_ghi_tu_tang_khi_phan_mem_ghi_nhieu_khoang()
+    {
+        var b = Map(("TG1.A.01.2.1", "MA1", "L1", 10), ("TG1.A.01.2.2", "MA1", "L1", 5));
+        var r = Run(b, Count(new[] { "TG1.A.01.2.3", "MA1", "L1", "", "10" }, new[] { "TG1.A.02.1.1", "MA1", "L1", "", "5" }));
+        var s = Assert.Single(r.SaiViTri);
+        Assert.Equal(("TG1.A.01.2", "TG1.A.02.1.1", 5.0), (s.Tu, s.Den, s.Kien));
+        Assert.Equal("Phần mềm ghi 15 kiện ở tầng TG1.A.01.2, 10 kiện vẫn đúng chỗ", s.Note);
         Assert.Empty(r.LechSl);
     }
 }

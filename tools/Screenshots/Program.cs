@@ -5242,6 +5242,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
     var tt = pm.Where(x => !x.Vt.Contains(".Z.")).Select(x => (x.Vt, x.Ma, x.Lo, x.Sl)).ToList();
     void Move(int i, string to) { var x = tt[i]; tt[i] = (to, x.Ma, x.Lo, x.Sl); }
     Move(2, "TG1.A.01.4.2"); Move(9, "TG1.A.03.1.1"); Move(26, "TG2.E.02.3.4");
+    Move(0, "TG1.A.01.1.2");                                                                          // 1.439: đổi khoang cùng tầng → không tính sai
     { var x = tt[14]; tt[14] = (x.Vt, x.Ma, x.Lo, 30); tt.Add(("TG1.A.03.4.2", x.Ma, x.Lo, 4)); }   // 34 kiện: 30 đúng chỗ, 4 ở ô khác
     { var x = tt[5]; tt[5] = (x.Vt, x.Ma, x.Lo, x.Sl - 5); }                                       // thiếu 5 kiện
     tt.Add(("TG2.E.01.2.1", Ma(40), "L2512-40", 61));                                                // phần mềm còn ở Z
@@ -5265,6 +5266,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
     Check(svc.R.SaiViTri.Any(x => x.Tu == "TG2.Z" && x.Den == "TG2.E.01.2.1" && x.Kien == 61), "mã còn ở Z trên phần mềm → gợi ý TG2.Z → TG2.E.01.2.1");
     Check(svc.R.SaiViTri.Any(x => x.Ma == Ma(2) && x.Den == "TG1.A.01.4.2"), "mã nằm ô khác → 1 dòng sai vị trí");
     Check(svc.R.SaiViTri.Any(x => x.Ma == Ma(14) && x.Kien == 4), "34 kiện: 4 kiện ở ô khác");
+    Check(!svc.R.SaiViTri.Any(x => x.Ma == Ma(0)) && !svc.R.LechSl.Any(x => x.Ma == Ma(0)), "đổi khoang cùng tầng (TG1.A.01.1.1 → .1.2) không tính sai");
     Check(svc.R.LechSl.Any(x => x.Ma == Ma(5) && x.Chenh == -5) && svc.R.LechSl.Any(x => x.Ma == Ma(50) && x.Chenh == 16), "thiếu 5 / thừa 16 → Lệch số lượng");
     main.Width = 1366; main.Height = 768;
     main.Navigate("m9vt"); W(80);
