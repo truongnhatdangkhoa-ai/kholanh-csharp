@@ -49,7 +49,20 @@ public sealed class XlsxOut
     /// <summary>String.length của JS (đếm theo UTF-16).</summary>
     public static int JsLength(string s) => s.Length;
 
-    public void Save(string path)
+    /// <summary>
+    /// Ghi file .xlsx (1.440: ghi thẳng bằng <see cref="XlsxGhiThang"/> — nhanh ~6 lần, bộ nhớ ~½ so với ClosedXML, file y như cũ).
+    /// Dựng xong trong bộ nhớ rồi mới ghi đè TẠI CHỖ (như <see cref="GhiDe.SaveInPlace"/>); hủy giữa chừng / lỗi → file cũ còn nguyên.
+    /// </summary>
+    public void Save(string path, CancellationToken ct = default)
+    {
+        using var ms = new MemoryStream();
+        XlsxGhiThang.Write(this, ms, ct);
+        ct.ThrowIfCancellationRequested();
+        GhiDe.Write(path, ms.GetBuffer().AsSpan(0, (int)ms.Length));
+    }
+
+    /// <summary>Đường cũ (ClosedXML + <see cref="XlsxSoNguyen"/>) ghi ra file — giữ để đối chiếu trong test.</summary>
+    internal void SaveClosedXml(string path)
     {
         using var wb = new XLWorkbook();
         foreach (var sh in Sheets) Write(wb, sh);

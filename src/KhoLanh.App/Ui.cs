@@ -67,10 +67,27 @@ public static class Ui
     /// <paramref name="cancellable"/> = có nút Hủy (chỉ dùng cho bước ĐỌC: bấm Hủy thì bỏ kết quả, không ghi gì). Ghi thời gian vào đo thao tác chậm.
     /// Trả (xong, kết quả); lỗi ném lại cho nơi gọi xử lý như cũ.
     /// </summary>
-    public static async Task<(bool Done, T? Result)> Busy<T>(Visual v, string text, Func<T> work, bool cancellable = false, string op = "", string detail = "", Func<T, int>? rows = null)
+    public static Task<(bool Done, T? Result)> Busy<T>(Visual v, string text, Func<T> work, bool cancellable = false, string op = "", string detail = "", Func<T, int>? rows = null) =>
+        Busy(v, text, _ => work(), cancellable, op, detail, rows);
+
+    /// <summary>
+    /// 1.440: việc nền nặng (xuất Excel) — có nút «Hủy» báo cho việc nền qua <see cref="CancellationToken"/> (việc nền tự dừng, KHÔNG ghi file),
+    /// chạy ở mức ưu tiên thấp để máy yếu vẫn dùng được (giao diện app, Excel, trình duyệt…) trong lúc chờ.
+    /// </summary>
+    public static Task<(bool Done, T? Result)> BusyNen<T>(Visual v, string text, Func<CancellationToken, T> work, string op = "", string detail = "") =>
+        Busy(v, text, ct =>
+        {
+            var th = Thread.CurrentThread; var old = th.Priority;
+            try { th.Priority = ThreadPriority.BelowNormal; } catch { }
+            try { return work(ct); }
+            finally { try { th.Priority = old; } catch { } }
+        }, true, op, detail);
+
+    public static async Task<(bool Done, T? Result)> Busy<T>(Visual v, string text, Func<CancellationToken, T> work, bool cancellable = false, string op = "", string detail = "", Func<T, int>? rows = null)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var task = Task.Run(work);
+        using var cts = new CancellationTokenSource();
+        var task = Task.Run(() => work(cts.Token));
         // việc xong nhanh (< 0,4 s) thì không hiện cửa sổ cho đỡ nháy
         if (await Task.WhenAny(task, Task.Delay(400)) == task) { var r0 = await task; Rec(r0); return (true, r0); }
         var msg = new SelectableTextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
@@ -94,7 +111,7 @@ public static class Ui
         try
         {
             var first = await Task.WhenAny(task, cancelled.Task);
-            if (first != task) { _ = task.ContinueWith(t => _ = t.Exception, TaskScheduler.Default); return (false, default); }   // bỏ kết quả, việc nền tự kết thúc
+            if (first != task) { try { cts.Cancel(); } catch { } _ = task.ContinueWith(t => _ = t.Exception, TaskScheduler.Default); return (false, default); }   // bỏ kết quả, báo việc nền dừng
             var r = await task; Rec(r); return (true, r);
         }
         finally { timer.Stop(); cancelled.TrySetResult(false); try { w.Close(); } catch { } }

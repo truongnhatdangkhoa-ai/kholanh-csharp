@@ -150,10 +150,12 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     {
         var path = await Ui.SaveFile(this, "Xuất Excel", fileName, "xlsx", "Excel");
         if (path is null) return;
-        bool wrote;
-        try { (_, wrote) = await Ui.Busy(this, $"Đang xuất file Excel “{System.IO.Path.GetFileName(path)}”…", () => { var x = build(); if (x is null) return false; x.Save(path); return true; }, op: "Xuất file Excel", detail: "Tồn kho An An"); }
+        bool done, wrote;
+        // 1.440: có nút Hủy (dừng hẳn việc nền, không ghi file) + chạy ở mức ưu tiên thấp để máy yếu không bị đứng
+        try { (done, wrote) = await Ui.BusyNen(this, $"Đang xuất file Excel “{System.IO.Path.GetFileName(path)}”…", ct => { var x = build(); ct.ThrowIfCancellationRequested(); if (x is null) return false; x.Save(path, ct); return true; }, op: "Xuất file Excel", detail: "Tồn kho An An"); }
         catch (BusinessException e) { await Ui.Message(this, e.Message, "Không thực hiện được"); return; }
         catch (Exception e) { await Ui.Message(this, Ui.Describe(e), "Lỗi"); return; }
+        if (!done) return;   // bấm Hủy: không ghi file
         if (!wrote) { await Ui.Message(this, "Không có gì để xuất."); return; }
         Ui.Exported(this, path);
     }
