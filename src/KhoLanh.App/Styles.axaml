@@ -381,6 +381,70 @@
     <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
     <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
   </Style>
+  <!-- 1.437 Tài khoản: ô chọn mức quyền Không · Xem · Xuất file · Sửa (UsersView.LevelPicker) -->
+  <Style Selector="Border.lvbox">
+    <Setter Property="Background" Value="{DynamicResource GridHead}"/>
+    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="Padding" Value="2"/>
+  </Style>
+  <Style Selector="ToggleButton.lv">
+    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="Padding" Value="4,0"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="CornerRadius" Value="5"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="ToggleButton.lv:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Surface2}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+  </Style>
+  <Style Selector="ToggleButton.lv:checked">
+    <Setter Property="FontWeight" Value="Bold"/>
+  </Style>
+  <Style Selector="ToggleButton.lv.none:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.lv.none:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="BoxShadow" Value="0 1 2 0 #22000000"/>
+  </Style>
+  <Style Selector="ToggleButton.lv.xem:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.lv.xem:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AccentStrong}"/>
+  </Style>
+  <Style Selector="ToggleButton.lv.xuat:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.lv.xuat:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource InfoSoft}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Info}"/>
+  </Style>
+  <Style Selector="ToggleButton.lv.sua:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.lv.sua:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource OkSoft}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ok}"/>
+  </Style>
+  <!-- 1.437 Tài khoản: dòng tài khoản trong danh sách bên trái -->
+  <Style Selector="Button.uitem">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Padding" Value="10,7"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="3,0,0,0"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+  </Style>
+  <Style Selector="Button.uitem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Surface2}"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+  </Style>
+  <Style Selector="Button.uitem.sel /template/ ContentPresenter#PART_ContentPresenter, Button.uitem.sel:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+  </Style>
   <!-- khung "Sửa thông tin" của InfoLine: bỏ MaxWidth 456 mặc định của FlyoutPresenter (1.127) -->
   <Style Selector="FlyoutPresenter.wide">
     <Setter Property="MaxWidth" Value="1200"/>

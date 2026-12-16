@@ -3979,8 +3979,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "he")
         if (k is "users")
         {
             var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
-            if (k == "users") main.PageHost.GetVisualDescendants().OfType<DataGrid>().First().SelectedIndex = 1;
-            tc.SelectedIndex = 1; for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); } Snap(main, n + "-2");
+            tc.SelectedIndex = 1;   // 1.437: một màn hình — tab con «Quyền trên máy tính» của tài khoản đang chọn for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); } Snap(main, n + "-2");
         }
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (he): " + outDir); return;
@@ -5132,6 +5131,68 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "px")
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "bt")
 {
     BtScene(); s.Lan.Dispose(); Console.WriteLine("Xong (bt): " + outDir); return;
+}
+// 1.437: SHOTS_ONLY=taikhoan437 — Hệ thống › Tài khoản một màn hình (danh sách trái, chi tiết phải, 3 tab con). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "taikhoan437")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true;
+    void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    var mgr = Perm.Defaults(Roles.Manager);
+    string Flip(string k) => mgr[k] == Perm.Edit ? Perm.View : Perm.Edit;
+    var custom = new Dictionary<string, string>(mgr) { ["m1"] = Flip("m1"), ["m4"] = Flip("m4"), ["m8"] = Flip("m8") };
+    s.Auth.CreateUser("khoa", "Trương Nhật Khoa", "khoa1234", Roles.Manager, Perm.Serialize(custom));
+    s.Auth.CreateUser("thang", "Nguyễn Văn Thắng", "thang123", Roles.Staff);
+    var phuc = s.Auth.CreateUser("phuc", "Lê Hoàng Phúc", "phuc1234", Roles.Staff);
+    s.Auth.UpdateUser(phuc.Id, phuc.FullName, phuc.Role, false);
+    s.PhoneAccounts.SaveRights(new[]
+    {
+        new KhoLanh.Core.PhoneSync.PhoneAccounts.Entry { Ten = "thang", Bat = true, VaiTro = "xuat", Kho = new() { "M01", "M02", "LX" } },
+        new KhoLanh.Core.PhoneSync.PhoneAccounts.Entry { Ten = "admin", Bat = true, VaiTro = "quantri" },
+    });
+    main.Navigate("users"); W(40);
+    var uv = main.PageHost.GetVisualDescendants().OfType<UsersView>().First();
+    var n = s.Auth.ListUsers().Count;
+    Check(uv.ListButtons.Count == n, $"danh sách trái có {uv.ListButtons.Count}/{n} tài khoản");
+    Check(!main.PageHost.GetVisualDescendants().OfType<TextBlock>().Any(t => System.Text.RegularExpressions.Regex.IsMatch(t.Text ?? "", @"\bM\d\d\b")), "không hiện mã M01… trên màn hình");
+    void Pick(string user) { uv.ListButtons[user].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(15); }
+
+    // a) quyền riêng của Quản lý
+    Pick("khoa"); uv.DetailTabs.SelectedIndex = 1; W(25);
+    Check(uv.ListButtons["khoa"].Classes.Contains("sel"), "khoa đang được chọn");
+    Check(uv.CustomSwitch.IsChecked == true, "khoa: công tắc quyền riêng đang bật");
+    Check(custom.All(kv => !uv.Pickers.ContainsKey(kv.Key) || uv.Pickers[kv.Key].Value == kv.Value), "khoa: mức từng màn hình đúng quyền riêng đã lưu");
+    var cols = uv.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("card") && b.Child is StackPanel && uv.Pickers.Values.Any(p => p.GetVisualAncestors().Contains(b))).Select(b => Math.Round(b.TranslatePoint(new Point(0, 0), uv)?.X ?? 0)).Distinct().Count();
+    Console.WriteLine($"  · số cột nhóm quyền: {cols}");
+    Check(cols == 2, "nhóm quyền xếp 2 cột ở 1440 px");
+    Snap(main, "v437a-quyen-may-tinh");
+
+    // sửa 1 mức → chưa lưu → Lưu → đã ghi
+    var key = "m2"; var before = uv.Pickers[key].Value;
+    var target = before == Perm.Edit ? Perm.View : Perm.Edit;
+    var tb = uv.Pickers[key].GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => t.Classes.Contains(target == Perm.Edit ? "sua" : "xem"));
+    tb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(5);
+    Check(uv.Pickers[key].Value == target && uv.HasUnsaved, "đổi mức 1 màn hình → báo chưa lưu");
+    uv.SaveButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(40);
+    var saved = Perm.Parse(s.Auth.ListUsers().First(u => u.Username == "khoa").Permissions);
+    Check(saved.GetValueOrDefault(key) == target && !uv.HasUnsaved, "bấm Lưu → quyền riêng mới đã ghi");
+
+    // b) Thông tin của Nhân viên đã khóa
+    Pick("phuc"); uv.DetailTabs.SelectedIndex = 0; W(20);
+    Check(main.PageHost.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Đã khóa"), "phuc: hiện nhãn Đã khóa");
+    Snap(main, "v437b-thong-tin");
+
+    // c) Quyền điện thoại
+    Pick("thang"); uv.DetailTabs.SelectedIndex = 2; W(25);
+    Check(uv.PhoneOnSwitch.IsChecked == true, "thang: bật dùng trên điện thoại");
+    Check(uv.PhoneKho.Count(k => k.Value.IsChecked == true) == 3, "thang: 3 kho được chọn");
+    Check(!uv.SaveButton.IsVisible, "tab điện thoại: ẩn nút Lưu đầu trang (có nút Lưu và đẩy riêng)");
+    Snap(main, "v437c-quyen-dien-thoai");
+
+    // d) màn hẹp 1366 → vẫn đọc được
+    main.Width = 1366; main.Height = 768; Pick("khoa"); uv.DetailTabs.SelectedIndex = 1; W(30);
+    Snap(main, "v437d-quyen-may-tinh-1366");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (taikhoan437): " : "HỎNG (taikhoan437): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "napgoc") { NapGocScene(); s.Lan.Dispose(); Console.WriteLine("Xong (chỉ File đã nạp): " + outDir); return; }
 void NapGocScene()
