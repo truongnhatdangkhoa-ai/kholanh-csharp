@@ -943,7 +943,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     // =====================================================================================
     private readonly GridModel _dsm = new() { ReadOnly = true }; private SheetGrid _dsg = null!; private GuiData.DoiSoat? _ds; private (double Tot, int N, List<(GuiStore.Slip Slip, GuiStore.SlipItem Item)> List) _dsPx;
     private readonly List<string> _dsKeys = new();
-    private TruyNguonLech.KetQua _dsTruy = new();   // 1.434: chi tiết từng dòng gây lệch
+    private TruyNguonLech.KetQua _dsTruy = new();   // 1.435: chi tiết từng dòng gây lệch
     private double _dsPivot;
     private readonly ContentControl _dsAlert = new();
     private Dictionary<string, bool> _dsLech = new();   // khóa dòng lệch → true = lỗi (đỏ), false = cần kiểm tra (vàng)
@@ -956,7 +956,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             SpareRows = 0,
             CellBackground = (r, c) => r < _dsKeys.Count && _dsLech.TryGetValue(_dsKeys[r], out var loi) ? (loi ? DsBadBg : DsWarnBg) : c == 2 && r < _dsKeys.Count && _dsKeys[r].StartsWith("!") ? LowBg : null,
         };
-        _dsg.DoubleTapped += async (_, _) => await DsDetail();   // 1.434: bấm đúp = xem chi tiết
+        _dsg.DoubleTapped += async (_, _) => await DsDetail();   // 1.435: bấm đúp = xem chi tiết
         var bar = Bar(); bar.Children.Add(Btn("🔍 Xem chi tiết dòng chọn", async () => await DsDetail(), primary: true));
         if (_export) bar.Children.Add(Btn("⬇ Xuất chi tiết chênh lệch", async () => await DsExport(), tip: "Một file Excel: sheet Tóm tắt + mỗi nguyên nhân một sheet (mọi dòng gây lệch)"));
         // 1.69: lệch giữa tổng và Phân Loại / Bảng Tổng Hợp → khung cảnh báo nổi bật trên bảng + tô dòng lệch

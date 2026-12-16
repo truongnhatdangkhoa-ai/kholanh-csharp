@@ -8,7 +8,7 @@ using KhoLanh.Core.TonKho;
 namespace KhoLanh.App.Views;
 
 /// <summary>
-/// 1.434 — cửa sổ «Chi tiết chênh lệch» dùng chung cho bảng Đối soát của Tồn kho An An và Tồn kho gửi (người dùng chọn: cửa sổ riêng).
+/// 1.435 — cửa sổ «Chi tiết chênh lệch» dùng chung cho bảng Đối soát của Tồn kho An An và Tồn kho gửi (người dùng chọn: cửa sổ riêng).
 /// Bấm đúp một dòng chênh lệch / nguyên nhân → mọi dòng Load Data gây lệch (không giới hạn số dòng), tìm theo chữ, xem từng dòng hoặc gộp theo
 /// Tên hàng / theo bảng, và xuất Excel chi tiết (Tóm tắt + mỗi nguyên nhân một sheet).
 /// </summary>

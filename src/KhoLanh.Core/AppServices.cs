@@ -74,6 +74,7 @@ public class AppServices
     public GoogleSignIn Google { get; }
     /// <summary>Đồng bộ điện thoại cho mọi module (đẩy tồn + nhận phiếu).</summary>
     public PhoneSync.PhoneSyncService PhoneSync { get; }
+    public PhoneSync.PhoneGateway PhoneGateway { get; }
     /// <summary>Tài khoản PC dùng trên điện thoại + quyền điện thoại riêng (1.76).</summary>
     public PhoneSync.PhoneAccounts PhoneAccounts { get; }
     /// <summary>1.325: ghim / ẩn module theo tài khoản, đi theo tài khoản sang mọi máy.</summary>
@@ -170,6 +171,10 @@ public class AppServices
         // (LinkGoogleLogin giữ lại cho ai cần nối 2 bên; test cũ vẫn dùng.)
         Google = new GoogleSignIn(Settings);
         PhoneSync = new PhoneSync.PhoneSyncService(this);
+        // 1.434: điện thoại nối thẳng máy chủ (đường /dt sau đường hầm), máy chủ tắt thì điện thoại tự về Google Sheet
+        PhoneGateway = new PhoneSync.PhoneGateway(this);
+        PhoneSync.GatewayUrl = () => PhoneGateway.PublicUrl;
+        KhoLanh.Core.Lan.LanHttpServer.Phone = (body, ip) => PhoneGateway.HandleAsync(body, ip);
         PhoneAccounts = new PhoneSync.PhoneAccounts(() => Lan, Session);
         UserPrefs = new UserPrefs(() => Lan, Settings);
         BoCuc = new BoCuc(UserPrefs);

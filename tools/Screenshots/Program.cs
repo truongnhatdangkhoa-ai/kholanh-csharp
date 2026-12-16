@@ -4760,11 +4760,11 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dkpl406")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (dkpl406): " + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.434: truy nguồn chênh lệch bảng Đối soát (Tồn kho An An › Báo Cáo, Tồn kho gửi › Đối Soát) + cửa sổ Chi tiết chênh lệch: SHOTS_ONLY=doisoat434 (tự kiểm, thoát mã 1)
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "doisoat434")
+// 1.435: truy nguồn chênh lệch bảng Đối soát (Tồn kho An An › Báo Cáo, Tồn kho gửi › Đối Soát) + cửa sổ Chi tiết chênh lệch: SHOTS_ONLY=doisoat435 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "doisoat435")
 {
     void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
-    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[DOISOAT434] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[DOISOAT435] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
     const System.Reflection.BindingFlags NP = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
     void Tab(string header)
     {
@@ -4827,7 +4827,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "doisoat434")
             var sum = kq.Truy.Of(p).Sum(n => n.Kg);
             Check(Math.Abs(sum - v) < 0.01, $"an-an: tổng các nguyên nhân «{p}» = chênh lệch ({sum:0.##} = {v:0.##})");
         }
-        Snap(main, "434a-an-an-doi-soat-nguyen-nhan");
+        Snap(main, "435a-an-an-doi-soat-nguyen-nhan");
         var g = (KhoLanh.App.Controls.SheetGrid)av.GetType().GetField("_bdg", NP)!.GetValue(av)!;
         var r0 = kq.Rows.FindIndex(r => r.Key == "dhlso" && !r.Con);
         g.Select(r0, 0); W(150);
@@ -4837,9 +4837,9 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "doisoat434")
         {
             var sg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
             Check(sg.Model.RowCount == kq.Truy.RowsOf("dhlso").Count(), $"an-an: cửa sổ hiện đủ dòng ({sg.Model.RowCount})");
-            Snap(dlg, "434b-an-an-chi-tiet-chenh-lech");
+            Snap(dlg, "435b-an-an-chi-tiet-chenh-lech");
             var cb = dlg.GetVisualDescendants().OfType<ComboBox>().First(); cb.SelectedIndex = 1; W(400);
-            Snap(dlg, "434c-an-an-chi-tiet-gop-theo-ten-hang");
+            Snap(dlg, "435c-an-an-chi-tiet-gop-theo-ten-hang");
             dlg.Close(); W(300);
         }
     }
@@ -4869,15 +4869,15 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "doisoat434")
     var keys = (List<string>)gv.GetType().GetField("_dsKeys", NP)!.GetValue(gv)!;
     Check(truy.Get("!dup")?.Count == 1, "kho-gui: lô Ecuador gia công nằm ở dòng «đếm trùng»");
     Check(!keys.Contains("c") || gv.GetType().GetField("_dsLech", NP)!.GetValue(gv) is System.Collections.IDictionary dl && !dl.Contains("c"), "kho-gui: không còn báo sai «chưa giải thích»");
-    Snap(main, "434d-kho-gui-doi-soat");
+    Snap(main, "435d-kho-gui-doi-soat");
     {
         var g = (KhoLanh.App.Controls.SheetGrid)gv.GetType().GetField("_dsg", NP)!.GetValue(gv)!;
         g.Select(keys.IndexOf("m"), 0); W(150);
         var dlg = OpenDlg(gv, "DsDetail");
         Check(dlg is not null, "kho-gui: dòng Tổng các nhóm mở cửa sổ Chi tiết chênh lệch");
-        if (dlg is not null) { Snap(dlg, "434e-kho-gui-chi-tiet-chenh-lech"); dlg.Close(); W(300); }
+        if (dlg is not null) { Snap(dlg, "435e-kho-gui-chi-tiet-chenh-lech"); dlg.Close(); W(300); }
     }
-    s.Lan.Dispose(); Console.WriteLine("Xong (doisoat434): " + outDir); if (!ok) Environment.Exit(1); return;
+    s.Lan.Dispose(); Console.WriteLine("Xong (doisoat435): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.421: ô tích chọn dòng ở Gộp đặc tính (Tồn kho An An › Đặc Tính, Tồn kho gửi › Gộp đặc tính): SHOTS_ONLY=dt420 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dt420")

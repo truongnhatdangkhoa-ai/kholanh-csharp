@@ -3,7 +3,7 @@ using KhoLanh.Core.TonKhoGui;
 namespace KhoLanh.Core.TonKho;
 
 /// <summary>
-/// 1.434 — TRUY NGUỒN CHÊNH LỆCH cho bảng Đối soát (Tồn kho An An + Tồn kho gửi). Người dùng: "bảng đối soát … chỉ báo net chênh lệch,
+/// 1.435 — TRUY NGUỒN CHÊNH LỆCH cho bảng Đối soát (Tồn kho An An + Tồn kho gửi). Người dùng: "bảng đối soát … chỉ báo net chênh lệch,
 /// không truy được nguồn". Mỗi dòng Load Data gây lệch được ghi rõ nguyên nhân + số kg góp vào chênh lệch (có dấu: + làm tổng các bảng LỚN hơn,
 /// − làm NHỎ hơn). Cộng các dòng của một chênh lệch = đúng số chênh lệch; phần còn lại (nếu có) = «Chưa rõ nguồn».
 /// Nguyên nhân dư và thiếu được tách riêng nên không còn chuyện + và − bù nhau rồi báo «khớp».
