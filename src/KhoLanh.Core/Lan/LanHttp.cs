@@ -229,7 +229,21 @@ public sealed class LanHttpServer : IDisposable
                     var got = 0; while (got < len) { var r = await s.ReadAsync(body.AsMemory(got), idle.Token); if (r == 0) return; got += r; }
                     var keep = !(hdr.TryGetValue("connection", out var conn) && conn.Equals("close", StringComparison.OrdinalIgnoreCase));
                     var remote = hdr.GetValueOrDefault("cf-connecting-ip") ?? hdr.GetValueOrDefault("x-forwarded-for")?.Split(',')[0].Trim() ?? "";
-                    if (first[0] == "GET") { await Reply(s, 200, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("KhoLanh OK"), keep); }
+                    var path = first[1].Split('?')[0];
+                    if (path == PhoneSync.PhoneGateway.Path)
+                    {
+                        // 1.434: điện thoại nối thẳng (app.kcenter.xyz / APK gọi khác nguồn → cần CORS; thân text/plain nên không có preflight, vẫn trả OPTIONS cho chắc)
+                        if (first[0] == "OPTIONS") await Reply(s, 204, "text/plain", Array.Empty<byte>(), keep, Cors);
+                        else if (first[0] == "POST" && (PhoneHandler ?? Phone) is { } ph && len <= 4 * 1024 * 1024)
+                        {
+                            string res;
+                            try { res = await ph(Encoding.UTF8.GetString(body), remote); }
+                            catch (Exception e) { res = new JsonObject { ["ok"] = false, ["code"] = PhoneSync.PhoneGateway.Skip, ["error"] = "Máy chủ lỗi: " + e.Message }.ToJsonString(); }
+                            await Reply(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(res), keep, Cors);
+                        }
+                        else await Reply(s, 404, "text/plain", "Not found"u8.ToArray(), keep, Cors);
+                    }
+                    else if (first[0] == "GET") { await Reply(s, 200, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("KhoLanh OK"), keep); }
                     else if (first[0] == "POST" && first[1].Split('?')[0] == LanHttp.Path)
                     {
                         var key = _key();
@@ -270,10 +284,16 @@ public sealed class LanHttpServer : IDisposable
         return null;
     }
 
-    private static async Task Reply(NetworkStream s, int code, string type, byte[] body, bool keep)
+    /// <summary>1.434: cổng điện thoại nối thẳng (<see cref="PhoneSync.PhoneGateway"/>) — thân JSON chữ → JSON chữ. Null = không có cổng.</summary>
+    public static Func<string, string, Task<string>>? Phone { get; set; }
+    /// <summary>Cổng riêng của máy chủ này (ưu tiên hơn <see cref="Phone"/>; dùng cho test).</summary>
+    public Func<string, string, Task<string>>? PhoneHandler { get; set; }
+    private const string Cors = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Max-Age: 86400\r\n";
+
+    private static async Task Reply(NetworkStream s, int code, string type, byte[] body, bool keep, string extra = "")
     {
-        var reason = code switch { 200 => "OK", 403 => "Forbidden", 404 => "Not Found", 413 => "Payload Too Large", _ => "Error" };
-        var h = $"HTTP/1.1 {code} {reason}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nConnection: {(keep ? "keep-alive" : "close")}\r\nCache-Control: no-store\r\n\r\n";
+        var reason = code switch { 200 => "OK", 204 => "No Content", 403 => "Forbidden", 404 => "Not Found", 413 => "Payload Too Large", _ => "Error" };
+        var h = $"HTTP/1.1 {code} {reason}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nConnection: {(keep ? "keep-alive" : "close")}\r\nCache-Control: no-store\r\n{extra}\r\n";
         await s.WriteAsync(Encoding.ASCII.GetBytes(h));
         await s.WriteAsync(body);
         await s.FlushAsync();

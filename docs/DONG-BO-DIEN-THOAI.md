@@ -103,3 +103,12 @@ Mỗi dòng = **một Size của một phiếu**. Giá trị (cột `value`) là
 | `old`·`by` | chỉ ở `i:nkh:`: `old=1`, `by` = số phiếu thay thế |
 
 **Tra cứu trên điện thoại (giống PC):** tách câu gõ thành TP (`tp\s*-?\s*(\d+)`), Size (`\d{2,3}/\d{2,3}` hoặc `size N`) và các từ còn lại (INV / Contract / nước / số phiếu, bỏ dấu + bỏ ký tự không phải chữ số; số trần như `143` khớp TP 143). Chỉ xét dòng `i:nk:` (bỏ `i:nkh:` trừ khi người dùng chọn xem lịch sử). Hiển thị mỗi dòng khớp một thẻ: "N mẫu: a mẫu <đặc tính> · b mẫu nhiễm <đặc tính>" (xanh khi `g` chỉ có 1 nhóm và `x` rỗng, vàng khi có `x`), liệt kê `x` (mẫu, chỉ tiêu, giá trị), ngày nhập, tổng kiện, Contract. Không có kết quả: nếu có TP khớp mà khác Size thì báo "TP-143 chỉ có Size …".
+
+## Điện thoại nối thẳng máy chủ (1.434 + ĐT 3.4)
+- Máy chủ đang bật (máy chạy đường hầm `kho.kcenter.xyz`) mở đường `POST https://kho.kcenter.xyz/dt` (cổng HTTP LAN+1 sau cloudflared). Đường này nói **đúng lệnh và dạng trả của Code.gs**, nên điện thoại chỉ cần đổi địa chỉ gửi.
+- Điện thoại biết địa chỉ qua Meta `dtGateway` (PC ghi mỗi lần đẩy), ping `dt.ping` (3 giây) lúc mở app, khi quay lại app và mỗi 60 giây (6:30–22:45). Nối được → chấm «● Máy chủ»; lỗi mạng → về Google Sheet 2 phút rồi thử lại. Cài đặt › «Nối thẳng máy chủ»: Tự động / Chỉ Google Sheet.
+- Lệnh nối thẳng: `trangThai`, `tonKho`, `viTri`, `viTriBot`, `tonKhoGui`, `tonKhoM03`, `kiemKe`, `taoPhieu`. Lệnh khác hoặc máy chủ chưa sẵn sàng (chưa nhận xong phiếu trên Sheet lần đầu trong phiên) → trả `code: DT_SKIP` → điện thoại gửi Google Sheet.
+- Phiếu tạo khi máy chủ bật: PC kiểm đủ hàng như Code.gs, **trừ tồn ngay (không cần bấm / duyệt)**, rồi chép phiếu lên Sheet ở trạng thái «Đã xử lý» bằng lệnh mới `pc.themPhieu` (hàng đợi bền `dt_mirror_queue`), đẩy lại tồn sau ~8 giây. Mạng rớt giữa chừng → điện thoại gửi cùng mã phiếu lên Sheet, PC đã có mã đó nên không trừ 2 lần.
+- Đăng nhập: như Code.gs (mật khẩu → sha256 so `tokenHash` tab PhanQuyen, PC đọc lại tab mỗi 3 phút). Chạy qua HTTPS của Cloudflare.
+- Tắt ở PC: Đồng bộ điện thoại › «Điện thoại nối thẳng» (khóa máy `dt_gateway_on`).
+- Cần dán Code.gs **DT-3.4** (có `pc.themPhieu`) + Triển khai phiên bản mới.

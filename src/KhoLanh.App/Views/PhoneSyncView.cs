@@ -27,6 +27,8 @@ public sealed class PhoneSyncView : UserControl, IPage
     private readonly TextBlock _log = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _auto = new() { ItemsSource = PhoneAutoSync.Choices.Select(c => c.Label).ToList(), MinWidth = 160 };
     private readonly List<Button> _acts = new();
+    private readonly CheckBox _dtOn = new() { Content = "Cho điện thoại nối thẳng máy này khi đang bật" };
+    private readonly TextBlock _dtTxt = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Classes = { "muted" }, Tag = "keep" };
 
     public PhoneSyncView()
     {
@@ -49,7 +51,12 @@ public sealed class PhoneSyncView : UserControl, IPage
         var tTitle = new TextBlock { Text = "Bảng đẩy lên điện thoại", Classes = { "section" } };
         ToolTip.SetTip(tTitle, "Tick bảng cần đẩy. Chỉ hiện bảng của module tài khoản được xem. Kèm theo: phiếu xuất tạo trên PC; Tồn kho An An / Tồn kho gửi đẩy luôn báo cáo Excel + Phân loại; Tổng hợp đẩy Kết quả kháng sinh (chỉ phần mới).");
         var left = new Border { Classes = { "card" }, VerticalAlignment = VerticalAlignment.Top, Child = new StackPanel { Spacing = 8, Children = { tTitle, _tables } } };
-        var right = new Border { Classes = { "card" }, VerticalAlignment = VerticalAlignment.Top, Child = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = "Kết quả lần chạy", Classes = { "section" } }, _log } } };
+        // 1.434: điện thoại nối thẳng máy chủ qua đường hầm (số sống, phiếu trừ ngay); máy chủ tắt thì điện thoại tự về Google Sheet
+        _dtOn.IsChecked = S2.PhoneGateway.On;
+        _dtOn.IsCheckedChanged += (_, _) => { S2.PhoneGateway.On = _dtOn.IsChecked == true; Paint(); };
+        ToolTip.SetTip(_dtOn, "Máy đang làm máy chủ và có đường hầm (Máy chủ từ xa, vd kho.kcenter.xyz): điện thoại đọc tồn thẳng từ máy này (số đang chạy) và gửi phiếu thẳng (trừ tồn ngay, không chờ đồng bộ).\nMáy chủ tắt / mất mạng: điện thoại tự dùng Google Sheet như cũ. Phiếu nối thẳng được chép lên Google Sheet để xem lại.");
+        var dtCard = new Border { Classes = { "card" }, VerticalAlignment = VerticalAlignment.Top, Child = new StackPanel { Spacing = 6, Children = { new TextBlock { Text = "Điện thoại nối thẳng", Classes = { "section" } }, _dtOn, _dtTxt } } };
+        var right = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Top, Children = { dtCard, new Border { Classes = { "card" }, Child = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = "Kết quả lần chạy", Classes = { "section" } }, _log } } } } };
         _log.Tag = "keep";
         var cols = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,2*"), ColumnSpacing = 14 };
         cols.Children.Add(left); Grid.SetColumn(right, 1); cols.Children.Add(right);
@@ -109,6 +116,7 @@ public sealed class PhoneSyncView : UserControl, IPage
         ToolTip.SetTip(_connPill, ph.Enabled ? Short(ph.Url) + (App.Services.PhoneSync.LastSlipPush is { Length: > 0 } lp ? "\n" + lp : "") + (err is not null ? $"\nLỗi lúc {err.At:HH:mm dd/MM}: {err.Msg}" : "") : "Kết nối ở Hệ thống › Kết nối (dán mã kết nối máy, hoặc mã PC_TOKEN).");
         _connBtn.Content = ph.Enabled ? "Đổi ở Kết nối" : "Kết nối…";
         var i = Array.FindIndex(PhoneAutoSync.Choices, c => c.Min == PhoneAutoSync.Minutes); _auto.SelectedIndex = Math.Max(0, i);
+        _dtTxt.Text = DtText(S2.PhoneGateway, S2.Lan.Serving, S2.Lan.PublicUrl);
         _tables.Children.Clear();
         var pick = Svc.Pick; var st = Svc.Status;
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*") };
@@ -127,6 +135,18 @@ public sealed class PhoneSyncView : UserControl, IPage
             Grid.SetRow(t, row); Grid.SetColumn(t, 2); g.Children.Add(t); row++;
         }
         if (row == 0) _tables.Children.Add(new TextBlock { Text = "Tài khoản chưa được xem module nào có bảng điện thoại.", Classes = { "muted" } }); else _tables.Children.Add(g);
+    }
+    public static string DtText(PhoneGateway g, bool serving, string publicUrl)
+    {
+        if (!g.On) return "Đang tắt — điện thoại chỉ dùng Google Sheet.";
+        if (!serving) return "Máy này không làm máy chủ — điện thoại nối thẳng máy chủ (nếu máy chủ bật tính năng này).";
+        if (publicUrl.Length == 0) return "Chưa có đường hầm: nhập Địa chỉ từ xa (vd kho.kcenter.xyz) ở Mạng LAN › Máy chủ từ xa. Điện thoại đang dùng Google Sheet.";
+        if (!App.Services.Phone.Enabled) return "Chưa kết nối Google Sheet (cần để kiểm tài khoản điện thoại).";
+        var t = $"Địa chỉ: {g.PublicUrl}" + (g.Ready ? "" : " · chờ nhận phiếu tồn đọng trên Google Sheet trước khi mở");
+        if (g.Requests > 0) t += $"\nĐã trả lời {g.Requests:#,0} lần · {g.DirectSlips} phiếu nối thẳng · lần cuối {g.LastAt:HH:mm:ss}" + (g.LastUser.Length > 0 ? $" ({g.LastUser})" : "");
+        if (g.MirrorPending > 0) t += $"\n{g.MirrorPending} phiếu chờ chép lên Google Sheet" + (g.LastMirrorError.Length > 0 ? $": {g.LastMirrorError}" : "");
+        else if (g.LastMirrorError.Length > 0) t += "\n" + g.LastMirrorError;
+        return t;
     }
     private static string Short(string u) => u.Length > 60 ? u[..40] + "…" + u[^14..] : u;
     private static string When(string iso) => DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d) ? d.ToLocalTime().ToString("HH:mm dd/MM") : iso;
