@@ -943,6 +943,8 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     // =====================================================================================
     private readonly GridModel _dsm = new() { ReadOnly = true }; private SheetGrid _dsg = null!; private GuiData.DoiSoat? _ds; private (double Tot, int N, List<(GuiStore.Slip Slip, GuiStore.SlipItem Item)> List) _dsPx;
     private readonly List<string> _dsKeys = new();
+    private TruyNguonLech.KetQua _dsTruy = new();   // 1.435: chi tiết từng dòng gây lệch
+    private double _dsPivot;
     private readonly ContentControl _dsAlert = new();
     private Dictionary<string, bool> _dsLech = new();   // khóa dòng lệch → true = lỗi (đỏ), false = cần kiểm tra (vàng)
     private static readonly IBrush DsBadBg = AppTheme.Brush("#FDE8E6"), DsWarnBg = AppTheme.Brush("#FFF2D6");
@@ -954,9 +956,11 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             SpareRows = 0,
             CellBackground = (r, c) => r < _dsKeys.Count && _dsLech.TryGetValue(_dsKeys[r], out var loi) ? (loi ? DsBadBg : DsWarnBg) : c == 2 && r < _dsKeys.Count && _dsKeys[r].StartsWith("!") ? LowBg : null,
         };
+        _dsg.DoubleTapped += async (_, _) => await DsDetail();   // 1.435: bấm đúp = xem chi tiết
         var bar = Bar(); bar.Children.Add(Btn("🔍 Xem chi tiết dòng chọn", async () => await DsDetail(), primary: true));
+        if (_export) bar.Children.Add(Btn("⬇ Xuất chi tiết chênh lệch", async () => await DsExport(), tip: "Một file Excel: sheet Tóm tắt + mỗi nguyên nhân một sheet (mọi dòng gây lệch)"));
         // 1.69: lệch giữa tổng và Phân Loại / Bảng Tổng Hợp → khung cảnh báo nổi bật trên bảng + tô dòng lệch
-        return Page(new StackPanel { Children = { bar, Muted("Đối soát tổng trọng lượng đã nạp với 6 nhóm Phân Loại và với Bảng Tổng Hợp: chênh lệch = dòng bị đếm trùng, không thuộc nhóm nào, thiếu đặc tính, hoặc đặc tính chưa gộp."), _dsAlert } }, Framed(_dsg));
+        return Page(new StackPanel { Children = { bar, Muted("Đối soát tổng trọng lượng đã nạp với các nhóm Phân Loại (đúng như tab Phân Loại đang hiện) và với Bảng Tổng Hợp: chênh lệch = dòng bị đếm trùng, không thuộc nhóm nào, thiếu đặc tính, hoặc đặc tính chưa gộp. Bấm đúp dòng có «chi tiết ▸» để xem từng dòng."), _dsAlert } }, Framed(_dsg));
     }
 
     private void RenderDs()
@@ -964,11 +968,13 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         _dsKeys.Clear();
         if (!D.HasData) { _ds = null; _dsLech = new(); _dsAlert.Content = null; _dsm.Load(new[] { new GridColumn("x", "Chưa có dữ liệu — hãy nạp file ở tab Load Data trước.", 500) }, Array.Empty<string[]>()); _dsg.Refresh(); return; }
         var ds = _ds = D.ComputeDoiSoat(); var px = Svc.PxDeducted(); _dsPx = (px.TotalQty, px.Count, px.List); var pivot = D.ComputePivot();
+        _dsTruy = TruyNguonLech.Gui(ds); _dsPivot = pivot.Grand.Tong;
         var rows = new List<string[]>();
         void Add(string key, string label, string val, string note) { _dsKeys.Add(key); rows.Add(new[] { label, key.StartsWith("!") ? "chi tiết ▸" : "", val, note }); }
         Add("t", "Tổng trọng lượng Load Data", Kg(ds.LoadTotal) + " kg", $"{N(D.Rows.Count)} dòng");
-        Add("m", "Tổng 6 nhóm Phân Loại (cộng lại)", Kg(ds.ModuleTotal) + " kg", "Bằng tổng Load Data + phần đếm trùng");
+        Add("m", "Tổng các nhóm Phân Loại (cộng lại)", Kg(ds.ModuleTotal) + " kg", "= Load Data + phần đếm trùng − dòng không thuộc nhóm nào");
         Add("!dup", "Đếm trùng ở nhiều nhóm", Kg(ds.DupSum) + " kg", $"{N(ds.DupCount)} dòng");
+        Add("!mis", "Không thuộc nhóm nào", Kg(ds.MissingSum) + " kg", $"{N(ds.MissingCount)} dòng — bị điều kiện lọc / quy tắc loại khỏi mọi nhóm");
         Add("!ndt", "Không suy ra được đặc tính", Kg(ds.NoDtSum) + " kg", $"{N(ds.NoDtCount)} dòng — không vào Bảng Tổng Hợp");
         Add("!ung", "Có đặc tính nhưng CHƯA GỘP nhóm", Kg(ds.UngroupedSum) + " kg", $"{N(ds.UngroupedCount)} dòng — không vào Bảng Tổng Hợp");
         Add("b", "Tổng trong Bảng Tổng Hợp", Kg(pivot.Grand.Tong) + " kg", "Chỉ dòng có đặc tính đã gộp");
@@ -976,7 +982,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         var warns = BaoCaoTongTon.GuiCanhBao(ds, pivot.Grand.Tong);
         _dsLech = warns.GroupBy(w => w.Key).ToDictionary(g => g.Key, g => g.Any(w => w.Loi));
         _dsAlert.Content = Ui.CanhBaoBox(warns, "Đối soát khớp: tổng Load Data = 6 nhóm Phân Loại = Bảng Tổng Hợp.");
-        Add("c", "Chênh lệch chưa giải thích được", Kg(diff) + " kg", Math.Abs(diff) < 0.005 ? "✓ Khớp" : "⚠ Kiểm tra lại");
+        Add("c", "Chênh lệch chưa giải thích được", Kg(diff) + " kg", Math.Abs(diff) < 0.005 ? "✓ Khớp — mọi chênh lệch đã tách theo dòng ở trên" : "⚠ Kiểm tra lại");
         Add("!px", "Đã trừ theo phiếu xuất (đang trừ)", N(px.TotalQty) + " kiện", $"{N(px.Count)} dòng phiếu");
         _dsm.Load(new[] { new GridColumn("l", "Nội dung", 360), new GridColumn("d", "", 90), new GridColumn("v", "Số liệu", 170, "number"), new GridColumn("n", "Ghi chú", 360) }, rows); _dsg.Refresh();
     }
@@ -985,6 +991,8 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     {
         if (_ds is null || _dsg.Row < 0 || _dsg.Row >= _dsKeys.Count) { await Ui.Message(this, "Chọn một dòng có “chi tiết ▸”."); return; }
         var key = _dsKeys[_dsg.Row];
+        if (key == "m") { await TruyNguonDialog.Show(this, _dsTruy, "m", "Chi tiết chênh lệch — Tổng các nhóm Phân Loại so với Load Data", _export ? DsExport : null); return; }
+        if (key == "b" || key == "c") { await TruyNguonDialog.Show(this, _dsTruy, "b", "Chi tiết chênh lệch — dòng chưa vào Bảng Tổng Hợp", _export ? DsExport : null); return; }
         if (!key.StartsWith("!")) { await Ui.Message(this, "Dòng này không có chi tiết."); return; }
         var m = new GridModel { ReadOnly = true }; string title;
         if (key == "!px")
@@ -993,14 +1001,21 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             m.Load(new[] { new GridColumn("p", "Phiếu", 100), new GridColumn("a", "Mã hàng", 190), new GridColumn("b", "Tên hàng", 280), new GridColumn("c", "Số lô", 130), new GridColumn("d", "Size", 80), new GridColumn("q", "SL xuất", 90, "number") },
                 _dsPx.List.Take(300).Select(x => new[] { x.Slip.MaPhieu, x.Item.MaHang, x.Item.TenHang, x.Item.SoLo, x.Item.Size, N(x.Item.SoLuongXuat) }));
         }
-        else
-        {
-            var list = key switch { "!dup" => _ds.DupList, "!ndt" => _ds.NoDtList, _ => _ds.UngroupedList }; title = key switch { "!dup" => "Dòng bị đếm trùng", "!ndt" => "Dòng không có đặc tính", _ => "Đặc tính chưa gộp" };
-            m.Load(new[] { new GridColumn("a", "Mã hàng", 190), new GridColumn("b", "Tên hàng", 280), new GridColumn("c", "Số lô", 130), new GridColumn("d", "Size", 80), new GridColumn("w", "Trọng lượng (kg)", 120, "number"), new GridColumn("e", key == "!dup" ? "Thuộc nhóm" : "Đặc tính", 180) },
-                list.Take(300).Select(x => new[] { x.MaHang, x.TenHang, x.SoLo, x.Size, Kg(x.TrongLuong), x.Extra }));
-        }
+        else { await TruyNguonDialog.Show(this, _dsTruy, key, "Chi tiết chênh lệch — " + _dsTruy.Get(key)!.Label.TrimStart('+', '−', '±', ' '), _export ? DsExport : null); return; }
         var close = new Button { Content = "Đóng", IsCancel = true };
         var body = new StackPanel { Spacing = 8, Children = { Framed(new SheetGrid(m) { SpareRows = 0, Height = 380 }), Muted("Hiện tối đa 300 dòng lớn nhất."), Ui.Buttons(close) } };
         var w = Ui.Dialog(title, body, 1000); close.Click += (_, _) => w.Close(); await Ui.Show(this, w);
+    }
+
+    private async Task DsExport()
+    {
+        if (_ds is not { } ds) { await Ui.Message(this, "Chưa có dữ liệu."); return; }
+        var parents = new List<(string, string, double?)>
+        {
+            ("m", "Tổng các nhóm Phân Loại − Load Data", ds.ModuleTotal - ds.LoadTotal),
+            ("b", "Bảng Tổng Hợp − Tổng các nhóm Phân Loại", _dsPivot - ds.ModuleTotal),
+            ("c", "Chênh lệch chưa giải thích được", BaoCaoTongTon.GuiUnexplained(ds, _dsPivot)),
+        };
+        await SaveXlsx(TruyNguonLech.Excel(_dsTruy, parents, D.DataDate), $"ChiTietChenhLech_TonKhoGui_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx");
     }
 }

@@ -625,6 +625,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private List<BaoCaoTongTon.Dong> _bcRows = new();
     private HashSet<string> _bdLech = new();
     private List<string> _bdKeys = new();
+    private BaoCaoTongTon.DsKq? _bdKq;   // 1.435: chi tiết từng dòng gây lệch (cửa sổ Chi tiết chênh lệch)
     private static readonly IBrush MissBg = AppTheme.Brush("#FFF2D6"), BadBg = AppTheme.Brush("#FDE8E6"), KhoGuiBg = AppTheme.Brush("#EEEBFC");
 
     private Control BuildBc()
@@ -649,7 +650,11 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         {
             SpareRows = 0, Filterable = false, ShowTotals = false,
             CellBackground = (r, _) => r < _bdKeys.Count && _bdLech.Contains(_bdKeys[r]) ? (_bdKeys[r] == "diff" ? BadBg : MissBg) : null,
+            // 1.435: dòng nguyên nhân (dòng con) chữ xanh = bấm đúp được
+            CellForeground = (r, c) => c == 0 && _bdKq is { } q && r < q.Rows.Count && q.Rows[r].Con ? AppTheme.Brush("#1F6FD6") : null,
+            CellTip = (r, _) => _bdKq is { } q && r < q.Rows.Count && (q.Rows[r].Con || q.Rows[r].Key is "diff" or "dhlso") ? "Bấm đúp để xem từng dòng gây lệch" : null,
         };
+        _bdg.DoubleTapped += async (_, _) => await BdDetail();
         _bhg = new SheetGrid(_bhm) { SpareRows = 0, CellBackground = (r, _) => r < _bhRows.Count && _bhRows[r].Kind == "group-title" ? TitleBg : null };
         var bar = Bar();
         if (_export)
@@ -668,7 +673,13 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         var goNgss = new Button { Content = "↗ Cập nhật Bột + Sốt + Bếp / Tồn Kho Gửi (Báo cáo ngoài sổ sách)", Classes = { "ghost" }, Padding = new Thickness(6, 2), FontSize = 12.5 };
         goNgss.Click += (_, _) => GoNgss(false); left.Children.Add(goNgss);
         var right = new StackPanel { Width = 600, Spacing = 4 };
-        right.Children.Add(Label("Đối Soát: 8 Module vs Load Data", true, 13.5)); right.Children.Add(_bcAlert); right.Children.Add(Framed(_bdg)); right.Children.Add(_bcRecon);
+        right.Children.Add(Label("Đối Soát: 8 Module vs Load Data", true, 13.5)); right.Children.Add(_bcAlert);
+        // 1.435: truy nguồn chênh lệch — bấm đúp dòng Chênh lệch / nguyên nhân mở cửa sổ chi tiết; xuất Excel chi tiết
+        var dsBar = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
+        var see = new Button { Content = "🔍 Xem chi tiết dòng chọn", Classes = { "ghost" }, Padding = new Thickness(6, 2), FontSize = 12.5 };
+        see.Click += async (_, _) => await BdDetail(); dsBar.Children.Add(see);
+        if (_export) { var xx = new Button { Content = "⬇ Xuất chi tiết chênh lệch", Classes = { "ghost" }, Padding = new Thickness(6, 2), FontSize = 12.5 }; xx.Click += async (_, _) => await BdExport(); dsBar.Children.Add(xx); }
+        right.Children.Add(dsBar); right.Children.Add(Framed(_bdg)); right.Children.Add(_bcRecon);
         var both = new WrapPanel { ItemSpacing = 20, LineSpacing = 14, Children = { left, right } };
         var tabs = Ui.SubTabs(("Báo Cáo Tổng Tồn & Đối Soát", new ScrollViewer { Content = both, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }), ("Bảng Tổng Hợp HLSO", Framed(_bhg)));
         return Page(bar, tabs);
@@ -758,11 +769,11 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _bcg.Height = GridH(_bcRows.Count);
         _bcg.Refresh();
         _bcKhoGui.Text = $"Tồn Kho Gửi KHÔNG cộng vào TỔNG TỒN KHO (tự lấy từ Tồn kho gửi) · “{AnAnData.ManualLabel}” và Kho Gửi sửa ở tab Tổng Hợp › Báo cáo ngoài sổ sách.";
-        var ds = BaoCaoTongTon.DoiSoat(D);
+        var ds = _bdKq = BaoCaoTongTon.DoiSoat(D);
         _bdKeys = ds.Rows.Select(r => r.Key).ToList();
         _bdLech = ds.CanhBao.Select(c => c.Key).ToHashSet();
-        _bdm.Load(new[] { new GridColumn("l", "", 370), new GridColumn("v", "Trọng lượng (kg)", 170, "number") },
-            ds.Rows.Select(r => new[] { r.Label, r.Has ? Kg(r.Value) : "—" }));
+        _bdm.Load(new[] { new GridColumn("l", "", 320), new GridColumn("n", "Số dòng", 70), new GridColumn("v", "Trọng lượng (kg)", 150, "number") },
+            ds.Rows.Select(r => new[] { r.Label, r.So is int so && (so > 0 || r.Con) ? N(so) : "", r.Has ? Kg(r.Value) : "—" }));
         _bdg.Height = GridH(ds.Rows.Count);
         _bdg.Refresh();
         _bcAlert.Content = D.HasData ? Ui.CanhBaoBox(ds.CanhBao, "Đối soát khớp: tổng 8 bảng Phân Loại = Load Data, Bảng Tổng Hợp HLSO = tổng tồn kho.") : null;
@@ -770,7 +781,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         _bcRecon.Text = rc is null ? "" : $"Dòng thuộc từ 2 bảng trở lên: {N(rc.Overlap.Count)} (đếm dư {Kg(rc.OverlapExcess)} kg) · Dòng không thuộc bảng nào: {N(rc.Orphan.Count)} ({Kg(rc.OrphanWeight)} kg)"
             + (D.HlsoGap() is { } gap && gap.Rows.Count > 0 ? $" · Dòng HLSO chưa gộp đặc tính: {N(gap.Rows.Count)} ({Kg(gap.Weight)} kg)" : "")
             + string.Concat(rc.ColumnWarnings.Select(w => $"\n⚠ {w.Label}: thiếu cột {string.Join(", ", w.Missing)}"))
-            + (rc.Orphan.Count > 0 ? "\nDòng không thuộc bảng nào: " + string.Join(", ", rc.Orphan.Take(8).Select(o => o.Ma)) + (rc.Orphan.Count > 8 ? " …" : "") : "");
+            + (ds.Lech ? "\nBấm đúp dòng Chênh lệch hoặc dòng nguyên nhân (chữ xanh) để xem từng dòng gây lệch." : "");
         // Bảng Tổng Hợp HLSO: chỉ các cột có số
         _bhRows = D.HlsoRows();
         var withData = D.HlsoColumnsWithData();
@@ -780,6 +791,23 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         gc.Add(new GridColumn("tot", "Tổng", 110, "number"));
         _bhm.Load(gc, _bhRows.Select(r => new[] { r.Display }.Concat(cols.Select(x => Kg(D.HlsoCell(r, x.g)))).Append(Kg(D.HlsoTotal(r)))));
         _bhg.Refresh();
+    }
+
+    /// <summary>1.435: cửa sổ Chi tiết chênh lệch của dòng đang chọn (dòng Chênh lệch = mọi nguyên nhân, dòng con = 1 nguyên nhân).</summary>
+    private async Task BdDetail()
+    {
+        if (_bdKq is not { } q || !D.HasData) return;
+        var r = _bdg.Row;
+        if (r < 0 || r >= q.Rows.Count || !(q.Rows[r].Con || q.Rows[r].Key is "diff" or "dhlso")) { await Ui.Message(this, "Chọn dòng «Chênh lệch» hoặc một dòng nguyên nhân bên dưới nó."); return; }
+        var row = q.Rows[r];
+        await TruyNguonDialog.Show(this, q.Truy, row.Key, "Chi tiết chênh lệch — " + row.Label.Trim().TrimStart('+', '−', '±', ' '), _export ? BdExport : null);
+    }
+
+    private async Task BdExport()
+    {
+        if (_bdKq is not { } q || !D.HasData) { await Ui.Message(this, "Chưa có dữ liệu."); return; }
+        var parents = q.Rows.Where(x => !x.Con && x.Key is "diff" or "dhlso" && x.Has).Select(x => (x.Key, x.Label, x.Value)).ToList();
+        await SaveXlsx(TruyNguonLech.Excel(q.Truy, parents, D.DataDate), $"ChiTietChenhLech_TonKhoAnAn_{AnAnExport.Stamp(DateTime.Now)}.xlsx");
     }
 
     // =====================================================================================
