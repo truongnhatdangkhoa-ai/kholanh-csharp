@@ -114,11 +114,22 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     private async Task SaveXlsx(XlsxOut? x, string fileName)
     {
         if (x is null) { await Ui.Message(this, "Không có gì để xuất."); return; }
+        await SaveXlsx(() => x, fileName);
+    }
+
+    /// <summary>
+    /// 1.440: dựng + ghi file Excel đều trên LUỒNG NỀN (như Tồn kho An An) — trước đây phần dựng chạy trên luồng giao diện.
+    /// Có nút Hủy, chạy ở mức ưu tiên thấp. <paramref name="build"/> KHÔNG được đọc control (lấy giá trị trước khi gọi).
+    /// </summary>
+    private async Task SaveXlsx(Func<XlsxOut?> build, string fileName)
+    {
         var path = await Ui.SaveFile(this, "Xuất Excel", fileName, "xlsx", "Excel"); if (path is null) return;
-        // 1.428: ghi file trên luồng nền (như Tồn kho An An) — file lớn không làm đứng giao diện
-        try { await Ui.Busy(this, $"Đang xuất file Excel “{System.IO.Path.GetFileName(path)}”…", () => x.Save(path), op: "Xuất file Excel", detail: "Tồn kho gửi"); }
+        bool done, wrote;
+        try { (done, wrote) = await Ui.BusyNen(this, $"Đang xuất file Excel “{System.IO.Path.GetFileName(path)}”…", ct => { var x = build(); ct.ThrowIfCancellationRequested(); if (x is null) return false; x.Save(path, ct); return true; }, op: "Xuất file Excel", detail: "Tồn kho gửi"); }
         catch (BusinessException e) { await Ui.Message(this, e.Message, "Không thực hiện được"); return; }
         catch (Exception e) { await Ui.Message(this, Ui.Describe(e), "Lỗi"); return; }
+        if (!done) return;   // bấm Hủy: không ghi file
+        if (!wrote) { await Ui.Message(this, "Không có gì để xuất."); return; }
         Ui.Exported(this, path);
     }
 
@@ -158,7 +169,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             _v = v; _src = src; _sheet = sheet; _file = file;
             _g = new SheetGrid(_m) { SpareRows = 0, CellBackground = (r, _) => r < _cur.Count && _cur[r].PxDaXuat ? WarnBg : null };
             var bar = Bar(); bar.Children.Add(_q);
-            if (v._export) bar.Children.Add(Btn("⬇ Xuất Excel", async () => await v.SaveXlsx(GuiExport.Rows(D, _cur, sheet), file)));
+            if (v._export) bar.Children.Add(Btn("⬇ Xuất Excel", async () => { var d = D; var cur = _cur; await v.SaveXlsx(() => GuiExport.Rows(d, cur, sheet), file); }));
             if (clearable && v._edit) bar.Children.Add(Btn("Xóa dữ liệu đã lưu", async () =>
             {
                 if (!await Ui.Confirm(v, "Xóa toàn bộ dữ liệu đã nạp ở Load Data?\n\nPhiếu xuất, Đặc Tính và điều kiện lọc vẫn giữ nguyên.", "Xóa dữ liệu", "Xóa")) return;
@@ -635,7 +646,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
                 await Act(() => Svc.SaveManual(Array.Empty<(string, string)>()), "Đã xóa danh sách nhập tay");
             }, danger: true));
         }
-        if (_export) mbar.Children.Add(Btn("⬇ Xuất Excel", async () => await SaveXlsx(GuiExport.DacTinhManual(D), "dac-tinh-nhap-tay.xlsx")));
+        if (_export) mbar.Children.Add(Btn("⬇ Xuất Excel", async () => { var d = D; await SaveXlsx(() => GuiExport.DacTinhManual(d), "dac-tinh-nhap-tay.xlsx"); }));
         var manual = Page(new StackPanel { Children = { mbar, _dtPaste, Muted("Bảng này dùng để đổi mã đặc tính trong Tên hàng: “0083” → “83.EU-H-M” (khớp phần trước dấu chấm, bỏ số 0 đầu). Không có trong bảng thì giữ nguyên.") } }, Framed(_dmg));
         // --- gộp
         // 1.69: đặc tính đã gộp = KHÓA (nền xám, chữ mờ; "Gộp dòng chọn" bỏ qua) — "Bỏ gộp dòng chọn" để mở khóa
@@ -670,7 +681,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
                 await Act(Svc.ClearGroups, "Đã xóa toàn bộ gộp");
             }, danger: true));
         }
-        if (_export) { gbar.Children.Add(Btn("⬇ Xuất đặc tính", async () => await SaveXlsx(GuiExport.DacTinhList(D), "dac-tinh.xlsx"))); gbar.Children.Add(Btn("⬇ Xuất gộp", async () => await SaveXlsx(GuiExport.DacTinhGroups(D), "gop-dac-tinh.xlsx"))); }
+        if (_export) { gbar.Children.Add(Btn("⬇ Xuất đặc tính", async () => { var d = D; await SaveXlsx(() => GuiExport.DacTinhList(d), "dac-tinh.xlsx"); })); gbar.Children.Add(Btn("⬇ Xuất gộp", async () => { var d = D; await SaveXlsx(() => GuiExport.DacTinhGroups(d), "gop-dac-tinh.xlsx"); })); }
         var left = Page(new StackPanel { Children = { gbar, _dtInfo } }, Framed(_dtg));
         // 1.57: bảng danh sách nhóm (trước nằm bên phải) thành tab riêng — màn hình nhỏ bảng gộp rộng hết trang
         _dtTabs = new TabControl { Items = { new TabItem { Header = "Gộp đặc tính", Content = left }, new TabItem { Header = "Nhóm đặc tính", Content = new Border { Padding = new Thickness(0, 8, 0, 0), Child = Framed(_dgg) } }, new TabItem { Header = "Dữ liệu đặc tính nhập tay", Content = manual } } };
@@ -799,7 +810,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         if (_export) bar.Children.Add(Btn("⬇ Xuất Excel", async () =>
         {
             if (_csData is null || _csRes is null || _csRes.Shown.Count == 0 || _csRes.ColIdx.Count == 0) { await Ui.Message(this, "Chưa có gì để xuất — hãy chọn Size và Đặc Tính trước."); return; }
-            await SaveXlsx(CustomSummary.Export(_csData, _csRes), $"TongHopTuyChon_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
+            var csData = _csData; var csRes = _csRes; await SaveXlsx(() => CustomSummary.Export(csData, csRes), $"TongHopTuyChon_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
         }));
         bar.Children.Add(Btn("Chọn lại tất cả", () => { _cs.Sizes = null; _cs.Cols = null; CsSave(); RenderCs(); }));
         var body = new StackPanel { Spacing = 4, Children = { bar, Framed(_csg), _csNote } };
@@ -908,7 +919,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     {
         if (_pivot is null) return;
         var date = await AskDate(D.DataDate); if (date is null) return;
-        await SaveXlsx(GuiExport.BangTongHop(_pivot, date), GuiExport.BangTongHopFileName(DateTime.Now));
+        var pivot = _pivot; await SaveXlsx(() => GuiExport.BangTongHop(pivot, date), GuiExport.BangTongHopFileName(DateTime.Now));
     }
     /// <summary>1.126: như Tồn kho An An › Xuất file HLSO tự chọn — chọn nhóm (Phân Loại) cần xuất.</summary>
     private async Task ExportBcPick()
@@ -933,7 +944,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         if (pick.Count == 0) { await Ui.Message(this, "Chưa chọn nhóm nào."); return; }
         var date = "";
         if (sum.IsChecked == true) { var d = await AskDate(D.DataDate); if (d is null) return; date = d; }
-        await SaveXlsx(GuiExport.TuChon(D, date, sum.IsChecked == true, pick), GuiExport.TuChonFileName(DateTime.Now));
+        var dd = D; var withSum = sum.IsChecked == true; await SaveXlsx(() => GuiExport.TuChon(dd, date, withSum, pick), GuiExport.TuChonFileName(DateTime.Now));
     }
     private async Task<string?> AskDate(string initial)
     {
