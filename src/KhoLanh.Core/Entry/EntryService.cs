@@ -26,6 +26,9 @@ public sealed partial class EntryService
     private readonly AuditService _audit;
     /// <summary>1.423: database của bộ trang này — "nhap-lieu" (Nhập liệu / Kiểm kê) hoặc database riêng của module khác dùng lại cùng lõi (Gia công: "gia-cong-nxt").</summary>
     public string Db { get; }
+    /// <summary>1.436: khóa quyền và tên module (để lưu file Excel gốc đã nạp).</summary>
+    public string Quyen => _perm;
+    public string TenModule => _ten;
     private readonly string _perm, _ten;
     private readonly Template[] _builtIn;
     /// <summary>Mẫu có sẵn của bộ trang này (Nhập liệu: <see cref="BuiltIn"/>; Gia công: <see cref="GiaCongTpl"/>).</summary>

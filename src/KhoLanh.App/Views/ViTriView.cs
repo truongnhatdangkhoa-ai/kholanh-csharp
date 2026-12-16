@@ -418,6 +418,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         try { var (_, rr) = await Ui.Busy(this, "Đang lưu…", () => Svc.ImportXuatGoc(f), op: "Nạp file Excel", detail: "Tra cứu đã xuất"); r = rr; }
         catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex), "Không nạp được"); return; }
         await RenderDaXuatAsync();
+        KhoLanh.Core.NapGoc.NapGocService.Luu(path, ViTriService.Db, "Tồn vị trí · Excel kho gốc (đã xuất)", ViTriService.PermKey);   // 1.436
         _status.Text = $"Đã nạp Excel kho gốc: +{r!.Added:#,0} dòng ({DateTime.Now:HH:mm:ss})";
         await Ui.Message(this, $"Thêm mới {r.Added:#,0} dòng · {r.Duplicate:#,0} dòng đã có từ trước" + (f.Skipped > 0 ? $" · bỏ qua {f.Skipped} dòng không đọc được" : "") + $".\nTổng dữ liệu Excel: {r.Total:#,0} dòng ({ViTriService.Dmy(r.From)} – {ViTriService.Dmy(r.To)}).\n\nCột “Đối chiếu” cho biết dòng nào của app khớp với Excel, dòng nào chỉ có một bên.", "Nạp Excel kho gốc xong");
     }
@@ -1210,6 +1211,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         try { var (_, rr) = await Ui.Busy(this, $"Đang nạp {f.Rows.Count:#,0} dòng…", () => Svc.Import(f), op: "Nạp file Excel", detail: "Tồn theo vị trí"); r = rr; }
         catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex), "Không nạp được"); return; }
         Ui.RememberFile("vitri", path);
+        KhoLanh.Core.NapGoc.NapGocService.Luu(path, ViTriService.Db, "Tồn theo vị trí", ViTriService.PermKey);   // 1.436
         _status.Text = $"Đã nạp {f.Rows.Count:#,0} dòng ({DateTime.Now:HH:mm:ss})"; RenderAll();
         _tabs.SelectedIndex = TNap;
         RenderFile();

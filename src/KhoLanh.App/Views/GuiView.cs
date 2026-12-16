@@ -287,23 +287,28 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     private async Task ShowHistory()
     {
         List<JsonObject> log;
+        var goc = await NapGocUi.ListAsync(GuiStore.Db);   // 1.436: file gốc lưu chung trên máy chủ
         try { log = await Task.Run(Svc.History); } catch (Exception e) { await Ui.Message(this, Ui.Describe(e)); return; }
         var g = new GridModel { ReadOnly = true };
         static string S(JsonNode? n) => NapExcel.S(n);
         string St(JsonObject x) => S(x["status"]) switch { "applied" => "Đang dùng", "undone" => "Đã hoàn tác", _ => "Đã bị thay" };
+        var gm = log.Take(60).Select(x => KhoLanh.Core.NapGoc.NapGocService.Match(goc, GuiStore.Db, S(x["sha"]), S(x["time"]))).ToList();
         g.Load(new[]
         {
             new GridColumn("t", "Lúc nạp", 120), new GridColumn("f", "File", 220), new GridColumn("s", "Sheet", 70), new GridColumn("d", "Ngày SL", 85), new GridColumn("r", "Dòng", 65, "number"),
-            new GridColumn("k", "Tổng (kg)", 100, "number"), new GridColumn("u", "Người · máy", 170), new GridColumn("st", "Trạng thái", 95),
-        }, log.Take(60).Select(x => new[] { NapExcel.When(S(x["time"])), S(x["fileName"]), S(x["sheet"]), S(x["dataDate"]), N(GuiStore.Num(x["rows"]), 0, 0), N(GuiStore.Num(x["kg"]), 0, 0), S(x["user"]) + (S(x["host"]).Length > 0 ? " · " + S(x["host"]) : ""), St(x) }));
+            new GridColumn("k", "Tổng (kg)", 100, "number"), new GridColumn("u", "Người · máy", 170), new GridColumn("st", "Trạng thái", 95), new GridColumn("g", "File gốc", 110),
+        }, log.Take(60).Select((x, i) => new[] { NapExcel.When(S(x["time"])), S(x["fileName"]), S(x["sheet"]), S(x["dataDate"]), N(GuiStore.Num(x["rows"]), 0, 0), N(GuiStore.Num(x["kg"]), 0, 0), S(x["user"]) + (S(x["host"]).Length > 0 ? " · " + S(x["host"]) : ""), St(x), NapGocUi.Cell(gm[i]) }));
         var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(log.Count == 0 ? Muted("Chưa có đợt nạp nào được ghi.") : Framed(new SheetGrid(g) { SpareRows = 0, Height = 340 }));
+        var grid = new SheetGrid(g) { SpareRows = 0, Height = 340 };
+        body.Children.Add(log.Count == 0 ? Muted("Chưa có đợt nạp nào được ghi.") : Framed(grid));
         var la = NapExcel.LastApplied(log);
         body.Children.Add(Muted(la is null ? "" : Svc.CanUndo(la, log) ? $"Đợt nạp đang dùng: {S(la["fileName"])} lúc {NapExcel.When(S(la["time"]))} — hoàn tác được trên máy này." : $"Đợt nạp đang dùng: {S(la["fileName"])} — bản hoàn tác nằm ở máy khác hoặc đã quá hạn."));
         body.Children.Add(Muted("Chỉ hoàn tác được đợt nạp mới nhất đang dùng, trên đúng máy đã nạp. Hoàn tác đưa dữ liệu về như TRƯỚC khi nạp file đó."));
+        body.Children.Add(Muted("File Excel gốc của mỗi lần nạp được lưu chung trên máy chủ (xem thêm ở Hệ thống › File đã nạp) — chọn dòng rồi bấm «Tải file gốc»."));
         var close = new Button { Content = "Đóng", IsCancel = true };
         var undo = new Button { Content = "Hoàn tác đợt đang dùng", Classes = { "danger" }, IsEnabled = la is not null && Svc.CanUndo(la, log) };
-        body.Children.Add(Ui.Buttons(undo, close));
+        var tai = NapGocUi.TaiButton(grid, () => grid.Row >= 0 && grid.Row < gm.Count ? gm[grid.Row] : null);
+        body.Children.Add(Ui.Buttons(tai, undo, close));
         var w = Ui.Dialog("Lịch sử nạp Excel · Tồn kho gửi", body, 1000);
         close.Click += (_, _) => w.Close();
         undo.Click += async (_, _) =>
@@ -700,7 +705,11 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             var text = string.Join("\n", sh.Select(r => string.Join("\t", r)));
             var rows = GuiData.ParsePasted(text); var n = 0;
             if (rows.Count == 0) { await Ui.Message(this, "Không đọc được dòng đặc tính nào trong file."); return; }
-            if (await Act(() => n = Svc.AddManual(rows), null)) _status.Text = $"Đã thêm {n} dòng từ {Path.GetFileName(path)} ({rows.Count - n} dòng trùng bị bỏ).";
+            if (await Act(() => n = Svc.AddManual(rows), null))
+            {
+                _status.Text = $"Đã thêm {n} dòng từ {Path.GetFileName(path)} ({rows.Count - n} dòng trùng bị bỏ).";
+                KhoLanh.Core.NapGoc.NapGocService.Luu(path, KhoLanh.Core.TonKhoGui.GuiStore.Db, "Tồn kho gửi · đặc tính nhập tay", "m2");   // 1.436
+            }
         }
         catch (Exception e) { await Ui.Message(this, Ui.Describe(e), "Không đọc được file"); }
     }

@@ -312,6 +312,7 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
         if (!await Ui.RunAsync(this, async () => res = await Task.Run(() => Svc.LoadFile(kind, path, manual, sheet)))) { _status.Text = ""; return; }
         if (res is { Ok: false, NeedMap: true }) { var m = await MapDialog(kind, res); if (m is not null) await LoadFile(kind, m, path, res.Sheet.Length > 0 ? res.Sheet : null); return; }
         if (res is { Ok: false }) { await Ui.Message(this, res.Error, "Không đọc được file"); _status.Text = ""; return; }
+        KhoLanh.Core.NapGoc.NapGocService.Luu(path, CkService.Db, "Cuối kỳ · " + CkConfig.SourceTitle[kind], CkService.PermKey);   // 1.436
         _status.Text = $"Đã nạp {res!.FileName}: " + (CkService.IsMove(kind) ? $"{res.Vouchers.Count:#,0} chứng từ" : $"{res.Rows.Count:#,0} dòng") + (res.Ct is { } ct ? $" + {ct.Vouchers.Count:#,0} chứng từ" : "") + ".";
         RenderSrcData();
         _loading = true; _from.SelectedDate = D(Svc.Period?.From); _to.SelectedDate = D(Svc.Period?.To); _loading = false;
@@ -630,6 +631,7 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
         (int N, List<(int Row, string Msg)> Errors) r = default;
         if (await Ui.Run(this, () => r = Svc.ImportAdjustments(path)))
         {
+            KhoLanh.Core.NapGoc.NapGocService.Luu(path, CkService.Db, "Cuối kỳ · file điều chỉnh", CkService.PermKey);   // 1.436
             RenderAll();
             await Ui.Message(this, $"Đã ghi {r.N} điều chỉnh." + (r.Errors.Count > 0 ? "\n\nBỏ qua:\n" + string.Join("\n", r.Errors.Take(20).Select(e => $"Dòng {e.Row}: {e.Msg}")) : ""));
         }

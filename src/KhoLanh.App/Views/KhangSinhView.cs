@@ -70,6 +70,8 @@ public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved, IReloa
     // ---------- Nhập từ Excel
     private List<KhangSinhService.SheetIn> _sheets = new();
     private string _file = "";
+    /// <summary>1.436: file Excel đang khớp cột (null = bảng từ PDF).</summary>
+    private string? _srcPath;
     private readonly GridModel _sm = new();
     private readonly SheetGrid _sg;
     private readonly WrapPanel _mapPanel = new() { ItemSpacing = 10, LineSpacing = 6 };
@@ -568,11 +570,12 @@ public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved, IReloa
         List<KhangSinhService.SheetIn>? sh = null;
         if (!await Ui.Run(this, () => sh = KhangSinhService.ReadExcel(path)) || sh is null) return;
         LoadSheets(sh, Path.GetFileName(path));
+        _srcPath = path;   // 1.436: file gốc lưu khi nhập xong
     }
     /// <summary>Đưa bảng (từ Excel, hoặc từ PDF dạng bảng) vào phần khớp cột của tab Nhập từ Excel.</summary>
     private void LoadSheets(List<KhangSinhService.SheetIn> sh, string label)
     {
-        _sheets = sh; _file = label;
+        _sheets = sh; _file = label; _srcPath = null;
         _sLoading = true;
         _sm.Load(new[] { new GridColumn("s", "Sheet", 200) { ReadOnly = true }, new GridColumn("h", "Dòng tiêu đề", 95, "number"), new GridColumn("n", "Số dòng dữ liệu", 110) { ReadOnly = true }, new GridColumn("d", "Ngày", 110) },
             _sheets.Select(s => (IEnumerable<string?>)new[] { s.Name, (s.HeaderIdx + 1).ToString(), s.Rows.Count.ToString(), Dmy(s.Date) }));
@@ -630,6 +633,7 @@ public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved, IReloa
         if (!await Ui.Confirm(this, msg, "Nhập từ Excel", "Nhập")) return;
         KhangSinhService.ImportResult? res = null; var skip = _skipDup.IsChecked == true;
         if (!await Act(() => res = Svc.ImportSheets(with, map, skip)) || res is null) return;
+        KhoLanh.Core.NapGoc.NapGocService.Luu(_srcPath, KhangSinhService.Db, "Kết quả kháng sinh", KhangSinhService.PermKey);   // 1.436
         var txt = $"Hoàn tất: đã nhập {res.Ok:#,0}/{res.Total:#,0} dòng."
             + (res.SkippedSheets.Count > 0 ? $"\nBỏ qua {res.SkippedSheets.Count} sheet chưa gán Ngày ({string.Join(", ", res.SkippedSheets)})." : "")
             + (res.Dup > 0 ? $"\nBỏ qua {res.Dup} dòng trùng (đã có Ngày + Mã lô)." : "")

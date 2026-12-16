@@ -298,7 +298,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
         try { pr = await Task.Run(() => { var bk = Core.TonKho.SheetText.Read(path); var r = Core.TonKho.AnAnData.Prepare(bk.SheetNames.Count > 0 ? bk.Sheets[bk.SheetNames[0]] : new List<string[]>()); return (r.Headers, r.Rows); }); }
         catch (Exception e) { await Ui.Message(this, "Không đọc được " + name + ": " + Ui.Describe(e)); return; }
         var dd = Core.TonKho.DataDate.Guess(name);
-        await Act(() => Svc.LoadStockFile(pr.Headers, pr.Rows, name, dd), "Đã nạp tồn kho từ " + name);
+        if (await Act(() => Svc.LoadStockFile(pr.Headers, pr.Rows, name, dd), "Đã nạp tồn kho từ " + name)) KhoLanh.Core.NapGoc.NapGocService.Luu(path, KiemKeService.Db, "Kiểm kê · file tồn kho", KiemKeService.PermKey);   // 1.436
     }
 
     // =====================================================================================
@@ -621,7 +621,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
             return;
         }
         catch (Exception e) { await Ui.Message(this, e is BusinessException ? e.Message : Ui.Describe(e), "Không đọc được file"); return; }
-        if (await Act(() => Svc.SaveKeToan(rows, "File " + Path.GetFileName(path)), $"Đã nạp {rows.Count} dòng kế toán")) { _ktDirty = false; RenderKt(); }
+        if (await Act(() => Svc.SaveKeToan(rows, "File " + Path.GetFileName(path)), $"Đã nạp {rows.Count} dòng kế toán")) { _ktDirty = false; RenderKt(); KhoLanh.Core.NapGoc.NapGocService.Luu(path, KiemKeService.Db, "Kiểm kê · file kế toán", KiemKeService.PermKey); }
     }
     private void RenderKtResult()
     {

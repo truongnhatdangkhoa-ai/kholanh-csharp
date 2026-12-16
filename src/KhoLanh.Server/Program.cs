@@ -46,6 +46,8 @@ public static class Program
             AppDomain.CurrentDomain.ProcessExit += (_, _) => stop.Cancel();
             System.Runtime.Loader.AssemblyLoadContext.Default.Unloading += _ => stop.Cancel();
             app.Lan.Start();
+            KhoLanh.Core.NapGoc.NapGocService.Current = app.NapGoc;
+            app.NapGoc.StartTimer();   // 1.436: dọn file Excel gốc theo hạn giữ
             Log($"Khởi động: vai {LanService.RoleLabel(app.Lan.Role)} · cổng {app.Lan.Port} · dữ liệu {data} · mã hóa {(app.Settings.Get("lan_enc") == "1" ? "BẮT BUỘC" : "tùy chọn")}");
             string last = "";
             while (!stop.IsCancellationRequested)

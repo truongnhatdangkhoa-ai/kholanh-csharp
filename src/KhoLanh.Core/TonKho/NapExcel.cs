@@ -271,7 +271,8 @@ public static class NapExcel
 
 /// <summary>
 /// Bản hoàn tác của 1 đợt nạp, lưu TRÊN MÁY ĐÃ NẠP (giống napAPI của app cũ): thư mục …/KhoLanhCS/nap/{module}/{id}/
-/// before.json (dữ liệu các sheet bị thay, trước khi nạp) + bản gốc file Excel. Tự dọn bản quá hạn (mặc định 30 ngày).
+/// before.json (dữ liệu các sheet bị thay, trước khi nạp). Tự dọn bản quá hạn (mặc định 30 ngày).
+/// 1.436: KHÔNG còn chép file Excel gốc vào đây (bản «goc_…» cũ tự dọn theo hạn) — file gốc lưu chung trên máy chủ (<see cref="NapGoc.NapGocService"/>).
 /// </summary>
 public sealed class NapUndoStore
 {

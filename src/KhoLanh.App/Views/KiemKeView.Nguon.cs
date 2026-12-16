@@ -235,7 +235,7 @@ public sealed partial class KiemKeView
         List<KhoGui.Line> rows; string dd;
         try { (rows, dd) = await Task.Run(() => KiemKeService.ReadGuiFile(path)); }
         catch (Exception e) { await Ui.Message(this, "Không đọc được " + name + ": " + (e is BusinessException ? e.Message : Ui.Describe(e))); return; }
-        await Act(() => Svc.SaveGui(rows, name, dd), $"Đã nạp {rows.Count:#,0} dòng tồn kho gửi từ {name}");
+        if (await Act(() => Svc.SaveGui(rows, name, dd), $"Đã nạp {rows.Count:#,0} dòng tồn kho gửi từ {name}")) KhoLanh.Core.NapGoc.NapGocService.Luu(path, KiemKeService.Db, "Kiểm kê · file tồn kho gửi", KiemKeService.PermKey);   // 1.436
     }
 
     private async Task NguonPaste()

@@ -32,6 +32,8 @@ public class AppServices
     public AccountSyncService Accounts { get; internal set; }
     public LoginMemory Remember { get; }
     public LanService Lan { get; private set; }
+    /// <summary>1.436: file Excel gốc của mọi lần nạp (lưu chung trên máy chủ).</summary>
+    public KhoLanh.Core.NapGoc.NapGocService NapGoc { get; private set; } = null!;
     public DriveSyncService Drive { get; }
     public EntryService Entry { get; }
     public TongHopService TongHop { get; }
@@ -122,6 +124,8 @@ public class AppServices
         Lan = new LanService(Db, Modules, Settings, Session, Audit);
         Lan.PruneConflicts();   // dọn trùng sửa LAN cũ (mỗi mục giữ cả bảng dữ liệu — không dọn thì database phình)
         Legacy.Target = Lan;
+        NapGoc = new KhoLanh.Core.NapGoc.NapGocService(Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".", Session, () => Lan);
+        Lan.GocHandler = NapGoc.Handle;
         Drive = new DriveSyncService(() => Lan, Settings);
         Backup.IsRemote = () => Lan.Role == LanService.RoleRemote;
         Drive.MakeBackup = p => Backup.BackupTo(p);
@@ -230,7 +234,7 @@ public class AppServices
         var old = Lan;
         int tick = old.TickMs; double speed = old.Speed;
         old.Dispose();
-        Lan = new LanService(Db, Modules, Settings, Session, Audit) { TickMs = tick, Speed = speed };
+        Lan = new LanService(Db, Modules, Settings, Session, Audit) { TickMs = tick, Speed = speed, GocHandler = NapGoc.Handle };
         Legacy.Target = Lan;
         if (start) Lan.Start();
     }

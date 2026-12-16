@@ -38,6 +38,7 @@ public static class VtbExcelUi
             + (ov > 0 ? $"\n\n⚠ {ov} dòng trùng Mã hàng + Vị trí với ngăn NXT — kiểm tra ở “Đối chiếu 2 ngăn” kẻo tính trùng." : "");
         if (!await Ui.Confirm(v, msg, "Nạp Excel Vị Trí Bột", "Nạp")) return false;
         if (!await Ui.Run(v, () => Svc.LoadExcel(p, Path.GetFileName(path)))) return false;
+        KhoLanh.Core.NapGoc.NapGocService.Luu(path, VtbService.Db, "Vị Trí Bột · ngăn Excel", VtbService.PermKey);   // 1.436
         var extra = "";
         var ph = App.Services.Phone;
         if (ph.Enabled && Svc.PushExcel)

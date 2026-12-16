@@ -208,7 +208,7 @@ public sealed class ListSxView : UserControl
                 { msgs.Add("↩ " + name + ": giữ nguyên LSX " + d.Lsx + " đã lưu."); continue; }
                 foreach (var z in d.Sizes) if (old.Data.Sizes.FirstOrDefault(o => o.Size == z.Size) is { } o) { if (z.Ten.Length == 0) z.Ten = o.Ten; if (z.Ma.Length == 0) z.Ma = o.Ma; if (z.Lo.Length == 0) z.Lo = o.Lo; }
             }
-            try { Pnx.SaveListData(d, name); msgs.Add($"✅ {name}: đã lưu LSX {d.Lsx} — {d.Rows.Count} ngày × {d.Sizes.Count} size" + (d.Warnings.Count > 0 ? $" · ⚠ {d.Warnings.Count} cảnh báo" : "") + "."); _sel = d.Lsx; }
+            try { Pnx.SaveListData(d, name); if (!path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) KhoLanh.Core.NapGoc.NapGocService.Luu(path, PhieuKhoService.Db, "List sản xuất", PhieuKhoService.PermKey); msgs.Add($"✅ {name}: đã lưu LSX {d.Lsx} — {d.Rows.Count} ngày × {d.Sizes.Count} size" + (d.Warnings.Count > 0 ? $" · ⚠ {d.Warnings.Count} cảnh báo" : "") + "."); _sel = d.Lsx; }
             catch (Exception e) { msgs.Add("❌ " + name + ": " + e.Message); }
         }
         if (msgs.Count > 0) { await LoadAsync(); await Ui.Message(this, string.Join("\n", msgs), "Nạp List sản xuất"); }

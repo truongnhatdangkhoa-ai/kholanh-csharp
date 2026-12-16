@@ -5133,6 +5133,28 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "bt")
 {
     BtScene(); s.Lan.Dispose(); Console.WriteLine("Xong (bt): " + outDir); return;
 }
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "napgoc") { NapGocScene(); s.Lan.Dispose(); Console.WriteLine("Xong (chỉ File đã nạp): " + outDir); return; }
+void NapGocScene()
+{   // 1.436: file Excel gốc của mọi lần nạp — màn hình Hệ thống › File đã nạp + cột «File gốc» ở Lịch sử nạp
+    void W(int n) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ng = s.NapGoc; KhoLanh.Core.NapGoc.NapGocService.Current = ng;
+    var now = DateTime.UtcNow;
+    byte[] B(string x) => System.Text.Encoding.UTF8.GetBytes(x.PadRight(180_000, '.'));
+    var mau = new (string Db, string Ten, string Perm, string File, double Gio, string User)[]
+    {
+        ("ton-kho-an-an", "Tồn kho An An", "m1", "TON KHO AN AN 16.12.2026.xlsx", 2, "admin"),
+        ("ton-kho-gui", "Tồn kho gửi", "m2", "NXT KHO GUI T12.xlsx", 5, "admin"),
+        ("cham-cong", "Chấm công", "m24cc", "Chi tiet cham cong 11-2026.xlsx", 26, "admin"),
+        ("bao-cao-ra-dong", "Báo cáo rã đông", "m4", "Ke hoach ra dong 15.12.xlsx", 30, "admin"),
+        ("ton-kho-an-an", "Tồn kho An An", "m1", "TON KHO AN AN 15.12.2026.xlsx", 50, "admin"),
+        ("so-lieu-kiem-ke", "Kiểm kê · file kế toán", "m9", "So ke toan T11.xlsx", 120, "admin"),
+    };
+    foreach (var m in mau) ng.Save(B(m.File), m.File, 180_000, m.Db, m.Ten, m.Perm, m.User, now.AddHours(-m.Gio));
+    var x = ng.Save(B("cu"), "TON KHO AN AN 20.10.2026.xlsx", 180_000, "ton-kho-an-an", "Tồn kho An An", "m1", "admin", now.AddDays(-20));
+    ng.Xoa(x);
+    main.Navigate("napgoc"); W(60);
+    Snap(main, "v436a-file-da-nap");
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu") { s.Lan.Dispose(); Console.WriteLine("Xong (chỉ khung menu): " + outDir); return; }
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dm") { DmScene(); s.Lan.Dispose(); Console.WriteLine("Xong (chỉ Danh mục mã hàng): " + outDir); return; }
 

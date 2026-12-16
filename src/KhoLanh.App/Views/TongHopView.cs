@@ -279,6 +279,7 @@ public sealed class TongHopView : UserControl, IPage, IReloadOnShow
             var (cols, data, _) = KhoLanh.Core.Entry.EntryService.ReadExcel(path, null, firstRowHeader: false);
             rows = data.Select(r => r.ToList()).ToList();
         }));
+        if (rows is not null) KhoLanh.Core.NapGoc.NapGocService.Luu(path, TongHopService.Db, "Tổng hợp · danh sách phân đoạn", TongHopService.PermKey);   // 1.436
         return rows;
     }
 
@@ -413,6 +414,7 @@ public sealed class TongHopView : UserControl, IPage, IReloadOnShow
         Svc.Tab2 = t;
         ShowTab2(); MarkDirty();
         Svc.Log("nạp Excel Bảng 1", $"{Path.GetFileName(path)} ({t.Rows.Count} dòng)");
+        KhoLanh.Core.NapGoc.NapGocService.Luu(path, TongHopService.Db, "Tổng hợp · Bảng 1", TongHopService.PermKey);   // 1.436
     }
 
     // =====================================================================================
