@@ -353,19 +353,21 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private async Task ShowHistory()
     {
         List<JsonObject> log;
+        var goc = await NapGocUi.ListAsync(AnAnStore.Db);   // 1.436: file gốc lưu chung trên máy chủ
         try { log = await Task.Run(Svc.History); }
         catch (Exception e) { await Ui.Message(this, Ui.Describe(e)); return; }
         var g = new GridModel { ReadOnly = true };
         static string S(JsonNode? n) => NapExcel.S(n);
         string St(JsonObject x) => S(x["status"]) switch { "applied" => "Đang dùng", "undone" => "Đã hoàn tác", _ => "Đã bị thay" };
+        var gm = log.Take(60).Select(x => KhoLanh.Core.NapGoc.NapGocService.Match(goc, AnAnStore.Db, S(x["sha"]), S(x["time"]))).ToList();
         g.Load(new[]
         {
             new GridColumn("t", "Lúc nạp", 120), new GridColumn("f", "File", 220), new GridColumn("s", "Sheet", 70), new GridColumn("d", "Ngày SL", 85), new GridColumn("r", "Dòng", 65, "number"),
-            new GridColumn("k", "Tổng (kg)", 100, "number"), new GridColumn("u", "Người · máy", 170), new GridColumn("st", "Trạng thái", 95),
-        }, log.Take(60).Select(x => new[]
+            new GridColumn("k", "Tổng (kg)", 100, "number"), new GridColumn("u", "Người · máy", 170), new GridColumn("st", "Trạng thái", 95), new GridColumn("g", "File gốc", 110),
+        }, log.Take(60).Select((x, i) => new[]
         {
             NapExcel.When(S(x["time"])), S(x["fileName"]), S(x["sheet"]), S(x["dataDate"]), N(AnAnService.Num(x["rows"]), 0, 0), N(AnAnService.Num(x["kg"]), 0, 0),
-            S(x["user"]) + (S(x["host"]).Length > 0 ? " · " + S(x["host"]) : ""), St(x),
+            S(x["user"]) + (S(x["host"]).Length > 0 ? " · " + S(x["host"]) : ""), St(x), NapGocUi.Cell(gm[i]),
         }));
         var grid = new SheetGrid(g) { SpareRows = 0, Height = 340 };
         var body = new StackPanel { Spacing = 8 };
@@ -376,6 +378,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             : $"Đợt nạp đang dùng: {S(la["fileName"])} — " + (AnAnService.Num(la["hasUndo"]) == 1 ? $"bản hoàn tác nằm ở máy {(S(la["host"]).Length > 0 ? S(la["host"]) : "?")} (hoặc đã quá hạn)." : "không có bản hoàn tác."));
         body.Children.Add(info);
         body.Children.Add(Muted("Chỉ hoàn tác được đợt nạp mới nhất đang dùng, trên đúng máy đã nạp. Hoàn tác đưa dữ liệu về như TRƯỚC khi nạp file đó."));
+        body.Children.Add(Muted("File Excel gốc của mỗi lần nạp được lưu chung trên máy chủ (xem thêm ở Hệ thống › File đã nạp) — chọn dòng rồi bấm «Tải file gốc»."));
         var days = new ComboBox { ItemsSource = new[] { "7 ngày", "15 ngày", "30 ngày" }, SelectedIndex = Svc.KeepDays switch { 7 => 0, 15 => 1, _ => 2 } };
         days.SelectionChanged += (_, _) => { Svc.KeepDays = days.SelectedIndex switch { 0 => 7, 1 => 15, _ => 30 }; Svc.Undo.Purge(Svc.KeepDays); };
         var keep = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Label("Giữ bản hoàn tác:"), days } };
@@ -384,7 +387,8 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         var undo = new Button { Content = "Hoàn tác đợt đang dùng", Classes = { "danger" }, IsEnabled = la is not null && Svc.CanUndo(la, log) };
         var open = new Button { Content = "Mở thư mục" };
         open.Click += (_, _) => { try { Directory.CreateDirectory(Svc.Undo.Root); Ui.OpenExternal(Svc.Undo.Root); } catch { } };
-        body.Children.Add(Ui.Buttons(open, undo, close));
+        var tai = NapGocUi.TaiButton(grid, () => grid.Row >= 0 && grid.Row < gm.Count ? gm[grid.Row] : null);
+        body.Children.Add(Ui.Buttons(open, tai, undo, close));
         var w = Ui.Dialog("Lịch sử nạp Excel · Tồn kho An An", body, 1000);
         close.Click += (_, _) => w.Close();
         undo.Click += async (_, _) =>

@@ -564,12 +564,12 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
         {
             // chỉ cập nhật Bảng 3, KHÔNG đụng Bảng 1 / Bảng 2
             Svc.LearnSizeLabels(d!);
-            await OpenPlan(d!, "update");
+            await OpenPlan(d!, "update", path);
             return;
         }
         if (Svc.Bang1.Rows.Count > 0 && !await Ui.Confirm(this, $"Thay dữ liệu đang có ({Svc.Bang1.Rows.Count:#,0} dòng) bằng {d!.Rows.Count:#,0} dòng của file {d.FileName}? Số sửa tay ở bảng gộp cũ sẽ bỏ.", "Nạp file", "Thay")) return;
         if (!await Act(() => Svc.SetBang1(d!), b2: true)) return;
-        await OpenPlan(Svc.Bang1, "replace");
+        await OpenPlan(Svc.Bang1, "replace", path);
     }
 
     /// <summary>
@@ -639,7 +639,7 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
     }
 
     /// <summary>Hộp thoại lưu / cập nhật Bảng 3 theo từng ngày (giống "Lưu số liệu đã nạp" + "Cập nhật số liệu từ file" của app cũ).</summary>
-    private async Task OpenPlan(RaDongService.Data data, string defaultMode)
+    private async Task OpenPlan(RaDongService.Data data, string defaultMode, string? srcPath = null)
     {
         SortedDictionary<string, List<RaDongService.DayRow>> days;
         try { days = ReferenceEquals(data, Svc.Bang1) ? Svc.DaysFrom() : Svc.DaysFrom(data); }
@@ -651,6 +651,7 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
         var (fileName, hash) = (dlg.FileName, data.FileHash);
         RaDongService.ApplyResult? res = null;
         if (!await Act(() => res = Svc.Apply(plan, fileName, hash, data.FileSize, defaultMode), b3: true)) return;
+        KhoLanh.Core.NapGoc.NapGocService.Luu(srcPath, RaDongService.Db, "Báo cáo rã đông", RaDongService.PermKey);   // 1.436
         if (res!.NoChange) _status.Text = "Không có thay đổi nào — số liệu đã lưu đã khớp với file.";
         else
         {

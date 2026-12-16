@@ -231,7 +231,7 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
                 if (!await CotNapBox.Ask(ow, "Nhận cột cho file xuất kho", ChungTuService.Db, thieu.Headers, ChungTuService.CotDefs)) break;
             }
             if (await Act(() => warning = Svc.Import(_mod, path), $"Đã nạp {Path.GetFileName(path)}"))
-            { _warn.Text = warning; _warn.IsVisible = warning.Length > 0; _tabs.SelectedIndex = 0; }
+            { _warn.Text = warning; _warn.IsVisible = warning.Length > 0; _tabs.SelectedIndex = 0; KhoLanh.Core.NapGoc.NapGocService.Luu(path, ChungTuService.Db, "In chứng từ kho", ChungTuService.PermKey); }
         }
         catch (Exception e) { await Ui.Message(this, Ui.Describe(e)); }
     }

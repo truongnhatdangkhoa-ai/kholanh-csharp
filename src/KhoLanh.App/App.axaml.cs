@@ -184,6 +184,9 @@ public partial class App : Application
     public static void StartLan(IClassicDesktopStyleApplicationLifetime desktop)
     {
         try { Services.Lan.Start(); } catch (Exception ex) { Ui.Describe(ex); }
+        // 1.436: lưu file Excel gốc mỗi lần nạp (gửi máy chủ, gửi lại file chờ, dọn theo hạn giữ)
+        KhoLanh.Core.NapGoc.NapGocService.Current = Services.NapGoc;
+        Services.NapGoc.StartTimer();
         // 1.121: không còn đồng bộ Thư mục / Drive dùng chung (DriveRetire lúc mở app) — DriveSyncService không chạy nền nữa.
         desktop.Exit += (_, _) => { try { Services.Lan.Dispose(); } catch { } };
         var t = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };

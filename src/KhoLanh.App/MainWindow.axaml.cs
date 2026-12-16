@@ -209,6 +209,7 @@ public partial class MainWindow : Window
                 // 1.387: bỏ «Cài đặt máy» (Máy này + Khởi động cùng Windows → Kết nối; khóa cũ "backup" mở Kết nối) · Cập nhật phần mềm thành menu riêng
                 new NavItem("capnhat", "Cập nhật phần mềm", () => new CapNhatView()),
                 new NavItem("audit", "Nhật ký thao tác", () => new AuditView()),
+                new NavItem("napgoc", "File đã nạp", () => new NapGocView()),   // 1.436: file Excel gốc của mọi lần nạp
                 new NavItem("troly", "Trợ lý hệ thống", () => new TroLyView()),
                 new NavItem("m11", "Phiếu xuất hệ thống", () => new PxhtView()),   // 1.179: chuyển từ nhóm Chứng từ (đã bỏ)
             }),
@@ -474,7 +475,7 @@ public partial class MainWindow : Window
         ["m4"] = "snow", ["m5"] = "calendar", ["m9"] = "check", ["m7ck"] = "chart", ["m3"] = "doc", ["m3dm"] = "tag", ["m24cc"] = "calendar", ["m10"] = "ok",
         ["m13"] = "truck", ["m25gc"] = "layers", ["m12"] = "print", ["m11"] = "layers",
         ["m14"] = "cube", ["m15"] = "scan", ["m19"] = "folder", ["m21"] = "tool", ["m22"] = "compare", ["hengio"] = "history",
-        ["users"] = "users", ["capnhat"] = "download", ["ketnoi"] = "network", ["dongbo"] = "cloud", ["audit"] = "history", ["troly"] = "assist",
+        ["users"] = "users", ["capnhat"] = "download", ["ketnoi"] = "network", ["dongbo"] = "cloud", ["audit"] = "history", ["napgoc"] = "folder", ["troly"] = "assist",
     };
     /// <summary>Biểu tượng nhóm trên tầng 2 của menu.</summary>
     private static readonly Dictionary<string, string> GroupIcons = new()
@@ -852,7 +853,7 @@ public partial class MainWindow : Window
     internal static TimeSpan PreloadHold = TimeSpan.FromSeconds(5);
     internal const int PreloadMax = 2;   // 1.287: mỗi trang dựng trên luồng giao diện — chỉ 2 trang hay mở nhất
     private static readonly string[] PreloadDefaults = { "m9", "m13", "m1", "m7" };
-    private static readonly HashSet<string> PreloadSkip = new(StringComparer.Ordinal) { "lx", "users", "ketnoi", "dongbo", "capnhat", "audit", "troly", "hengio" };
+    private static readonly HashSet<string> PreloadSkip = new(StringComparer.Ordinal) { "lx", "users", "ketnoi", "dongbo", "capnhat", "audit", "napgoc", "troly", "hengio" };
     private DateTime _lastInput = DateTime.UtcNow;
     private bool _closedPre;
     /// <summary>Trang đã nạp sẵn (công cụ chụp kiểm tra).</summary>

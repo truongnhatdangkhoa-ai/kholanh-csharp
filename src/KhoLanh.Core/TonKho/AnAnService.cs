@@ -150,7 +150,7 @@ public sealed partial class AnAnService
         if (keepUndo)
         {
             var before = new Dictionary<string, string> { [AnAnStore.SLoadData] = src.Read(AnAnStore.Db, AnAnStore.SLoadData), [AnAnStore.SMeta] = src.Read(AnAnStore.Db, AnAnStore.SMeta) };
-            try { Undo.Save(AnAnStore.Db, id, before, File.Exists(pv.Path) ? File.ReadAllBytes(pv.Path) : null, pv.FileName); hasUndo = true; Undo.Purge(KeepDays); }
+            try { Undo.Save(AnAnStore.Db, id, before, null /* 1.436: file gốc lưu chung ở NapGoc */, pv.FileName); hasUndo = true; Undo.Purge(KeepDays); }
             catch (Exception e) { throw new BusinessException("Không lưu được bản hoàn tác: " + e.Message); }
         }
         var t0 = NapExcel.IsoNow();
@@ -176,6 +176,7 @@ public sealed partial class AnAnService
         });
         TryWrite(new() { [NapExcel.LogSheet] = NapExcel.LogSheetRows(log) });
         Log("Nạp file", $"{pv.FileName} · {info.Rows} dòng · ngày số liệu {Or(pv.DataDate, "(chưa có)")}");
+        NapGoc.NapGocService.Luu(pv.Path, AnAnStore.Db, "Tồn kho An An", "m1");   // 1.436: giữ file gốc trên máy chủ
         AfterDataChanged();
     }
 

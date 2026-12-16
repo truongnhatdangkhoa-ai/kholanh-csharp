@@ -219,6 +219,7 @@ public sealed partial class ChamCongView : UserControl, IPage, IReloadOnShow
             var pbText = string.Join(", ", pbs);
             if (pbs.Count > 0 && !string.Equals(pbText, Svc.CauHinh.PhongBan, StringComparison.OrdinalIgnoreCase)) { var c = Svc.CauHinh; c.PhongBan = pbText; Svc.SaveCauHinh(c); }
         })) return;
+        KhoLanh.Core.NapGoc.NapGocService.Luu(path, ChamCongService.Db, "Chấm công", ChamCongService.PermKey);   // 1.436
         Reload(Label(kq!.Thang));
         var thieu = Svc.NhanVien.Count(n => n.DangLam && n.Nhom.Length == 0);
         await Ui.Message(this, $"Đã nạp tháng {Label(kq.Thang)}: {kq.Dong:#,0} dòng" + (kq.NvMoi > 0 ? $", thêm {kq.NvMoi} nhân viên mới" : "") + (kq.VSom > 0 ? $", {kq.VSom} ngày có V.Sớm" : "") + "."

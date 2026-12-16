@@ -132,7 +132,7 @@ public sealed class GuiService
         if (keepUndo)
         {
             var before = new Dictionary<string, string> { [GuiStore.SRows] = src.Read(GuiStore.Db, GuiStore.SRows), [GuiStore.SMeta] = src.Read(GuiStore.Db, GuiStore.SMeta) };
-            try { Undo.Save(GuiStore.Db, id, before, File.Exists(pv.Path) ? File.ReadAllBytes(pv.Path) : null, pv.FileName); hasUndo = true; Undo.Purge(KeepDays); }
+            try { Undo.Save(GuiStore.Db, id, before, null /* 1.436: file gốc lưu chung ở NapGoc */, pv.FileName); hasUndo = true; Undo.Purge(KeepDays); }
             catch (Exception e) { throw new BusinessException("Không lưu được bản hoàn tác: " + e.Message); }
         }
         var t0 = NapExcel.IsoNow();
@@ -155,6 +155,7 @@ public sealed class GuiService
         });
         TryWrite(new() { [NapExcel.LogSheet] = NapExcel.LogSheetRows(log) });
         Log("Nạp file", $"{pv.FileName} · {info.Rows} dòng · ngày số liệu {Or(pv.DataDate, "(chưa có)")}");
+        NapGoc.NapGocService.Luu(pv.Path, GuiStore.Db, "Tồn kho gửi", "m2");   // 1.436: giữ file gốc trên máy chủ
         // phiếu của đợt cũ bị khóa (loadAt khác importedAt) → lưu lại cờ
         var (_, newSeen) = D.UniqueDacTinh(); if (newSeen) TryWrite(new() { [GuiStore.SSeen] = GuiStore.SeenSheet(D) });
     }

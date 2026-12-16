@@ -449,6 +449,7 @@ public partial class EntryView
             if (!ok) return;
             var (doc, (moi, cn), store) = r;
             if (store is null) { await Ui.Message(_w, "Không đọc được số lệnh nào từ file.\n" + string.Join("\n", doc.Notes), "Nạp file nhập"); return; }
+            KhoLanh.Core.NapGoc.NapGocService.Luu(path, "so-lieu-kiem-ke", "Kiểm kê · file nhập sau kiểm kê", "m9");   // 1.436
             _store = store; Rebuild();
             var ngays = doc.Phieus.Select(p => p.Ngay).Where(x => x.Length > 0).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
             Say($"Đã nạp {name}: {doc.Dong} dòng, {doc.Phieus.Count} số lệnh" + (ngays.Count > 0 ? $" ({NhapSauKk.Dm(ngays[0])} – {NhapSauKk.Dm(ngays[^1])})" : "")

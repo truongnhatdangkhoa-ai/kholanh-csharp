@@ -13,6 +13,7 @@ namespace KhoLanh.Core.Data;
 ///  sao-luu/doi-chieu/   sao lưu file Excel Đối chiếu hàng ngày — trước là «dcx-backup»
 ///  in/bang/, in/chung-tu/  trang in tạm (tự xóa sau 2 ngày) — trước là «in», «in-chung-tu»
 ///  nap/&lt;loại&gt;/&lt;yyyy-MM-dd_HH-mm-ss_mã&gt;/  bản hoàn tác nạp file — trước là nap/&lt;loại&gt;/n&lt;yyyyMMddHHmmss&gt;&lt;mã&gt;
+///  nap-goc/       (1.436) file Excel gốc của mọi lần nạp — xem <see cref="NapGoc.NapGocStore"/>
 ///  logs/, luu-tru/, scan/  giữ nguyên
 /// </code>
 /// Lần mở đầu của bản mới, <see cref="ChuyenFileCu"/> tự chuyển file / thư mục cũ sang chỗ mới: KHÔNG ghi đè (trùng tên → giữ cả 2, bản cũ thêm đuôi
@@ -21,7 +22,7 @@ namespace KhoLanh.Core.Data;
 /// </summary>
 public static class ThuMucDuLieu
 {
-    public const string HeThong = "he-thong", SaoLuu = "sao-luu", DoiChieu = "doi-chieu", In = "in", Logs = "logs", Nap = "nap";
+    public const string HeThong = "he-thong", SaoLuu = "sao-luu", DoiChieu = "doi-chieu", In = "in", Logs = "logs", Nap = "nap", NapGoc = "nap-goc";
     /// <summary>Tên thư mục cũ (trước 1.424) — chỉ dùng để chuyển / đọc dự phòng.</summary>
     public const string SaoLuuCu = "SaoLuu", DoiChieuCu = "dcx-backup", InChungTuCu = "in-chung-tu";
     public const string NhatKy = "chuyen-thu-muc.log";
@@ -34,6 +35,8 @@ public static class ThuMucDuLieu
     public static string InBangDir(string dataDir) => Path.Combine(dataDir, In, "bang");
     public static string InChungTuDir(string dataDir) => Path.Combine(dataDir, In, "chung-tu");
     public static string NapDir(string dataDir) => Path.Combine(dataDir, Nap);
+    /// <summary>1.436: file Excel gốc của mọi lần nạp (máy chủ / máy đơn: kho chung; máy con: «cho/» = chờ gửi lên máy chủ).</summary>
+    public static string NapGocDir(string dataDir) => Path.Combine(dataDir, NapGoc);
 
     /// <summary>File riêng máy chuyển vào he-thong/.</summary>
     public static readonly string[] FileHeThong = { "hieu-nang.db", "tro-ly-state.json", "email-lich-xuat-dem.json", "TaiKhoan-AppsScript.gs" };

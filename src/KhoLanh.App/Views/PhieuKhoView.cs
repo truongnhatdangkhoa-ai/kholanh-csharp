@@ -693,6 +693,7 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
             grid.Refresh();
             go.IsEnabled = d.Ok;
         }
+        string? srcPath = null;
         async Task PickFile()
         {
             var top = TopLevel.GetTopLevel(this); if (top is null) return;
@@ -708,13 +709,14 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
             catch (BusinessException e) { info.Text = ""; warn.Text = e.Message; return; }
             catch (Exception e) { info.Text = ""; warn.Text = Ui.Describe(e); return; }
             Show(d, Path.GetFileName(path), Svc.FindList(d.Lsx)?.Data);
+            srcPath = path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? null : path;   // 1.436: file Excel gốc lưu khi đưa List vào phiếu
         }
         savedBox.SelectionChanged += (_, _) =>
         {
             if (savedBox.SelectedIndex < 0 || savedBox.SelectedIndex >= Svc.Lists.Count) return;
             var rec = Svc.Lists[savedBox.SelectedIndex];
             Show(ListSx.FromJson(ListSx.ToJson(rec.Data))!, rec.File, null);
-            chkSave.IsChecked = false;
+            chkSave.IsChecked = false; srcPath = null;
         };
         var pick = new Button { Content = "📂 Chọn file PDF / Excel…", Classes = { "primary" } }; pick.Click += async (_, _) => await PickFile();
         var top1 = new WrapPanel { ItemSpacing = 8, LineSpacing = 4 }; top1.Children.Add(pick); top1.Children.Add(new TextBlock { Text = "hoặc", VerticalAlignment = VerticalAlignment.Center }); top1.Children.Add(savedBox);
@@ -744,6 +746,7 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
         catch (BusinessException e) { await Ui.Message(this, e.Message, "Không thực hiện được"); return; }
         catch (Exception e) { await Ui.Message(this, Ui.Describe(e), "Lỗi"); return; }
         if (!res.Ok) { await Ui.Message(this, string.Join("\n", res.Notes), "Chưa đưa được List vào phiếu"); return; }
+        KhoLanh.Core.NapGoc.NapGocService.Luu(srcPath, PhieuKhoService.Db, "Phiếu kho · List sản xuất", PhieuKhoService.PermKey);   // 1.436
         RefreshNumbers(Svc.List, p);
         _dirty = true; ShowEditor();
         _status.Text = $"Đã đưa List vào phiếu: {res.SoMatHang} mặt hàng, {res.SoDong} dòng DATE, {res.TongKien:#,0.##} {(p.DonVi == "bdl" ? "bdl" : "kiện")}.";

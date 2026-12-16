@@ -671,7 +671,7 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
                 if (docLai) continue;
                 if (!nap) return;
                 SoKhoService.CommitResult? r = null;
-                if (await Ui.RunAsync(this, () => Task.Run(() => r = Svc.ImportDoc(d!)))) { await Ui.Message(this, $"Đã nạp {r!.Added} dòng vào sổ cái. Hoàn tác được ở bảng lịch sử."); RaiseChanged(); }
+                if (await Ui.RunAsync(this, () => Task.Run(() => r = Svc.ImportDoc(d!)))) { KhoLanh.Core.NapGoc.NapGocService.Luu(path, SoKhoCore.Db, "Sổ kho", SoKhoService.PermKey); await Ui.Message(this, $"Đã nạp {r!.Added} dòng vào sổ cái. Hoàn tác được ở bảng lịch sử."); RaiseChanged(); }
                 return;
             }
         }

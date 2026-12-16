@@ -681,6 +681,8 @@ public sealed partial class LanService : ISheetSource, IDisposable
                     results.Add(ApplySyncItem(it, it["u"]?.ToString() ?? user, req["mn"]?.ToString() ?? from, fromRole is RoleServer or RoleStandby));
                 return new JsonObject { ["ok"] = true, ["results"] = results };
             }
+            case "goc":
+                return HandleGoc(req, user);   // 1.436: file Excel gốc của các lần nạp
             default:
                 return Err($"Không hỗ trợ lệnh {op}.");
         }

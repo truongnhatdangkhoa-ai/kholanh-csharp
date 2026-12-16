@@ -785,7 +785,7 @@ public sealed partial class DoiChieuView : UserControl, IPage, IReloadOnShow
         var dlg = new GocDialog(g!);
         await Ui.Show(this, dlg);
         if (dlg.Picks is not { Count: > 0 } picks) return;
-        await Act(() => Svc.ApplyGoc(g!, picks, dlg.AllowDelete).Message);
+        if (await Act(() => Svc.ApplyGoc(g!, picks, dlg.AllowDelete).Message)) KhoLanh.Core.NapGoc.NapGocService.Luu(path, "doi-chieu", "Đối chiếu · file gốc phần mềm kho", DoiChieuService.PermKey);   // 1.436
     }
 
     // =====================================================================================

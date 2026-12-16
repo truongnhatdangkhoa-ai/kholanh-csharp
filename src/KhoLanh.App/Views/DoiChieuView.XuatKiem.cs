@@ -81,6 +81,7 @@ public sealed partial class DoiChieuView
             await Ui.Message(this, res.Err.Length > 0 ? res.Err : "Không có dữ liệu.", "Không nhận ra file gốc"); return;
         }
         _xk = res; _xkFile = Path.GetFileName(path); _xkUndo = null; _xkRenamed.Clear();
+        KhoLanh.Core.NapGoc.NapGocService.Luu(path, XuatKiem.Db, "Xuất kiểm hàng · file gốc", DoiChieuService.PermKey);   // 1.436
         XkRender();
         _status.Text = res.Groups.Count > 0 ? $"Đã tách {res.Groups.Count:#,0} dòng Xuất kiểm hàng." : "File không có dòng Xuất kiểm hàng.";
     }

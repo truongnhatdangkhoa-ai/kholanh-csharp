@@ -794,6 +794,7 @@ public partial class EntryView : UserControl, IPage
                 page = Svc.Create(name, new EntryService.Template("excel", "Excel", data.Cols, false));
                 page = Svc.Save(page, data.Cols, data.Rows);
             }))) return;
+            KhoLanh.Core.NapGoc.NapGocService.Luu(path, Svc.Db, Svc.TenModule, Svc.Quyen);   // 1.436
             TrashToggle.IsChecked = false;
             ReloadList(page!.Id);
             Open(page);
@@ -830,6 +831,7 @@ public partial class EntryView : UserControl, IPage
         }
         _model.SetCells(cells);
         _grid.Select(start, 0);
+        KhoLanh.Core.NapGoc.NapGocService.Luu(path, Svc.Db, Svc.TenModule, Svc.Quyen);   // 1.436
         await Ui.Message(this, $"Đã thêm {added:#,0} dòng ({map.Count} cột). Ctrl+Z để hoàn tác.");
     }
 

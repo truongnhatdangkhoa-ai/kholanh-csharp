@@ -129,7 +129,9 @@ public sealed class DanhMucMaView : UserControl, IPage, IReloadOnShow
         var start = ci >= 0 ? 1 : 0;
         if (ci < 0) { ci = 0; ni = rows[0].Count > 1 ? 1 : -1; }
         var list = rows.Skip(start).Select(r => (r.ElementAtOrDefault(ci) ?? "", ni >= 0 ? r.ElementAtOrDefault(ni) ?? "" : "")).ToList();
-        await Tool(() => { var (a, d) = Svc.ImportCodes(list); return $"Đã thêm {a} mã mới" + (d > 0 ? $", bỏ qua {d} mã đã có." : "."); });
+        var added = false;
+        await Tool(() => { var (a, d) = Svc.ImportCodes(list); added = true; return $"Đã thêm {a} mã mới" + (d > 0 ? $", bỏ qua {d} mã đã có." : "."); });
+        if (added) KhoLanh.Core.NapGoc.NapGocService.Luu(path, "danh-muc-ma", "Danh mục mã hàng", DanhMucService.PermKey);   // 1.436
     }
 
     private async Task ComboDialog()
