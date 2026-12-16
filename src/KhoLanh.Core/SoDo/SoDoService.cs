@@ -143,11 +143,13 @@ public sealed class SoDoService
     /// <summary>1.257: mã thuộc phân loại Thành Phẩm Chính / Thành Phẩm Tạm (Tồn kho An An) — KHÔNG dùng mã rút gọn, luôn hiện mã 21 ký tự.</summary>
     public HashSet<string> FullMaSet { get; private set; } = new();
     public bool KeepFullMa(string ma) => FullMaSet.Contains(KeyMa(ma));
+    /// <summary>1.438: mã thuộc Thành Phẩm Chính (phân loại Tồn kho An An) — kiểm theo mã, không theo vị trí (Kiểm tra vị trí bỏ qua).</summary>
+    public HashSet<string> TpcSet { get; private set; } = new();
     public bool TamKnown { get; private set; }
     private static readonly Qc ImplicitKien = new() { Dv = "kiện", Gk = 0, Saved = true, Ts = "" };
     private void LoadTam()
     {
-        TamSet = new(); FullMaSet = new(); TamKnown = false;
+        TamSet = new(); FullMaSet = new(); TpcSet = new(); TamKnown = false;
         try
         {
             var meta = Read("ton-kho-an-an", "LoadDataMeta"); var mj = meta.Count > 0 && meta[0] is JsonObject mo ? JsonOf(S(mo["data"])) as JsonObject : null;
@@ -159,10 +161,11 @@ public sealed class SoDoService
             {
                 if (st.Nhom == "tptam") TamSet.Add(KeyMa(st.Ma));
                 if (st.Nhom is "tptam" or "tpc") FullMaSet.Add(KeyMa(st.Ma));
+                if (st.Nhom == "tpc") TpcSet.Add(KeyMa(st.Ma));
             }
             TamKnown = true;
         }
-        catch { TamSet = new(); FullMaSet = new(); TamKnown = false; }
+        catch { TamSet = new(); FullMaSet = new(); TpcSet = new(); TamKnown = false; }
     }
     /// <summary>Mã này có cần khai quy cách gói / kiện không (chưa biết phân loại An An → cần như cũ).</summary>
     public bool NeedQc(string ma) => !TamKnown || TamSet.Contains(KeyMa(ma));

@@ -5216,6 +5216,72 @@ void NapGocScene()
     main.Navigate("napgoc"); W(60);
     Snap(main, "v436a-file-da-nap");
 }
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
+{   // 1.438: Tồn kho › Kiểm tra vị trí — vị trí kiểm kê thực tế ↔ Tồn theo vị trí, liệt kê dòng sai vị trí để chuyển trên phần mềm kho
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true;
+    void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ktvt-" + Guid.NewGuid().ToString("N")[..6]); Directory.CreateDirectory(tmp);
+    var fp = System.IO.Path.Combine(tmp, "Ton theo vi tri 15.12.2026.xlsx");
+    // phần mềm kho: (vị trí, mã, tên, lô, số kiện)
+    var pm = new List<(string Vt, string Ma, string Ten, string Lo, int Sl)>();
+    string Ma(int i) => $"VRHLBTNXECR00{1000 + i}IME1";
+    for (var i = 0; i < 24; i++) pm.Add(($"TG1.A.{i / 8 + 1:00}.{i % 4 + 1}.{i % 2 + 1}", Ma(i), "Tôm thẻ HLSO mẫu " + i, $"L2512-{i + 1:00}", 20 + i));
+    for (var i = 24; i < 36; i++) pm.Add(($"TG2.E.{(i - 24) / 6 + 1:00}.{i % 3 + 1}.{i % 4 + 1}", Ma(i), "Tôm PD mẫu " + i, $"L2511-{i - 20:00}", 30 + i % 9));
+    pm.Add(("TG2.Z.01.1.1", Ma(40), "Tôm PD tạm 41/50 mẫu", "L2512-40", 61));
+    pm.Add(("TG1.Z.01.1.1", Ma(41), "Tôm HLSO 16/20 mẫu", "L2512-41", 55));
+    using (var wbk = new ClosedXML.Excel.XLWorkbook())
+    {
+        var ws = wbk.AddWorksheet("Sheet1"); var hV = new[] { "Mã hàng", "Tên hàng", "Lô (Batch)", "Vị trí", "SL Tồn", "T.Lượng" };
+        for (var c = 0; c < hV.Length; c++) ws.Cell(1, c + 1).Value = hV[c];
+        for (var i = 0; i < pm.Count; i++) { var x = pm[i]; ws.Cell(i + 2, 1).Value = x.Ma; ws.Cell(i + 2, 2).Value = x.Ten; ws.Cell(i + 2, 3).Value = x.Lo; ws.Cell(i + 2, 4).Value = x.Vt; ws.Cell(i + 2, 5).Value = x.Sl; ws.Cell(i + 2, 6).Value = 10; }
+        wbk.SaveAs(fp);
+    }
+    var vf = s.ViTri.ReadFile(fp); vf.Sha = "ktvt438"; s.ViTri.Import(vf);
+    // thực tế: đa số đúng chỗ; vài mã nằm ô khác, 1 mã còn ở Z trên phần mềm, 1 ô thiếu số, 1 ô thừa
+    var tt = pm.Where(x => !x.Vt.Contains(".Z.")).Select(x => (x.Vt, x.Ma, x.Lo, x.Sl)).ToList();
+    void Move(int i, string to) { var x = tt[i]; tt[i] = (to, x.Ma, x.Lo, x.Sl); }
+    Move(2, "TG1.A.01.4.2"); Move(9, "TG1.A.03.1.1"); Move(26, "TG2.E.02.3.4");
+    { var x = tt[14]; tt[14] = (x.Vt, x.Ma, x.Lo, 30); tt.Add(("TG1.A.03.4.2", x.Ma, x.Lo, 4)); }   // 34 kiện: 30 đúng chỗ, 4 ở ô khác
+    { var x = tt[5]; tt[5] = (x.Vt, x.Ma, x.Lo, x.Sl - 5); }                                       // thiếu 5 kiện
+    tt.Add(("TG2.E.01.2.1", Ma(40), "L2512-40", 61));                                                // phần mềm còn ở Z
+    tt.Add(("TG2.E.02.1.1", Ma(50), "L2512-50", 16));                                                // thừa, phần mềm không có
+    foreach (var old in s.Entry.Pages()) s.Entry.Delete(old.Id, forever: true);   // bỏ trang mẫu của cảnh khác → ảnh chỉ có đợt này
+    var kkTpl = KhoLanh.Core.Entry.EntryService.BuiltIn.First(t => t.Id == "kiem-ke");
+    var page = s.Entry.Create($"Kiểm kê TG1 A, TG2 E {DateTime.Today:dd/MM/yyyy}", kkTpl);
+    var cols = page.Columns.Select(c => c.Header).ToList();
+    string[] Row((string Vt, string Ma, string Lo, int Sl) x)
+    {
+        var r = new string[cols.Count];
+        for (var c = 0; c < cols.Count; c++) r[c] = cols[c] switch { "Vị trí" => x.Vt, "Mã hàng" => x.Ma, "Lô" => x.Lo, "Trọng lượng" => "10", "Số lượng" => x.Sl.ToString(), "Ngày nhập" => DateTime.Today.ToString("dd/MM/yyyy"), _ => "" };
+        return r;
+    }
+    s.Entry.Save(page, page.Columns, tt.Select(x => (IReadOnlyList<string>)Row(x)).ToList());
+    Console.WriteLine("  · cột trang kiểm kê: " + string.Join(", ", cols));
+    var svc = s.KiemTraViTri; svc.Load();
+    Console.WriteLine($"  · sai vị trí {svc.R.SaiViTri.Count} · lệch {svc.R.LechSl.Count} · đúng {svc.R.NDung} · ô {svc.R.NCells} · dãy {svc.R.NDays}");
+    foreach (var x in svc.R.SaiViTri) Console.WriteLine($"    {x.Ma} {x.Lo} {x.Tu} → {x.Den} {x.Kien} {x.Note}");
+    foreach (var x in svc.R.LechSl.Take(20)) Console.WriteLine($"    lệch {x.Ma} {x.Vt} {x.PhanMem}/{x.ThucTe} {x.Chenh}");
+    Check(svc.R.SaiViTri.Any(x => x.Tu == "TG2.Z" && x.Den == "TG2.E.01.2.1" && x.Kien == 61), "mã còn ở Z trên phần mềm → gợi ý TG2.Z → TG2.E.01.2.1");
+    Check(svc.R.SaiViTri.Any(x => x.Ma == Ma(2) && x.Den == "TG1.A.01.4.2"), "mã nằm ô khác → 1 dòng sai vị trí");
+    Check(svc.R.SaiViTri.Any(x => x.Ma == Ma(14) && x.Kien == 4), "34 kiện: 4 kiện ở ô khác");
+    Check(svc.R.LechSl.Any(x => x.Ma == Ma(5) && x.Chenh == -5) && svc.R.LechSl.Any(x => x.Ma == Ma(50) && x.Chenh == 16), "thiếu 5 / thừa 16 → Lệch số lượng");
+    main.Width = 1366; main.Height = 768;
+    main.Navigate("m9vt"); W(80);
+    var v = main.PageHost.GetVisualDescendants().OfType<KiemTraViTriView>().FirstOrDefault();
+    Check(v is not null, "mở được Tồn kho › Kiểm tra vị trí");
+    var grids = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().ToList();
+    Check(grids.Count == 2 && grids[0].Model.RowCount == svc.R.SaiViTri.Count && grids[1].Model.RowCount == svc.R.LechSl.Count, "2 bảng đủ dòng");
+    Snap(main, "v438a-kiem-tra-vi-tri");
+    var tim = main.PageHost.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark == "Tìm mã, vị trí…");
+    tim.Text = "TG2"; W(20);
+    Check(grids[0].Model.RowCount < svc.R.SaiViTri.Count && grids[0].Model.RowCount > 0, "tìm «TG2» lọc bảng");
+    Check(Enumerable.Range(0, grids[0].Model.RowCount).All(r => Enumerable.Range(0, grids[0].Model.Columns.Count).Any(c => grids[0].Model.Get(r, c).Contains("TG2"))), "dòng còn lại đều có «TG2»");
+    Snap(main, "v438b-kiem-tra-vi-tri-tim");
+    var xp = System.IO.Path.Combine(tmp, "kiem-tra-vi-tri.xlsx"); svc.Export(xp, "", "");
+    using (var wb = new ClosedXML.Excel.XLWorkbook(xp)) Check(wb.Worksheets.Count == 2 && wb.Worksheet(1).LastRowUsed()!.RowNumber() == 3 + svc.R.SaiViTri.Count, "Excel 2 sheet, đủ dòng sai vị trí");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ktvt438): " : "HỎNG (ktvt438): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu") { s.Lan.Dispose(); Console.WriteLine("Xong (chỉ khung menu): " + outDir); return; }
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dm") { DmScene(); s.Lan.Dispose(); Console.WriteLine("Xong (chỉ Danh mục mã hàng): " + outDir); return; }
 

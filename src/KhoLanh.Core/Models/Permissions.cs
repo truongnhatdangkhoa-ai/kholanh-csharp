@@ -24,6 +24,8 @@ public static class Perm
         new("m1vtb", "Vị Trí Bột", "Tồn kho gốc", new[] { View, Edit }, "Xem tồn bột / sốt theo vị trí (đẩy từ NXT Bột/Sốt); Sửa = lập / hủy trừ / trừ lại / xóa phiếu xuất"),
         new("m3sk", "NXT Bột/Sốt (Sổ kho)", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = lập phiếu nhập / xuất / chuyển, chốt tồn, kiểm kê, định mức, nạp Excel, hoàn tác"),
         new("m8", "Sơ đồ kho", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = cấu hình kho, quy cách, khóa kiểm kê"),
+        // 1.438: so vị trí kiểm kê thực tế với Tồn theo vị trí, liệt kê dòng sai vị trí để chuyển trên phần mềm kho (chỉ đọc).
+        new("m9vt", "Kiểm tra vị trí", "Tồn kho gốc", new[] { View, Export }, "Xem dòng sai vị trí / lệch số lượng giữa kiểm kê thực tế và Tồn theo vị trí; Xem + xuất file = xuất Excel"),
         new("m13", "Phiếu xuất kho", "Tồn kho gốc", new[] { View, Export, Edit }, "Xem + xuất file = xuất Excel phiếu; Sửa = lập / sửa / xóa phiếu"),
         new("m4", "Báo cáo rã đông", "Chức năng", new[] { View, Export, Edit }, "Sửa = nạp file, lưu số liệu theo ngày"),
         new("m5", "Đối chiếu hàng ngày (báo cáo hàng ngày)", "Chức năng", new[] { View, Export, Edit }, "Sửa = ghi vào file Excel Kho đã liên kết"),
@@ -59,7 +61,7 @@ public static class Perm
     /// Mục quyền thêm sau: tài khoản đã chỉnh quyền riêng từ trước (chưa có mục này trong bảng quyền) vẫn được mức này, để nâng cấp app
     /// không tự tắt Trang Tổng quan / không chặn máy ở nhà. Quản trị đổi lại được bất cứ lúc nào.
     /// </summary>
-    public static readonly Dictionary<string, string> MissingDefault = new() { ["lx"] = View, ["m1vtb"] = View, ["m21"] = Edit, ["m22"] = Edit, ["m3dm"] = View, ["m19"] = Edit, ["m25gc"] = View, ["dkpl"] = View, ["napgoc"] = View };
+    public static readonly Dictionary<string, string> MissingDefault = new() { ["lx"] = View, ["m1vtb"] = View, ["m21"] = Edit, ["m22"] = Edit, ["m3dm"] = View, ["m19"] = Edit, ["m25gc"] = View, ["dkpl"] = View, ["napgoc"] = View, ["m9vt"] = View };
 
     public static int Rank(string? level) => level switch { View => 1, Export => 2, Edit => 3, _ => 0 };
 

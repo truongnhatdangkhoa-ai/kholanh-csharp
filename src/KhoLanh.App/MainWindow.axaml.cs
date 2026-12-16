@@ -177,6 +177,7 @@ public partial class MainWindow : Window
                 new NavItem("m3sk", "NXT Bột/Sốt", () => new SoKhoView()),
                 new NavItem("m1vtb", "Vị Trí Bột", () => new VtbView()),
                 new NavItem("m8", "Sơ đồ kho", () => new SoDoView()),
+                new NavItem("m9vt", "Kiểm tra vị trí", () => new KiemTraViTriView()),   // 1.438: vị trí kiểm kê thực tế ↔ phần mềm kho
                 new NavItem("m25gc", "Gia công", () => new GiaCongView()),   // 1.395 · 1.400: chuyển vào cụm Tồn kho (bố cục cũ có nút riêng → MenuPlan.Moved)
             }),
             ("CHỨC NĂNG", new[]
@@ -471,7 +472,7 @@ public partial class MainWindow : Window
     private static readonly Dictionary<string, string> NavIcons = new()
     {
         ["lx"] = "home", ["m6"] = "edit",
-        ["m1"] = "box", ["m2"] = "warehouse", ["m7"] = "pin", ["m3sk"] = "list", ["m1vtb"] = "map", ["m8"] = "grid",
+        ["m1"] = "box", ["m2"] = "warehouse", ["m7"] = "pin", ["m3sk"] = "list", ["m1vtb"] = "map", ["m8"] = "grid", ["m9vt"] = "compare",
         ["m4"] = "snow", ["m5"] = "calendar", ["m9"] = "check", ["m7ck"] = "chart", ["m3"] = "doc", ["m3dm"] = "tag", ["m24cc"] = "calendar", ["m10"] = "ok",
         ["m13"] = "truck", ["m25gc"] = "layers", ["m12"] = "print", ["m11"] = "layers",
         ["m14"] = "cube", ["m15"] = "scan", ["m19"] = "folder", ["m21"] = "tool", ["m22"] = "compare", ["hengio"] = "history",
