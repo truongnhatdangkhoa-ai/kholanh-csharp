@@ -140,23 +140,25 @@ public class KiemTraViTri438Tests
     }
 
     [Fact]
-    public void Khoang_cung_tang_lech_so_luong_van_bao_lech()
+    public void Khoang_cung_tang_lech_so_luong_van_la_sai_vi_tri()
     {
+        // 1.441: đổi khoang mà không đúng số kiện → vẫn liệt kê, vị trí ghi đủ ô
         var b = Map(("TG1.A.01.2.1", "MA1", "L1", 10));
         var r = Run(b, Count(new[] { "TG1.A.01.2.4", "MA1", "L1", "", "8" }));
-        Assert.Empty(r.SaiViTri);
+        var s = Assert.Single(r.SaiViTri);
+        Assert.Equal(("TG1.A.01.2.1", "TG1.A.01.2.4", 8.0), (s.Tu, s.Den, s.Kien));
         var l = Assert.Single(r.LechSl);
-        Assert.Equal(("TG1.A.01.2", 10.0, 8.0, -2.0), (l.Vt, l.PhanMem, l.ThucTe, l.Chenh));   // 2 ô trong tầng → ghi tầng
+        Assert.Equal(("TG1.A.01.2.1", 10.0, 0.0, -2.0), (l.Vt, l.PhanMem, l.ThucTe, l.Chenh));
     }
 
     [Fact]
-    public void Chuyen_khac_tang_ghi_tu_tang_khi_phan_mem_ghi_nhieu_khoang()
+    public void Khoang_cung_tang_dung_so_chap_nhan_phan_khac_tang_ghi_du_o()
     {
         var b = Map(("TG1.A.01.2.1", "MA1", "L1", 10), ("TG1.A.01.2.2", "MA1", "L1", 5));
         var r = Run(b, Count(new[] { "TG1.A.01.2.3", "MA1", "L1", "", "10" }, new[] { "TG1.A.02.1.1", "MA1", "L1", "", "5" }));
-        var s = Assert.Single(r.SaiViTri);
-        Assert.Equal(("TG1.A.01.2", "TG1.A.02.1.1", 5.0), (s.Tu, s.Den, s.Kien));
-        Assert.Equal("Phần mềm ghi 15 kiện ở tầng TG1.A.01.2, 10 kiện vẫn đúng chỗ", s.Note);
+        var s = Assert.Single(r.SaiViTri);                                   // 10 kiện .2.1 → .2.3 cùng tầng, đúng số → bỏ
+        Assert.Equal(("TG1.A.01.2.2", "TG1.A.02.1.1", 5.0), (s.Tu, s.Den, s.Kien));
+        Assert.DoesNotContain(r.SaiViTri, x => x.Tu.Split('.').Length < 5 || x.Den.Split('.').Length < 5);
         Assert.Empty(r.LechSl);
     }
 }
