@@ -55,6 +55,8 @@ public class AppServices
     public KhoLanh.Core.CongCu.CongCuFileService CongCuFiles { get; }
     public SoDoService SoDo { get; }
     public KiemKeService KiemKe { get; }
+    /// <summary>1.438: Kiểm tra vị trí — KiemKeService + SoDoService riêng (không đụng màn hình Kiểm kê).</summary>
+    public KhoLanh.Core.KiemTraViTri.KiemTraViTriService KiemTraViTri { get; }
     public KhangSinhService KhangSinh { get; }
     public PxhtService Pxht { get; }
     public ChungTuService ChungTu { get; }
@@ -140,6 +142,7 @@ public class AppServices
         SoDo = new SoDoService(() => Lan, Session, Audit, Entry);
         ViTri.KienConv = (ma, sl) => SoDo.KienOfMa(ma, sl);   // 1.267: Số kiện ở phiếu xuất vị trí theo Quy cách Sơ đồ kho
         KiemKe = new KiemKeService(() => Lan, Session, Audit, Entry, new SoDoService(() => Lan, Session, Audit, Entry));
+        KiemTraViTri = new KhoLanh.Core.KiemTraViTri.KiemTraViTriService(Session, Audit, new KiemKeService(() => Lan, Session, Audit, Entry, new SoDoService(() => Lan, Session, Audit, Entry)));
         KhangSinh = new KhangSinhService(() => Lan, Session, Audit);
         Pxht = new PxhtService(() => Lan, Session);
         C3d = new KhoLanh.Core.Container3D.C3dService(() => Lan, Session);

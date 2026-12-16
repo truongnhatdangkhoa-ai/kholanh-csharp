@@ -132,6 +132,11 @@ public sealed class KiemKeService
     public void Load()
     {
         RequireView();
+        LoadData();
+    }
+    /// <summary>1.438: đọc dữ liệu không xét quyền Kiểm kê — cho module Kiểm tra vị trí (chỉ đọc, có quyền riêng).</summary>
+    internal void LoadData()
+    {
         // trang Nhập liệu dạng kiểm kê
         _soXuat = new List<EntryService.SoItem>(); try { _soXuat = _entry.SoList(); } catch { /* không đọc được sổ xuất → dùng số trên trang */ }
         _raw = new();
@@ -468,7 +473,7 @@ public sealed class KiemKeService
 
     // ------------------------------------------------------------------ xuất Excel
 
-    private static void Table(IXLWorksheet ws, int top, string[] head, IEnumerable<object?[]> rows, string title)
+    internal static void Table(IXLWorksheet ws, int top, string[] head, IEnumerable<object?[]> rows, string title)
     {
         ws.Style.Font.FontName = "Times New Roman"; ws.Style.Font.FontSize = 12;
         ws.Cell(1, 1).Value = title; ws.Cell(1, 1).Style.Font.Bold = true; ws.Cell(1, 1).Style.Font.FontSize = 14;
