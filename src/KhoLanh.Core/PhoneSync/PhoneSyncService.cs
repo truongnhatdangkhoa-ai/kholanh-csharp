@@ -599,11 +599,11 @@ public sealed partial class PhoneSyncService
     public async Task<int> FlushInstantAsync(CancellationToken ct = default)
     {
         if (!await Gate.WaitAsync(0, ct)) { ScheduleInstant(InstantDelay); return -1; }
-        List<string> todo;
-        lock (_dirty) { todo = _dirty.ToList(); _dirty.Clear(); }
+        List<string> todo; bool force;
+        lock (_dirty) { todo = _dirty.ToList(); _dirty.Clear(); force = _forceFlush; _forceFlush = false; }
         try
         {
-            if (todo.Count == 0 || !InstantOn || !W.Enabled) return 0;
+            if (todo.Count == 0 || (!InstantOn && !force) || !W.Enabled) return 0;
             Interlocked.Increment(ref InstantRuns);
             var res = await PushAsync(todo, ct, skipUnchanged: true);
             LastInstant = res.Errors.Count == 0 ? $"Đã đẩy ngay {string.Join(", ", res.Tables)} lúc {Now():HH:mm:ss}" : $"Đẩy ngay có lỗi lúc {Now():HH:mm:ss}: {res.Errors[0]}";
@@ -759,6 +759,8 @@ public sealed partial class PhoneSyncService
         var stampOf = SyncTables.Where(t => t != "KK").ToList();
         var stamps = stampOf.Select(t => meta.GetValueOrDefault("lastPushAt_" + t) is { } v ? S(v) : "").Where(x => x.Length > 0).OrderBy(x => x, StringComparer.Ordinal).ToList();
         meta["lastPushAt"] = stamps.Count == stampOf.Count ? stamps[0] : oldLast;
+        // 1.434: địa chỉ cổng điện thoại nối thẳng (máy chủ đang bật + có đường hầm) — điện thoại đọc ở Meta để biết hỏi đâu
+        try { meta["dtGateway"] = GatewayUrl?.Invoke() ?? ""; } catch { meta["dtGateway"] = ""; }
         KhoLanh.Core.TroLy.Perf.Step("ghi meta");
         _metaCache = null;   // đang ghi: lỗi giữa chừng thì lần sau đọc lại
         await WriteMetaAsync(meta, ct);
@@ -844,7 +846,7 @@ public sealed partial class PhoneSyncService
         var px = await W.ReadTableAsync(Tab.Px, ct);
         var pending = px.Rows.Where(h => { var t = PhoneWebApp.Str(h.GetValueOrDefault("trangThai")).Trim(); return PhoneWebApp.Str(h.GetValueOrDefault("id")).Trim().Length > 0 && t != DaXuLy && !t.StartsWith("Lỗi", StringComparison.Ordinal); }).ToList();
         var res = new PullResult(0, 0, new(), new(), new());
-        if (pending.Count == 0) return res;
+        if (pending.Count == 0) { LastPullOk = Now(); return res; }
         var pxi = await W.ReadTableAsync(Tab.Pxi, ct);
         var itemsBy = new Dictionary<string, List<PhoneItem>>();
         foreach (var it in pxi.Rows)
@@ -885,6 +887,7 @@ public sealed partial class PhoneSyncService
         await W.MarkRowsAsync(Tab.Px, list.Where(x => done.Contains(x.P.Id)).Select(x => (x.Row, x.P.Id, (IDictionary<string, string>)new Dictionary<string, string> { ["trangThai"] = DaXuLy, ["xuLyLuc"] = stamp })), ct);
         if (loi.Count > 0) await W.MarkRowsAsync(Tab.Px, loi, ct);
         if (nNew > 0) { ReloadServices(res.Modules); _s.Audit.Log(_s.Session.Username, "Đồng bộ điện thoại: Nhận phiếu", string.Join(", ", res.ByModule.Select(kv => $"{kv.Key} {kv.Value} phiếu"))); }
+        LastPullOk = Now();
         return res with { NewPhieu = nNew, ErrPhieu = loi.Count };
     }
 
@@ -917,6 +920,41 @@ public sealed partial class PhoneSyncService
         if (mods.Contains("M03")) Try(_s.SoKho.Load);
         DataChanged?.Invoke(mods);
     }
+
+    // ================================================================ 1.434: điện thoại nối thẳng máy chủ (PhoneGateway)
+    /// <summary>Lần kéo phiếu điện thoại (PullAsync) xong gần nhất trong phiên chạy này — cổng nối thẳng chỉ mở sau lần kéo đầu (phiếu đêm qua trừ trước).</summary>
+    public DateTime LastPullOk { get; private set; } = DateTime.MinValue;
+    /// <summary>Địa chỉ cổng nối thẳng ghi vào Meta «dtGateway» (rỗng = không mời điện thoại nối thẳng).</summary>
+    public Func<string>? GatewayUrl { get; set; }
+    /// <summary>Bản Meta lần đẩy gần nhất (bản sao), null nếu chưa đẩy trong phiên này.</summary>
+    public Dictionary<string, JsonNode?>? LastMeta { get { var m = _metaCache; return m?.ToDictionary(kv => kv.Key, kv => kv.Value?.DeepClone()); } }
+    public Task<Dictionary<string, JsonNode?>> ReadSheetMetaAsync(CancellationToken ct = default) => ReadMetaAsync(ct);
+    /// <summary>Chữ ký nội dung các bảng dựng (giống chữ ký ở <see cref="Status"/>).</summary>
+    public static string SigOf(List<Built> built) => Sig(built.Select(b => b.Rows).ToList());
+
+    /// <summary>Nhận 1 phiếu điện thoại gửi thẳng (không qua Sheet): trừ tồn ngay như lúc kéo phiếu. Phiếu đã có (cùng id) → chỉ ghi nhận, không trừ lần 2.</summary>
+    public ApplyResult ApplyDirect(PhoneSlip slip)
+    {
+        InSync.Value = true;
+        var part = new List<PhoneSlip> { slip };
+        var r = slip.Module switch { "M02" => ApplyM02(part), "M01" => ApplyM01(part), "M01VT" => ApplyM01Vt(part), "M01VTB" => ApplyM01Vtb(part), _ => ApplyM03(part) };
+        if (r.NewCount > 0)
+        {
+            ReloadServices(new HashSet<string> { slip.Module });
+            _s.Audit.Log(_s.Session.Username, "Điện thoại nối thẳng: Nhận phiếu", $"{slip.Module} {(slip.MaPhieu.Length > 0 ? slip.MaPhieu : slip.Id)} · {slip.NguoiTao}");
+        }
+        return r;
+    }
+
+    /// <summary>Đẩy sớm các bảng (kể cả khi chưa bật «Đẩy ngay») — sau phiếu nối thẳng, để Google Sheet có số mới khi máy chủ tắt.</summary>
+    public void PushSoon(IEnumerable<string> tables, TimeSpan? delay = null)
+    {
+        if (!W.Enabled) return;
+        var t = tables.Where(SyncTables.Contains).ToList(); if (t.Count == 0) return;
+        lock (_dirty) { foreach (var x in t) _dirty.Add(x); _forceFlush = true; }
+        ScheduleInstant(delay ?? TimeSpan.FromSeconds(8));
+    }
+    private bool _forceFlush;
 
     // ---- M02 · Tồn kho gửi: trừ Số kiện + Trọng lượng theo tỉ lệ, đánh dấu "Đã trừ theo phiếu xuất", lưu PhieuXuat / PhieuXuatItems
     public static string M2Key(params string?[] v) => string.Join("|", v.Select(x => (x ?? "").Trim()));
