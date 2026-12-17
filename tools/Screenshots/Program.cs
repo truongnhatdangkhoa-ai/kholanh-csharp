@@ -4886,13 +4886,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong423")
     sub.SelectedIndex = 0;
     s.Lan.Dispose(); Console.WriteLine("Xong (giacong423): " + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.444: «Thêm hàng nhập sau kiểm kê» › ô Số lệnh — tìm hàng theo số lệnh thẳng từ Tồn theo vị trí, không nạp file nhập: SHOTS_ONLY=nhapsau444 (tự kiểm, thoát mã 1)
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau444")
+// 1.445: «Thêm hàng nhập sau kiểm kê» › ô Số lệnh — tìm hàng theo số lệnh thẳng từ Tồn theo vị trí, không nạp file nhập: SHOTS_ONLY=nhapsau445 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau445")
 {
     void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
     var bfk = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
     void Press(Button b) => typeof(Button).GetMethod("OnClick", bfk)!.Invoke(b, null);
-    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[NHAPSAU444] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[NHAPSAU445] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
     s.SoDo.ReloadForRead();
     string SoOf(string lo) => KhoLanh.Core.KiemKe.NhapSauKk.SoOf(lo);
     var sos = s.SoDo.B.Pos.Where(p => !p.Z).SelectMany(p => p.It).Select(it => SoOf(it.Lo)).Where(x => x.Length > 0).Distinct().ToList();
@@ -4913,7 +4913,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau444")
     KhoLanh.Core.KiemKe.NhapSauKk.Clear(s.Lan);   // không có file nhập
     var so1 = sos.OrderBy(x => x, StringComparer.Ordinal).First();
     var want = s.SoDo.B.Pos.Where(p => !p.Z).SelectMany(p => p.It.Where(it => SoOf(it.Lo) == so1).Select(it => p.Code + "|" + it.Ma)).Distinct().Count();
-    Console.WriteLine($"[NHAPSAU444] {sos.Count} số lệnh trong Tồn theo vị trí · tìm {so1} ({want} dòng mong đợi)");
+    Console.WriteLine($"[NHAPSAU445] {sos.Count} số lệnh trong Tồn theo vị trí · tìm {so1} ({want} dòng mong đợi)");
     main.Navigate("m9"); W(900);
     var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
     tc.SelectedIndex = KiemKeView.TNhap; W(600);
@@ -4937,33 +4937,33 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhapsau444")
             var box = dlg.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(x => x.Name == "nsSo");
             Check(box is not null, "có ô «Số lệnh»");
             Check(RowsCb().Length == 0, "chưa nạp file, chưa tìm → danh sách trống");
-            Snap(dlg, "444a-nhap-sau-kk-o-so-lenh");
+            Snap(dlg, "445a-nhap-sau-kk-o-so-lenh");
             if (box is not null)
             {
                 var num = so1[(so1.LastIndexOf('-') + 1)..].TrimStart('0');
                 box.Text = num; Press(dlg.GetVisualDescendants().OfType<Button>().First(x => x.Name == "nsSoFind")); W(600);
                 var shown = dlg.GetVisualDescendants().OfType<TextBlock>().Where(x => x.IsEffectivelyVisible && (x.Text ?? "").StartsWith("5RO-")).Select(x => x.Text!).ToList();
-                Console.WriteLine($"[NHAPSAU444] (thông tin) gõ «{num}» → {RowsCb().Length} dòng hiện ({string.Join(", ", shown.Distinct())})");
+                Console.WriteLine($"[NHAPSAU445] (thông tin) gõ «{num}» → {RowsCb().Length} dòng hiện ({string.Join(", ", shown.Distinct())})");
                 Check(RowsCb().Length > 0, "gõ phần số của số lệnh → hiện hàng từ Tồn theo vị trí");
                 Check(shown.Count > 0 && shown.All(x => x == so1), $"chỉ hiện dòng của {so1}");
                 Check(RowsCb().All(x => x.IsChecked != true), "dòng tìm theo số lệnh không tích sẵn (chưa có ngày nhập)");
-                Snap(dlg, "444b-nhap-sau-kk-tim-so-lenh");
+                Snap(dlg, "445b-nhap-sau-kk-tim-so-lenh");
                 var r0 = RowsCb()[0]; r0.IsChecked = true; r0.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(200);
                 var before = g.Model.UsedRows();
                 Press(AddBtn()); W(500);
                 var after = g.Model.UsedRows();
                 Check(after == before + 1, "tích 1 dòng → thêm 1 dòng vào trang");
                 Check(cGc >= 0 && g.Model.Get(before, cGc) == $"{KhoLanh.Core.KiemKe.NhapSauKk.GhiTag} {so1}", "Ghi chú «nhập sau KK · số lệnh»");
-                Console.WriteLine($"[NHAPSAU444] (thông tin) Ngày nhập của dòng thêm: «{(cNd >= 0 ? g.Model.Get(before, cNd) : "-")}» · Ghi chú: «{(cGc >= 0 ? g.Model.Get(before, cGc) : "-")}»");
+                Console.WriteLine($"[NHAPSAU445] (thông tin) Ngày nhập của dòng thêm: «{(cNd >= 0 ? g.Model.Get(before, cNd) : "-")}» · Ghi chú: «{(cGc >= 0 ? g.Model.Get(before, cGc) : "-")}»");
                 Check(g.Model.Get(before, vt).Length > 0, "dòng thêm có Vị trí");
-                Snap(dlg, "444c-nhap-sau-kk-da-them");
+                Snap(dlg, "445c-nhap-sau-kk-da-them");
                 Press(dlg.GetVisualDescendants().OfType<Button>().First(x => x.Name == "nsSoClear")); W(400);
                 Check(RowsCb().Length == 0, "Bỏ tìm → danh sách trống lại");
             }
             dlg.Close(); W(300);
         }
     }
-    s.Lan.Dispose(); Console.WriteLine("Xong (nhapsau444): " + outDir); if (!ok) Environment.Exit(1); return;
+    s.Lan.Dispose(); Console.WriteLine("Xong (nhapsau445): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 
 // 1.389: Nhập kiểm kê › «Thêm hàng nhập sau kiểm kê (F6)»: SHOTS_ONLY=nhapsau389 (tự kiểm, thoát mã 1)

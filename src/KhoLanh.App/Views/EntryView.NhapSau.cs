@@ -18,7 +18,7 @@ namespace KhoLanh.App.Views;
 /// (hoặc Số lệnh / Khu), thu gọn được, tích từng dòng hoặc cả nhóm; lọc Kho / Khu («Tất cả khu») / Ngày nhập / tìm / «Chỉ dòng gợi ý».
 /// Nạp file nhập của phần mềm chính (Kho 07 / Kho 08 — chỉ lấy Số lệnh + Ngày + Loại, cộng dồn), app tìm hàng của các số lệnh đó trong Tồn theo vị trí
 /// (Lô Batch bắt đầu bằng số lệnh, bỏ khu Z). Tích sẵn = gợi ý (khu đếm xong trước ngày nhập, không sau ngày chốt tồn) → «Thêm N dòng vào trang» thành dòng kiểm kê thường, Ghi chú «nhập sau KK · 5RO-…» (chống thêm trùng).
-/// 1.444 (người dùng 17/12/2026): ô «Số lệnh» — gõ / dán số lệnh, lấy hàng của số lệnh đó thẳng từ Tồn theo vị trí, không cần file nhập
+/// 1.445 (người dùng 17/12/2026): ô «Số lệnh» — gõ / dán số lệnh, lấy hàng của số lệnh đó thẳng từ Tồn theo vị trí, không cần file nhập
 /// (chưa có ngày / loại nhập → không tích sẵn, nhóm theo số lệnh). File nhập vẫn giữ để có ngày nhập cho tới khi người dùng chốt cách lấy ngày.
 /// Lõi: <see cref="NhapSauKk"/>.
 /// </summary>
@@ -67,7 +67,7 @@ public partial class EntryView
         private readonly EntryView _v; private readonly SoDoService _sd; private readonly List<(string Vt, string Ngay, string Ma, string Ghi, double Con, string Page)> _kk;
         private NhapSauKk.Kho _store; private readonly string _chot;
         private List<NhapSauKk.Dong> _rows = new();
-        /// <summary>1.444: dòng sau khi lọc theo số lệnh đang tìm (không tìm = tất cả <see cref="_rows"/>).</summary>
+        /// <summary>1.445: dòng sau khi lọc theo số lệnh đang tìm (không tìm = tất cả <see cref="_rows"/>).</summary>
         private List<NhapSauKk.Dong> _show = new();
         private NhapSauKk.DemNgay _dem = new();
         private readonly Dictionary<string, bool> _tick = new(StringComparer.Ordinal);
@@ -89,7 +89,7 @@ public partial class EntryView
         private string _khoSel = "", _khuSel = "", _ngay = "", _by = "loai"; private bool _loading;
         private List<string> _khuList = new();
         private Window? _w;
-        // 1.444: tìm theo số lệnh (gõ / dán) — giữ trong phiên app để mở lại cửa sổ còn nguyên
+        // 1.445: tìm theo số lệnh (gõ / dán) — giữ trong phiên app để mở lại cửa sổ còn nguyên
         private static string _soLast = "";
         private List<string> _tim = new();
         private readonly TextBox _so = new() { Watermark = "Gõ hoặc dán số lệnh: 5RO-010208 hoặc 10208, nhiều số cách nhau bằng dấu phẩy", Width = 420, Name = "nsSo" };
@@ -99,7 +99,7 @@ public partial class EntryView
         {
             _v = v; _sd = sd; _kk = kk; _store = store; _chot = chot;
             _tim = NhapSauKk.TimOf(_soLast); _so.Text = _soLast;
-            if (store.Phieus.Count == 0) _by = "so";   // 1.444: không có file nhập thì không có loại nhập → nhóm theo số lệnh
+            if (store.Phieus.Count == 0) _by = "so";   // 1.445: không có file nhập thì không có loại nhập → nhóm theo số lệnh
             Rebuild();
         }
 
@@ -142,7 +142,7 @@ public partial class EntryView
                     .ThenBy(d => d.Ma, StringComparer.Ordinal).ThenBy(d => d.Ngay, StringComparer.Ordinal).ToList();
             }
         }
-        /// <summary>1.444: nút lọc «Chưa có ngày» (dòng tìm theo số lệnh / phiếu không có ngày) — "" = tất cả.</summary>
+        /// <summary>1.445: nút lọc «Chưa có ngày» (dòng tìm theo số lệnh / phiếu không có ngày) — "" = tất cả.</summary>
         private const string ChuaNgay = "-";
         private static bool NgayOk(NhapSauKk.Dong d, string ng) => ng.Length == 0 || (ng == ChuaNgay ? d.Ngay.Length == 0 : d.Ngay == ng);
         private string GroupOf(NhapSauKk.Dong d) => _by switch { "so" => d.So, "khu" => "Khu " + d.Khu, _ => d.Loai.Length > 0 ? d.Loai : "(không rõ loại)" };
@@ -152,7 +152,7 @@ public partial class EntryView
         {
             var load = new Button { Content = "Nạp file nhập…" }; ToolTip.SetTip(load, "File Excel nhập của phần mềm chính (Báo cáo Kho 07 · Nhập xuất chi tiết hoặc Kho 08 · Nhập xuất trong ngày). Nạp nhiều file / nhiều ngày thì cộng dồn.");
             var clear = new Button { Content = "Xóa file đã nạp", Classes = { "ghost" } };
-            // 1.444: ô số lệnh — Enter / «Tìm» lấy hàng của các số lệnh đó trong Tồn theo vị trí
+            // 1.445: ô số lệnh — Enter / «Tìm» lấy hàng của các số lệnh đó trong Tồn theo vị trí
             var find = new Button { Content = "Tìm số lệnh", Name = "nsSoFind" }; var unfind = new Button { Content = "Bỏ tìm", Classes = { "ghost" }, Name = "nsSoClear" };
             ToolTip.SetTip(_so, "Lấy mọi dòng trong Tồn theo vị trí có Lô bắt đầu bằng số lệnh này (bỏ khu Z). Gõ đủ 5RO-010208 hoặc chỉ phần số 10208; nhiều số cách nhau bằng dấu phẩy, dấu cách hoặc xuống dòng.");
             find.Click += (_, _) => FindSo();
@@ -484,7 +484,7 @@ public partial class EntryView
             _msgBox.Tag = "keep"; Render();
         }
 
-        /// <summary>1.444: tìm hàng theo số lệnh đã gõ (ô trống = bỏ tìm). Báo số lệnh không có trong Tồn theo vị trí / chỉ có ở khu Z.</summary>
+        /// <summary>1.445: tìm hàng theo số lệnh đã gõ (ô trống = bỏ tìm). Báo số lệnh không có trong Tồn theo vị trí / chỉ có ở khu Z.</summary>
         private void FindSo()
         {
             var text = (_so.Text ?? "").Trim(); _soLast = text; _tim = NhapSauKk.TimOf(text);

@@ -188,7 +188,7 @@ public static class NhapSauKk
         public int D, T, K; public double Sl, Tl; public bool Added;
         /// <summary>1.394: cảnh báo trùng hàng đã đếm (cùng mã, cùng tầng) — "" nếu không.</summary>
         public string Trung = ""; public double TrungSl;
-        /// <summary>1.444: dòng có được do gõ số lệnh (không có trong file nhập đã nạp) — chưa có ngày nhập / loại nhập.</summary>
+        /// <summary>1.445: dòng có được do gõ số lệnh (không có trong file nhập đã nạp) — chưa có ngày nhập / loại nhập.</summary>
         public bool Tim;
         public string Key => KeyOf(So, Code, Ma);
         public bool Tick => State == GoiY && !Added && Trung.Length == 0;
@@ -222,7 +222,7 @@ public static class NhapSauKk
         return Ghep(pos, phieus, dn, chot, added);
     }
     /// <summary>1.393: như trên, ngày đếm theo vị trí → dãy → khu (<see cref="DemNgay"/>).
-    /// 1.444: <paramref name="tim"/> = số lệnh người dùng gõ (<see cref="TimOf"/>) — lấy cả hàng của số lệnh khớp dù không có trong file nhập
+    /// 1.445: <paramref name="tim"/> = số lệnh người dùng gõ (<see cref="TimOf"/>) — lấy cả hàng của số lệnh khớp dù không có trong file nhập
     /// (dòng đó <see cref="Dong.Tim"/>, không có ngày / loại nhập → không tích sẵn). Số lệnh vừa có trong file vừa gõ → dùng ngày / loại của file.</summary>
     public static List<Dong> Ghep(IEnumerable<Pos> pos, IReadOnlyDictionary<string, Phieu> phieus, DemNgay dem, string chot, IReadOnlySet<string> added, IReadOnlyList<string>? tim = null)
     {
@@ -256,7 +256,7 @@ public static class NhapSauKk
             .ThenBy(d => d.Ngay, StringComparer.Ordinal).ThenBy(d => d.So, StringComparer.Ordinal).ThenBy(d => d.Ma, StringComparer.Ordinal).ToList();
     }
 
-    // ------------------------------------------------------------------ 1.444: tìm theo số lệnh (người dùng 17/12/2026: «tìm theo số lệnh từ tồn vị trí để nhập vào»)
+    // ------------------------------------------------------------------ 1.445: tìm theo số lệnh (người dùng 17/12/2026: «tìm theo số lệnh từ tồn vị trí để nhập vào»)
 
     /// <summary>Tách ô số lệnh người dùng gõ / dán (cách nhau bằng dấu cách, phẩy, chấm phẩy, xuống dòng, Tab) → các số lệnh, chữ hoa, không trùng.
     /// Gõ đủ «5RO-010208» hoặc chỉ phần số «010208» / «10208» (≥ 3 chữ số) đều được; chữ khác (VD «NSX/1» dán kèm lô) bỏ qua.</summary>

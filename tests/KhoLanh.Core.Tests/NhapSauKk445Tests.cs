@@ -5,8 +5,8 @@ using static KhoLanh.Core.SoDo.SoDoCore;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.444 — Thêm hàng nhập sau kiểm kê: tìm theo số lệnh thẳng từ Tồn theo vị trí (không cần file nhập).</summary>
-public class NhapSauKk444Tests
+/// <summary>1.445 — Thêm hàng nhập sau kiểm kê: tìm theo số lệnh thẳng từ Tồn theo vị trí (không cần file nhập).</summary>
+public class NhapSauKk445Tests
 {
     private static Pos P(string code, params Item[] it) { var v = Parse(code)!; return new Pos { Kho = v.Kho, Khu = v.Khu, D = v.D, T = v.T, K = v.K, Z = v.Z, Code = v.Code, It = it.ToList() }; }
 
