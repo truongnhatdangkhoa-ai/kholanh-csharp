@@ -803,7 +803,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
     {
         var path = await Ui.SaveFile(this, "Xuất phiếu ra Excel", Ui.SafeFileName(FileBase(loai, day)) + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
-        if (await Ui.Run(this, () => Svc.ExportExcel(path, items, title, day))) Ui.Exported(this, path);
+        if (await Ui.RunNen(this, () => Svc.ExportExcel(path, items, title, day), $"Đang xuất “{Path.GetFileName(path)}”…", "Tồn vị trí · phiếu xuất")) Ui.Exported(this, path);
     }
 
     /// <summary>In trực tiếp: dùng lại đúng hàm xuất Excel rồi mở trang in A4 trong trình duyệt.</summary>
@@ -1160,7 +1160,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         btns.Children.Add(Btn("Tải file mẫu…", async () =>
         {
             var p = await Ui.SaveFile(this, "Lưu file mẫu", "Mau_Ton_Theo_Vi_Tri.xlsx", "xlsx", "Excel");
-            if (p is not null && await Ui.Run(this, () => SaveTemplate(p))) Ui.Exported(this, p);
+            if (p is not null && await Ui.RunNen(this, () => SaveTemplate(p))) Ui.Exported(this, p);
         }));
         if (_edit && Svc.Rows.Count > 0) btns.Children.Add(Btn("Xóa dữ liệu vị trí", async () => await ClearData(), danger: true));
         card.Children.Add(btns);

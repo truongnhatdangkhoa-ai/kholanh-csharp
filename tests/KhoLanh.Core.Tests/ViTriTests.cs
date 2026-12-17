@@ -71,6 +71,43 @@ public class ViTriTests : IDisposable
         Assert.Equal("XTT 05.11", FileBase("thaythung", new DateTime(2026, 11, 5)));
     }
 
+    /// <summary>1.443: CmpViTri / ZoneOf dùng bộ đệm đoạn — cho đúng kết quả như bản Regex cũ trên nhiều kiểu vị trí.</summary>
+    [Fact]
+    public void CmpViTri_cache_matches_old_regex_version()
+    {
+        static int Old(string? a, string? b)
+        {
+            var sa = System.Text.RegularExpressions.Regex.Split((a ?? "").Trim().ToUpperInvariant(), @"[.\-\/\s]+"); var sb = System.Text.RegularExpressions.Regex.Split((b ?? "").Trim().ToUpperInvariant(), @"[.\-\/\s]+");
+            var n = Math.Max(sa.Length, sb.Length);
+            for (var i = 0; i < n; i++)
+            {
+                if (i >= sa.Length) return -1; if (i >= sb.Length) return 1;
+                string x = sa[i], y = sb[i];
+                bool nx = System.Text.RegularExpressions.Regex.IsMatch(x, @"^\d+$"), ny = System.Text.RegularExpressions.Regex.IsMatch(y, @"^\d+$");
+                if (nx && ny) { var d = long.Parse(x).CompareTo(long.Parse(y)); if (d != 0) return d; }
+                else if (nx != ny) return nx ? -1 : 1;
+                else { var c = string.Compare(x, y, StringComparison.Ordinal); if (c != 0) return c; }
+            }
+            return 0;
+        }
+        static string OldZone(string? vt) { var s = (vt ?? "").Trim().ToUpperInvariant(); return s.Length == 0 ? "" : System.Text.RegularExpressions.Regex.Split(s, @"[.\-\/\s]+")[0]; }
+        var rnd = new Random(7);
+        var parts = new[] { "A", "b", "TG1", "01", "1", "10", "002", "x", "Z9", "" };
+        var seps = new[] { ".", "-", "/", " ", "..", " - " };
+        var vals = new List<string?> { null, "", "  ", ".A", "A.", "a.01.2", "A.1.2", "A.01.02", "TG2.A.10.3", "B-MOI", "A2603-0577", "C 3 4" };
+        for (var i = 0; i < 400; i++)
+        {
+            var k = rnd.Next(1, 6); var sb = new System.Text.StringBuilder(rnd.Next(4) == 0 ? " " : "");
+            for (var j = 0; j < k; j++) { if (j > 0) sb.Append(seps[rnd.Next(seps.Length)]); sb.Append(parts[rnd.Next(parts.Length)]); }
+            vals.Add(sb.ToString());
+        }
+        foreach (var a in vals)
+        {
+            Assert.Equal(OldZone(a), ZoneOf(a));
+            foreach (var b in vals) Assert.Equal(Math.Sign(Old(a, b)), Math.Sign(CmpViTri(a, b)));
+        }
+    }
+
     [Fact]
     public void Row_keys_number_duplicates_and_relink_after_shift()
     {

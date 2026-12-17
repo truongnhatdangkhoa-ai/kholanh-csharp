@@ -136,6 +136,20 @@ public static class Ui
         try { App.Services.Settings.Set("nap_fp:" + key, cur + "|" + DateTime.Now.ToString("dd/MM/yyyy HH:mm")); } catch { }
     }
 
+    /// <summary>
+    /// 1.443 (cham.log máy thật: «Giao diện đứng» 2–3 s ngay sau «Xuất Excel…» ở Tồn vị trí / Sơ đồ kho): ghi file xuất (Excel, trang in)
+    /// trên luồng nền — trước đây <see cref="Run"/> dựng + lưu workbook ngay trên luồng giao diện (lần đầu còn nạp thư viện Excel + đo phông chữ).
+    /// Xong nhanh (&lt; 0,4 s) thì không hiện cửa sổ; lâu hơn hiện «Đang xuất…». Lỗi báo như <see cref="Run"/>.
+    /// Việc nền KHÔNG được đọc control — lấy sẵn dữ liệu trước khi gọi.
+    /// </summary>
+    public static async Task<bool> RunNen(Visual v, Action work, string text = "Đang xuất file…", string detail = "")
+    {
+        try { var (done, _) = await Busy(v, text, () => { work(); return true; }, false, "Xuất file", detail); return done; }
+        catch (BusinessException e) { await Message(v, e.Message, "Không thực hiện được"); }
+        catch (Exception e) { await Message(v, Describe(e), "Lỗi"); }
+        return false;
+    }
+
     public static async Task<bool> RunAsync(Visual v, Func<Task> action)
     {
         try { await action(); return true; }
@@ -476,7 +490,7 @@ public static class Ui
         var dir = KhoLanh.Core.Data.ThuMucDuLieu.InBangDir(App.DataFolder); Directory.CreateDirectory(dir);
         var tmp = Path.Combine(dir, "tam-" + Guid.NewGuid().ToString("N")[..8] + ".xlsx");
         string html = "";
-        var ok = await Run(v, () => { try { exportToXlsx(tmp); html = XlsxHtml.WritePage(tmp, title, dir); } finally { try { File.Delete(tmp); } catch { } } });
+        var ok = await RunNen(v, () => { try { exportToXlsx(tmp); html = XlsxHtml.WritePage(tmp, title, dir); } finally { try { File.Delete(tmp); } catch { } } }, "Đang chuẩn bị trang in…", title);
         if (ok) OpenExternal(html);
         return ok;
     }
