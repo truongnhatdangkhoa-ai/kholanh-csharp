@@ -81,11 +81,11 @@ public class LanReadBurstTests : IDisposable
         }
     }
 
-    /// <summary>Đúng phần tải dữ liệu của popup F6 (EntryView.OpenNhapSau).</summary>
+    /// <summary>Đúng phần tải dữ liệu của popup F4 trang kiểm kê (EntryView.PickFromSoDo, 1.446; trước là popup F6 đã bỏ).</summary>
     private static void LoadPopup(AppServices s)
     {
         var x = new SoDoService(() => s.Lan, s.Session, s.Audit, s.Entry); x.ReloadForRead();
-        NhapSauKk.KkRows(s.Entry); NhapSauKk.Load(s.Lan); NhapSauKk.ChotOf(s.Lan);
+        NhapSauKk.KkRows(s.Entry);
     }
 
     [Fact]

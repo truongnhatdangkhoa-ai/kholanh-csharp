@@ -112,7 +112,6 @@ public partial class EntryView : UserControl, IPage
         InitXuat();
         InitKkCheck();
         InitSoDoPick();
-        InitNhapSau();
         _grid.AddMenuItems(ColorMenu());
         BuildExtraMenu();
         ColorButton.Flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
@@ -875,7 +874,6 @@ public partial class EntryView : UserControl, IPage
         _model.Load(list, rows);
         HoanXuatButton.IsVisible = TachButton.IsVisible = GopButton.IsVisible = Svc.CanEdit && EntryRules.XuatQtyCol(list) >= 0 && XuatKk.MaCol(list) >= 0;
         SyncSoDoButton(list);
-        SyncNhapSauButton(list);
     }
 
     /// <summary>Cột của trang (không gồm cột ẩn màu ô).</summary>
