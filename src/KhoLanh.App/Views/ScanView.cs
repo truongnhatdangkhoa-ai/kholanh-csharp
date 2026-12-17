@@ -187,6 +187,7 @@ public sealed partial class ScanView : UserControl, IPage
         var skipped = new List<string>(); var added = 0; var first = _doc.Pages.Count;
         var nhom = "n" + DateTime.Now.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);   // 1.305: các trang của lần nạp này
         var mode = Store.GetSetting("mode") ?? ScanCore.DefaultMode;
+        var mp = Store.ModeParams(mode);   // 1.441: thông số đã «Đặt làm mặc định» → trang mới dùng luôn
         foreach (var path in paths)
         {
             var name = Path.GetFileName(path);
@@ -205,7 +206,7 @@ public sealed partial class ScanView : UserControl, IPage
                         {
                             var (w, h, rgba) = PdfRender.RenderRgba(bytes, ii, ScanCore.MaxSide);
                             var img = new RgbaImage(w, h, rgba);
-                            return MakePage(img, false, mode);   // trang PDF đã thẳng: không tự cắt
+                            return MakePage(img, false, mode, mp);   // trang PDF đã thẳng: không tự cắt
                         });
                         pg.page.Nhom = nhom; _doc.Pages.Add(pg.page); Remember(pg.page, pg.img); added++;
                     }
@@ -214,7 +215,7 @@ public sealed partial class ScanView : UserControl, IPage
                 else
                 {
                     _busy.Text = $"Đang xử lý {name}…";
-                    var pg = await Task.Run(() => MakePage(ScanImaging.Decode(bytes), true, mode));
+                    var pg = await Task.Run(() => MakePage(ScanImaging.Decode(bytes), true, mode, mp));
                     pg.page.Nhom = nhom; _doc.Pages.Add(pg.page); Remember(pg.page, pg.img); added++;
                 }
             }
@@ -227,9 +228,9 @@ public sealed partial class ScanView : UserControl, IPage
         if (skipped.Count > 0) await Ui.Message(this, msg + "\n\nBỏ qua:\n" + string.Join("\n", skipped));
     }
 
-    private static (ScanPage page, RgbaImage img) MakePage(RgbaImage img, bool detect, string mode)
+    private static (ScanPage page, RgbaImage img) MakePage(RgbaImage img, bool detect, string mode, ScanParams? p)
     {
-        var pg = new ScanPage { Source = ScanImaging.EncodeJpeg(img, 92), Mode = mode };
+        var pg = new ScanPage { Source = ScanImaging.EncodeJpeg(img, 92), Mode = mode, P = p };
         if (detect) { var q = ScanCore.DetectQuad(img); if (q is not null) { pg.Quad = q; pg.CropOn = true; } }
         return (pg, img);
     }
@@ -368,7 +369,7 @@ public sealed partial class ScanView : UserControl, IPage
         {
             var b = new ToggleButton { Content = m.Ten, IsChecked = p.Mode == m.Key, FontSize = 12.5, Padding = new Thickness(8, 3) };
             ToolTip.SetTip(b, m.Full + " — " + m.Tip);
-            b.Click += (_, _) => { var np = m.Key == "tuy" ? (Store.GetSetting("pTuy") is { } js ? ParseP(js) : null) : null; Each(p, x => { x.Mode = m.Key; x.P = np; }); RenderPanel(); };
+            b.Click += (_, _) => { var np = Store.ModeParams(m.Key); Each(p, x => { x.Mode = m.Key; x.P = np; }); RenderPanel(); };
             modes.Children.Add(b);
         }
         _panel.Children.Add(modes);
@@ -392,8 +393,13 @@ public sealed partial class ScanView : UserControl, IPage
         _panel.Children.Add(li);
         var defs = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
         defs.Children.Add(Btn("Áp dụng cho mọi trang", () => { foreach (var x in _doc.Pages) { x.Mode = p.Mode; x.P = p.P; } _thumbs.Clear(); Dirty(); RenderAll(); _status.Text = "Đã áp dụng chế độ cho mọi trang."; }));
-        defs.Children.Add(Btn("Đặt làm mặc định", () => { Store.SetSetting("mode", p.Mode); if (p.Mode == "tuy" && p.P is { } q) Store.SetSetting("pTuy", FormatP(q)); _status.Text = "Trang mới sẽ dùng chế độ " + ScanCore.ModeOf(p.Mode).Ten + "."; }));
-        defs.Children.Add(Btn("Về mặc định của chế độ", () => { Each(p, x => { x.Mode = p.Mode; x.P = null; }); RenderPanel(); }));
+        defs.Children.Add(Btn("Đặt làm mặc định", () =>
+        {   // 1.441: lưu cả thông số đang chỉnh (mọi chế độ), nhớ qua các lần mở app; trang mới + bấm lại chế độ này đều dùng
+            Store.SaveDefault(p.Mode, p.P);
+            _status.Text = $"Đã lưu mặc định: chế độ {ScanCore.ModeOf(p.Mode).Ten}" + (p.P is null ? " (thông số gốc)" : " với thông số đang chỉnh") + " — trang mới thêm vào (cả lần mở app sau) tự dùng.";
+        }, "Lưu chế độ + các thanh chỉnh hiện tại; lần sau mở app, ảnh / PDF mới thêm vào tự dùng, không cần chỉnh lại"));
+        defs.Children.Add(Btn("Về mặc định của chế độ", () => { Each(p, x => { x.Mode = p.Mode; x.P = null; }); RenderPanel(); _status.Text = "Đã về thông số gốc của chế độ (mặc định đã lưu vẫn giữ — bấm “Đặt làm mặc định” nếu muốn lưu thông số gốc)."; },
+            "Đưa các thanh chỉnh của trang này về thông số gốc của chế độ"));
         _panel.Children.Add(defs);
 
         _panel.Children.Add(H("Cắt trang"));
@@ -447,14 +453,6 @@ public sealed partial class ScanView : UserControl, IPage
     {
         var j = _cur + d; if (_cur < 0 || j < 0 || j >= _doc.Pages.Count) return;
         (_doc.Pages[_cur], _doc.Pages[j]) = (_doc.Pages[j], _doc.Pages[_cur]); _cur = j; Dirty(false); RenderAll();
-    }
-
-    private static string FormatP(ScanParams q) => string.Join(";", q.Kieu, q.Bong.ToString(CultureInfo.InvariantCulture), q.Trang.ToString(CultureInfo.InvariantCulture), q.Dam.ToString(CultureInfo.InvariantCulture), q.Li ? "1" : "0", q.Gam.ToString(CultureInfo.InvariantCulture), q.Nhat.ToString(CultureInfo.InvariantCulture));
-    private static ScanParams? ParseP(string s)
-    {
-        var a = s.Split(';'); if (a.Length < 7) return null;
-        double D(string x) => double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
-        return new ScanParams(a[0], D(a[1]), D(a[2]), D(a[3]), a[4] == "1", D(a[5]), D(a[6]));
     }
 
     // ------------------------------------------------------------ lưu / mở / xuất

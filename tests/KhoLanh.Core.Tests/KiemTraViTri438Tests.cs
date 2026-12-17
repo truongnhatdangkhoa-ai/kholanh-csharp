@@ -142,7 +142,7 @@ public class KiemTraViTri438Tests
     [Fact]
     public void Khoang_cung_tang_lech_so_luong_van_la_sai_vi_tri()
     {
-        // 1.441: đổi khoang mà không đúng số kiện → vẫn liệt kê, vị trí ghi đủ ô
+        // 1.442: đổi khoang mà không đúng số kiện → vẫn liệt kê, vị trí ghi đủ ô
         var b = Map(("TG1.A.01.2.1", "MA1", "L1", 10));
         var r = Run(b, Count(new[] { "TG1.A.01.2.4", "MA1", "L1", "", "8" }));
         var s = Assert.Single(r.SaiViTri);
