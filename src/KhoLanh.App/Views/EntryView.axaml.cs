@@ -504,6 +504,7 @@ public partial class EntryView : UserControl, IPage
         SaveState.Text = p.Deleted ? "Trong thùng rác (chỉ xem)" : $"Đã lưu {p.UpdatedAt}";
         RecheckKk();   // 1.73 K2
         UpdateStatus();
+        SuaTlCu();     // 1.442
         Dispatcher.UIThread.Post(() => _grid.Focus());
     }
 
@@ -940,7 +941,7 @@ public partial class EntryView : UserControl, IPage
                     _sugs = list; _known = MaGoiY.Known(list); _lookup = look;
                     _sugsKk = kk; _knownKk = MaGoiY.Known(kk); _lookupKk = lookKk;
                     if (ks is not null) _ks = ks;
-                    FillPending(); FillPendingLo(); _grid.Refresh(); RecheckKk();
+                    FillPending(); FillPendingLo(); SuaTlCu(); _grid.Refresh(); RecheckKk();
                 });
             }
             catch { /* gợi ý chỉ để tiện, lỗi thì thôi */ }
@@ -1024,6 +1025,19 @@ public partial class EntryView : UserControl, IPage
     }
 
     /// <summary>Bảng tra vừa nạp xong → điền các dòng đã đổi mã trong lúc chờ.</summary>
+    /// <summary>1.442: trang đang mở có ô Trọng lượng bản cũ tự điền sai (kg của 1 gói) → thay bằng kg / thùng đúng, báo ở dòng trạng thái.</summary>
+    private void SuaTlCu()
+    {
+        if (_page is null || _model.ReadOnly || Look is null) return;
+        var cells = EntryRules.SuaTlCu(PageCols, _model.Get, _model.RowCount, Lookup);
+        if (cells.Count == 0) return;
+        var n = cells.Select(x => x.r).Distinct().Count();
+        _model.SetCells(cells, force: true);
+        var msg = $"Đã sửa Trọng lượng của {n} dòng: bản trước tự điền kg của 1 gói, nay là kg / thùng (kg/gói × số gói/thùng theo mã).";
+        Dispatcher.UIThread.Post(() => StatusText.Text = msg, DispatcherPriority.Background);
+        _grid.Refresh();
+    }
+
     private void FillPending()
     {
         if (_pending.Count == 0 || _model.ReadOnly) { _pending.Clear(); return; }
