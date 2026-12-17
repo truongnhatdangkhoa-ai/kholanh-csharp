@@ -18,7 +18,7 @@ namespace KhoLanh.App.Views;
 public sealed class KiemTraViTriView : UserControl, IPage
 {
     public string Title => "Kiểm tra vị trí";
-    public string Subtitle => "Vị trí kiểm kê thực tế so với vị trí trên phần mềm kho, theo tầng (khoang cùng tầng đổi chỗ không tính sai). Chuyển trên phần mềm kho theo danh sách này.";
+    public string Subtitle => "Vị trí kiểm kê thực tế so với vị trí trên phần mềm kho, từng ô (đổi khoang cùng tầng mà đúng số kiện thì không tính sai). Chuyển trên phần mềm kho theo danh sách này.";
 
     private static readonly IBrush Line = AppTheme.Brush("#D0D7E2");
     private readonly KiemTraViTriService _s = App.Services.KiemTraViTri;
