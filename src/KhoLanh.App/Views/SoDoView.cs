@@ -647,7 +647,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         var name = $"So do kho {KhoLabel(_kho)}{(_khu == "ALL" ? "" : " khu " + _khu)} {DateTime.Today:dd.MM.yyyy}";
         var path = await Ui.SaveFile(this, "Xuất danh sách vị trí ra Excel", Ui.SafeFileName(name) + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
-        if (await Ui.Run(this, () => Svc.ExportList(path, list))) Ui.Exported(this, path);
+        if (await Ui.RunNen(this, () => Svc.ExportList(path, list), $"Đang xuất “{Path.GetFileName(path)}”…", "Sơ đồ kho · danh sách vị trí")) Ui.Exported(this, path);
     }
 
     // =====================================================================================
@@ -1112,8 +1112,9 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         if (_k is null) return;
         var name = $"Phieu in vi tri {KhoLabel(_k.Kho)} khu {_k.Khu}{KkSuffix(_k)} {DateTime.Today:dd.MM.yyyy}";
         var path = await Ui.SaveFile(this, "Xuất phiếu in vị trí ra Excel", Ui.SafeFileName(name) + ".xlsx", "xlsx", "Excel");
-        if (path is null) return;
-        if (await Ui.Run(this, () => Svc.ExportKk(path, _k))) { KkInfo(); Ui.Exported(this, path); }
+        if (path is null || _k is null) return;
+        var k = _k;
+        if (await Ui.RunNen(this, () => Svc.ExportKk(path, k), $"Đang xuất “{Path.GetFileName(path)}”…", "Sơ đồ kho · phiếu in vị trí")) { KkInfo(); Ui.Exported(this, path); }
     }
     private static string KkSuffix(SoDoService.KkSheet k) => k.Tang ? (k.T > 0 ? " tang " + k.T : " theo tang") : k.D > 0 ? " day " + Two(k.D) : "";
 

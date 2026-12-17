@@ -257,7 +257,7 @@ public sealed class PxhtView : UserControl, IPage, IReloadOnShow
         var path = await Ui.SaveFile(this, "Xuất danh sách phiếu xuất", $"Phieu-xuat-he-thong_{DateTime.Now:yyyy-MM-dd}.xlsx", "xlsx", "Excel");
         if (path is null) return;
         var list = _view;
-        if (await Ui.Run(this, () => Svc.Export(list, path)))
+        if (await Ui.RunNen(this, () => Svc.Export(list, path)))
         {
             _status.Text = $"Đã xuất {list.Count:#,0} phiếu ra {Path.GetFileName(path)}";
             Ui.Exported(this, path);

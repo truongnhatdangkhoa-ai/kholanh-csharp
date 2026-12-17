@@ -483,7 +483,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     {
         if (CurSlip() is not { } p) { await Ui.Message(this, "Chọn một phiếu trước."); return; }
         var path = await Ui.SaveFile(this, "Xuất phiếu yêu cầu xuất hàng", GuiExport.SlipFileName(p), "xlsx", "Excel"); if (path is null) return;
-        if (await Ui.Run(this, () => File.WriteAllBytes(path, GuiExport.SlipWorkbook(p)))) Ui.Exported(this, path);
+        if (await Ui.RunNen(this, () => File.WriteAllBytes(path, GuiExport.SlipWorkbook(p)))) Ui.Exported(this, path);
     }
 
     private async Task OpenSlip()

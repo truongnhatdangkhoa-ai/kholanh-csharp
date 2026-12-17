@@ -173,7 +173,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         var head = m.Columns.Where(c => c.Width > 0).Select(c => c.Header).ToList();
         var idx = m.Columns.Select((c, i) => (c, i)).Where(x => x.c.Width > 0).Select(x => x.i).ToList();
         var rows = Enumerable.Range(0, m.RowCount).Select(r => idx.Select(i => (object?)(m.Columns[i].Type == "number" && ParseNum(m.Get(r, i)) is { } d ? d : m.Get(r, i))).ToArray()).ToList();
-        if (await Ui.Run(top, () => SoKhoService.ExportTable("Gia cong", head, rows, p))) Ui.Exported(top, p);
+        if (await Ui.RunNen(top, () => SoKhoService.ExportTable("Gia cong", head, rows, p))) Ui.Exported(top, p);
     }
 
     // ================================================================== NHẬP: «Lấy từ Tồn kho An An…» → trang mới điền sẵn
