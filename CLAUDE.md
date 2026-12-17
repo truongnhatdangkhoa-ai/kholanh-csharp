@@ -96,6 +96,8 @@ Chi tiết từng bản: lịch sử commit / PR và bảng module trong `README
 - 1.439: Kiểm tra vị trí **so theo tầng** (`Pos.TangKey`): gộp mã · lô của mọi ô trong tầng rồi mới tính chênh, nên đổi khoang cùng tầng không thành sai vị trí. `Part.Code` = ô nếu chỉ 1 ô liên quan, không thì tầng; `Part.Where` = nơi tính tổng (ghi chú «ở tầng …», cột Vị trí của Lệch số lượng). Cặp ghép cùng tầng (chỉ khác ghi lô) bỏ, tính là đúng.
 - 1.444: bỏ gộp theo tầng của 1.439 (người dùng: chỉ cho lệch khoang, không gộp) — `KiemTraViTriCore` so từng ô như 1.438; cặp ghép bước 1 (đúng số, `exact` = cả 2 phần trọn vẹn) cùng `TangKey` (không Z / chưa đếm) thì bỏ, tính là đúng. Đổi khoang mà lệch số vẫn liệt kê.
 
+- 1.445: «Thêm hàng nhập sau kiểm kê» có **ô Số lệnh** (`NhapSauKk.TimOf` → `Ghep(..., tim)`): dòng chỉ có nhờ gõ số lệnh = `Dong.Tim` (Ngày / Loại trống → `ThieuNgay`, không tích sẵn); popup lọc `_show` theo số lệnh đang tìm (giữ trong phiên `_soLast`). Ngày nhập của dòng thêm = mặc định trang (hôm nay) — người dùng sẽ đề xuất cách lấy ngày sau; chưa gộp vào «Chọn vị trí» F4 (người dùng chưa chốt). Kiểm: `SHOTS_ONLY=nhapsau445`.
+
 ## Còn mở
 1. **Chưa thử trên Windows thật** (công cụ chụp chạy không màn hình): khay hệ thống khi máy chủ chạy ẩn (`ChayAn`), bôi đen chữ (`TextSelect`), các bản 1.363–1.375 (Đối chiếu hàng ngày, Lịch xuất nhiều chuyến).
 2. Hiệu năng: nạp sẵn ngầm Tổng quan / Nhập liệu / Tồn kho; số liệu thật của máy người dùng (Trợ lý › Hiệu năng + `logs/cham.log`).
