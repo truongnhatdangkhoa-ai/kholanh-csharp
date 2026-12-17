@@ -122,4 +122,30 @@ public class ScanTests
         }
         finally { try { Directory.Delete(root, true); } catch { } }
     }
+
+    [Fact]
+    public void Default_params_saved_per_mode_and_survive_reopen()   // 1.441
+    {
+        var root = Path.Combine(Path.GetTempPath(), "kl-scan-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var s = new Session { CurrentUser = new User { Username = "anan", Role = Roles.Admin } };
+            var st = new ScanStore(root, s);
+            Assert.Null(st.ModeParams("bw"));
+            var p = new ScanParams("bw", 94.35, 33.47, 74.6, true, 1.32, 80);
+            st.SaveDefault("bw", p);
+            var st2 = new ScanStore(root, s);   // như mở lại app
+            Assert.Equal("bw", st2.GetSetting("mode"));
+            Assert.Equal(p, st2.ModeParams("bw"));
+            Assert.Null(st2.ModeParams("tuy"));                       // chế độ khác không bị đè
+            st2.SaveDefault("tuy", p with { Kieu = "xam" });
+            Assert.Equal("xam", ScanStore.ParseP(st2.GetSetting("pTuy")!)!.Kieu);   // giữ khóa cũ pTuy
+            Assert.Equal(p, st2.ModeParams("bw"));
+            st2.SaveDefault("bw", null);                              // lưu thông số gốc → xóa
+            Assert.Null(st2.ModeParams("bw"));
+            s.CurrentUser = new User { Username = "khac", Role = Roles.Admin };
+            Assert.Null(st2.ModeParams("tuy"));                       // riêng từng tài khoản
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
 }

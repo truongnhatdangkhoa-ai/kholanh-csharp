@@ -146,6 +146,33 @@ public sealed class ScanStore
         }
         catch { /* bỏ qua */ }
     }
+
+    // ---------------- 1.441: thông số Tùy chỉnh đã lưu theo TỪNG chế độ (thiet-lap.json của tài khoản → nhớ qua các lần mở app)
+    /// <summary>Khóa thiết lập của chế độ; "tuy" giữ khóa cũ "pTuy" (bản trước 1.441 đã lưu).</summary>
+    public static string ModeKey(string mode) => mode == "tuy" ? "pTuy" : "p_" + mode;
+
+    /// <summary>Thông số người dùng đã «Đặt làm mặc định» cho chế độ; null = dùng thông số gốc của chế độ.</summary>
+    public ScanParams? ModeParams(string? mode)
+    {
+        if (string.IsNullOrEmpty(mode)) return null;
+        return GetSetting(ModeKey(mode)) is { Length: > 0 } js ? ParseP(js) : null;
+    }
+
+    /// <summary>Lưu chế độ mặc định + thông số của nó (p null → xóa thông số đã lưu, về gốc của chế độ).</summary>
+    public void SaveDefault(string mode, ScanParams? p)
+    {
+        SetSetting("mode", mode);
+        SetSetting(ModeKey(mode), p is null ? "" : FormatP(p));
+    }
+
+    public static string FormatP(ScanParams q) => string.Join(";", q.Kieu, q.Bong.ToString(CultureInfo.InvariantCulture), q.Trang.ToString(CultureInfo.InvariantCulture), q.Dam.ToString(CultureInfo.InvariantCulture), q.Li ? "1" : "0", q.Gam.ToString(CultureInfo.InvariantCulture), q.Nhat.ToString(CultureInfo.InvariantCulture));
+
+    public static ScanParams? ParseP(string s)
+    {
+        var a = s.Split(';'); if (a.Length < 7) return null;
+        double D(string x) => double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
+        return new ScanParams(a[0], D(a[1]), D(a[2]), D(a[3]), a[4] == "1", D(a[5]), D(a[6]));
+    }
 }
 
 /// <summary>Ghi PDF gồm các ảnh JPEG (mỗi ảnh 1 trang) — không cần thư viện ngoài.</summary>

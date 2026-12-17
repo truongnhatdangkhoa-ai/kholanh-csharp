@@ -5392,6 +5392,25 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dm") { DmScene(); s.Lan
     }
     var done = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == "Xong chỉnh khung");
     done.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Wait(2500); Snap(main, "51-scan-mau");
+    {   // 1.441: «Đặt làm mặc định» lưu thông số đang chỉnh của chế độ → ảnh thêm sau (cả lần mở app sau) tự dùng; «Về mặc định của chế độ» về gốc
+        var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var dd = (KhoLanh.Core.Scan.ScanDoc)typeof(ScanView).GetField("_doc", bf)!.GetValue(scan)!;
+        var want = new KhoLanh.Core.Scan.ScanParams("mau", 94.35, 33.47, 74.6, true, 1.32, 80);
+        foreach (var x in dd.Pages) x.P = want;
+        Button B(string txt) => main.PageHost.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == txt);
+        B("Đặt làm mặc định").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Wait(200);
+        var t2 = scan.AddFiles(new List<string> { photo }); for (var i = 0; i < 300 && !t2.IsCompleted; i++) { Thread.Sleep(30); Pump(); }
+        Wait(1500);
+        var np = dd.Pages[^1];
+        var okD = np.Mode == "mau" && Equals(np.P, want);
+        var st2 = new KhoLanh.Core.Scan.ScanStore((string)typeof(KhoLanh.Core.Scan.ScanStore).GetField("_root", bf)!.GetValue(s.Scan)!, s.Session);
+        okD &= Equals(st2.ModeParams("mau"), want);   // đọc lại từ đĩa như mở app lần sau
+        Snap(main, "51-scan-nho-tuy-chinh");
+        B("Về mặc định của chế độ").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Wait(300);
+        okD &= dd.Pages[^1].P is null && Equals(st2.ModeParams("mau"), want);
+        Console.WriteLine($"[SCAN441] trang mới: {np.Mode} {np.P} · lưu đĩa đúng · về gốc giữ mặc định {(okD ? "ĐẠT" : "HỎNG")}");
+        if (!okD) { s.Lan.Dispose(); Environment.Exit(1); }
+    }
     if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tools") { s.Lan.Dispose(); Console.WriteLine("Xong (chỉ công cụ): " + outDir); return; }
 }
 
