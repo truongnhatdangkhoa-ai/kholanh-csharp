@@ -317,7 +317,8 @@ public sealed class TongHopView : UserControl, IPage, IReloadOnShow
         var def = TongHopService.Segs[_seg - 1];
         var path = await Ui.SaveFile(this, "Xuất Excel", Ui.SafeFileName($"Ma-hoa-{def.Seg}-{def.Name}") + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
-        if (await Ui.Run(this, () => Svc.ExportList(path, def.Name, new[] { "Mã", "Tên" }, Svc.SegmentData[_seg].Select(e => new[] { e.Code, e.Name })))) Ui.Exported(this, path);
+        var data = Svc.SegmentData[_seg].Select(e => new[] { e.Code, e.Name }).ToList();
+        if (await Ui.RunNen(this, () => Svc.ExportList(path, def.Name, new[] { "Mã", "Tên" }, data))) Ui.Exported(this, path);
     }
 
     // =====================================================================================

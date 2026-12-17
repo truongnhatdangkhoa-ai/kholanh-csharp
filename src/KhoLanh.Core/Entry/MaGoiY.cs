@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using KhoLanh.Core.Grid;
 using KhoLanh.Core.Modules;
 using KhoLanh.Core.TimNhanh;
 
@@ -15,6 +16,8 @@ public static class MaGoiY
     /// <summary>Gợi ý 1 mã. <paramref name="Tl"/> = trọng lượng 1 thùng / kiện (kg, dạng "10.8"; rỗng = chưa biết) — 1.62 tự điền cột Trọng lượng.</summary>
     public sealed record Sug(string Ma, string Ten, string Size, string Dt, double Ton, string Nguon, bool TrongDanhMuc, string Tl = "")
     {
+        /// <summary>1.442: kg của 1 gói mà bản cũ từng tự điền sai cho mã này (rỗng = không có).</summary>
+        public string TlCu { get; internal set; } = "";
         internal string Hay = "";
         /// <summary>Có tồn (từ dòng tồn), không phải mã chỉ có trong danh mục → được hiện trong danh sách gợi ý.</summary>
         public bool CoTon { get; internal set; }
@@ -52,10 +55,10 @@ public static class MaGoiY
             var dts = g.Select(r => (r.Dt ?? "").Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var dt = dts.Count <= 3 ? string.Join(", ", dts) : string.Join(", ", dts.Take(3)) + $" +{dts.Count - 3}";
             res.Add(new Sug(g.Key, ten, size.Length > 0 ? size : SegSize(seg, g.Key), dt, g.Sum(r => r.Ton ?? 0),
-                string.Join(", ", g.Select(r => Gs.SrcName(r.Src)).Distinct()), cat.ContainsKey(g.Key), tl > 0 ? KhoLanh.Core.Entry.CongThuc.Num(tl) : SegTl(seg, g.Key)) { CoTon = true, Tag = First(r => r.Tag) });
+                string.Join(", ", g.Select(r => Gs.SrcName(r.Src)).Distinct()), cat.ContainsKey(g.Key), tl > 0 ? KhoLanh.Core.Entry.CongThuc.Num(tl) : SegTl(seg, g.Key)) { CoTon = true, Tag = First(r => r.Tag), TlCu = SegTlCu(seg, g.Key) });
         }
         var have = res.Select(r => r.Ma).ToHashSet();
-        res.AddRange(cat.Where(kv => !have.Contains(kv.Key)).Select(kv => new Sug(kv.Key, kv.Value, SegSize(seg, kv.Key), "", 0, "Danh mục mã hàng", true, SegTl(seg, kv.Key))));
+        res.AddRange(cat.Where(kv => !have.Contains(kv.Key)).Select(kv => new Sug(kv.Key, kv.Value, SegSize(seg, kv.Key), "", 0, "Danh mục mã hàng", true, SegTl(seg, kv.Key)) { TlCu = SegTlCu(seg, kv.Key) }));
         foreach (var s in res) { s.Hay = Gs.Cmp(Gs.Norm(s.Ma + " " + s.Ten + " " + s.Size + " " + s.Dt)); s.TagCmp = Gs.Cmp(Gs.Norm(s.Tag)); }
         return res;
     }
@@ -70,18 +73,48 @@ public static class MaGoiY
         return map.TryGetValue(m.Substring(parts.Start, parts.Len), out var name) ? name.Trim() : "";
     }
     private static string SegSize(Dictionary<int, Dictionary<string, string>>? seg, string ma) => SegName(seg, ma, 8);
-    /// <summary>Tên đoạn Trọng lượng có số kg ("10 kg", "2KG", "1,8kg") → "10" / "2" / "1.8".</summary>
-    private static string SegTl(Dictionary<int, Dictionary<string, string>>? seg, string ma)
+    private static readonly System.Text.RegularExpressions.Regex ReKg = new(@"(\d+(?:[.,]\d+)?)\s*kg\s*(?:/\s*(\p{L}+))?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex ReGoiThung = new(@"(\d+)\s*\p{L}*\s*/\s*(?:th[uù]ng|ctn|carton|kiện|kien)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static bool LaThung(string dv) => GridFilter.Fold(dv).Trim() is "thung" or "ctn" or "carton" or "kien";
+
+    /// <summary>Kg của 1 gói theo đoạn 9 ("1.8 kg/gói" → 1.8; rỗng = không đọc được) và đoạn 9 đã là kg/thùng chưa ("10 kg/thùng").</summary>
+    private static (double Kg, bool Thung) SegKg(Dictionary<int, Dictionary<string, string>>? seg, string ma)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(SegName(seg, ma, 9), @"(\d+(?:[.,]\d+)?)\s*kg", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        return m.Success && EntryService.TryNumber(m.Groups[1].Value, out var d) && d > 0 ? KhoLanh.Core.Entry.CongThuc.Num(d) : "";
+        var m = ReKg.Match(SegName(seg, ma, 9));
+        if (!m.Success || !EntryService.TryNumber(m.Groups[1].Value.Replace(',', '.'), out var d) || !(d > 0)) return (0, false);
+        return (d, m.Groups[2].Success && LaThung(m.Groups[2].Value));
+    }
+    /// <summary>Số gói / thùng theo đoạn 10 ("6 gói/thùng", "12túi/ctn", "5 gói /thùng" → 6 / 12 / 5; 0 = không đọc được).</summary>
+    private static int SegGoiThung(Dictionary<int, Dictionary<string, string>>? seg, string ma)
+    {
+        var m = ReGoiThung.Match(SegName(seg, ma, 10));
+        return m.Success && int.TryParse(m.Groups[1].Value, out var n) && n > 0 ? n : 0;
+    }
+    /// <summary>
+    /// Trọng lượng 1 THÙNG đoán theo mã (mã chưa có tồn / tồn không có Trọng lượng): kg/gói (đoạn 9) × số gói/thùng (đoạn 10),
+    /// vd IM «1.8 kg/gói» + E1 «6 gói/thùng» → 10.8. 1.442: trước đây chỉ lấy kg/gói (1.8) → Net thấp 5–7 lần.
+    /// Đoạn 10 không đọc được số gói → để trống (không điền kg của 1 gói). Đoạn 9 ghi sẵn kg/thùng → dùng luôn.
+    /// </summary>
+    internal static string SegTl(Dictionary<int, Dictionary<string, string>>? seg, string ma)
+    {
+        var (kg, thung) = SegKg(seg, ma);
+        if (kg <= 0) return "";
+        if (thung) return KhoLanh.Core.Entry.CongThuc.Num(kg);
+        var n = SegGoiThung(seg, ma);
+        return n > 0 ? KhoLanh.Core.Entry.CongThuc.Num(Math.Round(kg * n, 4)) : "";
+    }
+    /// <summary>1.442: giá trị sai các bản trước tự điền (kg của 1 gói) — ô đang đúng số này coi là ô tự điền (được thay), không phải số sửa tay.</summary>
+    internal static string SegTlCu(Dictionary<int, Dictionary<string, string>>? seg, string ma)
+    {
+        var (kg, thung) = SegKg(seg, ma);
+        return kg > 0 && !thung && SegGoiThung(seg, ma) > 1 ? KhoLanh.Core.Entry.CongThuc.Num(kg) : "";
     }
 
     /// <summary>Bảng tra mã → thông tin tự điền (Tên hàng / Size / Trọng lượng) cho Nhập liệu.</summary>
     public static Dictionary<string, EntryRules.Info> Lookup(IEnumerable<Sug> all)
     {
         var d = new Dictionary<string, EntryRules.Info>(StringComparer.Ordinal);
-        foreach (var s in all) d.TryAdd(s.Ma, new EntryRules.Info(s.Ten, s.Size, s.Tl));
+        foreach (var s in all) d.TryAdd(s.Ma, new EntryRules.Info(s.Ten, s.Size, s.Tl, s.TlCu));
         return d;
     }
 

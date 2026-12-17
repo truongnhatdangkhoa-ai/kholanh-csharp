@@ -233,7 +233,7 @@ public sealed partial class ChamCongView : UserControl, IPage, IReloadOnShow
         var path = await Ui.SaveFile(this, "Xuất bảng chấm công", $"ChamCong_{_t.Ky}.xlsx", "xlsx", "Excel");
         if (path is null) return;
         var t = _t;
-        if (await Ui.Run(this, () => ChamCongService.Export(t, path))) Ui.Exported(this, path);
+        if (await Ui.RunNen(this, () => ChamCongService.Export(t, path))) Ui.Exported(this, path);
     }
 
     // ================================================================== Bảng công

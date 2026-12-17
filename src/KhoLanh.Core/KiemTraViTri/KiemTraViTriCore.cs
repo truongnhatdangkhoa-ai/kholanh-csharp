@@ -8,7 +8,7 @@ namespace KhoLanh.Core.KiemTraViTri;
 /// 1.438 (người dùng duyệt mẫu «Kiểm tra vị trí»): so vị trí kiểm kê thực tế với vị trí trên phần mềm kho (Tồn theo vị trí) rồi tự liệt kê
 /// từng dòng sai vị trí (mã · lô · vị trí trên phần mềm → vị trí thực tế · số kiện) để người dùng chuyển trên phần mềm kho, không phải tự dò.
 /// App KHÔNG chuyển gì; phần không ghép được thành sai vị trí là lệch số lượng, cần đếm lại.
-/// <para>1.442: so từng ô, vị trí ghi đủ; một mã · lô chỉ đổi khoang trong cùng tầng mà đúng số kiện (cả phần mềm lẫn thực tế) thì chấp nhận, không liệt kê.</para>
+/// <para>1.444: so từng ô, vị trí ghi đủ; một mã · lô chỉ đổi khoang trong cùng tầng mà đúng số kiện (cả phần mềm lẫn thực tế) thì chấp nhận, không liệt kê.</para>
 /// <para>Chỉ xét dãy đã đếm (dãy có ít nhất 1 dòng kiểm kê): ô trong dãy đó không có dòng nào = đếm trống. Z (chưa xếp chỗ) của mỗi kho coi là 1 chỗ,
 /// chỉ dùng làm nơi phần mềm đang ghi hàng; ô ở dãy chưa đếm cũng vậy nhưng xếp sau cùng (ghi chú «chưa đếm»). Mã bỏ qua (Thành phẩm chính — kiểm theo mã, không theo vị trí) do <c>skip</c> quyết định.</para>
 /// </summary>
@@ -112,7 +112,7 @@ public static class KiemTraViTriCore
 
         foreach (var (f, t, k, exact) in pairs)
         {
-            // 1.442 (người dùng): chỉ khác khoang trong cùng tầng (vd J.01.2.1 ↔ J.01.2.3) và đúng số kiện → chấp nhận, không tính sai vị trí
+            // 1.444 (người dùng): chỉ khác khoang trong cùng tầng (vd J.01.2.1 ↔ J.01.2.3) và đúng số kiện → chấp nhận, không tính sai vị trí
             if (exact && SameTang(f, t)) { o.NDung++; continue; }
             var notes = new List<string>();
             if (f.Z) notes.Add("Phần mềm còn ở Z");

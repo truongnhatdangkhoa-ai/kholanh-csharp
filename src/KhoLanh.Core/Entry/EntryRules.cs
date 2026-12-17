@@ -37,8 +37,9 @@ public static class EntryRules
         return "";
     }
 
-    /// <summary>Thông tin một mã hàng để tự điền.</summary>
-    public sealed record Info(string Ten, string Size, string Tl);
+    /// <summary>Thông tin một mã hàng để tự điền. <paramref name="TlCu"/> (1.442) = Trọng lượng sai các bản trước từng tự điền cho mã (kg của 1 gói) —
+    /// ô đang đúng số đó vẫn coi là ô tự điền, được thay khi gõ lại mã.</summary>
+    public sealed record Info(string Ten, string Size, string Tl, string TlCu = "");
 
     private static readonly string[] CodeNames = { "ma hang", "ma", "ma hh", "ma sp", "ma san pham", "item code", "code" };
     public static bool IsCodeCol(GridColumn c) => CodeNames.Contains(GridFilter.Fold(c.Header).Trim());
@@ -229,6 +230,15 @@ public static class EntryRules
         return -1;
     }
 
+    /// <summary>Hai ô bằng nhau (chữ giống, hoặc cùng số: "10.80" = "10.8").</summary>
+    private static bool SameVal(string a, string b)
+    {
+        a = a.Trim(); b = b.Trim();
+        if (a.Length == 0 || b.Length == 0) return false;
+        if (a == b) return true;
+        return GridFilter.TryNumber(a, out var x) && GridFilter.TryNumber(b, out var y) && Math.Abs(x - y) < 1e-9;
+    }
+
     private static string Field(Info? i, string kind) => i is null ? "" : kind switch { Ten => i.Ten, Size => i.Size, Tl => i.Tl, _ => "" };
 
     /// <summary>Ô "tự động" (không tính là phần người dùng nhập khi xét dòng trống).</summary>
@@ -283,8 +293,12 @@ public static class EntryRules
                     var kind = explicitKind.Length > 0 ? explicitKind : ImplicitAuto(cols[c]);
                     if (kind.Length == 0) continue;
                     string nv = Field(ni, kind), ov = Field(oi, kind), now = Get(c).Trim();
-                    var wasAuto = now.Length == 0 || (ov.Length > 0 && now == ov);
-                    if (nv.Length > 0) { if (explicitKind.Length > 0 || wasAuto) Set(c, nv); }
+                    var wasAuto = now.Length == 0 || (ov.Length > 0 && SameVal(now, ov));
+                    // 1.442: Trọng lượng — số người dùng đã sửa tay (khác giá trị tự điền của mã cũ) được GIỮ khi đổi / gõ lại mã;
+                    // số sai bản cũ tự điền (kg của 1 gói, Info.TlCu) vẫn coi là tự điền để được thay.
+                    if (kind == Tl && !wasAuto && (SameVal(now, oi?.TlCu ?? "") || SameVal(now, ni?.TlCu ?? ""))) wasAuto = true;
+                    var overwrite = explicitKind.Length > 0 && kind != Tl;
+                    if (nv.Length > 0) { if (overwrite || wasAuto) Set(c, nv); }
                     else if (now.Length > 0 && ov.Length > 0 && now == ov) Set(c, "");   // mã mới không tra được → bỏ giá trị của mã cũ
                 }
             }
@@ -368,6 +382,32 @@ public static class EntryRules
             // 4. công thức
             if (hasFx) foreach (var (c, v) in Formulas(cols, Get)) if (!userChanged.Contains(c) || cols[c].Formula.Length > 0) Set(c, v);
 
+            foreach (var (c, v) in cur) res.Add((r, c, v));
+        }
+        return res;
+    }
+
+    /// <summary>
+    /// 1.442: sửa Trọng lượng SAI các bản trước tự điền cho mã chưa có tồn (kg của 1 gói, vd 1.8 thay vì 10.8 = 1.8 kg × 6 gói/thùng):
+    /// ô Trọng lượng (cột tự điền theo mã) đang đúng <see cref="Info.TlCu"/> của mã → thay bằng Trọng lượng đúng + tính lại công thức dòng đó.
+    /// Ô người dùng gõ số khác giữ nguyên. Trả các ô cần ghi.
+    /// </summary>
+    public static List<(int r, int c, string v)> SuaTlCu(IReadOnlyList<GridColumn> cols, Func<int, int, string> get, int rowCount, Func<string, Info?> lookup)
+    {
+        var res = new List<(int, int, string)>();
+        var code = CodeCol(cols);
+        if (code < 0) return res;
+        var tls = Enumerable.Range(0, cols.Count).Where(c => (cols[c].Auto == Tl) || ImplicitAuto(cols[c]) == Tl).ToList();
+        if (tls.Count == 0) return res;
+        var hasFx = cols.Any(c => c.Formula.Length > 0);
+        for (var r = 0; r < rowCount; r++)
+        {
+            var ma = get(r, code).Trim();
+            if (ma.Length == 0 || lookup(ma) is not { } i || i.TlCu.Length == 0 || i.Tl.Length == 0 || SameVal(i.Tl, i.TlCu)) continue;
+            var cur = new Dictionary<int, string>();
+            foreach (var c in tls) if (SameVal(get(r, c), i.TlCu)) cur[c] = i.Tl;
+            if (cur.Count == 0) continue;
+            if (hasFx) foreach (var (c, v) in Formulas(cols, c => cur.TryGetValue(c, out var x) ? x : get(r, c))) if (get(r, c) != v) cur[c] = v;
             foreach (var (c, v) in cur) res.Add((r, c, v));
         }
         return res;

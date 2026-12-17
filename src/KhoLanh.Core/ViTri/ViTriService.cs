@@ -336,26 +336,44 @@ public sealed partial class ViTriService
         return "";
     }
     /// <summary>Khu của vị trí = phần trước dấu chấm / gạch đầu tiên ("A.01.02" → "A").</summary>
-    public static string ZoneOf(string? vt)
-    {
-        var s = (vt ?? "").Trim().ToUpperInvariant(); if (s.Length == 0) return "";
-        var p = Regex.Split(s, @"[.\-\/\s]+"); return p[0];
-    }
-    /// <summary>So vị trí theo từng đoạn (số theo số) — đúng thứ tự đi lấy hàng.</summary>
+    public static string ZoneOf(string? vt) { var p = SegsOf(vt); return p.Length == 0 ? "" : p[0].Text; }
+
+    /// <summary>So vị trí theo từng đoạn (số theo số) — đúng thứ tự đi lấy hàng.
+    /// 1.443 (cham.log: «Giao diện đứng» ở Tồn vị trí): trước đây MỖI lần so tách chuỗi bằng Regex (bảng 8.000 dòng ~0,3 s mỗi lần vẽ,
+    /// gõ ô tìm là vẽ lại) — nay tách 1 lần / vị trí, nhớ trong bộ đệm; thứ tự giữ nguyên.</summary>
     public static int CmpViTri(string? a, string? b)
     {
-        var sa = Regex.Split((a ?? "").Trim().ToUpperInvariant(), @"[.\-\/\s]+"); var sb = Regex.Split((b ?? "").Trim().ToUpperInvariant(), @"[.\-\/\s]+");
+        var sa = SegsOf(a); var sb = SegsOf(b);
         var n = Math.Max(sa.Length, sb.Length);
         for (var i = 0; i < n; i++)
         {
             if (i >= sa.Length) return -1; if (i >= sb.Length) return 1;
-            string x = sa[i], y = sb[i];
-            bool nx = Regex.IsMatch(x, @"^\d+$"), ny = Regex.IsMatch(y, @"^\d+$");
-            if (nx && ny) { var d = long.Parse(x).CompareTo(long.Parse(y)); if (d != 0) return d; }
-            else if (nx != ny) return nx ? -1 : 1;
-            else { var c = string.Compare(x, y, StringComparison.Ordinal); if (c != 0) return c; }
+            var x = sa[i]; var y = sb[i];
+            if (x.Num && y.Num) { var d = CmpDigits(x.Text, y.Text); if (d != 0) return d; }
+            else if (x.Num != y.Num) return x.Num ? -1 : 1;
+            else { var c = string.Compare(x.Text, y.Text, StringComparison.Ordinal); if (c != 0) return c; }
         }
         return 0;
+    }
+    private readonly record struct VtSeg(string Text, bool Num);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, VtSeg[]> SegCache = new(StringComparer.Ordinal);
+    private static readonly Regex SegSplit = new(@"[.\-\/\s]+", RegexOptions.Compiled);
+    /// <summary>Các đoạn của vị trí (chữ hoa, tách theo . - / khoảng trắng — như Regex.Split cũ, kể cả đoạn rỗng đầu chuỗi).</summary>
+    private static VtSeg[] SegsOf(string? vt)
+    {
+        var key = vt ?? "";
+        if (SegCache.TryGetValue(key, out var hit)) return hit;
+        var s = key.Trim().ToUpperInvariant();
+        var segs = s.Length == 0 ? new[] { new VtSeg("", false) } : SegSplit.Split(s).Select(p => new VtSeg(p, p.Length > 0 && p.All(char.IsAsciiDigit))).ToArray();
+        if (SegCache.Count > 200_000) SegCache.Clear();
+        SegCache[key] = segs;
+        return segs;
+    }
+    /// <summary>So 2 dãy chữ số theo giá trị (bỏ số 0 đầu) — như long.Parse cũ nhưng không tràn số.</summary>
+    private static int CmpDigits(string x, string y)
+    {
+        var a = x.TrimStart('0'); var b = y.TrimStart('0');
+        return a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b) is var c ? Math.Sign(c) : 0;
     }
 
     // ------------------------------------------------------------------ khóa dòng (vt-keys.js)

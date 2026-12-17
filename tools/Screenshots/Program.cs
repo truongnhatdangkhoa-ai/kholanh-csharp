@@ -5284,6 +5284,54 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
     using (var wb = new ClosedXML.Excel.XLWorkbook(xp)) Check(wb.Worksheets.Count == 2 && wb.Worksheet(1).LastRowUsed()!.RowNumber() == 3 + svc.R.SaiViTri.Count, "Excel 2 sheet, đủ dòng sai vị trí");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ktvt438): " : "HỎNG (ktvt438): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.442: SHOTS_ONLY=tl442 — Nhập kiểm kê: Trọng lượng mã chưa có tồn = kg/gói × số gói/thùng; trang cũ còn 1.8 (kg 1 gói) tự sửa khi mở; số sửa tay giữ khi đổi mã.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tl442")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true;
+    void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    var maE = "VRHLBTNXXXR006LXXIME1"; var maF = "VRHLBTNXXXR006LXXIMF1"; var maD = "VRHLBTNXXXR006LXXIMD1";
+    var th = System.Text.Json.Nodes.JsonNode.Parse(s.Lan.Read("tong-hop", "MaDaTao")) as System.Text.Json.Nodes.JsonArray ?? new System.Text.Json.Nodes.JsonArray();
+    foreach (var c in new[] { maE, maF, maD }) th.Add(new System.Text.Json.Nodes.JsonObject { ["STT"] = th.Count + 1, ["Mã"] = c, ["Ghi chú"] = "BTP 6LXX" });
+    s.Lan.Write("tong-hop", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["MaDaTao"] = th });
+    foreach (var old in s.Entry.Pages()) s.Entry.Delete(old.Id, forever: true);
+    var kkTpl = KhoLanh.Core.Entry.EntryService.BuiltIn.First(t => t.Id == "kiem-ke");
+    var page = s.Entry.Create($"Kiểm kê TG1 BJ {DateTime.Today:dd/MM/yyyy}", kkTpl);
+    var cols = page.Columns.Select(c => c.Header).ToList();
+    string[] Row(string vt, string ma, string sz, string tl, string sl, string lo)
+    {
+        var r = new string[cols.Count];
+        for (var c = 0; c < cols.Count; c++) r[c] = cols[c] switch { "Vị trí" => vt, "Mã hàng" => ma, "Size" => sz, "Trọng lượng" => tl, "Số lượng" => sl, "Tổng Net(kg)" => sl.Length > 0 && tl.Length > 0 ? (double.Parse(sl) * double.Parse(tl, System.Globalization.CultureInfo.InvariantCulture)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "", "Lô" => lo, "Ngày nhập" => DateTime.Today.ToString("dd/MM/yyyy"), _ => "" };
+        return r;
+    }
+    s.Entry.Save(page, page.Columns, new List<IReadOnlyList<string>>
+    {
+        Row("TG1.BJ.14.6.4", maE, "6LXX", "1.8", "10", "L3 19.07.2026"),      // bản cũ tự điền sai (kg 1 gói)
+        Row("TG1.BJ.14.6.4", maF, "6LXX", "1.8", "4", "L4 19.07.2026"),
+        Row("TG1.BJ.14.6.4", maD, "6LXX", "1.8", "", "L4 19.07.2026"),
+        Row("TG1.BJ.14.6.4", maE, "6LXX", "11", "2", "L18 20.07.2026"),      // người dùng sửa tay → giữ
+    });
+    main.Width = 1366; main.Height = 768;
+    main.Navigate("m6"); W(60);
+    var ev = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.EntryView>().First();
+    for (var i = 0; i < 100 && typeof(EntryView).GetField("_sugs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null) is null; i++) { Thread.Sleep(50); Pump(); }
+    ev.OpenAt(page.Id, 0); W(60);
+    var g = (KhoLanh.App.Controls.SheetGrid)typeof(KhoLanh.App.Views.EntryView).GetField("_grid", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(ev)!; var m = g.Model;
+    int I(string h) => Enumerable.Range(0, m.ColCount).First(c => m.Columns[c].Header == h);
+    int cTl = I("Trọng lượng"), cSl = I("Số lượng"), cNet = I("Tổng Net(kg)"), cMa = I("Mã hàng");
+    for (var r = 0; r < 4; r++) Console.WriteLine($"    {m.Get(r, cMa)} TL {m.Get(r, cTl)} SL {m.Get(r, cSl)} Net {m.Get(r, cNet)}");
+    Check(m.Get(0, cTl) == "10.8" && m.Get(0, cNet) == "108", "IME1 1.8 → 10.8 (6 gói/thùng), Net 108");
+    Check(m.Get(1, cTl) == "12.6" && m.Get(1, cNet) == "50.4", "IMF1 1.8 → 12.6 (7 gói/thùng), Net 50.4");
+    Check(m.Get(2, cTl) == "9", "IMD1 1.8 → 9 (5 gói/thùng)");
+    Check(m.Get(3, cTl) == "11" && m.Get(3, cNet) == "22", "số sửa tay 11 giữ nguyên");
+    m.Set(3, cMa, maF); W(5);
+    Check(m.Get(3, cTl) == "11", "đổi mã → giữ Trọng lượng sửa tay");
+    m.Set(4, cMa, maF); m.Set(4, cSl, "3"); W(5);
+    Check(m.Get(4, cTl) == "12.6" && m.Get(4, cNet) == "37.8", "gõ mã mới chưa có tồn → 12.6, Net 37.8");
+    W(10);
+    Snap(main, "v442-trong-luong-theo-thung");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (tl442): " : "HỎNG (tl442): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu") { s.Lan.Dispose(); Console.WriteLine("Xong (chỉ khung menu): " + outDir); return; }
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dm") { DmScene(); s.Lan.Dispose(); Console.WriteLine("Xong (chỉ Danh mục mã hàng): " + outDir); return; }
 
