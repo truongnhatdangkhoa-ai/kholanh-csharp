@@ -18,6 +18,8 @@ namespace KhoLanh.App.Views;
 /// (hoặc Số lệnh / Khu), thu gọn được, tích từng dòng hoặc cả nhóm; lọc Kho / Khu («Tất cả khu») / Ngày nhập / tìm / «Chỉ dòng gợi ý».
 /// Nạp file nhập của phần mềm chính (Kho 07 / Kho 08 — chỉ lấy Số lệnh + Ngày + Loại, cộng dồn), app tìm hàng của các số lệnh đó trong Tồn theo vị trí
 /// (Lô Batch bắt đầu bằng số lệnh, bỏ khu Z). Tích sẵn = gợi ý (khu đếm xong trước ngày nhập, không sau ngày chốt tồn) → «Thêm N dòng vào trang» thành dòng kiểm kê thường, Ghi chú «nhập sau KK · 5RO-…» (chống thêm trùng).
+/// 1.444 (người dùng 17/12/2026): ô «Số lệnh» — gõ / dán số lệnh, lấy hàng của số lệnh đó thẳng từ Tồn theo vị trí, không cần file nhập
+/// (chưa có ngày / loại nhập → không tích sẵn, nhóm theo số lệnh). File nhập vẫn giữ để có ngày nhập cho tới khi người dùng chốt cách lấy ngày.
 /// Lõi: <see cref="NhapSauKk"/>.
 /// </summary>
 public partial class EntryView
@@ -27,7 +29,7 @@ public partial class EntryView
     private void InitNhapSau()
     {
         _nsBtn = new Button { Content = "Thêm hàng nhập sau kiểm kê (F6)", IsVisible = false, Name = "NhapSauButton" };
-        ToolTip.SetTip(_nsBtn, "Trong lúc kiểm kê vẫn có hàng nhập: nạp file nhập của phần mềm chính, xem danh sách theo loại nhập, tích dòng hàng nhập lên lại khu đã đếm xong để thêm vào trang.");
+        ToolTip.SetTip(_nsBtn, "Trong lúc kiểm kê vẫn có hàng nhập: gõ số lệnh (lấy hàng từ Tồn theo vị trí) hoặc nạp file nhập của phần mềm chính, tích dòng hàng nhập lên lại khu đã đếm xong để thêm vào trang.");
         if (SoDoButton.Parent is Panel host) host.Children.Insert(host.Children.IndexOf(SoDoButton) + 1, _nsBtn);
         KhoLanh.App.Controls.ToolRow.Pin(_nsBtn);
         _nsBtn.Click += async (_, _) => await OpenNhapSau();
@@ -65,6 +67,8 @@ public partial class EntryView
         private readonly EntryView _v; private readonly SoDoService _sd; private readonly List<(string Vt, string Ngay, string Ma, string Ghi, double Con, string Page)> _kk;
         private NhapSauKk.Kho _store; private readonly string _chot;
         private List<NhapSauKk.Dong> _rows = new();
+        /// <summary>1.444: dòng sau khi lọc theo số lệnh đang tìm (không tìm = tất cả <see cref="_rows"/>).</summary>
+        private List<NhapSauKk.Dong> _show = new();
         private NhapSauKk.DemNgay _dem = new();
         private readonly Dictionary<string, bool> _tick = new(StringComparer.Ordinal);
         private readonly HashSet<string> _closed = new(StringComparer.Ordinal);
@@ -85,10 +89,19 @@ public partial class EntryView
         private string _khoSel = "", _khuSel = "", _ngay = "", _by = "loai"; private bool _loading;
         private List<string> _khuList = new();
         private Window? _w;
+        // 1.444: tìm theo số lệnh (gõ / dán) — giữ trong phiên app để mở lại cửa sổ còn nguyên
+        private static string _soLast = "";
+        private List<string> _tim = new();
+        private readonly TextBox _so = new() { Watermark = "Gõ hoặc dán số lệnh: 5RO-010208 hoặc 10208, nhiều số cách nhau bằng dấu phẩy", Width = 420, Name = "nsSo" };
         private static readonly string[] LoaiOrd = { "Nhập sản xuất", "Nhập gởi kho", "Nhập kiểm hàng", "Nhập khác", "Nhập mua ngoài" };
 
         public NhapSauPicker(EntryView v, SoDoService sd, List<(string, string, string, string, double, string)> kk, NhapSauKk.Kho store, string chot)
-        { _v = v; _sd = sd; _kk = kk; _store = store; _chot = chot; Rebuild(); }
+        {
+            _v = v; _sd = sd; _kk = kk; _store = store; _chot = chot;
+            _tim = NhapSauKk.TimOf(_soLast); _so.Text = _soLast;
+            if (store.Phieus.Count == 0) _by = "so";   // 1.444: không có file nhập thì không có loại nhập → nhóm theo số lệnh
+            Rebuild();
+        }
 
         /// <summary>Ghép lại dòng (sau khi nạp file / thêm dòng): ngày đếm xong từng khu + dòng đã thêm tính cả trang đang sửa (chưa lưu).</summary>
         private void Rebuild()
@@ -105,29 +118,33 @@ public partial class EntryView
             static bool Dem(string ghi) => !(ghi ?? "").Contains(NhapSauKk.GhiTag, StringComparison.OrdinalIgnoreCase);
             _dem = NhapSauKk.DemNgay.Of(_kk.Where(x => Dem(x.Ghi)).Select(x => (x.Vt, x.Ngay)).Concat(cur.Where(x => Dem(x.Ghi)).Select(x => (x.Vt, x.Nd))));
             var added = NhapSauKk.AddedOf(_kk.Select(x => (x.Vt, x.Ma, x.Ghi)).Concat(cur.Select(x => (x.Vt, x.Ma, x.Ghi))));
-            _rows = NhapSauKk.Ghep(_sd.B.Pos, _store.Phieus, _dem, _chot, added);
+            _rows = NhapSauKk.Ghep(_sd.B.Pos, _store.Phieus, _dem, _chot, added, _tim);
             // 1.394: cảnh báo trùng với hàng đã đếm (trang đang sửa: dùng số trên màn hình thay cho bản đã lưu)
             var pid = _v._page?.Id ?? "";
             NhapSauKk.DanhTrung(_rows, _kk.Where(x => x.Page != pid).Select(x => (x.Vt, x.Ma, x.Ghi, x.Con)).Concat(cur.Select(x => (x.Vt, x.Ma, x.Ghi, x.Con))));
             foreach (var d in _rows) if (!_tick.ContainsKey(d.Key)) _tick[d.Key] = d.Tick;
+            _show = _tim.Count == 0 ? _rows : _rows.Where(d => NhapSauKk.Khop(d.So, _tim)).ToList();
         }
 
-        private List<string> Khos => _rows.Select(d => d.Kho).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
-        private List<string> Khus(string kho) => _rows.Where(d => d.Kho == kho).Select(d => d.Khu).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+        private List<string> Khos => _show.Select(d => d.Kho).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+        private List<string> Khus(string kho) => _show.Where(d => d.Kho == kho).Select(d => d.Khu).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
         /// <summary>Dòng theo Kho + Khu (rỗng = tất cả khu).</summary>
-        private IEnumerable<NhapSauKk.Dong> Base => _rows.Where(d => d.Kho == _khoSel && (_khuSel.Length == 0 || d.Khu == _khuSel));
+        private IEnumerable<NhapSauKk.Dong> Base => _show.Where(d => d.Kho == _khoSel && (_khuSel.Length == 0 || d.Khu == _khuSel));
         /// <summary>Dòng đang hiện: Kho/Khu + Ngày nhập + ô tìm + «Chỉ dòng gợi ý».</summary>
         private List<NhapSauKk.Dong> Vis
         {
             get
             {
                 var q = (_q.Text ?? "").Trim();
-                return Base.Where(d => (_ngay.Length == 0 || d.Ngay == _ngay) && (_onlyG.IsChecked != true || d.Tick) && (_onlyT.IsChecked != true || (d.Trung.Length > 0 && !d.Added))
+                return Base.Where(d => NgayOk(d, _ngay) && (_onlyG.IsChecked != true || d.Tick) && (_onlyT.IsChecked != true || (d.Trung.Length > 0 && !d.Added))
                         && (q.Length == 0 || (d.Code + " " + d.Ma + " " + d.So).Contains(q, StringComparison.OrdinalIgnoreCase)))
                     .OrderBy(d => d.Kho, StringComparer.Ordinal).ThenBy(d => d.Khu, StringComparer.Ordinal).ThenBy(d => d.D).ThenBy(d => d.T).ThenBy(d => d.K)
                     .ThenBy(d => d.Ma, StringComparer.Ordinal).ThenBy(d => d.Ngay, StringComparer.Ordinal).ToList();
             }
         }
+        /// <summary>1.444: nút lọc «Chưa có ngày» (dòng tìm theo số lệnh / phiếu không có ngày) — "" = tất cả.</summary>
+        private const string ChuaNgay = "-";
+        private static bool NgayOk(NhapSauKk.Dong d, string ng) => ng.Length == 0 || (ng == ChuaNgay ? d.Ngay.Length == 0 : d.Ngay == ng);
         private string GroupOf(NhapSauKk.Dong d) => _by switch { "so" => d.So, "khu" => "Khu " + d.Khu, _ => d.Loai.Length > 0 ? d.Loai : "(không rõ loại)" };
         private bool Ticked(NhapSauKk.Dong d) => !d.Added && _tick.GetValueOrDefault(d.Key);
 
@@ -135,6 +152,12 @@ public partial class EntryView
         {
             var load = new Button { Content = "Nạp file nhập…" }; ToolTip.SetTip(load, "File Excel nhập của phần mềm chính (Báo cáo Kho 07 · Nhập xuất chi tiết hoặc Kho 08 · Nhập xuất trong ngày). Nạp nhiều file / nhiều ngày thì cộng dồn.");
             var clear = new Button { Content = "Xóa file đã nạp", Classes = { "ghost" } };
+            // 1.444: ô số lệnh — Enter / «Tìm» lấy hàng của các số lệnh đó trong Tồn theo vị trí
+            var find = new Button { Content = "Tìm số lệnh", Name = "nsSoFind" }; var unfind = new Button { Content = "Bỏ tìm", Classes = { "ghost" }, Name = "nsSoClear" };
+            ToolTip.SetTip(_so, "Lấy mọi dòng trong Tồn theo vị trí có Lô bắt đầu bằng số lệnh này (bỏ khu Z). Gõ đủ 5RO-010208 hoặc chỉ phần số 10208; nhiều số cách nhau bằng dấu phẩy, dấu cách hoặc xuống dòng.");
+            find.Click += (_, _) => FindSo();
+            unfind.Click += (_, _) => { _so.Text = ""; FindSo(); };
+            _so.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; FindSo(); } };
             load.Click += async (_, _) => await LoadFile();
             clear.Click += async (_, _) => await ClearFiles();
             _kho.SelectionChanged += (_, e) => { if (_loading || !ReferenceEquals(e.Source, _kho) || _kho.SelectedItem is not string k) return; Avalonia.Threading.Dispatcher.UIThread.Post(() => { _khoSel = Khos.FirstOrDefault(x => KhoLabel(x) == k) ?? _khoSel; _khuSel = ""; Render(); }); };
@@ -160,16 +183,18 @@ public partial class EntryView
             var hl = new WrapPanel { ItemSpacing = 8, LineSpacing = 4 };
             hl.Children.Add(new Border { Classes = { "pill", "accent" }, Padding = new Thickness(10, 3), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = $"Thêm vào trang «{_v._page?.Name ?? "đang nhập"}»", FontWeight = FontWeight.SemiBold, FontSize = 12.5 } });
             hl.Children.Add(_info); head.Children.Add(hl);
+            var soRow = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Margin = new Thickness(0, 0, 0, 6) };
+            soRow.Children.Add(Lbl("Số lệnh")); soRow.Children.Add(_so); soRow.Children.Add(find); soRow.Children.Add(unfind);
             var sel = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Margin = new Thickness(0, 0, 0, 6) };
             sel.Children.Add(Lbl("Kho")); sel.Children.Add(_kho); sel.Children.Add(Lbl("Khu")); sel.Children.Add(_khu); sel.Children.Add(_khuSt); sel.Children.Add(_q); sel.Children.Add(_onlyG); sel.Children.Add(_onlyT);
             var dateRow = new WrapPanel { ItemSpacing = 6, Margin = new Thickness(0, 0, 0, 4) }; dateRow.Children.Add(Lbl("Ngày nhập")); dateRow.Children.Add(_dates);
             var grpRow = new WrapPanel { ItemSpacing = 6, Margin = new Thickness(0, 0, 0, 8) };
             grpRow.Children.Add(openAll); grpRow.Children.Add(closeAll); grpRow.Children.Add(Lbl("Nhóm theo")); grpRow.Children.Add(_byRow); grpRow.Children.Add(copyAll);
-            var top = new StackPanel(); top.Children.Add(sel); top.Children.Add(dateRow); top.Children.Add(grpRow);
+            var top = new StackPanel(); top.Children.Add(soRow); top.Children.Add(sel); top.Children.Add(dateRow); top.Children.Add(grpRow);
             _msgBox.Child = _msg;
             var sum = new DockPanel { Margin = new Thickness(0, 8, 0, 0) }; DockPanel.SetDock(_add, Dock.Right); sum.Children.Add(_add); sum.Children.Add(_tot);
             var close = new Button { Content = "Đóng", IsCancel = true };
-            var hint = new TextBlock { Text = "Esc: đóng · tích sẵn = gợi ý (ngày nhập sau Ngày nhập lớn nhất đã đếm ở vị trí đó trên trang kiểm kê, không sau ngày chốt tồn; cùng ngày thì «xem lại»; vị trí chưa có dòng thì xét theo dãy, rồi khu) · dòng đã thêm không thêm lần nữa · khu Z không hiện", Foreground = NMuted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            var hint = new TextBlock { Text = "Esc: đóng · tích sẵn = gợi ý (ngày nhập sau Ngày nhập lớn nhất đã đếm ở vị trí đó trên trang kiểm kê, không sau ngày chốt tồn; cùng ngày thì «xem lại»; vị trí chưa có dòng thì xét theo dãy, rồi khu) · dòng tìm theo số lệnh chưa có ngày nhập: tích tay · dòng đã thêm không thêm lần nữa · khu Z không hiện", Foreground = NMuted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
             var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0) }; DockPanel.SetDock(close, Dock.Right); foot.Children.Add(close); foot.Children.Add(hint);
             var bottom = new StackPanel(); bottom.Children.Add(sum); bottom.Children.Add(_msgBox); bottom.Children.Add(foot);
             var body = new DockPanel(); DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom);
@@ -201,16 +226,17 @@ public partial class EntryView
         private void Render()
         {
             var ph = _store.Phieus.Count;
-            _info.Text = ph == 0 ? "Chưa nạp file nhập — bấm «Nạp file nhập…»."
-                : $"File nhập: {ph} số lệnh ({NhapSauKk.Dm(_store.TuNgay)} – {NhapSauKk.Dm(_store.DenNgay)}) · {string.Join(", ", _store.Files.TakeLast(2))}"
-                  + $" · Tồn theo vị trí: {(_sd.DataDate.Length > 0 ? _sd.DataDate : "—")} · Ngày chốt tồn: {(_chot.Length > 0 ? NhapSauKk.Dm(_chot) : "chưa có")}";
+            _info.Text = (ph == 0 ? "Chưa nạp file nhập"
+                : $"File nhập: {ph} số lệnh ({NhapSauKk.Dm(_store.TuNgay)} – {NhapSauKk.Dm(_store.DenNgay)}) · {string.Join(", ", _store.Files.TakeLast(2))}")
+                + (_tim.Count > 0 ? $" · Đang tìm {_tim.Count} số lệnh" : "")
+                + $" · Tồn theo vị trí: {(_sd.DataDate.Length > 0 ? _sd.DataDate : "—")} · Ngày chốt tồn: {(_chot.Length > 0 ? NhapSauKk.Dm(_chot) : "chưa có")}";
             _loading = true;
             var khos = Khos;
             if (!khos.Contains(_khoSel)) _khoSel = khos.FirstOrDefault() ?? "";
             _kho.ItemsSource = khos.Select(KhoLabel).ToList(); _kho.SelectedIndex = khos.IndexOf(_khoSel);
             var khus = Khus(_khoSel);
             if (_khuSel.Length > 0 && !khus.Contains(_khuSel)) _khuSel = "";
-            int Open(string k) => _rows.Count(d => d.Kho == _khoSel && (k.Length == 0 || d.Khu == k) && !d.Added);
+            int Open(string k) => _show.Count(d => d.Kho == _khoSel && (k.Length == 0 || d.Khu == k) && !d.Added);
             _khuList = new[] { "" }.Concat(khus).ToList();
             _khu.ItemsSource = _khuList.Select(k => (k.Length == 0 ? "Tất cả khu" : "Khu " + k) + $" ({Open(k)})").ToList(); _khu.SelectedIndex = _khuList.IndexOf(_khuSel);
             _loading = false;
@@ -221,21 +247,22 @@ public partial class EntryView
             _khuSt.Foreground = kn.Length > 0 ? NDoneText : NWarn;
             // ngày nhập (theo Kho / Khu đang xem)
             var bs = Base.ToList();
-            var ngs = bs.Select(d => d.Ngay).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+            var ngs = bs.Select(d => d.Ngay.Length > 0 ? d.Ngay : ChuaNgay).Distinct().OrderBy(x => x == ChuaNgay ? 1 : 0).ThenBy(x => x, StringComparer.Ordinal).ToList();
             if (_ngay.Length > 0 && !ngs.Contains(_ngay)) _ngay = "";
             _dates.Children.Clear();
             foreach (var ng in new[] { "" }.Concat(ngs))
             {
-                var n = bs.Count(d => (ng.Length == 0 || d.Ngay == ng) && !d.Added); var g = ng;
-                _dates.Children.Add(Seg((ng.Length == 0 ? "Tất cả" : NhapSauKk.Dm(ng)) + $" ({n})", ng == _ngay, () => { _ngay = g; Render(); }));
+                var n = bs.Count(d => NgayOk(d, ng) && !d.Added); var g = ng;
+                _dates.Children.Add(Seg((ng.Length == 0 ? "Tất cả" : ng == ChuaNgay ? "Chưa có ngày" : NhapSauKk.Dm(ng)) + $" ({n})", ng == _ngay, () => { _ngay = g; Render(); }));
             }
             _byRow.Children.Clear();
             foreach (var (k, t) in new[] { ("loai", "Loại nhập"), ("so", "Số lệnh"), ("khu", "Khu") })
                 _byRow.Children.Add(Seg(t, k == _by, () => { _by = k; _closed.Clear(); Render(); }));
             RenderGroups();
-            if (ph == 0) Say("Nạp file nhập của phần mềm chính (Kho 07 hoặc Kho 08). App chỉ lấy Số lệnh + Ngày chứng từ + Loại; hàng và vị trí lấy từ Tồn theo vị trí.", "info");
-            else if (_rows.Count == 0) Say("Không thấy hàng của các số lệnh đã nạp trong Tồn theo vị trí (ngoài khu Z). Nạp file Tồn theo vị trí mới nhất ở module Tồn vị trí rồi mở lại.", "warn");
-            else if (_msgBox.Tag is null) Say("", "");
+            if (_msgBox.Tag is not null) { }
+            else if (ph == 0 && _tim.Count == 0) Say("Gõ số lệnh rồi bấm Enter: app lấy hàng của số lệnh đó trong Tồn theo vị trí. Có thể nạp thêm file nhập của phần mềm chính (Kho 07 / Kho 08) để có ngày nhập và loại nhập.", "info");
+            else if (_show.Count == 0) Say("Không thấy hàng của các số lệnh " + (_tim.Count > 0 ? "đang tìm" : "đã nạp") + " trong Tồn theo vị trí (ngoài khu Z). Nạp file Tồn theo vị trí mới nhất ở module Tồn vị trí rồi mở lại.", "warn");
+            else Say("", "");
             _msgBox.Tag = null;
         }
 
@@ -252,8 +279,8 @@ public partial class EntryView
                 ? names.OrderBy(n => Array.IndexOf(LoaiOrd, n) is var i && i >= 0 ? i : 99).ThenBy(n => n, StringComparer.Ordinal).ToList()
                 : names.OrderBy(n => n, StringComparer.Ordinal).ToList();
             foreach (var nm in names) _groups.Children.Add(Group(nm, vis.Where(d => GroupOf(d) == nm).ToList()));
-            if (names.Count == 0 && _rows.Count > 0)
-                _groups.Children.Add(new TextBlock { Text = "Không có dòng nhập nào khớp bộ lọc" + (_ngay.Length > 0 ? $" ngày {NhapSauKk.Dm(_ngay)}" : "") + (_khuSel.Length > 0 ? $" ở khu {_khuSel}" : "") + ".", Foreground = NMuted, Margin = new Thickness(6, 10) });
+            if (names.Count == 0 && _show.Count > 0)
+                _groups.Children.Add(new TextBlock { Text = "Không có dòng nhập nào khớp bộ lọc" + (_ngay == ChuaNgay ? " chưa có ngày nhập" : _ngay.Length > 0 ? $" ngày {NhapSauKk.Dm(_ngay)}" : "") + (_khuSel.Length > 0 ? $" ở khu {_khuSel}" : "") + ".", Foreground = NMuted, Margin = new Thickness(6, 10) });
             Count();
             void Count()
             {
@@ -455,6 +482,30 @@ public partial class EntryView
             Say($"Đã nạp {name}: {doc.Dong} dòng, {doc.Phieus.Count} số lệnh" + (ngays.Count > 0 ? $" ({NhapSauKk.Dm(ngays[0])} – {NhapSauKk.Dm(ngays[^1])})" : "")
                 + $" · {moi} số lệnh mới" + (cn > 0 ? $", {cn} cập nhật" : "") + (doc.Notes.Count > 0 ? " · " + string.Join(" ", doc.Notes) : ""), doc.Notes.Count > 0 ? "warn" : "ok");
             _msgBox.Tag = "keep"; Render();
+        }
+
+        /// <summary>1.444: tìm hàng theo số lệnh đã gõ (ô trống = bỏ tìm). Báo số lệnh không có trong Tồn theo vị trí / chỉ có ở khu Z.</summary>
+        private void FindSo()
+        {
+            var text = (_so.Text ?? "").Trim(); _soLast = text; _tim = NhapSauKk.TimOf(text);
+            if (_store.Phieus.Count == 0) _by = "so";
+            Rebuild();
+            if (_tim.Count > 0)
+            {
+                var found = _show;
+                if (found.Any(d => d.Tim)) { _loading = true; _onlyG.IsChecked = false; _loading = false; }   // dòng tìm theo số lệnh không tích sẵn → đừng ẩn
+                var (khong, chiZ) = NhapSauKk.TimThieu(_sd.B.Pos, _tim);
+                // nhảy tới Kho của dòng tìm được (nếu đang xem kho khác)
+                if (found.Count > 0 && !found.Any(d => d.Kho == _khoSel)) { _khoSel = found[0].Kho; _khuSel = ""; }
+                _ngay = ""; _closed.Clear();
+                var msg = found.Count == 0 ? "Không thấy hàng của số lệnh đã gõ trong Tồn theo vị trí (ngoài khu Z)."
+                    : $"Tìm thấy {found.Count} dòng của {found.Select(d => d.So).Distinct().Count()} số lệnh ({N(found.Sum(d => d.Sl))} kiện/gói)."
+                      + (found.Any(d => d.Tim) ? " Chưa có ngày nhập nên không tích sẵn: tích tay dòng cần thêm." : "");
+                if (khong.Count > 0) msg += $" Không có trong Tồn theo vị trí: {string.Join(", ", khong.Take(8))}.";
+                if (chiZ.Count > 0) msg += $" Chỉ có ở khu Z (chưa vào vị trí): {string.Join(", ", chiZ.Take(8))}.";
+                Say(msg, found.Count == 0 || khong.Count > 0 || chiZ.Count > 0 ? "warn" : "ok"); _msgBox.Tag = "keep";
+            }
+            Render();
         }
 
         private async Task ClearFiles()

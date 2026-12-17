@@ -188,6 +188,8 @@ public static class NhapSauKk
         public int D, T, K; public double Sl, Tl; public bool Added;
         /// <summary>1.394: cảnh báo trùng hàng đã đếm (cùng mã, cùng tầng) — "" nếu không.</summary>
         public string Trung = ""; public double TrungSl;
+        /// <summary>1.444: dòng có được do gõ số lệnh (không có trong file nhập đã nạp) — chưa có ngày nhập / loại nhập.</summary>
+        public bool Tim;
         public string Key => KeyOf(So, Code, Ma);
         public bool Tick => State == GoiY && !Added && Trung.Length == 0;
         public string Why => State switch
@@ -197,7 +199,7 @@ public static class NhapSauKk
             Cung => $"{DemCap} đã đếm hàng nhập {Dm(KhuNgay)}, cùng ngày: xem lại",
             ChuaKk => "khu chưa kiểm kê",
             SauChot => "sau ngày chốt tồn",
-            ThieuNgay => "phiếu không có ngày",
+            ThieuNgay => Tim ? "tìm theo số lệnh · chưa có ngày nhập" : "phiếu không có ngày",
             _ => "",
         };
     }
@@ -219,8 +221,10 @@ public static class NhapSauKk
         var dn = new DemNgay(); foreach (var kv in khuNgay) dn.Khu[kv.Key] = kv.Value;
         return Ghep(pos, phieus, dn, chot, added);
     }
-    /// <summary>1.393: như trên, ngày đếm theo vị trí → dãy → khu (<see cref="DemNgay"/>).</summary>
-    public static List<Dong> Ghep(IEnumerable<Pos> pos, IReadOnlyDictionary<string, Phieu> phieus, DemNgay dem, string chot, IReadOnlySet<string> added)
+    /// <summary>1.393: như trên, ngày đếm theo vị trí → dãy → khu (<see cref="DemNgay"/>).
+    /// 1.444: <paramref name="tim"/> = số lệnh người dùng gõ (<see cref="TimOf"/>) — lấy cả hàng của số lệnh khớp dù không có trong file nhập
+    /// (dòng đó <see cref="Dong.Tim"/>, không có ngày / loại nhập → không tích sẵn). Số lệnh vừa có trong file vừa gõ → dùng ngày / loại của file.</summary>
+    public static List<Dong> Ghep(IEnumerable<Pos> pos, IReadOnlyDictionary<string, Phieu> phieus, DemNgay dem, string chot, IReadOnlySet<string> added, IReadOnlyList<string>? tim = null)
     {
         var o = new Dictionary<string, Dong>(StringComparer.Ordinal);
         foreach (var p in pos)
@@ -228,7 +232,13 @@ public static class NhapSauKk
             if (p.Z) continue;
             foreach (var it in p.It)
             {
-                var so = SoOf(it.Lo); if (so.Length == 0 || !phieus.TryGetValue(so, out var ph)) continue;
+                var so = SoOf(it.Lo); if (so.Length == 0) continue;
+                var timOnly = false;
+                if (!phieus.TryGetValue(so, out var ph))
+                {
+                    if (tim is null || tim.Count == 0 || !Khop(so, tim)) continue;
+                    ph = new Phieu(so, "", ""); timOnly = true;
+                }
                 var key = KeyOf(so, p.Code, it.Ma);
                 if (!o.TryGetValue(key, out var d))
                 {
@@ -236,7 +246,7 @@ public static class NhapSauKk
                     o[key] = d = new Dong
                     {
                         Code = p.Code, Kho = p.Kho, Khu = p.Khu, D = p.D, T = p.T, K = p.K, Ma = it.Ma, Ten = it.Ten, Tl = it.Tl, Dv = it.Dv, So = so, Ngay = ph.Ngay, Loai = ph.Loai,
-                        KhuNgay = kn, DemCap = cap.Length > 0 ? cap : "khu", State = StateOf(ph.Ngay, kn, chot), Added = added.Contains(key),
+                        KhuNgay = kn, DemCap = cap.Length > 0 ? cap : "khu", State = StateOf(ph.Ngay, kn, chot), Added = added.Contains(key), Tim = timOnly,
                     };
                 }
                 d.Sl += it.Sl; if (d.Tl == 0) d.Tl = it.Tl;
@@ -244,6 +254,49 @@ public static class NhapSauKk
         }
         return o.Values.OrderBy(d => d.Kho, StringComparer.Ordinal).ThenBy(d => d.Khu, StringComparer.Ordinal).ThenBy(d => d.D).ThenBy(d => d.T).ThenBy(d => d.K)
             .ThenBy(d => d.Ngay, StringComparer.Ordinal).ThenBy(d => d.So, StringComparer.Ordinal).ThenBy(d => d.Ma, StringComparer.Ordinal).ToList();
+    }
+
+    // ------------------------------------------------------------------ 1.444: tìm theo số lệnh (người dùng 17/12/2026: «tìm theo số lệnh từ tồn vị trí để nhập vào»)
+
+    /// <summary>Tách ô số lệnh người dùng gõ / dán (cách nhau bằng dấu cách, phẩy, chấm phẩy, xuống dòng, Tab) → các số lệnh, chữ hoa, không trùng.
+    /// Gõ đủ «5RO-010208» hoặc chỉ phần số «010208» / «10208» (≥ 3 chữ số) đều được; chữ khác (VD «NSX/1» dán kèm lô) bỏ qua.</summary>
+    public static List<string> TimOf(string? text)
+    {
+        var o = new List<string>();
+        foreach (var raw in Regex.Split(text ?? "", @"[\s,;]+"))
+        {
+            var t = raw.Trim().ToUpperInvariant(); if (t.Length == 0) continue;
+            var so = SoOf(t); var v = so.Length > 0 ? so : t.All(char.IsDigit) && t.Length >= 3 ? t : "";
+            if (v.Length == 0) continue;
+            if (!o.Contains(v)) o.Add(v);
+        }
+        return o;
+    }
+
+    /// <summary>Số lệnh <paramref name="so"/> (VD «5RO-010208») khớp 1 trong các từ tìm: trùng nguyên, hoặc từ chỉ là phần số và bằng phần số sau dấu «-» (bỏ số 0 đầu).</summary>
+    public static bool Khop(string so, IEnumerable<string> tim)
+    {
+        var i = so.LastIndexOf('-'); var num = (i >= 0 ? so[(i + 1)..] : so).TrimStart('0');
+        foreach (var t in tim)
+        {
+            if (string.Equals(t, so, StringComparison.OrdinalIgnoreCase)) return true;
+            if (t.All(char.IsDigit) && t.TrimStart('0') is { Length: > 0 } tn && tn == num) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Từ tìm (<see cref="TimOf"/>) không thấy trong Tồn theo vị trí: (không có ở đâu, chỉ có ở khu Z).</summary>
+    public static (List<string> KhongCo, List<string> ChiKhuZ) TimThieu(IEnumerable<Pos> pos, IReadOnlyList<string> tim)
+    {
+        var ngoai = new HashSet<string>(StringComparer.Ordinal); var z = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var p in pos) foreach (var it in p.It) { var so = SoOf(it.Lo); if (so.Length > 0) (p.Z ? z : ngoai).Add(so); }
+        var khong = new List<string>(); var chiZ = new List<string>();
+        foreach (var t in tim)
+        {
+            if (ngoai.Any(so => Khop(so, new[] { t }))) continue;
+            (z.Any(so => Khop(so, new[] { t })) ? chiZ : khong).Add(t);
+        }
+        return (khong, chiZ);
     }
 
     /// <summary>Khóa các dòng đã thêm, đọc từ Ghi chú «nhập sau KK · 5RO-…» trên các trang kiểm kê (vt, mã, ghi chú).</summary>
