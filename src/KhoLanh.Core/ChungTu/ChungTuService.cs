@@ -68,15 +68,38 @@ public sealed class ChungTuService
         public double SumSL => Items.Sum(r => r.SoLuong);
         public double SumTL => Items.Sum(r => r.TrongLuong);
         public double SumNet => Items.Sum(r => r.Net);
-        /// <summary>1.282: ước số tờ A4 khi in (khớp trang in HTML: mỗi dòng = dòng mã + các dòng tên hàng ~62 ký tự / dòng; chữ ký không đứng một mình nên sang tờ 2 là kèm ≥ 3 dòng cuối).</summary>
+        /// <summary>1.447: các mức tự thu gọn khi in (cộng dồn, khớp mảng LV trong trang in): lề trên/dưới mm, lề trái/phải mm, thu chỗ ký, thu đệm ô, tỷ lệ.</summary>
+        public static readonly (double Pt, double Pl, bool Sign, bool Cell, double K)[] Gon =
+        {
+            (6, 12, false, false, 1), (6, 7, false, false, 1), (6, 7, true, false, 1), (6, 7, true, true, 1),
+            (6, 7, true, true, .97), (6, 7, true, true, .94), (6, 7, true, true, .91), (6, 7, true, true, .88),
+        };
+
+        /// <summary>1.282: ước số tờ A4 khi in theo mẫu chuẩn (chưa thu gọn) — khớp trang in HTML: mỗi dòng = dòng mã + các dòng tên hàng ~62 ký tự / dòng; chữ ký không đứng một mình nên sang tờ 2 là kèm ≥ 3 dòng cuối.</summary>
+        public int EstPagesBase() => Est(12, 12, false, false, 1);
+
+        /// <summary>Số tờ A4 thực in: phiếu nhiều tờ được tự thu gọn (1.447) nếu nhờ đó bớt được 1 tờ.</summary>
         public int EstPages()
         {
-            const double P = (297 - 24 - 6) * 96 / 25.4, Head = 172, Thead = 21, Tfoot = 21, Sign = 114;   // đo bằng Chromium: phần trên + tiêu đề bảng 171,5 px · dòng 33 px (2 dòng chữ) / 45 px (3 dòng) · Tổng 21 · chữ ký 90 + lề 24
+            var b = EstPagesBase();
+            if (b <= 1) return b;
+            foreach (var l in Gon) { var n = Est(l.Pt, l.Pl, l.Sign, l.Cell, l.K, 12); if (n < b) return n; }   // ước thận trọng hơn 12 px: trang in đo thật, app chỉ báo trước
+            return b;
+        }
+
+        /// <summary>Phiếu sẽ được tự thu gọn khi in.</summary>
+        public bool Compacted => EstPages() < EstPagesBase();
+
+        private int Est(double pt, double pl, bool sign, bool cell, double k, double safe = 0)
+        {
+            // đo bằng Chromium: phần trên + tiêu đề bảng 171,5 px · dòng 33 px (2 dòng chữ) / 45 px (3 dòng) · Tổng 21 · chữ ký 90 + lề 24
+            double P = (297 - 2 * pt - 6) * 96 / 25.4 - safe, pad = cell ? 5 : 9, Head = (sign ? 168 : 172) * k, Thead = (cell ? 17 : 21) * k, Tfoot = Thead, Sign = (sign ? 82 : 114) * k;
+            var cpl = 62 * ((210 - 2 * pl) / 186) / k;
             double y = Head; var pages = 1;
             foreach (var r in Items)
             {
-                var lines = 1 + Math.Max(1, (int)Math.Ceiling((r.TenHang ?? "").Length / 62.0));
-                var h = 9 + 12 * lines;
+                var lines = 1 + Math.Max(1, (int)Math.Ceiling((r.TenHang ?? "").Length / cpl));
+                var h = (pad + 12 * lines + (k < 1 ? 1 : 0)) * k;   // co chữ: dòng làm tròn lên ~1 px
                 if (y + h > P) { pages++; y = Thead + h; } else y += h;
             }
             if (y + Tfoot + Sign > P) pages++;
@@ -720,7 +743,7 @@ public sealed class ChungTuService
             body{margin:0;background:#e9edf2;font-family:'Times New Roman',Times,serif;color:#000}
             .bar{position:sticky;top:0;background:#0b2a45;color:#fff;padding:8px 14px;font:13px Arial,sans-serif;display:flex;gap:10px;align-items:center;z-index:2}
             .bar button{font:13px Arial,sans-serif;padding:5px 14px;border-radius:5px;border:0;background:#1f8fd1;color:#fff;cursor:pointer}
-            .dn-page{width:186mm;margin:10mm auto;background:#fff;padding:10mm 12mm;box-shadow:0 1px 6px rgba(0,0,0,.25);box-sizing:content-box}
+            .dn-page{--pt:12mm;--pl:12mm;width:calc(210mm - 2*var(--pl));margin:10mm auto;background:#fff;padding:var(--pt) var(--pl);box-shadow:0 1px 6px rgba(0,0,0,.25);box-sizing:content-box}
             .dn-head{display:flex;align-items:stretch;border:1.5px solid #000;margin-bottom:6px;min-height:78px}
             .dn-logo{width:74px;height:74px;object-fit:contain;flex-shrink:0;align-self:center;margin:2px 8px}
             .dn-title{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center}.dn-title-en{font-weight:700;font-size:23px;line-height:1.25}.dn-title-vn{font-weight:700;font-size:21px;line-height:1.25}
@@ -738,10 +761,14 @@ public sealed class ChungTuService
             .dn-sign{display:flex;justify-content:space-between;margin-top:24px;font-size:11px;text-align:center;page-break-inside:avoid}
             .dn-sign-col{flex:1;display:flex;flex-direction:column;align-items:center;padding:0 4px}
             .dn-sign-role{font-weight:700;margin-bottom:65px}.dn-sign-name{font-size:10.5px;min-height:13px}
-            @media print{body{background:#fff}.bar{display:none}.dn-page{margin:0;padding:12mm;box-shadow:none;width:auto;-webkit-box-decoration-break:clone;box-decoration-break:clone}.dn-page+.dn-page{page-break-before:always}}
+            /* 1.447: tự thu gọn phiếu chỉ tràn ít sang tờ sau (giữ nguyên mẫu, chỉ giảm khoảng trống / cỡ) */
+            .dn-page.g-sign .dn-sign{margin-top:12px}.dn-page.g-sign .dn-sign-role{margin-bottom:45px}.dn-page.g-sign table{margin-top:6px}
+            .dn-page.g-cell th,.dn-page.g-cell td{padding-top:2px;padding-bottom:2px}
+            @media print{body{background:#fff}.bar{display:none}.dn-page{margin:0;padding:var(--pt) var(--pl);box-shadow:none;width:auto;-webkit-box-decoration-break:clone;box-decoration-break:clone}.dn-page+.dn-page{page-break-before:always}}
             """)
           .Append("</style></head><body><div class=\"bar\"><b>").Append(H(k.DocName)).Append("</b><span>")
           .Append(groups.Count).Append(" phiếu × ").Append(copies).Append(" bản</span><button onclick=\"window.print()\">In / Lưu PDF</button>")
+          .Append("<span id=\"gon\" style=\"display:none;background:#cfeedd;color:#14532d;padding:2px 8px;border-radius:4px\"></span>")
           .Append("<span id=\"fit\" style=\"display:none;background:#f6c343;color:#222;padding:2px 8px;border-radius:4px\"></span><span style=\"opacity:.75\">Chọn máy in “Microsoft Print to PDF” hoặc “Lưu dưới dạng PDF” để ra file PDF.</span></div>");
         foreach (var g in groups)
             for (var c = 0; c < copies; c++)
@@ -769,23 +796,48 @@ public sealed class ChungTuService
             <script>
             (function(){
               var KEEP=3;   // phiếu sang trang 2: luôn kèm ít nhất 3 dòng số liệu + dòng Tổng kiện cùng khối chữ ký (không để chữ ký đứng một mình)
+              var MM=96/25.4;
+              // 1.447: các mức thu gọn (cộng dồn) — thử lần lượt, dừng ở mức đầu tiên làm phiếu BỚT được 1 tờ. Không đổi mẫu, chỉ lề / khoảng trống / cỡ (co ≥ 88%).
+              var LV=[{pt:6},{pt:6,pl:7},{pt:6,pl:7,sign:1},{pt:6,pl:7,sign:1,cell:1},
+                      {pt:6,pl:7,sign:1,cell:1,k:.97},{pt:6,pl:7,sign:1,cell:1,k:.94},{pt:6,pl:7,sign:1,cell:1,k:.91},{pt:6,pl:7,sign:1,cell:1,k:.88}];
+              function apply(pg,l){
+                l=l||{};
+                pg.style.setProperty('--pt',(l.pt||12)+'mm'); pg.style.setProperty('--pl',(l.pl||12)+'mm');
+                pg.classList.toggle('g-sign',!!l.sign); pg.classList.toggle('g-cell',!!l.cell);
+                pg.querySelector('.dn-in').style.zoom=l.k?String(l.k):'';
+              }
+              function H(e){return e.getBoundingClientRect().height;}
+              function measure(pg,l){   // số tờ của phiếu (đo bằng khung thật, đã tính zoom) + đặt chỗ ngắt giữ chữ ký
+                var P=(297-2*((l&&l.pt)||12)-6)*MM;
+                var inn=pg.querySelector('.dn-in'), tb=pg.querySelector('table'), sg=pg.querySelector('.dn-sign');
+                var rows=[].slice.call(pg.querySelectorAll('tbody tr')); rows.forEach(function(r){r.style.breakBefore='';});
+                var hd=tb.querySelector('thead'), ft=tb.querySelector('tfoot');
+                var top=inn.getBoundingClientRect().top, hh=H(hd), y=hd.getBoundingClientRect().bottom-top, pages=1;
+                var hs=sg.getBoundingClientRect().bottom-ft.getBoundingClientRect().bottom, hf=H(ft);
+                rows.forEach(function(r){var h=H(r); if(y+h>P){pages++; y=hh+h;} else y+=h;});
+                if(y+hf+hs>P){   // tổng + chữ ký không vừa trang cuối → đẩy KEEP dòng cuối sang trang sau cùng chúng
+                  if(rows.length>KEEP){rows[rows.length-KEEP].style.breakBefore='page';}
+                  pages++;
+                }
+                return pages;
+              }
               function fit(){
-                var P=(297-24-6)*96/25.4, info=[];
+                var info=[], gon=0, saved=0;
                 document.querySelectorAll('.dn-page').forEach(function(pg){
-                  var inn=pg.querySelector('.dn-in'), tb=pg.querySelector('table'), sg=pg.querySelector('.dn-sign');
-                  var rows=[].slice.call(pg.querySelectorAll('tbody tr')); rows.forEach(function(r){r.style.breakBefore='';});
-                  var hd=tb.querySelector('thead'), ft=tb.querySelector('tfoot');
-                  var top=inn.getBoundingClientRect().top, hh=hd.offsetHeight, y=hd.getBoundingClientRect().bottom-top, pages=1;
-                  var cs=getComputedStyle(sg), hs=sg.offsetHeight+parseFloat(cs.marginTop||0), hf=ft.offsetHeight;
-                  rows.forEach(function(r){var h=r.offsetHeight; if(y+h>P){pages++; y=hh+h;} else y+=h;});
-                  if(y+hf+hs>P){   // tổng + chữ ký không vừa trang cuối → đẩy KEEP dòng cuối sang trang sau cùng chúng
-                    if(rows.length>KEEP){rows[rows.length-KEEP].style.breakBefore='page';}
-                    pages++;
+                  apply(pg,null);
+                  var base=measure(pg,null), pages=base;
+                  if(base>1){
+                    var hit=null;
+                    for(var i=0;i<LV.length;i++){apply(pg,LV[i]); var n=measure(pg,LV[i]); if(n<base){hit=LV[i]; pages=n; break;}}
+                    if(hit){gon++; saved+=base-pages; pg.setAttribute('data-gon','1');}
+                    else{pg.removeAttribute('data-gon'); apply(pg,null); measure(pg,null);}
                   }
                   if(pages>1) info.push(pg.getAttribute('data-so')+' ('+pages+' trang)');
                 });
                 var u=info.filter(function(x,i){return info.indexOf(x)===i}).join(', ');
                 var e=document.getElementById('fit'); if(e){e.textContent=u?('Phiếu in nhiều trang: '+u+' — chữ ký luôn nằm cùng các dòng số liệu cuối.'):''; e.style.display=u?'inline':'none';}
+                var g=document.getElementById('gon'); if(g){g.textContent=gon?('Đã tự thu gọn '+gon+' bản phiếu để bớt '+saved+' tờ (lề / khoảng trống / cỡ chữ ≥ 88%, mẫu giữ nguyên).'):''; g.style.display=gon?'inline':'none';}
+                document.body.setAttribute('data-fit','1');
               }
               window.addEventListener('load',fit); window.addEventListener('beforeprint',fit);
             })();

@@ -263,9 +263,42 @@ public class ChungTuTests : IDisposable
         for (var i = 0; i < 14; i++) h.Items.Add(new ChungTuService.Row { MaHang = "C" + i, TenHang = new string('x', 70) });
         Assert.Equal(1, h.EstPages());   // đo Chromium: 14 dòng tên dài (3 dòng chữ) còn vừa 1 tờ, 16 dòng thì 2 tờ
         for (var i = 0; i < 2; i++) h.Items.Add(new ChungTuService.Row { MaHang = "D" + i, TenHang = new string('x', 70) });
-        Assert.Equal(2, h.EstPages());
+        Assert.Equal(2, h.EstPagesBase());
+        Assert.Equal(1, h.EstPages());   // 1.447: tự thu gọn còn 1 tờ
         var k = new ChungTuService.Group();
         for (var i = 0; i < 20; i++) k.Items.Add(new ChungTuService.Row { MaHang = "E" + i, TenHang = new string('x', 30) });
         Assert.Equal(1, k.EstPages());   // 20 dòng tên ngắn (2 dòng chữ) vừa 1 tờ
+    }
+
+    private static ChungTuService.Group Phieu(string so, int n, int tenLen)
+    {
+        var g = new ChungTuService.Group { SoPhieu = so, DateLine = "Ngày chứng từ : 01/12/2026" };
+        for (var i = 0; i < n; i++) g.Items.Add(new ChungTuService.Row { MaHang = "VRHLBTNECR003140" + i.ToString("00000"), TenHang = string.Concat(Enumerable.Repeat("Tôm sú, IQF, Túi, Không hóa chất, EU, Culinar, 10%, 31/40 (9 kg x 1 gói) ", 3))[..tenLen], SoLuong = 10, TrongLuong = 10, Net = 100 });
+        return g;
+    }
+
+    private static int PdfPages(string pdf) =>
+        System.Text.RegularExpressions.Regex.Matches(System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(pdf)), @"/Type\s*/Page[^s]").Count;
+
+    [Fact]
+    public void Tu_thu_gon_phieu_chi_tran_it_447()
+    {
+        if (HtmlPdf.FindBrowser() is null) return;   // máy chạy test không có Edge / Chrome → bỏ qua
+        Ct.Load();
+        // 23 dòng: bình thường 2 tờ (tờ 2 chỉ có Tổng kiện + ký tên kèm 3 dòng cuối) → thu gọn còn 1 tờ
+        // 8 dòng: vừa sẵn, giữ nguyên · 100 dòng: thật sự dài, không ép về 1 tờ
+        var list = new List<ChungTuService.Group> { Phieu("A", 23, 60), Phieu("B", 8, 30), Phieu("C", 100, 60) };
+        Assert.Equal(2, list[0].EstPagesBase());
+        if (Environment.GetEnvironmentVariable("KL_DUMP_IN") is { Length: > 0 } dd) File.WriteAllText(Path.Combine(dd, "gon.html"), Ct.PrintHtml("tbb", list, 1));
+        foreach (var (g, want) in new[] { (list[0], 1), (list[1], 1), (list[2], list[2].EstPages()) })
+        {
+            var pdf = Path.Combine(_dir, "ra", g.SoPhieu + ".pdf");
+            Ct.WritePdf("tbb", new[] { g }, 1, pdf, Path.Combine(_dir, "in"));
+            Assert.Equal(want, PdfPages(pdf));
+        }
+        Assert.Equal(1, list[0].EstPages());
+        Assert.True(list[0].Compacted);
+        Assert.False(list[1].Compacted);
+        Assert.True(list[2].EstPages() >= 3);
     }
 }

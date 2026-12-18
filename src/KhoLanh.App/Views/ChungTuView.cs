@@ -295,16 +295,24 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
         _groups = Svc.Effective(_mod);
         _gm.Load(new[]
         {
-            new GridColumn("so", "Số phiếu", 95), new GridColumn("ngay", "Ngày chứng từ", 150), new GridColumn("tr", "Số trang in", 88), new GridColumn("ma", "Mã hàng", 75, "number"),
+            new GridColumn("so", "Số phiếu", 95), new GridColumn("ngay", "Ngày chứng từ", 150), new GridColumn("tr", "Số trang in", 125), new GridColumn("ma", "Mã hàng", 75, "number"),
             new GridColumn("sl", "Tổng SL", 80, "number"), new GridColumn("net", "Tổng Net (kg)", 105, "number"), new GridColumn("loai", "Loại", 90),
         }, _groups.Select(g => new[]
         {
-            g.SoPhieu, g.IsMerged ? string.Join(" → ", g.Labels) : g.Label, g.EstPages() > 1 ? $"⚠ {g.EstPages()} trang" : "1 trang", g.Items.Count.ToString(), Fmt(g.SumSL), FmtNet(g.SumNet),
+            g.SoPhieu, g.IsMerged ? string.Join(" → ", g.Labels) : g.Label, TrangIn(g), g.Items.Count.ToString(), Fmt(g.SumSL), FmtNet(g.SumNet),
             g.Tach ? "✂ Tách riêng" : g.IsMerged ? "Đã gộp" : "",
         }));
         _gg.Refresh();
         if (_groups.Count > 0) _gg.Select(0, 0);
         ShowItems();
+    }
+
+    /// <summary>1.447: số tờ in — phiếu chỉ tràn ít sang tờ sau được tự thu gọn (lề / khoảng trống / cỡ ≥ 88%, giữ nguyên mẫu).</summary>
+    private static string TrangIn(ChungTuService.Group g)
+    {
+        var n = g.EstPages();
+        var gon = n < g.EstPagesBase() ? " (thu gọn)" : "";
+        return (n > 1 ? $"⚠ {n} trang" : "1 trang") + gon;
     }
 
     /// <summary>Phiếu cần in / gộp / xuất: các ngày đã TÍCH; chưa tích ngày nào thì dùng các dòng đang chọn (bôi đen).</summary>
