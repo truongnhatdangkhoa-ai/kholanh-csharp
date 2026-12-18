@@ -4,8 +4,8 @@ using Xunit;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.457: Chọn từ tồn (phiếu xuất nội địa) — mỗi hợp đồng / LSX 1 dòng, hàng thành phẩm lấy Size / Quy cách theo cột của file, có Mặt hàng + Date.</summary>
-public class ChonTuTon457Tests
+/// <summary>1.458: Chọn từ tồn (phiếu xuất nội địa) — mỗi hợp đồng / LSX 1 dòng, hàng thành phẩm lấy Size / Quy cách theo cột của file, có Mặt hàng + Date.</summary>
+public class ChonTuTon458Tests
 {
     private static CargoCfg Cfg() => CargoCore.NormCfg(CargoCore.DefaultCfg());
     private static KiemKeCore.Stock St(string ma, double ton, string hd, string nhom = "", string size = "", string pack = "", string ten = "", string nsx = "") =>

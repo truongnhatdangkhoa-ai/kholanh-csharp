@@ -187,7 +187,7 @@ public static class KiemKeCore
 
     // ================================================================== Tồn kho An An
 
-    /// <summary>1.457: Size / Pack / Nsx = cột Size · Quy cách · NSX của file (trống khi file không có) — Chọn từ tồn của phiếu nội địa dùng cho hàng thành phẩm.</summary>
+    /// <summary>1.458: Size / Pack / Nsx = cột Size · Quy cách · NSX của file (trống khi file không có) — Chọn từ tồn của phiếu nội địa dùng cho hàng thành phẩm.</summary>
     public sealed class Stock { public string Ma = "", Key = "", Ten = "", Dt = "", Hd = "", Nhom = "", Size = "", Pack = "", Nsx = ""; public double Ton; public double? Tl; }
     /// <summary>Dòng Load Data của Tồn kho An An → bản ghi (Mã hàng, Tên, Đặc tính, Hợp đồng, Tồn cuối, Trọng lượng).</summary>
     public static List<Stock> MakeStock(IReadOnlyList<string> headers, IEnumerable<string[]> rows, IReadOnlyList<string>? groups = null)
