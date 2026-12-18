@@ -403,8 +403,15 @@ var vtDemo = new List<(string Vt, string Ma, string Ten, string Lo, int Sl, doub
         if (idx % 97 == 5) sl -= 3; else if (idx % 131 == 11) sl += 2;
         if (!typoDone && ma == typoMa) { ma = typoTo; typoDone = true; }
         if (ma == stock[10].Ma && idx % 2 == 0) tl += 0.5;
-        // mẫu Kiểm kê 1.62: Vị trí, Mã hàng, Size, Trọng lượng, Số lượng, Net(kg), Ghi chú, Ngày nhập
-        return new[] { x.Vt, ma, "", tl.ToString(ic), sl.ToString(), "", "lô " + x.Lo, DateTime.Today.ToString("dd/MM/yyyy") };
+        // 1.455: đặt theo TÊN cột của mẫu Kiểm kê hiện tại (từ 1.115 có Lô · Đặc tính trước Ghi chú — ghi theo thứ tự 1.62 thì Ghi chú / Ngày nhập lệch sang Lô / Đặc tính)
+        return KkLine(x.Vt, ma, "", tl.ToString(ic), sl.ToString(), "lô " + x.Lo, DateTime.Today.ToString("dd/MM/yyyy"));
+    }
+    string[] KkLine(string vt, string ma, string size, string tl, string sl, string gc, string nn)
+    {
+        var r = new string[kkTpl.Columns.Count]; Array.Fill(r, "");
+        void Put(string h, string v) { var i = kkTpl.Columns.FindIndex(c => c.Header == h); if (i >= 0) r[i] = v; }
+        Put("Vị trí", vt); Put("Mã hàng", ma); Put("Size", size); Put("Trọng lượng", tl); Put("Số lượng", sl); Put("Ghi chú", gc); Put("Ngày nhập", nn);
+        return r;
     }
     var all = vtDemo.Select((x, i) => (x, i)).ToList();
     bool Part1(string vt) => vt.StartsWith("TG1.A.") || vt.StartsWith("TG1.B.");
@@ -412,7 +419,7 @@ var vtDemo = new List<(string Vt, string Ma, string Ten, string Lo, int Sl, doub
     var kp1 = s.Entry.Create($"Kiểm kê TG1 khu A-B {DateTime.Today.AddDays(-1):dd/MM/yyyy}", kkTpl);
     s.Entry.Save(kp1, kp1.Columns, all.Where(t => Part1(t.x.Vt)).Select(t => (IReadOnlyList<string>)Line(t.x, t.i)).ToList());
     var rest = all.Where(t => !Part1(t.x.Vt) && !Skip(t.x.Vt)).Select(t => (IReadOnlyList<string>)Line(t.x, t.i)).ToList();
-    rest.Add(new[] { "TG1.C.05.6.4", "TPC-VRHLBTNXEC0006070IMA1", "60/70", "10", "18", "", "hàng lạ, chưa có mã", DateTime.Today.ToString("dd/MM/yyyy") });
+    rest.Add(KkLine("TG1.C.05.6.4", "TPC-VRHLBTNXEC0006070IMA1", "60/70", "10", "18", "hàng lạ, chưa có mã", DateTime.Today.ToString("dd/MM/yyyy")));
     var kp2 = s.Entry.Create($"Kiểm kê TG1 C-D, TG2 {DateTime.Today:dd/MM/yyyy}", kkTpl);
     s.Entry.Save(kp2, kp2.Columns, rest);
 
@@ -5922,8 +5929,16 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
                     tc.SelectedIndex = KiemKeView.TTon; for (var i = 0; i < 40; i++) { Thread.Sleep(50); Pump(); }
                     var tg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Where(x => x.IsEffectivelyVisible).OrderByDescending(x => x.Model.RowCount).First();
                     Console.WriteLine($"[TON342] bảng tồn: {tg.Model.RowCount} dòng, {tg.Model.ColCount} cột; sổ: {s.Entry.SoList().Count} dòng");
-                    if (tg.Model.RowCount == 0 || tg.Model.ColCount != 9) { Console.WriteLine("[TON342] LỖI: bảng tồn trống hoặc sai số cột"); Environment.ExitCode = 1; }
+                    if (tg.Model.RowCount == 0 || tg.Model.ColCount != 14) { Console.WriteLine("[TON342] LỖI: bảng tồn trống hoặc sai số cột"); Environment.ExitCode = 1; }
+                    {   // 1.455: thêm Lô · Đặc tính · Ngày nhập · Loại nhập · Ghi chú ở cuối
+                        var hs = Enumerable.Range(0, tg.Model.ColCount).Select(c => tg.Model.Columns[c].Header).ToList();
+                        Console.WriteLine("[TON455] cột: " + string.Join(" · ", hs));
+                        for (var r = 0; r < Math.Min(3, tg.Model.RowCount); r++) Console.WriteLine("[TON455] dòng: " + string.Join(" | ", Enumerable.Range(9, 5).Select(c => tg.Model.Get(r, c))));
+                        if (!hs.Skip(9).SequenceEqual(new[] { "Lô", "Đặc tính", "Ngày nhập", "Loại nhập", "Ghi chú" })) { Console.WriteLine("[TON455] LỖI: thiếu cột Lô / Đặc tính / Ngày nhập / Loại nhập / Ghi chú"); Environment.ExitCode = 1; }
+                        if (!Enumerable.Range(0, tg.Model.RowCount).Any(r => (tg.Model.Get(r, 11) ?? "").Length > 0)) { Console.WriteLine("[TON455] LỖI: cột Ngày nhập trống hết"); Environment.ExitCode = 1; }
+                    }
                     Snap(main, "26q-kiem-ke-ton");
+                    tg.Select(0, 13); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); } Snap(main, "26q2-kiem-ke-ton-them-cot"); tg.Select(0, 0); Pump();   // 1.455
                     var sob = main.PageHost.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Sổ xuất"));
                     if (sob is null) { Console.WriteLine("[TON342] LỖI: không có nút Sổ xuất"); Environment.ExitCode = 1; }
                     else { sob.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 20; i++) { Thread.Sleep(30); Pump(); } Snap(main, "26r-kiem-ke-so-xuat"); }

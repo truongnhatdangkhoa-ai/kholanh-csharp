@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using KhoLanh.App.Controls;
 using KhoLanh.Core.Entry;
 using KhoLanh.Core.Grid;
+using KhoLanh.Core.KiemKe;
 using KhoLanh.Core.Models;
 using KhoLanh.Core.Modules;
 using KhoLanh.Core.Services;
@@ -15,6 +16,8 @@ namespace KhoLanh.App.Views;
 /// <summary>
 /// 1.342 — tab «Tồn kiểm kê» (người dùng duyệt mẫu 05/12/2026): tồn theo NGÀY tính từ sổ lịch sử xuất (<see cref="EntryService.SoSheet"/>), không sửa số liệu nhập.
 /// Tab «Xuất kiểm kê» giữ nguyên. Dùng chung số liệu đã gộp của tab Xuất (<c>_xtAgg</c>, <c>_xtSo</c>). Cột gọn: Vị trí · Mã hàng · Size · Trọng lượng · Số lượng · SL xuất · Còn lại · Net còn lại.
+/// 1.455 (người dùng 18/12): thêm ở cuối Lô · Đặc tính · Ngày nhập · Loại nhập · Ghi chú — Lô / Ghi chú lấy ở trang; Đặc tính, Ngày nhập, Loại nhập
+/// như cột đối chiếu 1.452 (<see cref="DoiChieuXuat.Maker"/>: trang trống → Tồn vị trí / số RO). Excel theo đúng các cột này.
 /// Tab con «Sổ xuất» xem từng lần xuất; «Đối chiếu sổ» ghi phần lệch / số xuất cũ vào sổ; «Xuất Excel» = đúng bảng đang hiện (1 sheet phẳng + Tóm tắt).
 /// </summary>
 public sealed partial class KiemKeView
@@ -141,10 +144,15 @@ public sealed partial class KiemKeView
             return hien == "xuat" ? xq > 0 : hien == "con" ? cl > 0 : true;
         }).ToList();
         string G(string[] r, int c) => c >= 0 && c < r.Length ? r[c] ?? "" : "";
+        var dcOf = DoiChieuXuat.Maker(cols.Select(c => c.Header), _xtRo);   // 1.455: Lô · Đặc tính · Ngày nhập · Loại nhập (trang trống → Tồn vị trí / số RO)
+        int cGc = ColBy(cols, h => h == "ghi chu");
         var tcols = new List<GridColumn> { new("v", "Vị trí", 130) { ReadOnly = true }, new("m", "Mã hàng", 240) { ReadOnly = true }, new("z", "Size", 70) { ReadOnly = true, Center = true }, new("t", "Trọng lượng", 100, "number") { ReadOnly = true },
-            new("s", "Số lượng", 100, "number") { ReadOnly = true }, new("x", "SL xuất", 100, "number") { ReadOnly = true }, new("d", "Ngày xuất", 100) { ReadOnly = true, Center = true }, new("c", "Còn lại", 100, "number") { ReadOnly = true }, new("n", "Net còn lại (kg)", 130, "number") { ReadOnly = true } };
+            new("s", "Số lượng", 100, "number") { ReadOnly = true }, new("x", "SL xuất", 100, "number") { ReadOnly = true }, new("d", "Ngày xuất", 100) { ReadOnly = true, Center = true }, new("c", "Còn lại", 100, "number") { ReadOnly = true }, new("n", "Net còn lại (kg)", 130, "number") { ReadOnly = true },
+            new("lo", "Lô", 120) { ReadOnly = true }, new("dt", "Đặc tính", 110) { ReadOnly = true }, new("nn", "Ngày nhập", 95) { ReadOnly = true, Center = true }, new("ln", "Loại nhập", 120) { ReadOnly = true },
+            new("g", "Ghi chú", 220) { ReadOnly = true } };
         var shown = _tnIdx;
-        _tnCols = tcols; _tnShown = shown.Select(i => { var r = res.Rows[i]; return new[] { G(r, vtc), G(r, cMa), G(r, cSz), G(r, cTl), G(r, cSl), G(r, cX), G(r, cNg), G(r, cCl), G(r, cNet) }; }).ToList();
+        _tnCols = tcols; _tnShown = shown.Select(i => { var r = res.Rows[i]; var dc = dcOf(r);
+            return new[] { G(r, vtc), G(r, cMa), G(r, cSz), G(r, cTl), G(r, cSl), G(r, cX), G(r, cNg), G(r, cCl), G(r, cNet), dc.Lo, dc.Dt, dc.NgayNhap, dc.LoaiNhap, G(r, cGc).Trim() }; }).ToList();
         _tnm.Load(tcols, _tnShown);
         _tng.CellBackground = (r, c) => r >= 0 && r < shown.Count && cX >= 0 && Ui.TryParseNumber(G(res.Rows[shown[r]], cX), out var v) && v > 0 ? AppTheme.Brush("#E6F0FC") : null;
         _tng.Refresh();
