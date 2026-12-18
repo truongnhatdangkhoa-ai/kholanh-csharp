@@ -79,12 +79,12 @@ public class SoLenhChon446Tests
         var only = SoLenhChon.Lines(Ton, tim, ds, onlyTim: true, "TG2", "F");
         Assert.Equal(4, only.Count);                                           // E (đã thêm) + 2 lô F.04.1.1 + khu Z, bỏ hàng «CU»
         Assert.True(only.Single(l => l.P.Code == "TG2.E.08.4.1").Locked);
-        Assert.True(only.Single(l => l.P.Z).Locked);
+        Assert.False(only.Single(l => l.P.Z).Locked);                         // 1.452: khu Z tích được
         Assert.All(only.Where(l => l.P.Code == "TG2.F.04.1.1"), l => { Assert.False(l.Locked); Assert.NotNull(l.D); });
         var khuF = SoLenhChon.Lines(Ton, tim, ds, onlyTim: false, "TG2", "F");
         Assert.Equal(5, khuF.Count);                                           // mọi hàng khu F
         Assert.Null(khuF.Single(l => l.It.Ma == "CU").D);
-        Assert.Equal(6, SoLenhChon.Lines(Ton, tim, ds, false, "TG2", "").Count);   // tất cả khu (không gồm khu Z)
+        Assert.Equal(7, SoLenhChon.Lines(Ton, tim, ds, false, "TG2", "").Count);   // 1.452: tất cả khu GỒM khu Z
         Assert.Single(SoLenhChon.Lines(Ton, tim, ds, false, "TG2", "Z"));
     }
 
@@ -93,9 +93,11 @@ public class SoLenhChon446Tests
     {
         var ton = Ton.Append(P("TG1.F.01.1.1", new Item { Ma = "K1", Lo = "5RO-000001 NSX/1/C1/", Sl = 1 })).Append(P("TG1.A.01.1.1", new Item { Ma = "K1A", Lo = "5RO-000002 NSX/1/C1/", Sl = 1 })).ToArray();
         var ds = new List<NhapSauKk.Dong>(); var no = new List<string>();
-        Assert.Equal(6, SoLenhChon.Lines(ton, no, ds, false, "TG2", "").Count);
+        Assert.Equal(7, SoLenhChon.Lines(ton, no, ds, false, "TG2", "").Count);
         var all = SoLenhChon.Lines(ton, no, ds, false, "", "");
-        Assert.Equal(8, all.Count);                                            // mọi kho, không gồm khu Z
+        Assert.Equal(9, all.Count);                                            // mọi kho, gồm khu Z (1.452)
+        Assert.True(all[^1].P.Z);                                              // khu Z ở cuối
+        Assert.Empty(SoLenhChon.Lines(ton, no, ds, false, "TG1", "Z"));        // khu Z theo kho
         Assert.Equal("TG1.A.01.1.1", all[0].P.Code);                           // sắp Kho › Khu
         Assert.Equal(6, SoLenhChon.Lines(ton, no, ds, false, "", "F").Count);  // khu F của mọi kho
         Assert.Single(SoLenhChon.Lines(ton, no, ds, false, "", "Z"));
@@ -126,6 +128,9 @@ public class SoLenhChon446Tests
         var ds = SoLenhChon.Dongs(Ton, tim, None, NoKk);
         var z = SoLenhChon.Lines(Ton, tim, ds, true, "", "").Where(l => l.P.Z).ToList();
         Assert.Single(z);
-        Assert.Empty(SoLenhChon.Rows(z, SoDoChon.Cot.Of(new[] { "Vị trí" }), -1, true, (_, _) => ""));
+        Assert.Single(SoLenhChon.Rows(z, SoDoChon.Cot.Of(new[] { "Vị trí" }), -1, true, (_, _) => ""));   // 1.452: khu Z thêm được
+        var added = new HashSet<string> { NhapSauKk.KeyOf("5RO-010208", "TG2.E.08.4.1", "VRPDITNEUFF104150JRA1") };
+        var e = SoLenhChon.Lines(Ton, tim, SoLenhChon.Dongs(Ton, tim, added, NoKk), true, "", "").Where(l => l.P.Code == "TG2.E.08.4.1").ToList();
+        Assert.Empty(SoLenhChon.Rows(e, SoDoChon.Cot.Of(new[] { "Vị trí" }), -1, true, (_, _) => ""));    // dòng số lệnh đã thêm vẫn khóa
     }
 }

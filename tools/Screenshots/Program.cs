@@ -5062,6 +5062,11 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
         }
         q.Text = ""; Enter();
         var nAll = lg.Model.RowCount;
+        var nZ = s.SoDo.B.Pos.Where(p => p.Z).Sum(p => p.It.Count);
+        var zRows = Enumerable.Range(0, nAll).Where(r => lg.Model.Get(r, 0).Contains(".Z.")).ToList();
+        Console.WriteLine($"[SOLENH446] (thông tin) Tất cả kho + Tất cả khu: {nAll} dòng, khu Z {zRows.Count}/{nZ}");
+        Check(zRows.Count == nZ && (nZ == 0 || zRows.All(r => lg.RowLocked?.Invoke(r) != true)), "1.452: «Tất cả khu» có cả hàng khu Z, tích được");
+        if (nZ > 0) { lg.Select(zRows[0], 0); W(200); Snap(dlg, "452-tat-ca-khu-co-z"); }
         var colMa = lg.Model.Columns.FindIndex(c => c.Header == "Mã hàng");
         var ma1 = Enumerable.Range(0, nAll).Select(r => lg.Model.Get(r, colMa)).GroupBy(x => x).OrderByDescending(x => x.Count()).First().Key;
         lg.SetFilter(colMa, allowed: new HashSet<string> { ma1 }, setAllowed: true); W(400);
