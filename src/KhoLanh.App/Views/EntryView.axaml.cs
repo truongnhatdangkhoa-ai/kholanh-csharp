@@ -165,7 +165,7 @@ public partial class EntryView : UserControl, IPage
         SaveButton.IsVisible = ImportButton.IsVisible = FormatBar.IsVisible = ColorButton.IsVisible = TextColorButton.IsVisible = ColorQuick.IsVisible = TextQuick.IsVisible = edit;
         ExportButton.IsVisible = ExportPagesButton.IsVisible = Svc.CanExport;
         LuuTruButton.IsVisible = !GcMode && Svc.CanExport && App.Services.LuuTru.CanUse;   // 1.423: Gia công không cất vào ngăn «Nhập liệu»
-        MergeButton.IsEnabled = SplitButton.IsEnabled = edit;
+        MergeButton.IsEnabled = SplitButton.IsEnabled = OrderButton.IsEnabled = edit;
         _model.ReadOnly = !edit;
         _closed = true;   // 1.256: mở module KHÔNG tự mở trang cũ — hiện bảng trống như Excel (tránh nhập nhầm vào trang đã nhập)
         ReloadList(selectId: null);
@@ -254,7 +254,7 @@ public partial class EntryView : UserControl, IPage
         CountText.Text = $"{shown.Count} trang";
         SyncChecks();
         var trash = TrashToggle.IsChecked == true;
-        RestoreButton.IsVisible = trash; RenameButton.IsVisible = MergeButton.IsVisible = SplitButton.IsVisible = !trash;
+        RestoreButton.IsVisible = trash; RenameButton.IsVisible = MergeButton.IsVisible = SplitButton.IsVisible = OrderButton.IsVisible = !trash;
         var target = shown.FirstOrDefault(i => i.Page.Id == selectId) ?? (_page is null && !trash && !_closed ? shown.FirstOrDefault() : null);
         if (target is not null && !ReferenceEquals(target, CurItem)) SelectItem(target);
         SyncCombo();
@@ -320,6 +320,49 @@ public partial class EntryView : UserControl, IPage
         _pg.SelectionChanged += () => { if (!_pgSync) OnPageSelected(); };
         _pg.DoubleTapped += (_, _) => { if (_page is not null) Tabs.SelectedIndex = 0; };
         PageGridHost.Children.Add(_pg);
+        // 1.448: thứ tự trang tự xếp — kéo số dòng, Alt+↑ / Alt+↓, menu «Thứ tự»
+        _pg.RowMoveHandler = (from, to) => SaveOrder(TrangThuTu.MoveTo(_shown.Select(i => i.Page.Id).ToList(), from, to), _shown[from].Page.Id);
+        _pg.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.KeyModifiers != KeyModifiers.Alt || e.Key is not (Key.Up or Key.Down)) return;
+            e.Handled = true; MovePages(e.Key == Key.Up ? -1 : 1);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        var up = new MenuItem { Header = "Lên trên  (Alt+↑)", InputGesture = new KeyGesture(Key.Up, KeyModifiers.Alt) };
+        var down = new MenuItem { Header = "Xuống dưới  (Alt+↓)", InputGesture = new KeyGesture(Key.Down, KeyModifiers.Alt) };
+        var reset = new MenuItem { Header = "Xếp lại theo tên" };
+        up.Click += (_, _) => MovePages(-1);
+        down.Click += (_, _) => MovePages(1);
+        reset.Click += async (_, _) =>
+        {
+            if (!await Ui.Confirm(this, "Bỏ thứ tự đã xếp tay, xếp lại mọi trang theo tên (phần số theo giá trị: NSX 4/12 trước NSX 10/12)?\nÁp dụng cho mọi máy.", "Thứ tự trang", "Xếp theo tên")) return;
+            if (!await Ui.Run(this, () => Svc.ResetOrder())) return;
+            _pg.ClearSort(); ReloadList(CurItem?.Page.Id);
+        };
+        var menu = new MenuFlyout();
+        menu.Items.Add(up); menu.Items.Add(down); menu.Items.Add(new Separator()); menu.Items.Add(reset);
+        OrderButton.Flyout = menu;
+    }
+
+    /// <summary>1.448: đưa các trang đang chọn (bôi đen) lên / xuống 1 bậc trong danh sách đang thấy rồi lưu thứ tự chung.</summary>
+    private void MovePages(int delta)
+    {
+        if (TrashToggle.IsChecked == true || !Svc.CanEdit) return;
+        if (_pg.IsSorted) _pg.ClearSort();   // đang sắp theo cột → về thứ tự trang rồi mới xếp
+        var ids = _pg.SelectedRows.Where(r => r >= 0 && r < _shown.Count).Select(r => _shown[r].Page.Id).ToList();
+        if (ids.Count == 0 && CurItem is { } cur) ids.Add(cur.Page.Id);
+        var list = TrangThuTu.Move(_shown.Select(i => i.Page.Id).ToList(), ids, delta);
+        if (list is null) return;
+        if (!SaveOrder(list, ids[0])) return;
+        var rows = ids.Select(id => _shown.FindIndex(i => i.Page.Id == id)).Where(r => r >= 0).ToList();
+        if (rows.Count > 0) { _pgSync = true; try { _pg.Select(rows.Min(), 0); if (rows.Max() > rows.Min()) _pg.Select(rows.Max(), 0, true); } finally { _pgSync = false; } }
+    }
+
+    private bool SaveOrder(List<string> ids, string selectId)
+    {
+        try { Svc.SetOrder(ids); }
+        catch (Exception ex) { _ = Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex), "Thứ tự trang"); return false; }
+        ReloadList(selectId);
+        return true;
     }
 
     /// <summary>Đổ <see cref="_shown"/> vào lưới (giữ lọc / sắp xếp theo cột), tích lại theo mã trang, chọn đúng trang đang mở.</summary>
@@ -570,13 +613,14 @@ public partial class EntryView : UserControl, IPage
     }
 
     /// <summary>1.248: các trang đã tích theo thứ tự tạo (cũ → mới) — bản mới nhất trong máy (đã lưu trang đang sửa dở).</summary>
-    private async Task<List<EntryService.PageInfo>?> TickedPagesAsync(bool fallbackCurrent)
+    private async Task<List<EntryService.PageInfo>?> TickedPagesAsync(bool fallbackCurrent, bool listOrder = false)
     {
         var ids = Ticked().Select(i => i.Page.Id).ToList();
         if (ids.Count == 0 && fallbackCurrent && CurItem is { } it) ids.Add(it.Page.Id);
         if (ids.Count == 0) return new();
         if (_dirty && _page is not null && ids.Contains(_page.Id) && !await SaveAsync(quiet: true)) return null;
         var all = Svc.Pages(TrashToggle.IsChecked == true);
+        if (listOrder) return all.Where(p => ids.Contains(p.Id)).ToList();   // 1.448: Xuất Excel theo thứ tự trang đang xếp
         return all.Where(p => ids.Contains(p.Id)).OrderBy(p => p.CreatedAt, StringComparer.Ordinal).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
     }
 
@@ -619,7 +663,7 @@ public partial class EntryView : UserControl, IPage
 
     private async void OnExportPages(object? sender, RoutedEventArgs e)
     {
-        var pages = await TickedPagesAsync(true);
+        var pages = await TickedPagesAsync(true, listOrder: true);
         if (pages is null) return;
         if (pages.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng các trang cần xuất (hoặc chọn 1 trang).", "Xuất Excel"); return; }
         var file = pages.Count == 1 ? pages[0].Name : $"Nhap lieu {pages.Count} trang {DateTime.Now:dd-MM-yyyy}";
@@ -631,7 +675,7 @@ public partial class EntryView : UserControl, IPage
     /// <summary>1.248: chuyển file sang Lưu trữ cá nhân — xuất Excel ra file tạm (tên theo trang) rồi chép vào ngăn «Nhập liệu».</summary>
     private async void OnToLuuTru(object? sender, RoutedEventArgs e)
     {
-        var pages = await TickedPagesAsync(true);
+        var pages = await TickedPagesAsync(true, listOrder: true);
         if (pages is null) return;
         if (pages.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng các trang cần lưu (hoặc chọn 1 trang).", "Lưu trữ cá nhân"); return; }
         // 1.256: MỖI TRANG 1 FILE Excel riêng (trước: nhiều trang gộp vào 1 file nhiều sheet → Lưu trữ cá nhân chỉ thấy 1 file)

@@ -730,12 +730,14 @@ public sealed class SheetGrid : UserControl
     public bool CanEnlarge { get; set; } = true;
     /// <summary>1.275: giữ chuột ở SỐ DÒNG rồi kéo lên / xuống = đổi chỗ dòng (dùng ở bảng sửa cột của mẫu). Chỉ chạy khi chưa sắp xếp / lọc.</summary>
     public bool AllowRowMove { get; set; }
-    internal bool CanMoveRows => AllowRowMove && !Model.ReadOnly && !IsFiltered && (_map is null || _map.Select((m, i) => m == i).All(x => x));
+    /// <summary>1.448: bảng chỉ xem vẫn cho kéo số dòng — việc đổi chỗ giao cho hàm này (vd lưu thứ tự trang), không sửa GridModel.</summary>
+    public Func<int, int, bool>? RowMoveHandler { get; set; }
+    internal bool CanMoveRows => (RowMoveHandler is not null || AllowRowMove && !Model.ReadOnly) && !IsFiltered && (_map is null || _map.Select((m, i) => m == i).All(x => x));
     /// <summary>Đưa dòng đang hiện <paramref name="vFrom"/> tới vị trí <paramref name="vTo"/> rồi chọn lại dòng đó.</summary>
     public bool MoveRowTo(int vFrom, int vTo)
     {
         if (!CanMoveRows || vFrom < 0 || vTo < 0 || vFrom >= Model.RowCount || vTo >= Model.RowCount) return false;
-        var ok = Model.MoveRow(vFrom, vTo);
+        var ok = RowMoveHandler is { } h ? vFrom != vTo && h(vFrom, vTo) : Model.MoveRow(vFrom, vTo);
         SelectV(vTo, Col);
         return ok;
     }
