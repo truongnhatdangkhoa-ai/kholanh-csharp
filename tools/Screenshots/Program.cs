@@ -4927,9 +4927,9 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "thutu448")
     s.Lan.Dispose(); Console.WriteLine("Xong (thutu448): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 
-// 1.446: «Chọn vị trí trên sơ đồ (F4)» › ô Số lệnh (tìm hàng nhập sau kiểm kê từ Tồn theo vị trí) + kiểu chọn «2. Danh sách vị trí» + «Chọn tất cả»: SHOTS_ONLY=solenh446 (tự kiểm, thoát mã 1)
+// 1.451: bỏ ô Số lệnh → Tìm tổng hợp + lọc theo cột (SHOTS_ONLY=tim451). 1.446: «Chọn vị trí trên sơ đồ (F4)» › ô Số lệnh (tìm hàng nhập sau kiểm kê từ Tồn theo vị trí) + kiểu chọn «2. Danh sách vị trí» + «Chọn tất cả»: SHOTS_ONLY=solenh446 (tự kiểm, thoát mã 1)
 // (thay cảnh nhapsau389 / nhapsau445 của cửa sổ F6 đã bỏ)
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "solenh446")
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
 {
     void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
     var bfk = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
@@ -4976,65 +4976,49 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "solenh446")
     {
         W(300);
         T Find<T>(string name) where T : Control => dlg.GetVisualDescendants().OfType<T>().First(x => x.Name == name);
-        var box = dlg.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(x => x.Name == "SdSo");
-        Check(box is { IsEffectivelyVisible: true }, "trang kiểm kê → có ô «Số lệnh» trong popup");
-        Press(Find<Button>("SdViewMap")); W(300);
-        if (box is not null)
+        // 1.451: bỏ ô Số lệnh → ô Tìm tổng hợp + lọc theo cột ở Danh sách vị trí
+        Check(!dlg.GetVisualDescendants().OfType<TextBox>().Any(x => x.Name == "SdSo"), "1.451: không còn ô «Số lệnh»");
+        Press(Find<Button>("SdViewList")); W(600);
+        var lg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+        Check(lg.Filterable, "bảng Danh sách vị trí có dòng tìm / lọc theo cột");
+        var hide = dlg.GetVisualDescendants().OfType<CheckBox>().First(x => (x.Content as string) == "Ẩn dòng đã có trên trang");
+        var lKho = dlg.GetVisualDescendants().OfType<ComboBox>().First(x => x.IsEffectivelyVisible && x.ItemsSource is IEnumerable<string> it && it.FirstOrDefault() == "Tất cả kho");
+        lKho.SelectedIndex = 0; W(600);
+        var q = Find<TextBox>("SdLQ");
+        void Enter() { q.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter }); W(500); }
+        var num = so1[(so1.LastIndexOf('-') + 1)..].TrimStart('0');
+        var wantLines = s.SoDo.B.Pos.Where(p => !p.Z).SelectMany(p => p.It).Count(it => it.Lo.Contains(num, StringComparison.OrdinalIgnoreCase));
+        q.Text = num; Enter();
+        var colLo = lg.Model.Columns.FindIndex(c => c.Header == "Lô");
+        Console.WriteLine($"[SOLENH446] (thông tin) Tìm tổng hợp «{num}» (Tất cả kho): {lg.Model.RowCount} dòng, mong đợi {wantLines}");
+        Check(lg.Model.RowCount == wantLines && Enumerable.Range(0, lg.Model.RowCount).All(r => lg.Model.Get(r, colLo).Contains(num)), "Tìm tổng hợp theo số lệnh → đúng các dòng có lô đó");
+        Snap(dlg, "451a-tim-tong-hop");
+        var so2 = sos.OrderBy(x => x, StringComparer.Ordinal).Skip(1).FirstOrDefault();
+        if (so2 is not null)
         {
-            var num = so1[(so1.LastIndexOf('-') + 1)..].TrimStart('0');
-            box.Text = num; Press(Find<Button>("SdSoFind")); W(700);
-            var orange = dlg.GetVisualDescendants().OfType<Button>().Where(b => (ToolTip.GetTip(b) as string ?? "").Contains("Số lệnh đang tìm")).ToList();
-            Console.WriteLine($"[SOLENH446] (thông tin) gõ «{num}» → {orange.Count} ô tô cam trên dãy đang xem");
-            Check(orange.Count > 0, "tìm số lệnh → sơ đồ nhảy tới dãy có hàng, ô tô cam");
-            var radios = dlg.GetVisualDescendants().OfType<RadioButton>().ToList();
-            Check(radios.Count == 2 && radios[1].IsChecked == true, "tìm thấy số lệnh → tự chuyển «Chọn nhiều»");
-            Press(Find<Button>("SdAllTim")); W(300);
-            var add = dlg.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string ?? "").StartsWith("Thêm ") && b.IsEffectivelyVisible && b.Name != "SdLAdd");
-            Console.WriteLine($"[SOLENH446] (thông tin) nút thêm: «{add.Content}» · «{Find<Button>("SdAllTim").Content}»");
-            Check((add.Content as string ?? "").Contains("ô) vào trang"), "«Chọn tất cả ô của số lệnh» → nút «Thêm N dòng (M ô)»");
-            Check(Find<Button>("SdAllTim").IsEffectivelyVisible, "có nút «Chọn tất cả ô của số lệnh»");
-            Snap(dlg, "446a-so-do-tim-so-lenh");
-            var before = g.Model.UsedRows();
-            Press(add); W(500);
-            var after = g.Model.UsedRows();
-            Console.WriteLine($"[SOLENH446] (thông tin) thêm {after - before} dòng · Ghi chú: «{(cGc >= 0 ? g.Model.Get(before, cGc) : "-")}» · Ngày nhập: «{(cNd >= 0 ? g.Model.Get(before, cNd) : "-")}»");
-            Check(after - before == want, $"«Chọn tất cả» + Thêm → {want} dòng hàng của {so1}");
-            Check(cGc >= 0 && g.Model.Get(before, cGc).StartsWith($"{KhoLanh.Core.KiemKe.NhapSauKk.GhiTag} {so1}"), "Ghi chú «nhập sau KK · số lệnh»");
-            Snap(dlg, "446b-so-do-da-them");
-            // thêm lần nữa: đã thêm hết → không còn ô để chọn
-            Check(!Find<Button>("SdAllTim").IsEffectivelyVisible, "đã thêm hết → ẩn «Chọn tất cả ô của số lệnh» (không thêm trùng)");
-            // 2. Danh sách vị trí
-            Press(Find<Button>("SdViewList")); W(600);
-            var lg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
-            var onlyTim = Find<CheckBox>("SdLOnlyTim");
-            Check(onlyTim.IsChecked == true, "Danh sách vị trí: «Chỉ dòng của số lệnh đang tìm» bật sẵn");
-            var hide = dlg.GetVisualDescendants().OfType<CheckBox>().First(x => (x.Content as string) == "Ẩn dòng đã có trên trang");
-            Check(lg.Model.RowCount == 0, "đã thêm hết + «Ẩn dòng đã có trên trang» → bảng trống");
-            hide.IsChecked = false; W(400);
-            Check(lg.Model.RowCount == want, $"bỏ ẩn → {want} dòng xám «đã thêm», không tích được");
-            Snap(dlg, "446c-danh-sach-so-lenh-da-them");
-            hide.IsChecked = true; W(300);
-            onlyTim.IsChecked = false; W(500);
-            Console.WriteLine($"[SOLENH446] (thông tin) danh sách khu đang xem: {lg.Model.RowCount} dòng");
-            Check(lg.Model.RowCount > 0, "bỏ lọc số lệnh → bảng hiện hàng của khu như Tồn theo vị trí");
-            Press(Find<Button>("SdLAll")); W(300);
-            Check(lg.CheckedRows.Count > 0, $"«Chọn tất cả» tích {lg.CheckedRows.Count} dòng");
-            Snap(dlg, "446d-danh-sach-chon-tat-ca");
-            var b2 = g.Model.UsedRows(); var n2 = lg.CheckedRows.Count;
-            Press(Find<Button>("SdLAdd")); W(500);
-            Console.WriteLine($"[SOLENH446] (thông tin) thêm từ danh sách: {g.Model.UsedRows() - b2} dòng (tích {n2})");
-            Check(g.Model.UsedRows() > b2, "Thêm từ danh sách → có dòng mới cuối trang");
-            // 1.450: Kho «Tất cả kho» (dòng đầu) → hàng của mọi kho
-            hide.IsChecked = false; W(400);
-            var lKho = dlg.GetVisualDescendants().OfType<ComboBox>().First(x => x.IsEffectivelyVisible && x.ItemsSource is IEnumerable<string> it && it.FirstOrDefault() == "Tất cả kho");
-            var nMot = lg.Model.RowCount; lKho.SelectedIndex = 0; W(600);
-            var nTatCa = lg.Model.RowCount; var nKho = Enumerable.Range(0, nTatCa).Select(r => lg.Model.Get(r, 0).Split('.')[0]).Distinct().Count();
-            Console.WriteLine($"[SOLENH446] (thông tin) Tất cả kho: {nTatCa} dòng ({nKho} kho) · 1 kho: {nMot} dòng");
-            Check(nTatCa >= nMot && nKho >= 1, "«Tất cả kho» → không ít dòng hơn 1 kho");
-            Snap(dlg, "450-danh-sach-tat-ca-kho");
-            lKho.SelectedIndex = 1; W(400);
-            Press(Find<Button>("SdViewMap")); W(200);
+            var num2 = so2[(so2.LastIndexOf('-') + 1)..].TrimStart('0');
+            var n1 = lg.Model.RowCount; q.Text = num + ", " + num2; Enter();
+            Check(lg.Model.RowCount > n1, $"«{num}, {num2}» → hàng của cả 2 số lệnh ({lg.Model.RowCount} dòng)");
         }
+        q.Text = ""; Enter();
+        var nAll = lg.Model.RowCount;
+        var colMa = lg.Model.Columns.FindIndex(c => c.Header == "Mã hàng");
+        var ma1 = Enumerable.Range(0, nAll).Select(r => lg.Model.Get(r, colMa)).GroupBy(x => x).OrderByDescending(x => x.Count()).First().Key;
+        lg.SetFilter(colMa, allowed: new HashSet<string> { ma1 }, setAllowed: true); W(400);
+        var shown = lg.ShownRows.Count;
+        Console.WriteLine($"[SOLENH446] (thông tin) lọc cột Mã hàng = {ma1}: {shown}/{nAll} dòng");
+        Check(shown > 0 && shown < nAll, "lọc theo cột Mã hàng → bớt dòng");
+        Press(Find<Button>("SdLAll")); W(300);
+        Snap(dlg, "451b-loc-theo-cot");
+        var b2 = g.Model.UsedRows();
+        Press(Find<Button>("SdLAdd")); W(500);
+        var added = g.Model.UsedRows() - b2;
+        Check(added == shown, $"«Chọn tất cả» khi đang lọc cột → chỉ thêm {shown} dòng đang hiện (thêm {added})");
+        Check(Enumerable.Range(b2, Math.Max(0, added)).All(r => g.Model.Get(r, KhoLanh.Core.SoDo.SoDoChon.Cot.Of(g.Model.Columns.Select(c => c.Header)).Ma) == ma1), "dòng thêm đúng mã đang lọc");
+        if (cNd >= 0) Console.WriteLine($"[SOLENH446] (thông tin) Ngày nhập dòng thêm đầu: «{g.Model.Get(b2, cNd)}» (theo số RO, trống nếu chưa nạp file RO)");
+        lg.ClearFilters(); W(300);
+        lKho.SelectedIndex = 1; W(400);
+        Press(Find<Button>("SdViewMap")); W(200);
         dlg.Close(); W(300);
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (solenh446): " + outDir); if (!ok) Environment.Exit(1); return;
