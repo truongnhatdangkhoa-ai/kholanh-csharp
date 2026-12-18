@@ -183,6 +183,10 @@ public static class CargoStock
     /// </summary>
     public sealed record SizeRow(string Key, string Size, string Dt, string Pack, string Loai, string Sn, int KsStt, double Ton, double Have, double? Tl, int NMa, string MaMau, string Nhom = "", string Hd = "")
     {
+        /// <summary>1.457: Tên hàng (mặt hàng) của dòng tồn đầu tiên trong nhóm.</summary>
+        public string Ten { get; init; } = "";
+        /// <summary>1.457: date (dd/MM/yyyy, nhiều date cách «·») = ngày sản xuất trong Hợp đồng, không có thì cột NSX.</summary>
+        public string Date { get; init; } = "";
         /// <summary>1.128: tên phân loại Tồn kho An An của nhóm ("Chưa phân loại" khi trống).</summary>
         public string NhomLabel => PhanLoaiM1.LabelOf(Nhom);
         public double Left => Math.Max(0, Math.Round(Ton - Have, 6));
@@ -232,14 +236,16 @@ public static class CargoStock
     }
 
     /// <summary>
-    /// Tồn Tồn kho An An gộp theo Size + Đặc tính + Quy cách (KHÔNG tách lô / hợp đồng — 1.455: Hợp đồng ghi ở <see cref="SizeRow.Hd"/>) + phân loại An An (1.128), kèm số kiện đã có trong cont đang soạn.
-    /// Chỉ các nhóm còn tồn &gt; 0. Sắp theo Size rồi Quy cách, Đặc tính.
-    /// Kiện đã có trong cont: tính theo Size + Quy cách + KQ; cùng nhóm có ở nhiều phân loại thì ghi vào phân loại của Loại hàng dòng đó (không có thì phân loại đầu).
+    /// Tồn Tồn kho An An gộp theo Size + Đặc tính + Quy cách (KHÔNG tách lô) + phân loại An An (1.128) + HỢP ĐỒNG (1.457: mỗi hợp đồng / LSX 1 dòng — lọc cột Hợp đồng ra đúng LSX),
+    /// kèm số kiện đã có trong cont đang soạn. Chỉ các nhóm còn tồn &gt; 0. Sắp theo Size rồi Quy cách, Đặc tính, Hợp đồng.
+    /// Kiện đã có trong cont: tính theo Size + Quy cách + KQ; cùng nhóm có ở nhiều phân loại thì ghi vào phân loại của Loại hàng dòng đó (không có thì phân loại đầu);
+    /// dòng cont có <see cref="CargoLine.Hd"/> (thêm từ tồn) → đúng dòng hợp đồng đó, dòng không rõ hợp đồng → rải lần lượt các dòng hợp đồng theo tồn.
+    /// Hàng không ra nhãn size từ mã (thành phẩm…) → Size / Quy cách lấy cột Size / Quy cách của file (1.457). Date = ngày sản xuất trong Hợp đồng (như Cargo thành phẩm), không có thì cột NSX.
     /// </summary>
-    public static List<SizeRow> BySize(IEnumerable<KiemKeCore.Stock> stock, CargoCfg cfg, CargoRec? rec, CargoCore.KsIndex? ks)
+    public static List<SizeRow> BySize(IEnumerable<KiemKeCore.Stock> stock, CargoCfg cfg, CargoRec? rec, CargoCore.KsIndex? ks, DateTime? refDt = null)
     {
-        var g = new Dictionary<string, (string Base, string Size, string Pack, string Loai, string Sn, int Ks, string Dt, double Ton, double? Tl, HashSet<string> Ma, string Mau, string Nhom)>();
-        var hds = new Dictionary<string, List<(string Hd, double Ton)>>();   // 1.455: tồn theo Hợp đồng của từng nhóm (thứ tự gặp trong file)
+        var rd = refDt ?? DateTime.Today;
+        var g = new Dictionary<string, Grp>();
         var order = new List<string>();
         foreach (var s in stock)
         {
@@ -251,16 +257,23 @@ public static class CargoStock
                 if (cfg.Qc.FirstOrDefault(q => q.Pack.Length > 0 && string.Equals(q.Pack, pack4, StringComparison.OrdinalIgnoreCase)) is { } qc && string.Equals(qc.Pre.GetValueOrDefault(ln), pre, StringComparison.OrdinalIgnoreCase))
                     d = d with { Loai = ln };
             }
-            var bk = GroupKey(d.Size, d.Pack, d.Ks, d.Dt); var k = bk + "|" + s.Nhom;
-            if (!g.TryGetValue(k, out var e)) { e = (bk, d.Size, d.Pack, d.Loai, d.Sn, d.Ks, d.Dt, 0, s.Tl, new HashSet<string>(), Norm(s.Ma), s.Nhom); order.Add(k); }
+            // 1.457: mã không ra nhãn size (thành phẩm…) → Size / Quy cách theo cột của file
+            var tp = s.Nhom is "tpc" or "tptam";
+            if ((tp || d.Loai.Length == 0 && CargoCore.SizeLabel(Norm(s.Ma)).Length == 0) && s.Size.Trim().Length > 0) d = d with { Size = s.Size.Trim() };
+            if (tp && s.Pack.Trim().Length > 0) d = d with { Pack = s.Pack.Trim() };
+            if (tp) d = d with { Sn = "" };   // mã thành phẩm không theo danh mục Size-quy cách của BTP
+            if (d.Pack.Length == 0 && s.Pack.Trim().Length > 0) d = d with { Pack = s.Pack.Trim() };
+            var bk = GroupKey(d.Size, d.Pack, d.Ks, d.Dt); var hd = s.Hd.Trim();
+            var k = bk + "|" + s.Nhom + "|" + hd.ToUpperInvariant();
+            if (!g.TryGetValue(k, out var e)) { g[k] = e = new Grp(bk, d.Size, d.Pack, d.Loai, d.Sn, d.Ks, d.Dt, s.Tl, Norm(s.Ma), s.Nhom, hd); order.Add(k); }
             e.Ton += s.Ton; e.Ma.Add(Norm(s.Ma)); e.Tl ??= s.Tl;
-            g[k] = e;
-            if (!hds.TryGetValue(k, out var hl)) hds[k] = hl = new();
-            var hd = s.Hd.Trim(); var hi = hl.FindIndex(x => string.Equals(x.Hd, hd, StringComparison.OrdinalIgnoreCase));
-            if (hi < 0) hl.Add((hd, s.Ton)); else hl[hi] = (hl[hi].Hd, hl[hi].Ton + s.Ton);
+            if (e.Ten.Length == 0) e.Ten = s.Ten.Trim();
+            var iso = KhoLanh.Core.PhieuKho.CargoTp.DateOf(hd, s.Nsx, rd); if (iso.Length > 0) e.Dates.Add(iso);
         }
         var have = new Dictionary<string, double>();
         if (rec is not null)
+        {
+            var loose = new List<(List<string> Cands, double Kien)>();
             foreach (var b in rec.Blocks)
                 foreach (var ln in b.Lines)
                 {
@@ -268,27 +281,34 @@ public static class CargoStock
                     var bk = r.Other ? GroupKey(r.Size, r.Pack, 0, "") : GroupKey(r.Size, r.Pack, r.Ks?.Stt ?? 0, "");
                     var cands = order.Where(k => g[k].Base == bk).ToList(); if (cands.Count == 0) continue;
                     var nh = r.Other ? "" : NhomOf(cfg, r.Loai);
-                    var tk = cands.FirstOrDefault(k => g[k].Nhom == nh) ?? cands[0];
-                    have[tk] = have.GetValueOrDefault(tk) + r.Kien;
+                    var nhC = cands.Where(k => g[k].Nhom == nh).ToList();
+                    var pool = nhC.Count > 0 ? nhC : cands.Where(k => g[k].Nhom == g[cands[0]].Nhom).ToList();
+                    var lh = (ln.Hd ?? "").Trim();
+                    var tk = lh.Length > 0 ? pool.FirstOrDefault(k => string.Equals(g[k].Hd, lh, StringComparison.OrdinalIgnoreCase)) : null;
+                    if (tk is not null) have[tk] = have.GetValueOrDefault(tk) + r.Kien;
+                    else loose.Add((pool, r.Kien));
                 }
+            foreach (var (pool, kien) in loose)
+            {
+                var left = kien;
+                foreach (var k in pool) { if (left <= 0) break; var room = Math.Max(0, g[k].Ton - have.GetValueOrDefault(k)); var t = Math.Min(room, left); if (t > 0) { have[k] = have.GetValueOrDefault(k) + t; left -= t; } }
+                if (left > 0) have[pool[0]] = have.GetValueOrDefault(pool[0]) + left;
+            }
+        }
+        string Dmy(string iso) => iso.Length == 10 ? $"{iso[8..10]}/{iso[5..7]}/{iso[..4]}" : iso;
         return order.Select(k =>
         {
             var e = g[k]; var h = have.GetValueOrDefault(k);
-            return new SizeRow(k, e.Size, e.Dt, e.Pack, e.Loai, e.Sn, e.Ks, Math.Round(e.Ton, 6), Math.Round(h, 6), e.Tl, e.Ma.Count, e.Mau, e.Nhom, HdText(hds.GetValueOrDefault(k)));
-        }).OrderBy(r => SizeOrder(r.Size)).ThenBy(r => r.Size, StringComparer.Ordinal).ThenBy(r => r.Pack, StringComparer.Ordinal).ThenBy(r => r.Dt, StringComparer.Ordinal)
-          .ThenBy(r => Array.IndexOf(PhanLoaiM1.Order, r.Nhom)).ToList();
+            return new SizeRow(k, e.Size, e.Dt, e.Pack, e.Loai, e.Sn, e.Ks, Math.Round(e.Ton, 6), Math.Round(h, 6), e.Tl, e.Ma.Count, e.Mau, e.Nhom, e.Hd)
+            { Ten = e.Ten, Date = string.Join(" · ", e.Dates.OrderBy(x => x, StringComparer.Ordinal).Select(Dmy)) };
+        }).OrderBy(r => SizeOrder(r.Size)).ThenBy(r => r.Size, Comparer<string>.Create(PhieuKhoCore.NaturalCmp)).ThenBy(r => r.Pack, StringComparer.Ordinal).ThenBy(r => r.Dt, StringComparer.Ordinal)
+          .ThenBy(r => Array.IndexOf(PhanLoaiM1.Order, r.Nhom)).ThenBy(r => r.Hd, Comparer<string>.Create(PhieuKhoCore.NaturalCmp)).ToList();
     }
-
-    /// <summary>
-    /// 1.455: chữ cột Hợp đồng của 1 nhóm Chọn từ tồn — 1 hợp đồng: số hợp đồng; nhiều hợp đồng: «HĐ1 (20) · HĐ2 (15)» (số kiện tồn từng HĐ, nhiều kiện trước);
-    /// dòng tồn không có hợp đồng ghi «không HĐ». Không dòng nào có hợp đồng → trống.
-    /// </summary>
-    public static string HdText(IReadOnlyList<(string Hd, double Ton)>? list)
+    private sealed class Grp(string bse, string size, string pack, string loai, string sn, int ks, string dt, double? tl, string mau, string nhom, string hd)
     {
-        if (list is null || list.Count == 0 || list.All(x => x.Hd.Length == 0)) return "";
-        if (list.Count == 1) return list[0].Hd;
-        string N(double v) => v.ToString("#,0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
-        return string.Join(" · ", list.Select((x, i) => (x, i)).OrderByDescending(t => t.x.Ton).ThenBy(t => t.i).Select(t => $"{(t.x.Hd.Length > 0 ? t.x.Hd : "không HĐ")} ({N(t.x.Ton)})"));
+        public string Base = bse, Size = size, Pack = pack, Loai = loai, Sn = sn, Dt = dt, Mau = mau, Nhom = nhom, Hd = hd, Ten = "";
+        public int Ks = ks; public double Ton; public double? Tl = tl;
+        public HashSet<string> Ma = new(); public SortedSet<string> Dates = new(StringComparer.Ordinal);
     }
 
     /// <summary>1.128: 1 gợi ý ô Size-quy cách — gộp các nhóm tồn cùng Loại + Size-quy cách (mọi đặc tính) trong phân loại của Loại.</summary>
@@ -338,8 +358,10 @@ public static class CargoStock
         if (!ksBlock)
         {
             var pack = r.Pack.Length > 0 ? r.Pack : r.Tl is > 0 ? r.Tl.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + " kg x 1" : "";
-            return (new CargoLine { Size = r.Size, Pack = pack }, true);
+            return (new CargoLine { Size = r.Size, Pack = pack, Hd = r.Hd.Length > 0 ? r.Hd : null }, true);
         }
-        return (new CargoLine { Loai = r.Loai, Sn = r.Sn, KsTay = r.KsStt > 0 ? r.KsStt.ToString() : "" }, r.Sn.Length > 0);
+        // 1.457: dòng chưa có Size-quy cách (thành phẩm…) vẫn mang Size + Quy cách của tồn để phiếu hiện ra
+        return (new CargoLine { Loai = r.Loai, Sn = r.Sn, KsTay = r.KsStt > 0 ? r.KsStt.ToString() : "", Hd = r.Hd.Length > 0 ? r.Hd : null,
+            Size = r.Sn.Length == 0 ? r.Size : "", Pack = r.Sn.Length == 0 ? r.Pack : "" }, r.Sn.Length > 0);
     }
 }

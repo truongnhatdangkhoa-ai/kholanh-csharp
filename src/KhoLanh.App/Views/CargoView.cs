@@ -428,7 +428,7 @@ public sealed partial class CargoView : UserControl
             if (ks ? col is < 4 or >= 10 : col is < 2 or >= 3) return raw;
             var ln = b.Lines[r]; var res = ResolveLine(Svc.Cfg, b, ln, Svc.Ks);
             if (nd && (ks ? col == 9 : col == 2)) return raw;
-            if (ks) return col switch { 4 => res.Size, 5 => res.Pack, 6 => res.Market, 7 => res.KsText, 8 => res.Ma, _ => LineTotal(ln) > 0 ? LineTotal(ln).ToString("0.###", Ui.Vi) : "" };
+            if (ks) return col switch { 4 => res.Size.Length > 0 ? res.Size : ln.Size, 5 => res.Pack.Length > 0 ? res.Pack : ln.Pack, 6 => res.Market, 7 => res.KsText, 8 => res.Ma, _ => LineTotal(ln) > 0 ? LineTotal(ln).ToString("0.###", Ui.Vi) : "" };
             return LineTotal(ln) > 0 ? LineTotal(ln).ToString("0.###", Ui.Vi) : "";
         };
         grid.CellBackground = (r, col) =>
@@ -526,18 +526,18 @@ public sealed partial class CargoView : UserControl
         if (Svc.StockRows.Count == 0) Svc.LoadStock();
         var rows = Svc.StockBySize(c);
         if (rows.Count == 0) { await Ui.Message(this, "Chưa có Tồn kho An An (hoặc tồn đều bằng 0) — nạp file ở module Tồn kho An An trước.", "Chọn từ tồn"); return; }
-        const int CSl = 9, CSn = 4, CNhom = 10;   // 1.455: thêm cột Hợp đồng sau Đặc tính
+        const int CSl = 11, CSn = 6, CNhom = 12;   // 1.455: cột Hợp đồng · 1.457: thêm Mặt hàng, Date; mỗi hợp đồng 1 dòng
         string N(double v) => v == 0 ? "" : v.ToString("#,0.##", Ui.Vi);
         var gm = new GridModel();
         gm.Load(new[]
         {
-            new GridColumn("size", "Size", 80) { ReadOnly = true }, new GridColumn("dt", "Đặc tính", 140) { ReadOnly = true }, new GridColumn("hd", "Hợp đồng", 120) { ReadOnly = true },
-            new GridColumn("pack", "Quy cách", 95) { ReadOnly = true },
-            new GridColumn("sn", "Size-quy cách", 115) { ReadOnly = true }, new GridColumn("nma", "Số mã", 60, "number") { ReadOnly = true },
-            new GridColumn("ton", "Tồn (kiện)", 85, "number") { ReadOnly = true }, new GridColumn("co", "Đã có trong cont này", 150, "number") { ReadOnly = true },
-            new GridColumn("con", "Còn lại", 80, "number") { ReadOnly = true }, new GridColumn("sl", "SL xuất", 95, "number"),
-            new GridColumn("nhom", "Phân loại", 140) { ReadOnly = true },
-        }, rows.Select(r => new[] { r.Size, r.Dt, r.Hd, r.Pack.Length > 0 ? r.Pack : r.Tl is > 0 ? $"({r.Tl.Value.ToString("0.###", Ui.Vi)} kg)" : "", r.Sn, r.NMa.ToString(), N(r.Ton), N(r.Have), N(r.Left), "", r.NhomLabel }));
+            new GridColumn("size", "Size", 75) { ReadOnly = true }, new GridColumn("ten", "Mặt hàng", 135) { ReadOnly = true }, new GridColumn("dt", "Đặc tính", 110) { ReadOnly = true },
+            new GridColumn("hd", "Hợp đồng", 125) { ReadOnly = true }, new GridColumn("date", "Date", 82) { ReadOnly = true },
+            new GridColumn("pack", "Quy cách", 85) { ReadOnly = true }, new GridColumn("sn", "Size-quy cách", 95) { ReadOnly = true }, new GridColumn("nma", "Số mã", 50, "number") { ReadOnly = true },
+            new GridColumn("ton", "Tồn (kiện)", 72, "number") { ReadOnly = true }, new GridColumn("co", "Đã có trong cont", 95, "number") { ReadOnly = true },
+            new GridColumn("con", "Còn lại", 68, "number") { ReadOnly = true }, new GridColumn("sl", "SL xuất", 72, "number"),
+            new GridColumn("nhom", "Phân loại", 130) { ReadOnly = true },
+        }, rows.Select(r => new[] { r.Size, r.Ten, r.Dt, r.Hd, r.Date, r.Pack.Length > 0 ? r.Pack : r.Tl is > 0 ? $"({r.Tl.Value.ToString("0.###", Ui.Vi)} kg)" : "", r.Sn, r.NMa.ToString(), N(r.Ton), N(r.Have), N(r.Left), "", r.NhomLabel }));
         var grid = new SheetGrid(gm) { SpareRows = 0, CheckCol = CSl, CheckFill = r => r < rows.Count ? (rows[r].Left > 0 ? rows[r].Left.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "") : "" };
         double Sl(int r) => Ui.TryParseNumber(gm.Get(r, CSl).Trim(), out var v) && v > 0 ? v : 0;
         grid.CellBackground = (r, col) => r < rows.Count && col == CSl && Sl(r) > rows[r].Left + 1e-9 ? BadBg : r < rows.Count && col == CSn && ks && rows[r].Sn.Length == 0 ? BadBg : null;
@@ -563,7 +563,7 @@ public sealed partial class CargoView : UserControl
         DockPanel.SetDock(btns, Dock.Right); bar.Children.Add(btns); bar.Children.Add(info);
         var top = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 8) };
         top.Children.Add(new TextBlock { Text = $"Mục hàng {bi + 1} ({(ks ? "kháng sinh" : "khác")}) · {Svc.StockInfo}", FontSize = 12.5, Classes = { "muted" }, TextWrapping = TextWrapping.Wrap });
-        top.Children.Add(new TextBlock { Text = "Tồn gộp theo Size + Đặc tính + Quy cách, KHÔNG tách lô. Thêm vào phiếu: mỗi dòng chọn thành 1 dòng" + (ks ? " (Loại + Size-quy cách + KQ KS theo đặc tính; Lô NL để trống để gõ sau)" : " (Size + Quy cách)") + ", số kiện đổ đầy từ dãy 1 theo hàng KIỆN / DÃY.",
+        top.Children.Add(new TextBlock { Text = "Tồn gộp theo Size + Đặc tính + Quy cách + Hợp đồng (mỗi hợp đồng / LSX 1 dòng, KHÔNG tách lô) — gõ LSX ở ô tìm cột Hợp đồng rồi tích ô đầu bảng để chọn hết. Thêm vào phiếu: mỗi dòng chọn thành 1 dòng" + (ks ? " (Loại + Size-quy cách + KQ KS theo đặc tính; Lô NL để trống để gõ sau)" : " (Size + Quy cách)") + ", số kiện đổ đầy từ dãy 1 theo hàng KIỆN / DÃY.",
             FontSize = 12, Classes = { "muted" }, TextWrapping = TextWrapping.Wrap, Tag = "keep" });
         // 1.128: lọc theo phân loại Tồn kho An An (mặc định: phân loại của Loại đang dùng nhiều nhất trong mục này)
         var nhoms = rows.Select(r => r.NhomLabel).Distinct().OrderBy(l => Array.IndexOf(KhoLanh.Core.KiemKe.PhanLoaiM1.Order, rows.First(r => r.NhomLabel == l).Nhom) is var i && i < 0 ? 99 : i).ToList();

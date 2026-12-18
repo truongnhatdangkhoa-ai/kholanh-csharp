@@ -14,6 +14,8 @@ public sealed class CargoLine
     public string Pack { get; set; } = "";       // khối "khác": quy cách gõ tay ("10.0 kg x 1")
     public string Lo { get; set; } = "";         // lô nguyên liệu "22.05.26 L16"
     public string KsTay { get; set; } = "";      // số kết quả kháng sinh gõ tay (1–83)
+    /// <summary>1.457: hợp đồng / LSX của dòng tồn khi thêm bằng «Chọn từ tồn» (chỉ để tính «Đã có trong cont này» theo hợp đồng); null = không rõ.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Hd { get; set; }
     /// <summary>Số kiện THỰC TẾ từng dãy: khóa "1".."40" → số kiện.</summary>
     public Dictionary<string, string> Dai { get; set; } = new();
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }

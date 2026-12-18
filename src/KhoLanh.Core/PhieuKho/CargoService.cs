@@ -123,7 +123,7 @@ public sealed class CargoService
     public List<CargoStock.Item> Stock { get; private set; } = new();
     /// <summary>Dòng tồn gốc (đủ Đặc tính / Trọng lượng) — "Chọn từ tồn" gộp theo size + đặc tính (1.72).</summary>
     public List<KiemKeCore.Stock> StockRows { get; private set; } = new();
-    public List<CargoStock.SizeRow> StockBySize(CargoRec? rec) => CargoStock.BySize(StockRows, Cfg, rec, Ks);
+    public List<CargoStock.SizeRow> StockBySize(CargoRec? rec) => CargoStock.BySize(StockRows, Cfg, rec, Ks, rec is not null && DateTime.TryParse(rec.Ngay, out var d) ? d : null);
     public string StockInfo { get; private set; } = "";
     /// <summary>1.453: dòng tồn Thành Phẩm Chính / Tạm (đủ Size, Hợp đồng, NSX…) cho Cargo thành phẩm.</summary>
     public List<CargoTp.Stock> TpStock { get; private set; } = new();
