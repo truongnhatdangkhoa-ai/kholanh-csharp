@@ -1355,7 +1355,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v228")
     anRows.Add(new[] { M("VRHLBTNXXXR00", "0040", "IME1", 7), "Tôm HLSO", "", "11", "10.8", "", "Tôm giám sát", "Tạm" });
     anRows.Add(new[] { "VRHLBTNSXNR008J41IME1MKS1", "Tôm thành phẩm", "", "120", "10.8", "TOYO", "", "Thành phẩm" });
     // 1.455: cột Hợp đồng (Chọn từ tồn hiện cột Hợp đồng; BTP40 KQ 3 có 2 hợp đồng)
-    // 1.457: mỗi hợp đồng 1 dòng; hàng thành phẩm lấy Size / Quy cách theo cột của file, date theo hợp đồng
+    // 1.458: mỗi hợp đồng 1 dòng; hàng thành phẩm lấy Size / Quy cách theo cột của file, date theo hợp đồng
     var hdOf = new[] { "26.11.097-06/10", "26.11.097-06/10", "26.11.098-21/10", "26.11.097-07/10", "26.11.098-22/10", "", "26.11.098-22/10", "26.11.130-03/11", "26.11.130-03/11", "", "", "", "26.11.097-05/10" };
     anRows = anRows.Select((r, i) => r.Concat(new[] { i < hdOf.Length ? hdOf[i] : "", i == hdOf.Length - 1 ? "16/20" : "", i == hdOf.Length - 1 ? "10 x 1 kg" : "" }).ToArray()).ToList();
     anRows.Insert(4, new[] { M("VRHLBTNXXXR00", "0040", "IME1", 3), "Tôm HLSO", "", "30", "10.8", "", "", "Tạm", "26.11.097-08/10", "", "" });
@@ -1401,7 +1401,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v228")
         Console.WriteLine($"[v228] Chọn từ tồn: nút lọc đang chọn {seg.Selected}, phân loại đang hiện: {string.Join(", ", vis)}");
         if (vis.Count != 1 || vis[0] != "Tôm HLSO") Bad("mặc định chưa lọc theo Tôm HLSO");
         Snap(pw, "v228-chon-tu-ton-loc-phan-loai");
-        // 1.457: gõ LSX ở cột Hợp đồng → chỉ ra đúng LSX đó (mỗi hợp đồng 1 dòng), không lẫn LSX gần giống
+        // 1.458: gõ LSX ở cột Hợp đồng → chỉ ra đúng LSX đó (mỗi hợp đồng 1 dòng), không lẫn LSX gần giống
         seg.Selected = 0; pg.SetFilter(12, setAllowed: true, allowed: null); pg.SetFilter(3, "26.11.097"); P(15);
         var hds = pg.ShownRows.Where(r => r < pg.Model.RowCount && pg.Model.Get(r, 0).Length > 0).Select(r => pg.Model.Get(r, 3)).ToList();
         Console.WriteLine($"[v228] lọc LSX 26.11.097: {hds.Count} dòng — {string.Join(", ", hds.Distinct())}");

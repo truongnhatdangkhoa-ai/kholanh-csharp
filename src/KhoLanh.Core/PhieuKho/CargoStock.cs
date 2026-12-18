@@ -183,9 +183,9 @@ public static class CargoStock
     /// </summary>
     public sealed record SizeRow(string Key, string Size, string Dt, string Pack, string Loai, string Sn, int KsStt, double Ton, double Have, double? Tl, int NMa, string MaMau, string Nhom = "", string Hd = "")
     {
-        /// <summary>1.457: Tên hàng (mặt hàng) của dòng tồn đầu tiên trong nhóm.</summary>
+        /// <summary>1.458: Tên hàng (mặt hàng) của dòng tồn đầu tiên trong nhóm.</summary>
         public string Ten { get; init; } = "";
-        /// <summary>1.457: date (dd/MM/yyyy, nhiều date cách «·») = ngày sản xuất trong Hợp đồng, không có thì cột NSX.</summary>
+        /// <summary>1.458: date (dd/MM/yyyy, nhiều date cách «·») = ngày sản xuất trong Hợp đồng, không có thì cột NSX.</summary>
         public string Date { get; init; } = "";
         /// <summary>1.128: tên phân loại Tồn kho An An của nhóm ("Chưa phân loại" khi trống).</summary>
         public string NhomLabel => PhanLoaiM1.LabelOf(Nhom);
@@ -236,11 +236,11 @@ public static class CargoStock
     }
 
     /// <summary>
-    /// Tồn Tồn kho An An gộp theo Size + Đặc tính + Quy cách (KHÔNG tách lô) + phân loại An An (1.128) + HỢP ĐỒNG (1.457: mỗi hợp đồng / LSX 1 dòng — lọc cột Hợp đồng ra đúng LSX),
+    /// Tồn Tồn kho An An gộp theo Size + Đặc tính + Quy cách (KHÔNG tách lô) + phân loại An An (1.128) + HỢP ĐỒNG (1.458: mỗi hợp đồng / LSX 1 dòng — lọc cột Hợp đồng ra đúng LSX),
     /// kèm số kiện đã có trong cont đang soạn. Chỉ các nhóm còn tồn &gt; 0. Sắp theo Size rồi Quy cách, Đặc tính, Hợp đồng.
     /// Kiện đã có trong cont: tính theo Size + Quy cách + KQ; cùng nhóm có ở nhiều phân loại thì ghi vào phân loại của Loại hàng dòng đó (không có thì phân loại đầu);
     /// dòng cont có <see cref="CargoLine.Hd"/> (thêm từ tồn) → đúng dòng hợp đồng đó, dòng không rõ hợp đồng → rải lần lượt các dòng hợp đồng theo tồn.
-    /// Hàng không ra nhãn size từ mã (thành phẩm…) → Size / Quy cách lấy cột Size / Quy cách của file (1.457). Date = ngày sản xuất trong Hợp đồng (như Cargo thành phẩm), không có thì cột NSX.
+    /// Hàng không ra nhãn size từ mã (thành phẩm…) → Size / Quy cách lấy cột Size / Quy cách của file (1.458). Date = ngày sản xuất trong Hợp đồng (như Cargo thành phẩm), không có thì cột NSX.
     /// </summary>
     public static List<SizeRow> BySize(IEnumerable<KiemKeCore.Stock> stock, CargoCfg cfg, CargoRec? rec, CargoCore.KsIndex? ks, DateTime? refDt = null)
     {
@@ -257,7 +257,7 @@ public static class CargoStock
                 if (cfg.Qc.FirstOrDefault(q => q.Pack.Length > 0 && string.Equals(q.Pack, pack4, StringComparison.OrdinalIgnoreCase)) is { } qc && string.Equals(qc.Pre.GetValueOrDefault(ln), pre, StringComparison.OrdinalIgnoreCase))
                     d = d with { Loai = ln };
             }
-            // 1.457: mã không ra nhãn size (thành phẩm…) → Size / Quy cách theo cột của file
+            // 1.458: mã không ra nhãn size (thành phẩm…) → Size / Quy cách theo cột của file
             var tp = s.Nhom is "tpc" or "tptam";
             if ((tp || d.Loai.Length == 0 && CargoCore.SizeLabel(Norm(s.Ma)).Length == 0) && s.Size.Trim().Length > 0) d = d with { Size = s.Size.Trim() };
             if (tp && s.Pack.Trim().Length > 0) d = d with { Pack = s.Pack.Trim() };
@@ -360,7 +360,7 @@ public static class CargoStock
             var pack = r.Pack.Length > 0 ? r.Pack : r.Tl is > 0 ? r.Tl.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + " kg x 1" : "";
             return (new CargoLine { Size = r.Size, Pack = pack, Hd = r.Hd.Length > 0 ? r.Hd : null }, true);
         }
-        // 1.457: dòng chưa có Size-quy cách (thành phẩm…) vẫn mang Size + Quy cách của tồn để phiếu hiện ra
+        // 1.458: dòng chưa có Size-quy cách (thành phẩm…) vẫn mang Size + Quy cách của tồn để phiếu hiện ra
         return (new CargoLine { Loai = r.Loai, Sn = r.Sn, KsTay = r.KsStt > 0 ? r.KsStt.ToString() : "", Hd = r.Hd.Length > 0 ? r.Hd : null,
             Size = r.Sn.Length == 0 ? r.Size : "", Pack = r.Sn.Length == 0 ? r.Pack : "" }, r.Sn.Length > 0);
     }

@@ -526,7 +526,7 @@ public sealed partial class CargoView : UserControl
         if (Svc.StockRows.Count == 0) Svc.LoadStock();
         var rows = Svc.StockBySize(c);
         if (rows.Count == 0) { await Ui.Message(this, "Chưa có Tồn kho An An (hoặc tồn đều bằng 0) — nạp file ở module Tồn kho An An trước.", "Chọn từ tồn"); return; }
-        const int CSl = 11, CSn = 6, CNhom = 12;   // 1.455: cột Hợp đồng · 1.457: thêm Mặt hàng, Date; mỗi hợp đồng 1 dòng
+        const int CSl = 11, CSn = 6, CNhom = 12;   // 1.455: cột Hợp đồng · 1.458: thêm Mặt hàng, Date; mỗi hợp đồng 1 dòng
         string N(double v) => v == 0 ? "" : v.ToString("#,0.##", Ui.Vi);
         var gm = new GridModel();
         gm.Load(new[]
