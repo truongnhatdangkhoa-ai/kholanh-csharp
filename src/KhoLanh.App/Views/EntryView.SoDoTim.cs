@@ -308,10 +308,10 @@ public partial class EntryView
             _lm.Load(new[]
             {
                 new GridColumn("vt", "Vị trí", 92), new GridColumn("ma", "Mã hàng", 180), new GridColumn("size", "Size", 62), new GridColumn("dt", "Đặc tính", 80),
-                new GridColumn("lo", "Lô", 160), new GridColumn("sl", "SL tồn", 64, "number"), new GridColumn("net", "Net", 82, "number"), new GridColumn("on", "Trên trang", 130),
+                new GridColumn("lo", "Lô", 160), new GridColumn("nn", "Ngày nhập", 82, "date"), new GridColumn("sl", "SL tồn", 64, "number"), new GridColumn("net", "Net", 82, "number"), new GridColumn("on", "Trên trang", 130),
             }, _lines.Select(l => new[]
             {
-                l.P.Code, l.It.Ma, _sd.SizeOf(l.It.Ma, l.It.Ten), SoDoChon.DacTinh(l.It.Ten), l.It.Lo,
+                l.P.Code, l.It.Ma, _sd.SizeOf(l.It.Ma, l.It.Ten), SoDoChon.DacTinh(l.It.Ten), l.It.Lo, _sd.NgayNhap(l.It.Lo),
                 l.It.Sl.ToString("0.####", Inv), (l.It.Net != 0 ? l.It.Net : l.It.Sl * l.It.Tl).ToString("0.##", Inv), OnTxt(l),
             }).ToList());
             if (LOnlyTim) _lg.SetChecked(Enumerable.Range(0, _lines.Count).Where(i => _lines[i].D is { Added: false, Trung.Length: 0 }), true);

@@ -66,6 +66,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         new("sl", "SL tồn", 70, "number") { ReadOnly = true }, new("x", "SL xuất ✎", 80, "number"), new("done", "Đã làm phiếu", 85, "number") { ReadOnly = true },
         new("net", "Net tồn (kg)", 90, "number") { ReadOnly = true },
         new("lo", "Lô", 90) { ReadOnly = true },   // 1.92: Lô xuống cột cuối
+        new("nn", "Ngày nhập", 85, "date") { ReadOnly = true }, new("ln", "Loại nhập", 120) { ReadOnly = true },   // 1.448: theo số RO đầu Lô
     };
 
     // ---------- phiếu đang soạn
@@ -96,6 +97,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         new("sl", "SL tồn", 70, "number") { ReadOnly = true }, new("x", "SL xuất ✎", 85, "number"),
         new("net", "Net xuất (kg)", 95, "number") { ReadOnly = true },
         new("lo", "Lô", 90) { ReadOnly = true },
+        new("nn", "Ngày nhập", 85, "date") { ReadOnly = true }, new("ln", "Loại nhập", 120) { ReadOnly = true },
     };
 
     // ---------- tab Phiếu xuất
@@ -337,7 +339,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
     private readonly Avalonia.Threading.DispatcherTimer _xDebounce = new() { Interval = TimeSpan.FromMilliseconds(220) };
     private readonly TextBlock _xInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     internal List<ViTriService.DaXuat> _xRows = new();
-    private const int XTonCol = 9;
+    private const int XTonCol = 10;   // 1.448: thêm cột Ngày nhập sau Lô
 
     private Control BuildDaXuat()
     {
@@ -384,14 +386,14 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         _xm.Load(new[]
         {
             new GridColumn("ngay", "Ngày xuất", 90, "date"), new GridColumn("phieu", "Số phiếu", 120), new GridColumn("loai", "Loại", 120),
-            new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 230), new GridColumn("size", "Size", 70), new GridColumn("lo", "Lô", 110),
+            new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 230), new GridColumn("size", "Size", 70), new GridColumn("lo", "Lô", 110), new GridColumn("nn", "Ngày nhập", 85, "date"),
             new GridColumn("vt", "Vị trí", 100), new GridColumn("sl", "SL xuất", 80, "number"), new GridColumn("ton", "Tồn hiện tại ở vị trí", 130, "number"),
             new GridColumn("tl", "Trọng lượng", 90, "number"), new GridColumn("net", "Net (kg)", 95, "number"), new GridColumn("tt", "Trạng thái", 110),
             new GridColumn("nguoi", "Người lập", 110),
             new GridColumn("nguon", "Nguồn", 110), new GridColumn("doi", "Đối chiếu", 140), new GridColumn("dt", "Đặc tính", 100), new GridColumn("hd", "Hợp đồng", 100),
         }, _xRows.Select(x => new[]
         {
-            Dmy(x.Ngay), x.MaPhieu, x.Loai, x.Ma.Length > 0 ? x.Ma : x.MaGoc, x.Ten, x.Size, x.Lo, x.Vt, Raw(x.Sl), x.TonVt > 0 ? Raw(x.TonVt) : "", Raw(x.Tl), Raw(x.Sl * x.Tl),
+            Dmy(x.Ngay), x.MaPhieu, x.Loai, x.Ma.Length > 0 ? x.Ma : x.MaGoc, x.Ten, x.Size, x.Lo, Svc.Ro.NgayOf(x.Lo), x.Vt, Raw(x.Sl), x.TonVt > 0 ? Raw(x.TonVt) : "", Raw(x.Tl), Raw(x.Sl * x.Tl),
             x.Nguon == "excel" ? "Excel kho gốc" : (x.DaTru ? "Đã trừ tồn" : "Đang mở") + (x.DienThoai ? " · ĐT" : ""), x.NguoiTao,
             x.Nguon == "excel" ? "Excel kho gốc" : "App tạo", x.DoiChieu, x.Dt, x.Hd,
         }).ToList());
@@ -571,7 +573,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
             _dm.Load(DraftCols.Select(c => new GridColumn(c.Key, c.Header, c.Width, c.Type) { ReadOnly = c.ReadOnly }), _dRows.Select(i =>
             {
                 var r = Svc.Rows[i]; var x = _draft[i];
-                return new[] { r.Vt.Length > 0 ? r.Vt : NoPos, r.Ma, TenOf(r), Svc.SizeOf(r), Raw(TlOf(r)), r.Dt, r.Hd, Raw(Avail(i)), Raw(x), Raw(Round(x * r.Tl)), r.Lo };
+                return new[] { r.Vt.Length > 0 ? r.Vt : NoPos, r.Ma, TenOf(r), Svc.SizeOf(r), Raw(TlOf(r)), r.Dt, r.Hd, Raw(Avail(i)), Raw(x), Raw(Round(x * r.Tl)), r.Lo, Svc.NgayNhap(r), Svc.LoaiNhap(r) };
             }).ToList());
             _dSnap = _dm.Snapshot();
         }
@@ -639,7 +641,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
                 return new[]
                 {
                     r.Vt.Length > 0 ? r.Vt : NoPos, r.Ma, TenOf(r), Svc.SizeOf(r), Raw(TlOf(r)), r.Dt, r.Hd, Raw(r.Sl),
-                    _draft.TryGetValue(i, out var x) ? Raw(x) : (Locked(i) && _done.TryGetValue(i, out var dx) ? Raw(dx) : ""), _done.TryGetValue(i, out var d) ? Raw(d) : "", Raw(Round(r.Sl * r.Tl)), r.Lo,
+                    _draft.TryGetValue(i, out var x) ? Raw(x) : (Locked(i) && _done.TryGetValue(i, out var dx) ? Raw(dx) : ""), _done.TryGetValue(i, out var d) ? Raw(d) : "", Raw(Round(r.Sl * r.Tl)), r.Lo, Svc.NgayNhap(r), Svc.LoaiNhap(r),
                 };
             }).ToList();
             var cols = StockCols.Select(c => new GridColumn(c.Key, c.Header, c.Width, c.Type) { ReadOnly = c.ReadOnly || (c.Key == "x" && !_edit) }).ToList();
@@ -1165,6 +1167,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         if (_edit && Svc.Rows.Count > 0) btns.Children.Add(Btn("Xóa dữ liệu vị trí", async () => await ClearData(), danger: true));
         card.Children.Add(btns);
         _filePanel.Children.Add(new Border { Classes = { "card" }, Child = card });
+        _filePanel.Children.Add(new Border { Classes = { "card" }, Child = RoCard() });
         _filePanel.Children.Add(new Border
         {
             Classes = { "card" },
@@ -1180,6 +1183,70 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
             },
         });
         if (Svc.LastRecon is { } rc) _filePanel.Children.Add(new Border { Classes = { "card" }, Child = ReconView(rc) });
+    }
+
+    // 1.448: Ngày nhập theo số RO (Lô bắt đầu bằng số lệnh nhập)
+    private Control RoCard()
+    {
+        var st = new StackPanel { Spacing = 6 };
+        st.Children.Add(Label("Ngày nhập theo số RO", bold: true, size: 15));
+        var ro = Svc.Ro; var (co, chua, kro) = KhoLanh.Core.ViTri.NgayNhapRo.Cover(Svc.Rows.Select(r => r.Lo), ro.Items);
+        var tu = ro.Items.Values.Where(i => i.Ngay.Length > 0).Select(i => i.Ngay).DefaultIfEmpty("").Min() ?? "";
+        var den = ro.Items.Values.Where(i => i.Ngay.Length > 0).Select(i => i.Ngay).DefaultIfEmpty("").Max() ?? "";
+        st.Children.Add(Label(ro.Count == 0 ? "Chưa nạp file số RO + ngày nhập. Cột «Ngày nhập» / «Loại nhập» đang trống."
+            : $"Đã có {ro.Count:#,0} số RO ({KhoLanh.Core.ViTri.NgayNhapRo.Dmy(tu)} – {KhoLanh.Core.ViTri.NgayNhapRo.Dmy(den)}).\n" +
+              $"Dòng tồn có ngày nhập: {co:#,0} · Lô có RO nhưng chưa có ngày: {chua:#,0} · Lô không có số RO: {kro:#,0}"));
+        var b = new ToolRow { Margin = new Thickness(0, 6, 0, 0) };
+        if (_edit)
+        {
+            b.Children.Add(Btn("📂 Nạp file ngày nhập (RO)…", async () => await ImportRo(), tip: "File của phần mềm kho gốc có 3 cột: Loại chứng từ, Ngày chứng từ, Số lệnh (5RO-…). Nạp nhiều lần thì cộng dồn; số RO đã có mà ngày khác → lấy file mới."));
+            if (ro.Count > 0) b.Children.Add(Btn("Xóa bảng ngày nhập", async () =>
+            {
+                if (!await Ui.Confirm(this, $"Xóa {ro.Count:#,0} số RO + ngày nhập đã nạp? (Tồn vị trí không đổi; nạp lại file là có lại.)", "Xóa bảng ngày nhập", "Xóa")) return;
+                try { await Ui.Busy(this, "Đang xóa…", () => Svc.ClearRo()); } catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex), "Không xóa được"); }
+                RenderFile(); RenderStock();
+            }, danger: true));
+        }
+        st.Children.Add(b);
+        st.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Classes = { "muted" },
+            Text = "Ngày nhập ghép theo số RO ở đầu cột Lô, lưu riêng: nạp lại file tồn vị trí không mất ngày. Cột Ngày nhập có ở Tồn theo vị trí, Lập phiếu xuất, Tra cứu đã xuất, Sơ đồ kho, Kiểm kê, Kiểm tra vị trí, Tìm nhanh." });
+        return st;
+    }
+
+    private async Task ImportRo()
+    {
+        var path = await Ui.OpenFile(this, "Chọn file số RO + ngày nhập", "xlsx", "Excel");
+        if (path is null) return;
+        KhoLanh.Core.ViTri.NgayNhapRo.DocKq? f = null; KhoLanh.Core.ViTri.NgayNhapRo.Plan? p = null;
+        try
+        {
+            var (done, rd) = await Ui.Busy(this, $"Đang đọc file “{System.IO.Path.GetFileName(path)}”…", () => { var x = Svc.ReadRoFile(path); return (x, Svc.PlanRo(x)); }, cancellable: true, op: "Đọc file Excel", detail: "Ngày nhập theo RO", rows: x => x.x.Dong);
+            if (!done) { _status.Text = "Đã hủy đọc file."; return; }
+            (f, p) = rd;
+        }
+        catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex), "Không đọc được file"); return; }
+        var D = (Func<string, string>)KhoLanh.Core.ViTri.NgayNhapRo.Dmy;
+        var cov = KhoLanh.Core.ViTri.NgayNhapRo.Cover(Svc.Rows.Select(r => r.Lo), p!.Merged);
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"File “{f!.FileName}” (sheet {f.Sheet}): {f.Dong:#,0} dòng → {f.Phieus.Count:#,0} số RO, ngày {D(f.From)} – {D(f.To)}.");
+        if (f.BoQua > 0) sb.AppendLine($"Bỏ qua {f.BoQua:#,0} dòng không có số lệnh (dòng nhóm / tổng).");
+        foreach (var n in f.Notes) sb.AppendLine("• " + n);
+        sb.AppendLine();
+        sb.AppendLine($"• Số RO mới: {p.Moi:#,0}");
+        sb.AppendLine($"• Đã có, giống nhau: {p.Giong:#,0}");
+        sb.AppendLine($"• Đã có, ngày / loại KHÁC → lấy theo file mới: {p.Doi.Count:#,0}");
+        foreach (var d in p.Doi.Take(8)) sb.AppendLine($"    {d.So}: {D(d.Cu.Ngay)} {d.Cu.Loai} → {D(d.Moi.Ngay)} {d.Moi.Loai}");
+        if (p.Doi.Count > 8) sb.AppendLine($"    … và {p.Doi.Count - 8:#,0} số RO khác");
+        sb.AppendLine($"• Sau khi nạp: {p.SauNap:#,0} số RO.");
+        sb.AppendLine();
+        sb.Append($"Tồn vị trí hiện tại: {cov.Co:#,0} dòng sẽ có ngày nhập, {cov.ChuaCo:#,0} dòng Lô có RO nhưng chưa có trong file, {cov.KhongRo:#,0} dòng Lô không có số RO.");
+        if (!p.CoThayDoi) { await Ui.Message(this, sb + "\n\nFile không có gì mới — không cần nạp.", "Nạp file ngày nhập (RO)"); return; }
+        if (!await Ui.Confirm(this, sb.ToString(), "Nạp file ngày nhập (RO)", "Nạp")) return;
+        try { await Ui.Busy(this, "Đang lưu…", () => Svc.ImportRo(f, p), op: "Nạp file Excel", detail: "Ngày nhập theo RO"); }
+        catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex), "Không nạp được"); return; }
+        KhoLanh.Core.NapGoc.NapGocService.Luu(path, ViTriService.Db, "Tồn vị trí · Ngày nhập theo RO", ViTriService.PermKey);
+        _status.Text = $"Đã nạp ngày nhập: {p.Moi:#,0} số RO mới, {p.Doi.Count:#,0} đổi ngày / loại — tổng {p.SauNap:#,0}.";
+        RenderFile(); RenderStock();
     }
 
     private bool _cotLai;   // 1.364: người dùng vừa nhận cột → đọc lại cùng file

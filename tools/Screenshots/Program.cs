@@ -5193,6 +5193,71 @@ void NapGocScene()
     main.Navigate("napgoc"); W(60);
     Snap(main, "v436a-file-da-nap");
 }
+// 1.448: SHOTS_ONLY=ro448 — Tồn vị trí: nạp file «Loại chứng từ · Ngày chứng từ · Số lệnh» → cột Ngày nhập / Loại nhập theo số RO đầu Lô (cả Sơ đồ kho).
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ro448")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true;
+    void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ro448-" + Guid.NewGuid().ToString("N")[..6]); Directory.CreateDirectory(tmp);
+    var fp = System.IO.Path.Combine(tmp, "Ton theo vi tri 18.12.2026.xlsx");
+    using (var wbk = new ClosedXML.Excel.XLWorkbook())
+    {
+        var ws = wbk.AddWorksheet("Sheet1"); var hV = new[] { "Mã hàng", "Tên hàng", "Lô (Batch)", "Vị trí", "SL Tồn", "T.Lượng" };
+        for (var c = 0; c < hV.Length; c++) ws.Cell(1, c + 1).Value = hV[c];
+        for (var i = 0; i < 30; i++)
+        {
+            var lo = i == 29 ? "LOT-KHAC" : $"5RO-{10200 + i % 12:000000} NSX/{14 + i % 3}/C1";
+            ws.Cell(i + 2, 1).Value = $"VRHLBTNXECR00{1000 + i}IME1"; ws.Cell(i + 2, 2).Value = $"Tôm thẻ HLSO mẫu {i} - Xanh - HD{25 + i % 4}";
+            ws.Cell(i + 2, 3).Value = lo; ws.Cell(i + 2, 4).Value = $"TG1.A.{i / 8 + 1:00}.{i % 4 + 1}.{i % 2 + 1}"; ws.Cell(i + 2, 5).Value = 20 + i; ws.Cell(i + 2, 6).Value = 10;
+        }
+        wbk.SaveAs(fp);
+    }
+    var vf = s.ViTri.ReadFile(fp); vf.Sha = "ro448"; s.ViTri.Import(vf);
+    var rf = System.IO.Path.Combine(tmp, "grdflexData-RO.xlsx");
+    using (var wbk = new ClosedXML.Excel.XLWorkbook())
+    {
+        var ws = wbk.AddWorksheet("Sheet"); ws.Cell(1, 1).Value = "Báo cáo - Kho - 08-Nhập xuất trong ngày";
+        ws.Cell(3, 1).Value = "Loại chứng từ"; ws.Cell(3, 2).Value = "Ngày chứng từ"; ws.Cell(3, 3).Value = "Số  lệnh ";
+        var r = 4;
+        for (var i = 0; i < 11; i++)   // thiếu RO 10211 → dòng đó chưa có ngày
+        {
+            if (i == 0) ws.Cell(r++, 1).Value = "Nhập sản xuất ";
+            for (var k = 0; k < 3; k++) { ws.Cell(r, 1).Value = i % 4 == 3 ? "Nhập gởi kho" : "Nhập sản xuất"; ws.Cell(r, 2).Value = new DateTime(2026, 12, 1).AddDays(i); ws.Cell(r, 3).Value = $"5RO-{10200 + i:000000}"; r++; }
+        }
+        ws.Column(2).Style.NumberFormat.Format = "dd/MM/yyyy";
+        wbk.SaveAs(rf);
+    }
+    var kq = s.ViTri.ReadRoFile(rf); var plan = s.ViTri.PlanRo(kq);
+    Check(kq.Phieus.Count == 11 && plan.Moi == 11, $"đọc file RO: {kq.Phieus.Count} số RO, mới {plan.Moi}");
+    s.ViTri.ImportRo(kq, plan);
+    var r0 = s.ViTri.Rows.First(x => x.Lo.StartsWith("5RO-010203"));
+    Check(s.ViTri.NgayNhap(r0) == "04/12/2026" && s.ViTri.LoaiNhap(r0) == "Nhập gởi kho", "Lô 5RO-010203 → 04/12/2026 · Nhập gởi kho");
+    main.Width = 1366; main.Height = 768;
+    main.Navigate("m7"); W(80);
+    var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    tc.SelectedIndex = 1; W(40);
+    // tài khoản quản trị: tab 1 = Lập phiếu xuất (bảng tồn nằm trong hộp «Chọn hàng từ tồn») → kiểm bảng tồn qua mô hình, chụp bảng phiếu có vài dòng
+    var vtv = main.PageHost.GetVisualDescendants().OfType<ViTriView>().First();
+    var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var gm = (KhoLanh.Core.Grid.GridModel)typeof(ViTriView).GetField("_gm", BF)!.GetValue(vtv)!;
+    var cn = gm.Columns.ToList().FindIndex(c => c.Header == "Ngày nhập");
+    Check(cn >= 0 && Enumerable.Range(0, gm.RowCount).Count(rr => gm.Get(rr, cn).Length > 0) >= 20, $"bảng tồn có cột Ngày nhập đã điền ({(cn < 0 ? 0 : Enumerable.Range(0, gm.RowCount).Count(rr => gm.Get(rr, cn).Length > 0))}/{gm.RowCount})");
+    var dr = (Dictionary<int, double>)typeof(ViTriView).GetField("_draft", BF)!.GetValue(vtv)!;
+    foreach (var i in new[] { 0, 3, 7, 12, 29 }) dr[i] = 5;
+    typeof(ViTriView).GetMethod("RenderDraftGrid", BF)!.Invoke(vtv, null); W(20);
+    var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsVisible && x.Model.Columns.Any(c => c.Header == "Ngày nhập"));
+    g.Select(0, g.Model.Columns.Count - 1); W(10);
+    Snap(main, "v448a-ton-vi-tri-ngay-nhap");
+    tc.SelectedIndex = 0; W(40);
+    Snap(main, "v448b-nap-file-ro");
+    main.Navigate("m8"); W(100);
+    var sdTc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(); sdTc.SelectedIndex = 1; W(40);
+    var sg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().FirstOrDefault(x => x.IsVisible && x.Model.Columns.Any(c => c.Header == "Ngày nhập"));
+    Check(sg is not null && sg.Model.RowCount > 0, "Sơ đồ kho › danh sách vị trí có cột Ngày nhập");
+    Snap(main, "v448c-so-do-ngay-nhap");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ro448): " : "HỎNG (ro448): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
 {   // 1.438: Tồn kho › Kiểm tra vị trí — vị trí kiểm kê thực tế ↔ Tồn theo vị trí, liệt kê dòng sai vị trí để chuyển trên phần mềm kho
     void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }

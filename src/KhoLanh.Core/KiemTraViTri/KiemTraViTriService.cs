@@ -44,6 +44,9 @@ public sealed class KiemTraViTriService
         R = HasSoDo ? KiemTraViTriCore.Run(sd.B, _kk.Lines, sd.QcOf, ma => sd.TpcSet.Contains(ma)) : new();
     }
 
+    /// <summary>1.448: Ngày nhập theo số RO đầu Lô (bảng nạp ở Tồn vị trí).</summary>
+    public string NgayNhap(string? lo) => _kk.SoDo.NgayNhap(lo);
+
     private static string D(string iso) => DateTime.TryParseExact(iso[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yyyy") : iso;
 
     /// <summary>Excel 2 sheet: Sai vị trí (để chuyển trên phần mềm kho) + Lệch số lượng (cần đếm lại), theo đúng lọc đang xem.</summary>
@@ -54,11 +57,11 @@ public sealed class KiemTraViTriService
         var lech = R.LechSl.Where(x => KiemTraViTriCore.Pass(x, kho, q)).ToList();
         var loc = (kho.Length > 0 ? " · kho " + kho : "") + (q.Length > 0 ? $" · tìm «{q}»" : "");
         using var wb = new XLWorkbook();
-        KiemKeService.Table(wb.AddWorksheet("Sai vi tri"), 3, new[] { "Mã hàng", "Tên hàng", "Lô", "Vị trí trên phần mềm", "Vị trí thực tế", "Số kiện", "Ghi chú" },
-            sai.Select(x => new object?[] { x.Ma, x.Ten, x.Lo, x.Tu, x.Den, x.Kien, x.Note }),
+        KiemKeService.Table(wb.AddWorksheet("Sai vi tri"), 3, new[] { "Mã hàng", "Tên hàng", "Lô", "Ngày nhập", "Vị trí trên phần mềm", "Vị trí thực tế", "Số kiện", "Ghi chú" },
+            sai.Select(x => new object?[] { x.Ma, x.Ten, x.Lo, NgayNhap(x.Lo), x.Tu, x.Den, x.Kien, x.Note }),
             $"SAI VỊ TRÍ — chuyển trên phần mềm kho · {DotText} · so với {NguonText}{loc} · xuất {DateTime.Now:dd/MM/yyyy HH:mm}");
-        KiemKeService.Table(wb.AddWorksheet("Lech so luong"), 3, new[] { "Mã hàng", "Tên hàng", "Lô", "Vị trí", "Phần mềm (kiện)", "Thực tế (kiện)", "Chênh" },
-            lech.Select(x => new object?[] { x.Ma, x.Ten, x.Lo, x.Vt, x.PhanMem, x.ThucTe, x.Chenh }),
+        KiemKeService.Table(wb.AddWorksheet("Lech so luong"), 3, new[] { "Mã hàng", "Tên hàng", "Lô", "Ngày nhập", "Vị trí", "Phần mềm (kiện)", "Thực tế (kiện)", "Chênh" },
+            lech.Select(x => new object?[] { x.Ma, x.Ten, x.Lo, NgayNhap(x.Lo), x.Vt, x.PhanMem, x.ThucTe, x.Chenh }),
             $"LỆCH SỐ LƯỢNG — cần đếm lại · {DotText}{loc}");
         wb.SaveInPlace(path);
         _audit.Log(_session.Username, "Kiểm tra vị trí: xuất Excel", Path.GetFileName(path));

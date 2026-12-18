@@ -9,6 +9,7 @@ using KhoLanh.Core.Modules;
 using KhoLanh.Core.Services;
 using KhoLanh.Core.TongHop;
 using KhoLanh.Core.ViTri;
+using KhoLanh.Core.ViTri;
 using static KhoLanh.Core.SoDo.SoDoCore;
 using Lock = KhoLanh.Core.SoDo.SoDoCore.Lock;
 
@@ -71,6 +72,10 @@ public sealed class SoDoService
         try { return JsonNode.Parse(t); } catch { return null; }
     }
 
+    /// <summary>1.448: Ngày nhập theo số RO đầu Lô (bảng nạp ở Tồn vị trí › Nạp file).</summary>
+    public NgayNhapRo.Map Ro { get; private set; } = NgayNhapRo.Map.Empty;
+    public string NgayNhap(string? lo) => Ro.NgayOf(lo);
+
     public void Load()
     {
         RequireView();
@@ -82,6 +87,7 @@ public sealed class SoDoService
         Live = Read(ViTriService.Db, ViTriService.SheetRows).OfType<JsonObject>()
             .Select(o => new StockRow { Ma = S(o["Mã hàng"]), Ten = S(o["Tên hàng"]), Lo = S(o["Lô (Batch)"]).Trim(), Vt = S(o["Vị trí"]), Sl = Num(o["SL Tồn"]), Tl = Num(o["T.Lượng"]) })
             .Where(r => r.Ma.Trim().Length > 0).ToList();
+        try { Ro = NgayNhapRo.Load(_src()); } catch { Ro = NgayNhapRo.Map.Empty; }   // 1.448
         var meta = Read(ViTriService.Db, ViTriService.SheetMeta);
         var mj = meta.Count > 0 && meta[0] is JsonObject mo ? JsonOf(S(mo["data"])) as JsonObject : null;
         DataDate = S(mj?["dataDate"]); FileName = S(mj?["fileName"]);
@@ -332,7 +338,7 @@ public sealed class SoDoService
     {
         RequireExport();
         using var wb = new XLWorkbook(); var ws = wb.AddWorksheet("Vi tri kho");
-        var head = new[] { "Vị trí", "Kho", "Khu", "Dãy", "Tầng", "Khoang", "Trạng thái", "Mã hàng", "Mã rút gọn", "Tên hàng", "Lô", "Số lượng", "Đơn vị", "Net (kg)", "Tổng SL vị trí", "Pallet vị trí", "Pallet tầng", "Số khoang", "Vượt mức" };
+        var head = new[] { "Vị trí", "Kho", "Khu", "Dãy", "Tầng", "Khoang", "Trạng thái", "Mã hàng", "Mã rút gọn", "Tên hàng", "Lô", "Số lượng", "Đơn vị", "Net (kg)", "Tổng SL vị trí", "Pallet vị trí", "Pallet tầng", "Số khoang", "Vượt mức", "Ngày nhập" };
         for (var c = 0; c < head.Length; c++) ws.Cell(1, c + 1).Value = head[c];
         var r = 2;
         foreach (var p in list)
@@ -351,7 +357,7 @@ public sealed class SoDoService
             else foreach (var x in p.It)
             {
                 Base();
-                ws.Cell(r, 8).Value = x.Ma; ws.Cell(r, 9).Value = Label(x.Ma, x.Ten); ws.Cell(r, 10).Value = x.Ten; ws.Cell(r, 11).Value = x.Lo;
+                ws.Cell(r, 8).Value = x.Ma; ws.Cell(r, 9).Value = Label(x.Ma, x.Ten); ws.Cell(r, 10).Value = x.Ten; ws.Cell(r, 11).Value = x.Lo; ws.Cell(r, 20).Value = NgayNhap(x.Lo);
                 ws.Cell(r, 12).Value = x.Sl; ws.Cell(r, 13).Value = x.Dv; ws.Cell(r, 14).Value = x.Net; r++;
             }
         }
