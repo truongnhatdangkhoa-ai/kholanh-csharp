@@ -1416,6 +1416,80 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v228")
     if (bg.Model.Get(2, 1).Length == 0) Bad("chọn gợi ý không điền Size-quy cách");
     hw.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v228) — ĐẠT: " : "Xong (v228) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.453: SHOTS_ONLY=cargotp453 — Phiếu xuất nội địa › Thành phẩm: lấy hàng theo LSX từ tồn, chia date, sửa Tổng xuất, cont hỗn hợp (TP + TP tạm + BTP), xem trước + xuất Excel. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cargotp453")
+{
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[cargotp453] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    void P(int n = 30) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var T = typeof(KhoLanh.App.Views.CargoView);
+    var hd = new[] { "Mã hàng", "Tên hàng", "Size", "Hợp đồng", "Khách hàng", "Tồn cuối", "Trọng lượng", "NSX", "ĐVT", "Tình trạng", "Mạ băng" };
+    var anRows = new List<string[]>();
+    foreach (var (sz, dd, ton) in new[] { ("31/40", "02/12", 40), ("31/40", "05/12", 60), ("31/40", "09/12", 35), ("41/50", "02/12", 25), ("41/50", "09/12", 80), ("41/50", "12/12", 50), ("51/60", "05/12", 30), ("51/60", "12/12", 45) })
+        anRows.Add(new[] { "TPC-VRHLPDXXHAP00" + sz.Replace("/", "") + "IQF1", "Tôm thẻ PD hấp IQF", sz, "26.12.045-" + dd, "KHÁCH NỘI ĐỊA A", ton.ToString(), "10", "", "Kiện", "Thành phẩm" });
+    anRows.Add(new[] { "TPC-VRHLPDXXHAP003140IQF1", "Tôm thẻ PD hấp IQF", "31/40", "26.12.051-11/12", "KHÁCH B", "70", "10", "", "Kiện", "Thành phẩm" });
+    anRows.Add(new[] { "VRHLPDXXTAM003140IQF2", "Tôm PD tạm", "31/40", "26.12.045-03/12", "KHÁCH NỘI ĐỊA A", "18", "5", "", "Kiện", "Tạm" });
+    anRows.Add(new[] { "VRHLPDXXTAM004150IQF2", "Tôm PD tạm", "41/50", "26.12.045", "KHÁCH NỘI ĐỊA A", "6", "5", "", "Kiện", "Tạm" });
+    var anArr = new System.Text.Json.Nodes.JsonArray(anRows.Select(r => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject(r.Select((v, i) => new KeyValuePair<string, System.Text.Json.Nodes.JsonNode?>("c" + i, v)))).ToArray());
+    var anMeta = new System.Text.Json.Nodes.JsonObject { ["headers"] = new System.Text.Json.Nodes.JsonArray(hd.Select(h => (System.Text.Json.Nodes.JsonNode)h).ToArray()), ["fileName"] = "TON KHO 18.12.xlsx", ["dataDate"] = "18/12/2026" };
+    s.Lan.Write("ton-kho-an-an", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["LoadData"] = anArr, ["LoadDataMeta"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["data"] = "__JSON__" + anMeta.ToJsonString() }) });
+
+    var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P();
+    hw.Navigate("m13"); P(40);
+    var top = hw.PageHost.GetVisualDescendants().OfType<TabControl>().First(x => x.IsEffectivelyVisible);
+    top.SelectedIndex = 1; P(20);
+    var cg = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.CargoView>().First(x => x.IsEffectivelyVisible);
+    var kindBtn = cg.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().FirstOrDefault(b => (string?)b.Tag == "cargotp");
+    Check(kindBtn is not null, "có nút loại «Thành phẩm»");
+    var prof = KhoLanh.Core.PhieuKho.CargoCore.Profiles.Single(p => p.Tp);
+    var sw = (Task)T.GetMethod("SwitchProfile", bf)!.Invoke(cg, new object[] { prof })!; for (var i = 0; i < 200 && !sw.IsCompleted; i++) P(1); P(20);
+    var nt = (Task)T.GetMethod("NewCont", bf)!.Invoke(cg, null)!; for (var i = 0; i < 100 && !nt.IsCompleted; i++) P(1); P(20);
+    var cur = (KhoLanh.Core.PhieuKho.CargoRec)T.GetField("_cur", bf)!.GetValue(cg)!;
+    cur.Ngay = "2026-12-18"; cur.NguoiNhan = "Khách nội địa A (0903 000 000)"; cur.ContXe = "51C-123.45"; cur.Seal = "SL-889900";
+    var b0 = cur.Blocks[0]; b0.TpSrc.Add("26.12.045");
+    var msg = (string)T.GetMethod("Pull", bf)!.Invoke(cg, new object[] { b0 })!;
+    Console.WriteLine("[cargotp453] " + msg);
+    Console.WriteLine("[cargotp453] tồn thành phẩm: " + string.Join(", ", s.Cargo.TpStock.GroupBy(x => x.Nhom).Select(x => x.Key + " " + x.Count())) + " · mọi dòng: " + string.Join(", ", s.Cargo.StockRows.Select(x => x.Nhom)));
+    Check(KhoLanh.Core.PhieuKho.CargoTp.Kien(b0) == 365, "lấy đủ 365 kiện của LSX 26.12.045 (không lấy LSX khác)");
+    var tam = new KhoLanh.Core.PhieuKho.CargoBlock { Loai = KhoLanh.Core.PhieuKho.CargoTp.LoaiTpTam, Id = "bt" }; tam.TpSrc.Add("26.12.045");
+    T.GetMethod("Pull", bf)!.Invoke(cg, new object[] { tam }); cur.Blocks.Add(tam);
+    cur.Blocks.Add(new KhoLanh.Core.PhieuKho.CargoBlock { Loai = "ks", Id = "bk", Ten = "HLSO", Lines = new() { new KhoLanh.Core.PhieuKho.CargoLine { Loai = "BTP", Sn = "0040-6", Lo = "22.11.26 L16", KsTay = "3", Dai = new() { ["1"] = "20" } } } });
+    T.GetField("_dirty", bf)!.SetValue(cg, true);
+    T.GetMethod("ShowEditor", bf)!.Invoke(cg, null); P(25);
+    var g = cg.TpGrids;
+    Check(g is not null, "mục Thành phẩm có 2 bảng (Tổng theo size + Cargo theo date)");
+    if (g is { } gg)
+    {
+        Console.WriteLine("[cargotp453] Tổng theo size: " + string.Join(" | ", Enumerable.Range(0, gg.Sizes.RowCount).Select(r => string.Join(" · ", gg.Sizes.Row(r)))));
+        gg.Sizes.Set(0, 5, "120"); P(15);
+        gg.Sizes.Set(2, 5, "90"); P(15);
+        var it = KhoLanh.Core.PhieuKho.CargoTp.Items(b0);
+        Check(it[0].Kien == 120 && b0.TpLines.Where(l => l.Key == it[0].Key).Select(l => l.Kien).SequenceEqual(new double[] { 40, 60, 20 }), "sửa Tổng xuất 31/40 = 120 → bớt 15 ở date mới nhất (09/12)");
+        Check(it[2].Thieu == 15, "51/60 gõ 90 > tồn 75 → báo thiếu 15");
+        var g2 = cg.TpGrids!.Value;
+        Console.WriteLine("[cargotp453] Cargo theo date: " + string.Join(" | ", Enumerable.Range(0, g2.Dates.RowCount).Select(r => string.Join(" · ", g2.Dates.Row(r).Take(7)))));
+    }
+    Snap(hw, "453a-cargo-thanh-pham");
+    T.GetField("_openBlock", bf)!.SetValue(cg, 2); T.GetMethod("ShowMain", bf)!.Invoke(cg, null); P(20);
+    Snap(hw, "453b-cont-hon-hop-btp");
+    var prev = (Avalonia.Controls.Primitives.ToggleButton)T.GetField("_previewBtn", bf)!.GetValue(cg)!;
+    prev.IsChecked = true; P(20);
+    Snap(hw, "453c-xem-truoc-phieu");
+    prev.IsChecked = false; P(10);
+    var d = KhoLanh.Core.PhieuKho.CargoTp.Build(s.Cargo.Cfg, cur, s.Cargo.Ks);
+    Console.WriteLine($"[cargotp453] cont: {d.Kien} kiện · {d.Kg} kg · lỗi {d.Problems.Count} · cảnh báo: {string.Join(" / ", d.Warnings)}");
+    Check(d.Kien == 350 + 24 + 20, "tổng cont = 350 thành phẩm + 24 TP tạm + 20 BTP");
+    var path = Path.Combine(outDir, "453-cargo-thanh-pham.xlsx");
+    try { s.Cargo.Export(prof, cur, path); } catch (Exception ex) { Console.WriteLine("[cargotp453] xuất Excel lỗi: " + ex.Message); }
+    if (File.Exists(path))
+    {
+        using var wb = new ClosedXML.Excel.XLWorkbook(path);
+        Check(wb.Worksheets.Select(w => w.Name).SequenceEqual(new[] { "Cargo", "Phiếu xuất kho" }), "Excel có 2 sheet Cargo + Phiếu xuất kho");
+        Console.WriteLine("[cargotp453] Cargo: " + string.Join(" | ", wb.Worksheet("Cargo").RowsUsed().Take(14).Select(r => string.Join(" · ", r.Cells(1, 9).Select(c => c.GetFormattedString()).Where(x => x.Length > 0)))));
+    }
+    else Check(false, "xuất được file Excel");
+    hw.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (cargotp453) — ĐẠT: " : "Xong (cargotp453) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.154: SHOTS_ONLY=v250 — module Công cụ có tab "Đã lưu" + ô tích "Tự lưu file vào Lưu trữ cá nhân": xuất file → vào danh sách; tích → chép vào Lưu trữ cá nhân. Thoát mã 1 nếu hỏng.
 // 1.172: SHOTS_ONLY=v251 — chọn 1 phiếu trong danh sách bên trái của NXT Bột/Sốt không được báo lỗi "Cannot change source while update is in progress"
 // (SelectionChanged của danh sách nổi lên TabControl cha → bị hiểu nhầm là đổi tab → Reload() gán lại ItemsSource giữa lúc danh sách đang xử lý chọn). Thoát mã 1 nếu hỏng.
@@ -5065,7 +5139,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
         var nZ = s.SoDo.B.Pos.Where(p => p.Z).Sum(p => p.It.Count);
         var zRows = Enumerable.Range(0, nAll).Where(r => lg.Model.Get(r, 0).Contains(".Z.")).ToList();
         Console.WriteLine($"[SOLENH446] (thông tin) Tất cả kho + Tất cả khu: {nAll} dòng, khu Z {zRows.Count}/{nZ}");
-        Check(zRows.Count == nZ && (nZ == 0 || zRows.All(r => lg.RowLocked?.Invoke(r) != true)), "1.452: «Tất cả khu» có cả hàng khu Z, tích được");
+        Check(zRows.Count == nZ && (nZ == 0 || zRows.All(r => lg.RowLocked?.Invoke(r) != true)), "1.454: «Tất cả khu» có cả hàng khu Z, tích được");
         if (nZ > 0) { lg.Select(zRows[0], 0); W(200); Snap(dlg, "452-tat-ca-khu-co-z"); }
         var colMa = lg.Model.Columns.FindIndex(c => c.Header == "Mã hàng");
         var ma1 = Enumerable.Range(0, nAll).Select(r => lg.Model.Get(r, colMa)).GroupBy(x => x).OrderByDescending(x => x.Count()).First().Key;

@@ -17,7 +17,7 @@ namespace KhoLanh.App.Views;
 /// Cargo list + phiếu xuất kho cho Xuất Thuận Phước / Gia công / Gửi kho (C#, theo "Cargo list" của app cũ). Mỗi cont = 1 Cargo + 1 phiếu xuất kho (hàng hạn tạm, không LSX).
 /// Mỗi dòng gõ Loại + Size-quy cách (0040-6) + Lô nguyên liệu (22.05.26 L16) + số kiện từng dãy → app tự ra mã hàng, size, quy cách và TRA kết quả kháng sinh theo (ngày, lô).
 /// </summary>
-public sealed class CargoView : UserControl
+public sealed partial class CargoView : UserControl
 {
     private static CargoService Svc => App.Services.Cargo;
     private static readonly IBrush Line_ = AppTheme.Brush("#D0D7E2");
@@ -79,7 +79,7 @@ public sealed class CargoView : UserControl
 
         foreach (var p in Profiles)
         {
-            var b = new ToggleButton { Content = p.Key switch { "cargo" => "Thuận Phước", "cargogc" => "Gia công", _ => "Gửi kho" }, Padding = new Thickness(14, 5), FontSize = 13, Tag = p.Key };
+            var b = new ToggleButton { Content = p.Key switch { "cargo" => "Thuận Phước", "cargogc" => "Gia công", "cargotp" => "Thành phẩm", _ => "Gửi kho" }, Padding = new Thickness(14, 5), FontSize = 13, Tag = p.Key };
             b.Click += async (_, _) => { if (!_loading) await SwitchProfile(p); };
             _kindBar.Children.Add(b);
         }
@@ -186,7 +186,7 @@ public sealed class CargoView : UserControl
         var force = keepId ?? _cur?.Id;   // cont vừa lưu / đang mở → mở tháng của nó
         keepId = force ?? (_groups.ItemAt(_cg.Row) is var ki && ki >= 0 && ki < _list.Count ? _list[ki].Id : null);
         if (force is { Length: > 0 } && _list.Find(c => c.Id == force) is { } kc) _groups.Open(MonthGroups.KeyOf(kc.Ngay));
-        static double Kien(CargoRec c) => c.Blocks.Sum(b => b.Lines.Sum(LineTotal));
+        static double Kien(CargoRec c) => CargoTp.RecKien(c);
         var rows = _groups.Build(_list, c => c.Ngay, c => new[]
         {
             "   " + (c.SoPhieu.Length > 0 ? c.SoPhieu : "(chưa số)"), c.Ngay.Length >= 10 ? $"{c.Ngay[8..10]}/{c.Ngay[5..7]}/{c.Ngay[..4]}" : c.Ngay, c.ContSo, c.NguoiNhan,
@@ -286,14 +286,24 @@ public sealed class CargoView : UserControl
         _blocks.Clear();
         var c = _cur;
         Control? footer = null;
-        if (_edit)
+        if (_edit && _prof.Tp)
+        {
+            var add = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            void Add(string loai) { c.Blocks.Add(new CargoBlock { Loai = loai, Id = NewId() }); _openBlock = c.Blocks.Count - 1; _dirty = true; ShowEditor(); }
+            add.Children.Add(Btn("➕ Thêm mục Thành phẩm", async () => { Add(CargoTp.LoaiTp); await Task.CompletedTask; }));
+            add.Children.Add(Btn("➕ Thêm mục TP tạm", async () => { Add(CargoTp.LoaiTpTam); await Task.CompletedTask; }));
+            add.Children.Add(Btn("➕ Thêm mục bán thành phẩm (kháng sinh)", async () => { Add("ks"); await Task.CompletedTask; }));
+            add.Children.Add(Btn("➕ Thêm mục khác", async () => { Add("khac"); await Task.CompletedTask; }));
+            footer = add;
+        }
+        else if (_edit)
         {
             var add = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             add.Children.Add(Btn("➕ Thêm mục kháng sinh (HLSO / HOSO…)", async () => { c.Blocks.Add(new CargoBlock { Loai = "ks", Id = NewId() }); _openBlock = c.Blocks.Count - 1; _dirty = true; ShowEditor(); await Task.CompletedTask; }));
             add.Children.Add(Btn("➕ Thêm mục khác (tôm vụn, sauce…)", async () => { c.Blocks.Add(new CargoBlock { Loai = "khac", Id = NewId() }); _openBlock = c.Blocks.Count - 1; _dirty = true; ShowEditor(); await Task.CompletedTask; }));
             footer = add;
         }
-        _main.Child = PhieuShell.Stack(BuildCapRow(c), c.Blocks.Count, _openBlock, (i, open) => BuildBlock(c, i, open), footer);
+        _main.Child = PhieuShell.Stack(_prof.Tp ? null : BuildCapRow(c), c.Blocks.Count, _openBlock, (i, open) => BuildBlock(c, i, open), footer);
         _loading = wasLoading;
     }
 
@@ -348,6 +358,8 @@ public sealed class CargoView : UserControl
     private Control BuildBlock(CargoRec c, int bi, bool open)
     {
         var b = c.Blocks[bi]; var ks = b.Loai != "khac";
+        if (CargoTp.IsTp(b)) return BuildTpBlock(c, bi, open);
+        var nd = _prof.Tp;   // 1.453: cont thành phẩm không có hàng Kiện / dãy → mục BTP / khác chỉ gõ số kiện ở cột Tổng
         Button? rm = null;
         if (_edit)
         {
@@ -359,7 +371,7 @@ public sealed class CargoView : UserControl
                 c.Blocks.Remove(b); if (c.Blocks.Count == 0) c.Blocks.Add(new CargoBlock { Loai = "ks" }); if (_openBlock >= bi && _openBlock > 0) _openBlock--; _dirty = true; ShowEditor();
             };
         }
-        var kind = new Border { Child = new TextBlock { Text = ks ? "kháng sinh" : "khác" }, Classes = { "pill", ks ? "info" : "accent" }, Padding = new Thickness(7, 1), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center };
+        var kind = new Border { Child = new TextBlock { Text = ks ? (nd ? "bán thành phẩm" : "kháng sinh") : "khác" }, Classes = { "pill", ks ? "info" : "accent" }, Padding = new Thickness(7, 1), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center };
         var tog = PhieuShell.Toggle($"Mục hàng {bi + 1}", open, () => OpenBlock(bi));
         if (!open)
         {
@@ -405,8 +417,9 @@ public sealed class CargoView : UserControl
         {
             cols.AddRange(new[] { new GridColumn("size", "Size", 100), new GridColumn("pack", "Quy cách (10.0 kg x 1)", 150), new GridColumn("tong", "Tổng", 65, "number") { ReadOnly = !_edit } });
         }
-        for (var d = 1; d <= NDay; d++) cols.Add(Day(d));
-        gm.Load(cols, b.Lines.Select(l => RowOfLine(l, ks)));
+        if (nd) cols[^1] = new GridColumn("tong", "Số kiện", 80, "number") { ReadOnly = !_edit };
+        else for (var d = 1; d <= NDay; d++) cols.Add(Day(d));
+        gm.Load(cols, b.Lines.Select(l => RowOfLine(l, ks, nd)));
         // 1.82: lưới giãn hết phần còn lại của trang (mục đang mở), luôn có sẵn dòng trống để gõ thêm.
         var grid = new SheetGrid(gm) { SpareRows = Math.Max(SpareOpen, MinRows - gm.RowCount) };
         grid.Display = (r, col, raw) =>
@@ -414,6 +427,7 @@ public sealed class CargoView : UserControl
             if (r >= b.Lines.Count) return raw;
             if (ks ? col is < 4 or >= 10 : col is < 2 or >= 3) return raw;
             var ln = b.Lines[r]; var res = ResolveLine(Svc.Cfg, b, ln, Svc.Ks);
+            if (nd && (ks ? col == 9 : col == 2)) return raw;
             if (ks) return col switch { 4 => res.Size, 5 => res.Pack, 6 => res.Market, 7 => res.KsText, 8 => res.Ma, _ => LineTotal(ln) > 0 ? LineTotal(ln).ToString("0.###", Ui.Vi) : "" };
             return LineTotal(ln) > 0 ? LineTotal(ln).ToString("0.###", Ui.Vi) : "";
         };
@@ -436,7 +450,7 @@ public sealed class CargoView : UserControl
             var errs = col <= 1 ? res.Errors.Take(res.SizeErrs) : res.Errors;
             return errs.Any() ? string.Join("\n", errs) : null;
         };
-        gm.Changed += () => { _hintRows = null; if (_loading) return; SyncLines(b, gm, ks); grid.SpareRows = Math.Max(SpareOpen, MinRows - gm.RowCount); Dirty(); };
+        gm.Changed += () => { _hintRows = null; if (_loading) return; SyncLines(b, gm, ks, nd); grid.SpareRows = Math.Max(SpareOpen, MinRows - gm.RowCount); Dirty(); };
         if (ks && _edit)
         {
             // 1.128: gợi ý khi gõ — cột Loại (danh mục) · cột Size-quy cách (hàng còn tồn An An thuộc phân loại của Loại dòng đó)
@@ -459,12 +473,12 @@ public sealed class CargoView : UserControl
         _blocks.Add((b, gm));
         // 1.71: gõ TỔNG kiện của dòng → đổ đầy từng dãy từ dãy 1 theo hàng KIỆN / DÃY (dãy đã có hàng dòng khác chỉ nhận phần trống) — như app cũ
         var tongCol = ks ? 9 : 2; var dayFirst = ks ? 10 : 3;
-        if (_edit) gm.Derive = ch =>
+        if (_edit && !nd) gm.Derive = ch =>
         {
             var hits = ch.Where(x => x.c == tongCol && x.after.Trim() != x.before.Trim()).ToList();
             if (hits.Count == 0 || _loading) return Array.Empty<(int, int, string)>();
             var res = new List<(int, int, string)>();
-            SyncLines(b, gm, ks);
+            SyncLines(b, gm, ks, nd);
             var caps = Caps(c);
             foreach (var h in hits)
             {
@@ -607,7 +621,8 @@ public sealed class CargoView : UserControl
             else left += RaiTong(c, bi, b.Lines.Count - 1, want, caps).Left;
         }
         var msg = $"Đã thêm {pick.Count} dòng từ tồn vào mục {bi + 1} ({pick.Sum(x => Math.Floor(x.Sl)).ToString("#,0", Ui.Vi)} kiện).";
-        if (noCap) msg += " Chưa có hàng KIỆN / DÃY nên số kiện đặt hết vào dãy 1 — nhập KIỆN / DÃY rồi gõ lại Tổng để đổ đầy.";
+        if (noCap && c.Loai == "xuat_noi_dia") { }
+        else if (noCap) msg += " Chưa có hàng KIỆN / DÃY nên số kiện đặt hết vào dãy 1 — nhập KIỆN / DÃY rồi gõ lại Tổng để đổ đầy.";
         else if (left > 0) msg += $" CÒN DƯ {left.ToString("#,0", Ui.Vi)} kiện chưa xếp được (hết chỗ các dãy).";
         if (noSn > 0) msg += $" {noSn} dòng chưa có Size-quy cách (quy cách chưa có trong Danh mục) — gõ tay.";
         if (ks) msg += " Nhớ gõ Lô NL cho từng dòng.";
@@ -617,14 +632,16 @@ public sealed class CargoView : UserControl
     /// <summary>Lưới mục hàng: tối thiểu số dòng hiện (kể cả dòng trống), số dòng trống luôn có ở cuối, chỗ cho thanh cuộn ngang.</summary>
     internal const int MinRows = 10, MinSpare = 3, SpareOpen = 12; private const double ScrollH = 14;
 
-    private static string[] RowOfLine(CargoLine l, bool ks)
+    private static string[] RowOfLine(CargoLine l, bool ks, bool nd = false)
     {
-        var lead = ks ? new[] { l.Loai, l.Sn, l.Lo, l.KsTay, "", "", "", "", "", "" } : new[] { l.Size, l.Pack, "" };
+        var tong = nd && LineTotal(l) > 0 ? LineTotal(l).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "";
+        var lead = ks ? new[] { l.Loai, l.Sn, l.Lo, l.KsTay, "", "", "", "", "", tong } : new[] { l.Size, l.Pack, tong };
+        if (nd) return lead;
         return lead.Concat(Enumerable.Range(1, NDay).Select(d => l.Dai.GetValueOrDefault(d.ToString()) ?? "")).ToArray();
     }
 
     /// <summary>Chép lưới vào các dòng (giữ trường lạ theo vị trí dòng); bỏ các dòng trống ở cuối nhưng luôn giữ ít nhất 1 dòng.</summary>
-    private static void SyncLines(CargoBlock b, GridModel gm, bool ks)
+    private static void SyncLines(CargoBlock b, GridModel gm, bool ks, bool nd = false)
     {
         var old = b.Lines; var res = new List<CargoLine>(); var first = ks ? 10 : 3;
         for (var r = 0; r < gm.RowCount; r++)
@@ -632,7 +649,8 @@ public sealed class CargoView : UserControl
             var l = ks
                 ? new CargoLine { Loai = gm.Get(r, 0).Trim().ToUpperInvariant(), Sn = gm.Get(r, 1).Trim(), Lo = gm.Get(r, 2).Trim(), KsTay = gm.Get(r, 3).Trim() }
                 : new CargoLine { Size = gm.Get(r, 0).Trim(), Pack = gm.Get(r, 1).Trim() };
-            for (var d = 1; d <= NDay; d++) { var v = gm.Get(r, first + d - 1).Trim(); if (v.Length > 0 && Num(v) != 0) l.Dai[d.ToString()] = v; }
+            if (nd) { var v = gm.Get(r, first - 1).Trim(); if (v.Length > 0 && Ui.TryParseNumber(v, out var n) && n > 0) l.Dai["1"] = Math.Floor(n).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+            else for (var d = 1; d <= NDay; d++) { var v = gm.Get(r, first + d - 1).Trim(); if (v.Length > 0 && Num(v) != 0) l.Dai[d.ToString()] = v; }
             if (r < old.Count) l.Extra = old[r].Extra;
             res.Add(l);
         }
@@ -660,9 +678,10 @@ public sealed class CargoView : UserControl
         if (_cur is null) { _warn = new(); _totals.Text = ""; _probPill.IsVisible = _stockPill.IsVisible = _savedPill.IsVisible = false; _save.IsEnabled = false; _exp.IsEnabled = false; _ksInfo.Text = ""; _stockInfo.Text = ""; return; }
         _save.IsEnabled = _edit; _exp.IsEnabled = _export;
         var chk = Svc.CheckRec(_prof, _cur);
-        double kg;
-        if (_prof.Gk) kg = BuildGk(Svc.Cfg, _cur, Svc.Ks).Kg; else kg = BuildPhieu(Svc.Cfg, _cur, Svc.Ks).Kg;
-        _totals.Text = $"{chk.Kien:#,0.##} kiện · {kg:#,0.00} kg · {DayCount(_cur)} dãy" + (chk.Kien > 0 ? "\n" + PhieuKhoCore.DocSo(chk.Kien) + " kiện" : "");
+        double kg; CargoTp.Data? tpd = null;
+        if (_prof.Tp) { tpd = CargoTp.Build(Svc.Cfg, _cur, Svc.Ks); kg = tpd.Kg; }
+        else if (_prof.Gk) kg = BuildGk(Svc.Cfg, _cur, Svc.Ks).Kg; else kg = BuildPhieu(Svc.Cfg, _cur, Svc.Ks).Kg;
+        _totals.Text = $"{chk.Kien:#,0.##} kiện · {kg:#,0.00} kg · " + (tpd is not null ? $"{CargoTp.DateCount(tpd)} date" : $"{DayCount(_cur)} dãy") + (chk.Kien > 0 ? "\n" + PhieuKhoCore.DocSo(chk.Kien) + " kiện" : "");
         _probBox.IsVisible = _problems.IsVisible = chk.Problems.Count > 0;
         _problems.Text = chk.Problems.Count == 0 ? "" : $"⚠ Cần xử lý trước khi xuất ({chk.Problems.Count}):\n• " + string.Join("\n• ", chk.Problems.Take(10)) + (chk.Problems.Count > 10 ? $"\n(+{chk.Problems.Count - 10} nữa)" : "");
         _probPill.IsVisible = chk.Problems.Count > 0; _probText.Text = $"⚠ {chk.Problems.Count} cần xử lý"; ToolTip.SetTip(_probPill, _problems.Text);
@@ -683,8 +702,15 @@ public sealed class CargoView : UserControl
             _stockBox.Background = AppTheme.Brush("#FFF2D6"); _stockInfo.Foreground = AppTheme.Brush("#9A5B00");
             _stockInfo.Text = $"Dò tồn An An — {bad.Count}/{sc.Count} mã cần xem (không chặn xuất):\n• " + string.Join("\n• ", bad.Take(8).Select(x => x.Ma + " — " + x.Text));
         }
+        if (tpd is { Warnings.Count: > 0 })
+        {
+            _stockBox.Background = AppTheme.Brush("#FFF2D6"); _stockInfo.Foreground = AppTheme.Brush("#9A5B00");
+            var tw = "⚠ Thành phẩm (chỉ cảnh báo):\n• " + string.Join("\n• ", tpd.Warnings.Take(8)) + (tpd.Warnings.Count > 8 ? $"\n(+{tpd.Warnings.Count - 8} nữa)" : "");
+            _stockInfo.Text = _stockInfo.Text.Length > 0 && !_stockInfo.Text.StartsWith("✔") && !_stockInfo.Text.StartsWith("Chưa có") ? _stockInfo.Text + "\n" + tw : tw;
+            _stockPill.IsVisible = true; _stockText.Text = $"⚠ {tpd.Warnings.Count + _warn.Count} cần xem"; ToolTip.SetTip(_stockPill, _stockInfo.Text);
+        }
         _stockBox.IsVisible = _stockInfo.Text.Length > 0;
-        _stockPill.IsVisible = lw.Count > 0; _stockText.Text = $"⚠ {_warn.Count} dòng cần xem"; ToolTip.SetTip(_stockPill, _stockInfo.Text);
+        if (tpd is not { Warnings.Count: > 0 }) { _stockPill.IsVisible = lw.Count > 0; _stockText.Text = $"⚠ {_warn.Count} dòng cần xem"; ToolTip.SetTip(_stockPill, _stockInfo.Text); }
         _ksInfo.Text = $"Kết quả kháng sinh đã nạp: {Svc.Ks.Size:#,0} lô (đọc lúc {Svc.KsAt:HH:mm:ss}). Chưa có kết quả thì nhập ở module “Kết quả kháng sinh” rồi bấm “Tra lại”, hoặc gõ số kết quả tay.";
         _savedPill.IsVisible = true;
         if (_dirty) { _savedText.Text = "● Chưa lưu"; PhieuShell.SetPill(_savedPill, "warn"); }
@@ -697,6 +723,7 @@ public sealed class CargoView : UserControl
     private void RenderPreview()
     {
         if (_cur is null) { _pm.Load(Array.Empty<GridColumn>(), Array.Empty<string[]>()); _pg.Refresh(); return; }
+        if (_prof.Tp) { RenderPreviewTp(); return; }
         if (_prof.Gk)
         {
             var g = BuildGk(Svc.Cfg, _cur, Svc.Ks);

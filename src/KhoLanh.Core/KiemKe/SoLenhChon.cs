@@ -51,12 +51,12 @@ public static class SoLenhChon
     /// <summary>1 dòng của bảng Danh sách vị trí = 1 dòng của Tồn theo vị trí (vị trí + hàng). <see cref="D"/> = dòng số lệnh đang tìm của nó (null = không thuộc số lệnh tìm).</summary>
     public sealed record Line(Pos P, Item It, string So, NhapSauKk.Dong? D)
     {
-        /// <summary>Không tích được: dòng số lệnh đã thêm vào trang. 1.452: dòng khu Z (chưa có vị trí) tích được như dòng thường.</summary>
+        /// <summary>Không tích được: dòng số lệnh đã thêm vào trang. 1.454: dòng khu Z (chưa có vị trí) tích được như dòng thường.</summary>
         public bool Locked => D?.Added ?? false;
     }
 
     /// <summary>Dòng của bảng Danh sách vị trí. <paramref name="onlyTim"/> + đang tìm → chỉ hàng của số lệnh tìm (mọi kho / khu, kể cả khu Z để biết);
-    /// không thì mọi dòng có hàng của <paramref name="kho"/> ("" = tất cả kho, 1.450) (+ <paramref name="khu"/>, "" = tất cả khu kể cả khu Z (1.452), «Z» = khu Z). Sắp Kho › Khu › Dãy › Tầng › Khoang.</summary>
+    /// không thì mọi dòng có hàng của <paramref name="kho"/> ("" = tất cả kho, 1.450) (+ <paramref name="khu"/>, "" = tất cả khu kể cả khu Z (1.454), «Z» = khu Z). Sắp Kho › Khu › Dãy › Tầng › Khoang.</summary>
     public static List<Line> Lines(IEnumerable<Pos> pos, IReadOnlyList<string> tim, IEnumerable<NhapSauKk.Dong> dongs, bool onlyTim, string kho, string khu)
     {
         var by = dongs.ToDictionary(d => d.Key, StringComparer.Ordinal);
@@ -70,7 +70,7 @@ public static class SoLenhChon
                 if (onlyTim && tim.Count > 0) { if (!hit) continue; }
                 else
                 {
-                    if ((kho.Length > 0 && p.Kho != kho) || (khu.Length > 0 && p.Khu != khu)) continue;   // 1.452: «Tất cả khu» gồm cả khu Z
+                    if ((kho.Length > 0 && p.Kho != kho) || (khu.Length > 0 && p.Khu != khu)) continue;   // 1.454: «Tất cả khu» gồm cả khu Z
                 }
                 o.Add(new Line(p, it, so, hit && !p.Z ? by.GetValueOrDefault(NhapSauKk.KeyOf(so, p.Code, it.Ma)) : null));
             }

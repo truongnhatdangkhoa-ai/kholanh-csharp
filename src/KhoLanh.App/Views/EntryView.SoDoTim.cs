@@ -15,7 +15,7 @@ namespace KhoLanh.App.Views;
 
 /// <summary>
 /// 1.446: kiểu chọn «2. Danh sách vị trí» của «Chọn vị trí trên sơ đồ (F4)» — bảng như Tồn theo vị trí (Vị trí, Mã hàng, Size, Đặc tính, Lô, Ngày nhập, SL tồn, Net, Trên trang),
-/// tích đầu dòng / «Chọn tất cả» → thêm dòng cuối trang. 1.452: «Tất cả khu» gồm cả khu Z (chưa vị trí, ở cuối), tích được như dòng thường.
+/// tích đầu dòng / «Chọn tất cả» → thêm dòng cuối trang. 1.454: «Tất cả khu» gồm cả khu Z (chưa vị trí, ở cuối), tích được như dòng thường.
 /// 1.451 (người dùng 18/12/2026): bỏ ô «Số lệnh» (Ngày nhập đã lấy theo số RO) → ô «Tìm tổng hợp» (<see cref="TimTongHop"/>) + tìm / lọc theo từng cột ở bảng.
 /// Dòng thêm điền Ngày nhập theo số RO nếu trang có cột Ngày nhập. F6 = mở popup ở Danh sách vị trí, con trỏ ở ô Tìm tổng hợp.
 /// </summary>
