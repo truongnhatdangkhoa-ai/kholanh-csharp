@@ -84,12 +84,10 @@ public class KiemTraViTri438Tests
     {
         var b = Map(("TG1.A.01.1.1", "MA1", "L1", 10), ("TG1.B.01.1.1", "MA2", "L2", 7));
         var r = Run(b, Count(new[] { "TG1.A.02.1.1", "MA1", "LX", "", "10" }, new[] { "TG1.B.02.1.1", "MA2", "", "", "7" }));
-        var s = Assert.Single(r.SaiViTri);
-        Assert.Equal(("MA2", "L2", "TG1.B.01.1.1", "TG1.B.02.1.1"), (s.Ma, s.Lo, s.Tu, s.Den));
-        Assert.Contains("Kiểm kê không ghi lô", s.Note);
-        Assert.Contains("Dãy TG1.B.01 chưa đếm", s.Note);                 // phần mềm ghi ở dãy chưa đếm → vẫn gợi ý, có ghi chú
-        // MA1 khác lô: không ghép; A.01 chưa đếm nên không tính lệch, chỉ ô thừa ở A.02
-        Assert.Equal(new[] { ("TG1.A.02.1.1", 10.0) }, r.LechSl.Select(x => (x.Vt, x.Chenh)));
+        // 1.457: không ghép từ dãy chưa đếm (B.01, A.01) → không có dòng sai vị trí; MA2 không ghi lô vẫn nhắc ô phần mềm ở dãy chưa đếm
+        Assert.Empty(r.SaiViTri);
+        Assert.Equal(new[] { ("TG1.A.02.1.1", 10.0, ""), ("TG1.B.02.1.1", 7.0, "Phần mềm còn ghi mã này ở dãy chưa đếm: TG1.B.01.1.1") },
+            r.LechSl.Select(x => (x.Vt, x.Chenh, x.Note)));
     }
 
     [Fact]

@@ -18,7 +18,7 @@ namespace KhoLanh.App.Views;
 public sealed class KiemTraViTriView : UserControl, IPage
 {
     public string Title => "Kiểm tra vị trí";
-    public string Subtitle => "Vị trí kiểm kê thực tế so với vị trí trên phần mềm kho, từng ô (đổi khoang cùng tầng mà đúng số kiện thì không tính sai). Chuyển trên phần mềm kho theo danh sách này.";
+    public string Subtitle => "Vị trí kiểm kê thực tế so với vị trí trên phần mềm kho, từng ô, chỉ ở các dãy đã đếm (đổi khoang cùng tầng mà đúng số kiện thì không tính sai). Chuyển trên phần mềm kho theo danh sách này.";
 
     private static readonly IBrush Line = AppTheme.Brush("#D0D7E2");
     private readonly KiemTraViTriService _s = App.Services.KiemTraViTri;
@@ -113,7 +113,8 @@ public sealed class KiemTraViTriView : UserControl, IPage
         {
             new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 230), new GridColumn("lo", "Lô", 100), new GridColumn("nn", "Ngày nhập", 85, "date"), new GridColumn("vt", "Vị trí", 150),
             new GridColumn("pm", "Phần mềm", 100, "number"), new GridColumn("tt", "Thực tế", 100, "number"), new GridColumn("ch", "Chênh", 100, "number"),
-        }, lech.Select(x => new[] { x.Ma, x.Ten, x.Lo, _s.NgayNhap(x.Lo), x.Vt, N(x.PhanMem), N(x.ThucTe), Signed(x.Chenh) }));
+            new GridColumn("gc", "Ghi chú", 330),
+        }, lech.Select(x => new[] { x.Ma, x.Ten, x.Lo, _s.NgayNhap(x.Lo), x.Vt, N(x.PhanMem), N(x.ThucTe), Signed(x.Chenh), x.Note }));
         _gSai.Refresh(); _gLech.Refresh();
 
         if (_s.DotText.Length == 0) return;   // chưa đọc xong
