@@ -181,7 +181,7 @@ public static class CargoStock
     /// 1 nhóm tồn: Size (nhãn như cột Size của Cargo) · Đặc tính (KQ kháng sinh — 4 số cuối mã 25 ký tự, hoặc cột Đặc tính) · Quy cách (mã gói 4 ký tự 18–21 → danh mục Size-quy cách).
     /// Loai / Sn suy được khi mã gói + tiền tố có trong danh mục; KsStt &gt; 0 khi đặc tính là số kết quả 1–83.
     /// </summary>
-    public sealed record SizeRow(string Key, string Size, string Dt, string Pack, string Loai, string Sn, int KsStt, double Ton, double Have, double? Tl, int NMa, string MaMau, string Nhom = "")
+    public sealed record SizeRow(string Key, string Size, string Dt, string Pack, string Loai, string Sn, int KsStt, double Ton, double Have, double? Tl, int NMa, string MaMau, string Nhom = "", string Hd = "")
     {
         /// <summary>1.128: tên phân loại Tồn kho An An của nhóm ("Chưa phân loại" khi trống).</summary>
         public string NhomLabel => PhanLoaiM1.LabelOf(Nhom);
@@ -232,13 +232,14 @@ public static class CargoStock
     }
 
     /// <summary>
-    /// Tồn Tồn kho An An gộp theo Size + Đặc tính + Quy cách (KHÔNG tách lô / hợp đồng) + phân loại An An (1.128), kèm số kiện đã có trong cont đang soạn.
+    /// Tồn Tồn kho An An gộp theo Size + Đặc tính + Quy cách (KHÔNG tách lô / hợp đồng — 1.455: Hợp đồng ghi ở <see cref="SizeRow.Hd"/>) + phân loại An An (1.128), kèm số kiện đã có trong cont đang soạn.
     /// Chỉ các nhóm còn tồn &gt; 0. Sắp theo Size rồi Quy cách, Đặc tính.
     /// Kiện đã có trong cont: tính theo Size + Quy cách + KQ; cùng nhóm có ở nhiều phân loại thì ghi vào phân loại của Loại hàng dòng đó (không có thì phân loại đầu).
     /// </summary>
     public static List<SizeRow> BySize(IEnumerable<KiemKeCore.Stock> stock, CargoCfg cfg, CargoRec? rec, CargoCore.KsIndex? ks)
     {
         var g = new Dictionary<string, (string Base, string Size, string Pack, string Loai, string Sn, int Ks, string Dt, double Ton, double? Tl, HashSet<string> Ma, string Mau, string Nhom)>();
+        var hds = new Dictionary<string, List<(string Hd, double Ton)>>();   // 1.455: tồn theo Hợp đồng của từng nhóm (thứ tự gặp trong file)
         var order = new List<string>();
         foreach (var s in stock)
         {
@@ -254,6 +255,9 @@ public static class CargoStock
             if (!g.TryGetValue(k, out var e)) { e = (bk, d.Size, d.Pack, d.Loai, d.Sn, d.Ks, d.Dt, 0, s.Tl, new HashSet<string>(), Norm(s.Ma), s.Nhom); order.Add(k); }
             e.Ton += s.Ton; e.Ma.Add(Norm(s.Ma)); e.Tl ??= s.Tl;
             g[k] = e;
+            if (!hds.TryGetValue(k, out var hl)) hds[k] = hl = new();
+            var hd = s.Hd.Trim(); var hi = hl.FindIndex(x => string.Equals(x.Hd, hd, StringComparison.OrdinalIgnoreCase));
+            if (hi < 0) hl.Add((hd, s.Ton)); else hl[hi] = (hl[hi].Hd, hl[hi].Ton + s.Ton);
         }
         var have = new Dictionary<string, double>();
         if (rec is not null)
@@ -270,9 +274,21 @@ public static class CargoStock
         return order.Select(k =>
         {
             var e = g[k]; var h = have.GetValueOrDefault(k);
-            return new SizeRow(k, e.Size, e.Dt, e.Pack, e.Loai, e.Sn, e.Ks, Math.Round(e.Ton, 6), Math.Round(h, 6), e.Tl, e.Ma.Count, e.Mau, e.Nhom);
+            return new SizeRow(k, e.Size, e.Dt, e.Pack, e.Loai, e.Sn, e.Ks, Math.Round(e.Ton, 6), Math.Round(h, 6), e.Tl, e.Ma.Count, e.Mau, e.Nhom, HdText(hds.GetValueOrDefault(k)));
         }).OrderBy(r => SizeOrder(r.Size)).ThenBy(r => r.Size, StringComparer.Ordinal).ThenBy(r => r.Pack, StringComparer.Ordinal).ThenBy(r => r.Dt, StringComparer.Ordinal)
           .ThenBy(r => Array.IndexOf(PhanLoaiM1.Order, r.Nhom)).ToList();
+    }
+
+    /// <summary>
+    /// 1.455: chữ cột Hợp đồng của 1 nhóm Chọn từ tồn — 1 hợp đồng: số hợp đồng; nhiều hợp đồng: «HĐ1 (20) · HĐ2 (15)» (số kiện tồn từng HĐ, nhiều kiện trước);
+    /// dòng tồn không có hợp đồng ghi «không HĐ». Không dòng nào có hợp đồng → trống.
+    /// </summary>
+    public static string HdText(IReadOnlyList<(string Hd, double Ton)>? list)
+    {
+        if (list is null || list.Count == 0 || list.All(x => x.Hd.Length == 0)) return "";
+        if (list.Count == 1) return list[0].Hd;
+        string N(double v) => v.ToString("#,0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+        return string.Join(" · ", list.Select((x, i) => (x, i)).OrderByDescending(t => t.x.Ton).ThenBy(t => t.i).Select(t => $"{(t.x.Hd.Length > 0 ? t.x.Hd : "không HĐ")} ({N(t.x.Ton)})"));
     }
 
     /// <summary>1.128: 1 gợi ý ô Size-quy cách — gộp các nhóm tồn cùng Loại + Size-quy cách (mọi đặc tính) trong phân loại của Loại.</summary>
