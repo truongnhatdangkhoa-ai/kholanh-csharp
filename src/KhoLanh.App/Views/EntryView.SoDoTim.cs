@@ -15,7 +15,7 @@ namespace KhoLanh.App.Views;
 
 /// <summary>
 /// 1.446: kiểu chọn «2. Danh sách vị trí» của «Chọn vị trí trên sơ đồ (F4)» — bảng như Tồn theo vị trí (Vị trí, Mã hàng, Size, Đặc tính, Lô, Ngày nhập, SL tồn, Net, Trên trang),
-/// tích đầu dòng / «Chọn tất cả» → thêm dòng cuối trang. Dòng khu Z: xám, không tích được.
+/// tích đầu dòng / «Chọn tất cả» → thêm dòng cuối trang. 1.454: «Tất cả khu» gồm cả khu Z (chưa vị trí, ở cuối), tích được như dòng thường.
 /// 1.451 (người dùng 18/12/2026): bỏ ô «Số lệnh» (Ngày nhập đã lấy theo số RO) → ô «Tìm tổng hợp» (<see cref="TimTongHop"/>) + tìm / lọc theo từng cột ở bảng.
 /// Dòng thêm điền Ngày nhập theo số RO nếu trang có cột Ngày nhập. F6 = mở popup ở Danh sách vị trí, con trỏ ở ô Tìm tổng hợp.
 /// </summary>
@@ -78,7 +78,7 @@ public partial class EntryView
             _vList.Classes.Set("primary", IsList); _vList.Classes.Set("ghost", !IsList);
             _target.Text = IsList ? "Thêm dòng mới cuối trang" : Many ? "Thêm dòng mới cuối trang" : $"Đang điền dòng {Math.Max(0, _v._grid.Row) + 1}";
             if (_hint is not null) _hint.Text = IsList
-                ? "Esc: đóng · tích đầu dòng (tích ô tiêu đề = chọn hết dòng đang hiện) · dòng Tìm… / nút ▾ đầu cột: lọc theo cột · dòng xám: khu Z, không chọn được"
+                ? "Esc: đóng · tích đầu dòng (tích ô tiêu đề = chọn hết dòng đang hiện) · dòng Tìm… / nút ▾ đầu cột: lọc theo cột · khu Z (chưa vị trí) ở cuối «Tất cả khu»"
                 : "Esc: đóng · popup giữ nguyên để bấm tiếp dòng sau · rê chuột lên ô để xem hàng theo sổ";
             if (IsList) ReloadList();
         }
@@ -106,7 +106,7 @@ public partial class EntryView
             _lAll.Click += (_, _) => { if (_lg is { } g) g.SetChecked(g.ShownRows, true); };
             _lNone.Click += (_, _) => { if (_lg is { } g) g.SetChecked(Enumerable.Range(0, _lm.RowCount), false); };
             _lAdd.Click += (_, _) => AddList();
-            ToolTip.SetTip(_lAll, "Tích mọi dòng đang hiện trong bảng (trừ dòng xám).");
+            ToolTip.SetTip(_lAll, "Tích mọi dòng đang hiện trong bảng.");
 
             var sel = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Margin = new Thickness(0, 0, 0, 6) };
             sel.Children.Add(Lbl("Kho")); sel.Children.Add(_lKho); sel.Children.Add(Lbl("Khu")); sel.Children.Add(_lKhu); sel.Children.Add(_lQ);
@@ -144,7 +144,7 @@ public partial class EntryView
             _lLoading = false;
 
             var on = OnPage(); var q = TimTongHop.Parse(_lQ.Text); var hide = _lHide.IsChecked == true;
-            string OnTxt(SoLenhChon.Line l) => l.P.Z ? "khu Z" : on.TryGetValue(l.P.Code, out var rs) ? "dòng " + string.Join(", ", rs.Select(r => r + 1)) : "";
+            string OnTxt(SoLenhChon.Line l) => on.TryGetValue(l.P.Code, out var rs) ? "dòng " + string.Join(", ", rs.Select(r => r + 1)) : "";
             string[] Cells(SoLenhChon.Line l) => new[]
             {
                 l.P.Code, l.It.Ma, _sd.SizeOf(l.It.Ma, l.It.Ten), SoDoChon.DacTinh(l.It.Ten), l.It.Lo, _sd.NgayNhap(l.It.Lo),
