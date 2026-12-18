@@ -204,6 +204,7 @@ public sealed partial class ViTriService
             if (l.Length > 0 && g.Length > 0) dt[l.ToLowerInvariant()] = g;
         }
         _dtGroup = dt;
+        try { Ro = NgayNhapRo.Load(_src()); } catch { Ro = NgayNhapRo.Map.Empty; }
         foreach (var r in Rows) Index(r);
     }
 
@@ -252,11 +253,39 @@ public sealed partial class ViTriService
         Index(r);
         return r;
     }
+    /// <summary>1.449: bảng RO → ngày nhập (nạp file riêng, ghép theo Lô lúc hiển thị).</summary>
+    public NgayNhapRo.Map Ro { get; private set; } = NgayNhapRo.Map.Empty;
+    /// <summary>Ngày nhập dd/MM/yyyy theo số RO đầu Lô ("" nếu chưa có).</summary>
+    public string NgayNhap(Row r) => Ro.NgayOf(r.Lo);
+    public string LoaiNhap(Row r) => Ro.LoaiOf(r.Lo);
+
+    /// <summary>1.449: đọc file «Loại chứng từ · Ngày chứng từ · Số lệnh» (chạy nền được, không đụng giao diện).</summary>
+    public NgayNhapRo.DocKq ReadRoFile(string path) { RequireEdit(); return NgayNhapRo.DocFile(path); }
+    /// <summary>So file với bảng đang lưu (xem trước).</summary>
+    public NgayNhapRo.Plan PlanRo(NgayNhapRo.DocKq f) => NgayNhapRo.MakePlan(NgayNhapRo.LoadOwn(_src()), f.Phieus);
+    /// <summary>Ghi bảng đã gộp + nhật ký; dựng lại chỉ mục tìm.</summary>
+    public void ImportRo(NgayNhapRo.DocKq f, NgayNhapRo.Plan p)
+    {
+        RequireEdit();
+        NgayNhapRo.Save(_src(), p.Merged);
+        Log("Nạp file ngày nhập (RO)", $"{f.FileName}: {f.Phieus.Count:#,0} số lệnh ({NgayNhapRo.Dmy(f.From)}–{NgayNhapRo.Dmy(f.To)}) · mới {p.Moi:#,0} · đổi ngày/loại {p.Doi.Count:#,0} · tổng {p.SauNap:#,0}");
+        try { Ro = NgayNhapRo.Load(_src()); } catch { Ro = new NgayNhapRo.Map(new(p.Merged, StringComparer.Ordinal)); }
+        foreach (var r in Rows) Index(r);
+    }
+    public void ClearRo()
+    {
+        RequireEdit();
+        NgayNhapRo.Clear(_src());
+        Log("Xóa bảng ngày nhập (RO)", $"{Ro.Count:#,0} số lệnh");
+        try { Ro = NgayNhapRo.Load(_src()); } catch { Ro = NgayNhapRo.Map.Empty; }
+        foreach (var r in Rows) Index(r);
+    }
+
     private Row RowOfLine(Line l) => Build(l.MaGoc, l.Ten, l.Dvt, l.Lo, l.Vt, l.Qty, l.Tl);
     private void Index(Row r)
     {
         var g = GopLabel(r);
-        r.Search = Norm(string.Join(" ", r.Ma, r.MaGoc, r.Vt, r.Dt, r.Hd, r.Lo, r.Ten, SizeOf(r), g ?? ""));
+        r.Search = Norm(string.Join(" ", r.Ma, r.MaGoc, r.Vt, r.Dt, r.Hd, r.Lo, r.Ten, SizeOf(r), g ?? "", NgayNhap(r)));
         r.SearchNs = r.Search.Replace(" ", "");
         r.Tag = g is null ? "" : Norm(g).Replace(" ", "");
         r.Cells = new[] { r.Ma, r.MaGoc, r.Ten, r.Vt, r.Lo, SizeOf(r), r.Dt, r.Hd }.Select(Norm).ToArray();

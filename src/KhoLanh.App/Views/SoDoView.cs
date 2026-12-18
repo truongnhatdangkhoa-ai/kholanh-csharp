@@ -420,7 +420,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
             s.Children.Add(new SelectableTextBlock { Text = Ma(x.Ma, x.Ten), FontWeight = FontWeight.SemiBold, FontSize = 13, TextWrapping = TextWrapping.Wrap });
             if (Rut && Ma(x.Ma, x.Ten) != x.Ma) s.Children.Add(new SelectableTextBlock { Text = x.Ma, FontSize = 11.5, Foreground = AppTheme.Muted });
             s.Children.Add(Muted(x.Ten));
-            s.Children.Add(Label($"Lô {(x.Lo.Length > 0 ? x.Lo : "—")} · {Q(x.Sl)} {x.Dv} · T.Lượng {Q(x.Tl)} · Net {Kg(x.Net)} kg"));
+            s.Children.Add(Label($"Lô {(x.Lo.Length > 0 ? x.Lo : "—")}{(Svc.NgayNhap(x.Lo) is { Length: > 0 } nn ? " · nhập " + nn : "")} · {Q(x.Sl)} {x.Dv} · T.Lượng {Q(x.Tl)} · Net {Kg(x.Net)} kg"));
             host.Children.Add(new Border { BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6), Child = s });
         }
         if (p.It.Count > 0)
@@ -609,13 +609,13 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
             var tg = Svc.B.Tang.GetValueOrDefault(p.TangKey); var (pct, lv) = FillLevel(p, Svc.B);
             return new[]
             {
-                p.Code, StatusLabel(Status(p)) + (KienOver(p) ? " · quá " + KienMax.ToString("0") + " kiện" : ""), string.Join(" · ", p.It.Select(x => Ma(x.Ma, x.Ten))), string.Join(" · ", p.It.Select(x => x.Lo).Where(l => l.Length > 0).Distinct()),
+                p.Code, StatusLabel(Status(p)) + (KienOver(p) ? " · quá " + KienMax.ToString("0") + " kiện" : ""), string.Join(" · ", p.It.Select(x => Ma(x.Ma, x.Ten))), string.Join(" · ", p.It.Select(x => x.Lo).Where(l => l.Length > 0).Distinct()), string.Join(" · ", p.It.Select(x => Svc.NgayNhap(x.Lo)).Where(l => l.Length > 0).Distinct()),
                 string.Join(" + ", p.Tot.Select(t => Q(t.Sl) + " " + t.Dv)), p.It.Count > 0 ? Kg(p.Net) : "", tg is null ? "" : $"{tg.Used}/{tg.Nk}", lv.Length > 0 ? pct + "% " + LvText(lv) : "",
             };
         }).ToList();
         _lm.Load(new[]
         {
-            new GridColumn("vt", "Vị trí", 115), new GridColumn("st", "Trạng thái", 80), new GridColumn("ma", "Mã hàng", 260), new GridColumn("lo", "Lô", 120),
+            new GridColumn("vt", "Vị trí", 115), new GridColumn("st", "Trạng thái", 80), new GridColumn("ma", "Mã hàng", 260), new GridColumn("lo", "Lô", 120), new GridColumn("nn", "Ngày nhập", 85),
             new GridColumn("sl", "Số lượng", 110), new GridColumn("net", "Net (kg)", 85, "number"), new GridColumn("pal", "Pallet tầng", 80), new GridColumn("lv", "Mức đầy tầng", 110),
         }, rows);
         _lg.Refresh();
@@ -630,8 +630,8 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         if (r < 0 || r >= _listRows.Count) return null;
         var p = _listRows[r];
         if (c == 1) return Status(p) switch { "u" => WarehouseMap.OneBg, "mm" => WarehouseMap.ManyBg, _ => null };
-        if (c >= 6 && IsOver(p, Svc.B)) return WarehouseMap.OverBg;
-        if (c == 7 && FillLevel(p, Svc.B).Lv is "near" or "full") return NearBg;
+        if (c >= 7 && IsOver(p, Svc.B)) return WarehouseMap.OverBg;   // 1.449: +1 cột Ngày nhập
+        if (c == 8 && FillLevel(p, Svc.B).Lv is "near" or "full") return NearBg;
         return null;
     }
     private async Task PrintList()
@@ -665,11 +665,11 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
     {
         var rows = new List<string[]>();
         foreach (var p in Svc.Scope(_kho, "Z"))
-            foreach (var x in p.It) rows.Add(new[] { p.Code, Ma(x.Ma, x.Ten), x.Ten, x.Lo, Q(x.Sl) + " " + x.Dv, Kg(x.Net), "Khu Z — chưa xếp vị trí" });
-        foreach (var r in Svc.B.Unparsed) rows.Add(new[] { r.Vt, Ma(r.Ma, r.Ten), r.Ten, r.Lo, Q(r.Sl), Kg(R2(r.Sl * r.Tl)), "Vị trí không đúng dạng Kho.Khu.Dãy.Tầng.Khoang" });
+            foreach (var x in p.It) rows.Add(new[] { p.Code, Ma(x.Ma, x.Ten), x.Ten, x.Lo, Svc.NgayNhap(x.Lo), Q(x.Sl) + " " + x.Dv, Kg(x.Net), "Khu Z — chưa xếp vị trí" });
+        foreach (var r in Svc.B.Unparsed) rows.Add(new[] { r.Vt, Ma(r.Ma, r.Ten), r.Ten, r.Lo, Svc.NgayNhap(r.Lo), Q(r.Sl), Kg(R2(r.Sl * r.Tl)), "Vị trí không đúng dạng Kho.Khu.Dãy.Tầng.Khoang" });
         _zm.Load(new[]
         {
-            new GridColumn("vt", "Vị trí", 120), new GridColumn("ma", "Mã hàng", 210), new GridColumn("ten", "Tên hàng", 300), new GridColumn("lo", "Lô", 100),
+            new GridColumn("vt", "Vị trí", 120), new GridColumn("ma", "Mã hàng", 210), new GridColumn("ten", "Tên hàng", 300), new GridColumn("lo", "Lô", 100), new GridColumn("nn", "Ngày nhập", 85, "date"),
             new GridColumn("sl", "Số lượng", 90), new GridColumn("net", "Net (kg)", 85, "number"), new GridColumn("gc", "Ghi chú", 280),
         }, rows);
         _zg.Refresh();

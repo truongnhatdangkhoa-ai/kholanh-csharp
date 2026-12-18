@@ -105,15 +105,15 @@ public sealed class KiemTraViTriView : UserControl, IPage
         _hLech.Text = $"Lệch số lượng, cần đếm lại ({lech.Count:#,0})";
         _mSai.Load(new[]
         {
-            new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 230), new GridColumn("lo", "Lô", 100),
+            new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 230), new GridColumn("lo", "Lô", 100), new GridColumn("nn", "Ngày nhập", 85, "date"),
             new GridColumn("tu", "Vị trí trên phần mềm", 150), new GridColumn("den", "Vị trí thực tế", 140), new GridColumn("k", "Số kiện", 80, "number"),
             new GridColumn("gc", "Ghi chú", 330),
-        }, sai.Select(x => new[] { x.Ma, x.Ten, x.Lo, x.Tu, x.Den, N(x.Kien), x.Note }));
+        }, sai.Select(x => new[] { x.Ma, x.Ten, x.Lo, _s.NgayNhap(x.Lo), x.Tu, x.Den, N(x.Kien), x.Note }));
         _mLech.Load(new[]
         {
-            new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 230), new GridColumn("lo", "Lô", 100), new GridColumn("vt", "Vị trí", 150),
+            new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 230), new GridColumn("lo", "Lô", 100), new GridColumn("nn", "Ngày nhập", 85, "date"), new GridColumn("vt", "Vị trí", 150),
             new GridColumn("pm", "Phần mềm", 100, "number"), new GridColumn("tt", "Thực tế", 100, "number"), new GridColumn("ch", "Chênh", 100, "number"),
-        }, lech.Select(x => new[] { x.Ma, x.Ten, x.Lo, x.Vt, N(x.PhanMem), N(x.ThucTe), Signed(x.Chenh) }));
+        }, lech.Select(x => new[] { x.Ma, x.Ten, x.Lo, _s.NgayNhap(x.Lo), x.Vt, N(x.PhanMem), N(x.ThucTe), Signed(x.Chenh) }));
         _gSai.Refresh(); _gLech.Refresh();
 
         if (_s.DotText.Length == 0) return;   // chưa đọc xong
