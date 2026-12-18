@@ -526,20 +526,21 @@ public sealed partial class CargoView : UserControl
         if (Svc.StockRows.Count == 0) Svc.LoadStock();
         var rows = Svc.StockBySize(c);
         if (rows.Count == 0) { await Ui.Message(this, "Chưa có Tồn kho An An (hoặc tồn đều bằng 0) — nạp file ở module Tồn kho An An trước.", "Chọn từ tồn"); return; }
-        const int CSl = 8;
+        const int CSl = 9, CSn = 4, CNhom = 10;   // 1.455: thêm cột Hợp đồng sau Đặc tính
         string N(double v) => v == 0 ? "" : v.ToString("#,0.##", Ui.Vi);
         var gm = new GridModel();
         gm.Load(new[]
         {
-            new GridColumn("size", "Size", 80) { ReadOnly = true }, new GridColumn("dt", "Đặc tính", 140) { ReadOnly = true }, new GridColumn("pack", "Quy cách", 95) { ReadOnly = true },
-            new GridColumn("sn", "Size-quy cách", 115) { ReadOnly = true }, new GridColumn("nma", "Số mã", 70, "number") { ReadOnly = true },
-            new GridColumn("ton", "Tồn (kiện)", 95, "number") { ReadOnly = true }, new GridColumn("co", "Đã có trong cont này", 150, "number") { ReadOnly = true },
-            new GridColumn("con", "Còn lại", 90, "number") { ReadOnly = true }, new GridColumn("sl", "SL xuất", 95, "number"),
+            new GridColumn("size", "Size", 80) { ReadOnly = true }, new GridColumn("dt", "Đặc tính", 140) { ReadOnly = true }, new GridColumn("hd", "Hợp đồng", 120) { ReadOnly = true },
+            new GridColumn("pack", "Quy cách", 95) { ReadOnly = true },
+            new GridColumn("sn", "Size-quy cách", 115) { ReadOnly = true }, new GridColumn("nma", "Số mã", 60, "number") { ReadOnly = true },
+            new GridColumn("ton", "Tồn (kiện)", 85, "number") { ReadOnly = true }, new GridColumn("co", "Đã có trong cont này", 150, "number") { ReadOnly = true },
+            new GridColumn("con", "Còn lại", 80, "number") { ReadOnly = true }, new GridColumn("sl", "SL xuất", 95, "number"),
             new GridColumn("nhom", "Phân loại", 140) { ReadOnly = true },
-        }, rows.Select(r => new[] { r.Size, r.Dt, r.Pack.Length > 0 ? r.Pack : r.Tl is > 0 ? $"({r.Tl.Value.ToString("0.###", Ui.Vi)} kg)" : "", r.Sn, r.NMa.ToString(), N(r.Ton), N(r.Have), N(r.Left), "", r.NhomLabel }));
+        }, rows.Select(r => new[] { r.Size, r.Dt, r.Hd, r.Pack.Length > 0 ? r.Pack : r.Tl is > 0 ? $"({r.Tl.Value.ToString("0.###", Ui.Vi)} kg)" : "", r.Sn, r.NMa.ToString(), N(r.Ton), N(r.Have), N(r.Left), "", r.NhomLabel }));
         var grid = new SheetGrid(gm) { SpareRows = 0, CheckCol = CSl, CheckFill = r => r < rows.Count ? (rows[r].Left > 0 ? rows[r].Left.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "") : "" };
         double Sl(int r) => Ui.TryParseNumber(gm.Get(r, CSl).Trim(), out var v) && v > 0 ? v : 0;
-        grid.CellBackground = (r, col) => r < rows.Count && col == CSl && Sl(r) > rows[r].Left + 1e-9 ? BadBg : r < rows.Count && col == 3 && ks && rows[r].Sn.Length == 0 ? BadBg : null;
+        grid.CellBackground = (r, col) => r < rows.Count && col == CSl && Sl(r) > rows[r].Left + 1e-9 ? BadBg : r < rows.Count && col == CSn && ks && rows[r].Sn.Length == 0 ? BadBg : null;
         var info = new TextBlock { FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         var warn = new TextBlock { FontSize = 12.5, Foreground = Warn, TextWrapping = TextWrapping.Wrap, IsVisible = false };
         void Info()
@@ -570,7 +571,7 @@ public sealed partial class CargoView : UserControl
         {
             var seg = new Seg(new[] { $"Tất cả ({rows.Count})" }.Concat(nhoms.Select(l => $"{l} ({rows.Count(r => r.NhomLabel == l)})")).ToArray()) { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 0) };
             ToolTip.SetTip(seg, "Phân loại theo tab Phân loại của Tồn kho An An. Loại hàng ↔ phân loại sửa ở tab Danh mục (cột Phân loại An An). Dòng đã nhập SL ở phân loại khác vẫn được thêm.");
-            void Filt(int i) => grid.SetFilter(9, setAllowed: true, allowed: i <= 0 ? null : new HashSet<string> { nhoms[i - 1] });
+            void Filt(int i) => grid.SetFilter(CNhom, setAllowed: true, allowed: i <= 0 ? null : new HashSet<string> { nhoms[i - 1] });
             seg.Changed += Filt;
             var loaiDung = ks ? b.Lines.Where(l => l.Loai.Trim().Length > 0).GroupBy(l => l.Loai.Trim().ToUpperInvariant()).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault() : null;
             var nhMd = loaiDung is null ? "" : NhomOf(Svc.Cfg, loaiDung);
@@ -587,7 +588,7 @@ public sealed partial class CargoView : UserControl
         var w = new Window
         {
             Title = "Chọn từ tồn — Tồn kho An An theo size + đặc tính",
-            Width = Math.Max(860, Math.Min(1180, (scr?.Width ?? 1400) / sc * 0.85)), Height = Math.Max(520, (scr?.Height ?? 860) / sc * 0.8),
+            Width = Math.Max(860, Math.Min(1320, (scr?.Width ?? 1400) / sc * 0.95)), Height = Math.Max(520, (scr?.Height ?? 860) / sc * 0.8),
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, Background = AppTheme.Card, MinWidth = 700, MinHeight = 420,
             Content = new Border { Padding = new Thickness(14, 12), Child = root },
         };

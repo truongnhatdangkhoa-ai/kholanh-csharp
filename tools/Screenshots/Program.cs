@@ -1347,6 +1347,11 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v228")
     foreach (var (sz, ton) in new[] { ("0130", 26), ("0150", 14) }) anRows.Add(new[] { M("VRHOITNXXXR00", sz, "JPA1", 3), "Tôm NL", "", ton.ToString(), "8", "", "", "Tạm" });
     anRows.Add(new[] { M("VRHLBTNXXXR00", "0040", "IME1", 7), "Tôm HLSO", "", "11", "10.8", "", "Tôm giám sát", "Tạm" });
     anRows.Add(new[] { "VRHLBTNSXNR008J41IME1MKS1", "Tôm thành phẩm", "", "120", "10.8", "TOYO", "", "Thành phẩm" });
+    // 1.455: cột Hợp đồng (Chọn từ tồn hiện cột Hợp đồng; BTP40 KQ 3 có 2 hợp đồng)
+    var hdOf = new[] { "HĐ 118/26", "HĐ 118/26", "HĐ 121/26", "HĐ 121/26", "HĐ 125/26", "", "HĐ 125/26", "HĐ 130/26", "HĐ 130/26", "", "", "", "TOYO-0812" };
+    anRows = anRows.Select((r, i) => r.Append(i < hdOf.Length ? hdOf[i] : "").ToArray()).ToList();
+    anRows.Insert(4, new[] { M("VRHLBTNXXXR00", "0040", "IME1", 3), "Tôm HLSO", "", "30", "10.8", "", "", "Tạm", "HĐ 125/26" });
+    hd = hd.Append("Hợp đồng").ToArray();
     var anArr = new System.Text.Json.Nodes.JsonArray(anRows.Select(r => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject(r.Select((v, i) => new KeyValuePair<string, System.Text.Json.Nodes.JsonNode?>("c" + i, v)))).ToArray());
     var anMeta = new System.Text.Json.Nodes.JsonObject { ["headers"] = new System.Text.Json.Nodes.JsonArray(hd.Select(h => (System.Text.Json.Nodes.JsonNode)h).ToArray()), ["fileName"] = "TON KHO 26.11.xlsx", ["dataDate"] = "26/11/2026" };
     s.Lan.Write("ton-kho-an-an", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["LoadData"] = anArr, ["LoadDataMeta"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["data"] = "__JSON__" + anMeta.ToJsonString() }) });
@@ -1384,7 +1389,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v228")
     else
     {
         var pg = pw.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
-        var vis = pg.ShownRows.Where(r => r < pg.Model.RowCount && pg.Model.Get(r, 0).Length > 0).Select(r => pg.Model.Get(r, 9)).Distinct().ToList();
+        var vis = pg.ShownRows.Where(r => r < pg.Model.RowCount && pg.Model.Get(r, 0).Length > 0).Select(r => pg.Model.Get(r, 10)).Distinct().ToList();
         Console.WriteLine($"[v228] Chọn từ tồn: nút lọc đang chọn {seg.Selected}, phân loại đang hiện: {string.Join(", ", vis)}");
         if (vis.Count != 1 || vis[0] != "Tôm HLSO") Bad("mặc định chưa lọc theo Tôm HLSO");
         Snap(pw, "v228-chon-tu-ton-loc-phan-loai");
@@ -4173,13 +4178,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "l2")
     var pw = cg.PickerWindow;
     if (pw is null) Fail("không mở được cửa sổ Chọn từ tồn");
     var pg2 = pw!.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
-    Console.WriteLine($"[L2] Chọn từ tồn: {pg2.Model.RowCount} nhóm size + đặc tính; 3 nhóm đầu: " + string.Join(" | ", Enumerable.Range(0, Math.Min(3, pg2.Model.RowCount)).Select(r => string.Join(" · ", pg2.Model.Row(r).Take(8)))));
-    var okRows = Enumerable.Range(0, pg2.Model.RowCount).Where(r => pg2.Model.Get(r, 3).Length > 0).Take(2).ToList();
+    Console.WriteLine($"[L2] Chọn từ tồn: {pg2.Model.RowCount} nhóm size + đặc tính; 3 nhóm đầu: " + string.Join(" | ", Enumerable.Range(0, Math.Min(3, pg2.Model.RowCount)).Select(r => string.Join(" · ", pg2.Model.Row(r).Take(9)))));
+    var okRows = Enumerable.Range(0, pg2.Model.RowCount).Where(r => pg2.Model.Get(r, 4).Length > 0).Take(2).ToList();
     pg2.SetChecked(okRows, true); W(200);
-    double LeftOf(int r) => double.Parse(pg2.Model.Get(r, 7).Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture);
-    var r3 = Enumerable.Range(0, pg2.Model.RowCount).Where(r => !okRows.Contains(r) && pg2.Model.Get(r, 3).Length > 0).OrderBy(LeftOf).First();
-    pg2.Model.SetCells(okRows.Select(r => (r, 8, "40")).ToList()); W(100);
-    pg2.Model.Set(r3, 8, (LeftOf(r3) + 20).ToString(System.Globalization.CultureInfo.InvariantCulture)); W(300);
+    double LeftOf(int r) => double.Parse(pg2.Model.Get(r, 8).Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture);
+    var r3 = Enumerable.Range(0, pg2.Model.RowCount).Where(r => !okRows.Contains(r) && pg2.Model.Get(r, 4).Length > 0).OrderBy(LeftOf).First();
+    pg2.Model.SetCells(okRows.Select(r => (r, 9, "40")).ToList()); W(100);
+    pg2.Model.Set(r3, 9, (LeftOf(r3) + 20).ToString(System.Globalization.CultureInfo.InvariantCulture)); W(300);
     Snap(pw, "31e-phieu-noi-dia-chon-tu-ton");
     var add = pw.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Thêm vào phiếu");
     add.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(300);
