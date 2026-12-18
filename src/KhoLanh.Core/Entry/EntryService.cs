@@ -46,6 +46,8 @@ public sealed partial class EntryService
         public string DoneBy { get; init; } = "";
         public string DoneAt { get; init; } = "";
         public bool Done => DoneAt.Length > 0;
+        /// <summary>1.448: thứ tự người dùng tự xếp (trường <c>thuTu</c>, dùng chung mọi máy); null = chưa xếp → theo tên tự nhiên (<see cref="TrangThuTu"/>).</summary>
+        public double? Order { get; init; }
     }
     /// <summary>Mẫu cột. <paramref name="Edited"/> = mẫu có sẵn đã được sửa (lưu đè trong sheet "Mau", "Về mặc định" để bỏ).</summary>
     public record Template(string Id, string Name, List<GridColumn> Columns, bool BuiltIn, bool Edited = false);
@@ -204,7 +206,8 @@ public sealed partial class EntryService
         var cols = ParseCols(S(o["cot"]));
         if (S(o["mau"]) == "kiem-ke") cols = UpgradeKiemKe(cols);   // 1.71
         return new(S(o["id"]), S(o["ten"]), S(o["mau"]), S(o["tao"]), S(o["sua"]), S(o["nguoi"]),
-            int.TryParse(S(o["dong"]), out var n) ? n : 0, S(o["xoa"]) == "1", cols) { DoneAt = S(o["xong"]), DoneBy = S(o["xongBoi"]) };
+            int.TryParse(S(o["dong"]), out var n) ? n : 0, S(o["xoa"]) == "1", cols) { DoneAt = S(o["xong"]), DoneBy = S(o["xongBoi"]),
+              Order = double.TryParse(S(o["thuTu"]), NumberStyles.Float, CultureInfo.InvariantCulture, out var tt) ? tt : null };
     }
 
     private static JsonObject ToRow(PageInfo p) => new()
@@ -212,6 +215,7 @@ public sealed partial class EntryService
         ["id"] = p.Id, ["ten"] = p.Name, ["mau"] = p.Template, ["tao"] = p.CreatedAt, ["sua"] = p.UpdatedAt, ["nguoi"] = p.UpdatedBy,
         ["dong"] = p.Rows, ["xoa"] = p.Deleted ? "1" : "", ["cot"] = ColsJson(p.Columns),
         ["xong"] = p.DoneAt, ["xongBoi"] = p.DoneBy,
+        ["thuTu"] = p.Order is { } t ? t.ToString(CultureInfo.InvariantCulture) : "",
     };
 
     /// <summary>1.250: đánh dấu / bỏ đánh dấu "Đã nhập xong" cho các trang (ghi người + giờ; dùng chung mọi máy).</summary>
@@ -233,13 +237,33 @@ public sealed partial class EntryService
     public List<PageInfo> Pages(bool deleted = false)
     {
         Require(Perm.View);
-        return ReadArr(ListSheet).OfType<JsonObject>().Select(ToInfo).Where(p => p.Id.Length > 0 && p.Deleted == deleted)
-            .OrderByDescending(p => p.UpdatedAt, StringComparer.Ordinal).ToList();
+        var list = ReadArr(ListSheet).OfType<JsonObject>().Select(ToInfo).Where(p => p.Id.Length > 0 && p.Deleted == deleted);
+        // 1.448: trang đang dùng theo thứ tự tự xếp / tên tự nhiên; thùng rác vẫn mới sửa (mới xóa) lên đầu
+        return deleted ? list.OrderByDescending(p => p.UpdatedAt, StringComparer.Ordinal).ToList() : TrangThuTu.Sort(list);
+    }
+
+    /// <summary>1.448: lưu thứ tự trang người dùng xếp (<paramref name="wanted"/> = mã trang đang thấy theo thứ tự muốn; trang khác giữ chỗ). Không đổi giờ sửa trang.</summary>
+    public void SetOrder(IReadOnlyList<string> wanted)
+    {
+        Require(Perm.Edit);
+        SaveList(l =>
+        {
+            var map = TrangThuTu.Reorder(TrangThuTu.Sort(l.Where(p => p.Id.Length > 0 && !p.Deleted)), wanted);
+            return l.Select(p => map.TryGetValue(p.Id, out var o) ? p with { Order = o } : p).ToList();
+        });
+        _audit.Log(_session.Username, _ten + ": đổi thứ tự trang", string.Join(", ", wanted.Take(3)) + (wanted.Count > 3 ? "…" : ""));
+    }
+
+    /// <summary>1.448: bỏ thứ tự tự xếp → mọi trang về thứ tự theo tên tự nhiên.</summary>
+    public void ResetOrder()
+    {
+        Require(Perm.Edit);
+        SaveList(l => l.Select(p => p.Order is null ? p : p with { Order = null }).ToList());
+        _audit.Log(_session.Username, _ten + ": xếp lại thứ tự trang theo tên", "");
     }
 
     /// <summary>Đọc danh sách trang / dữ liệu trang không xét quyền Nhập liệu — cho module khác (Đối chiếu kiểm kê) chỉ ĐỌC số liệu.</summary>
-    internal List<PageInfo> PagesForRead() => ReadArr(ListSheet).OfType<JsonObject>().Select(ToInfo).Where(p => p.Id.Length > 0 && !p.Deleted)
-        .OrderByDescending(p => p.UpdatedAt, StringComparer.Ordinal).ToList();
+    internal List<PageInfo> PagesForRead() => TrangThuTu.Sort(ReadArr(ListSheet).OfType<JsonObject>().Select(ToInfo).Where(p => p.Id.Length > 0 && !p.Deleted));
     internal List<string[]> LoadForRead(PageInfo p)
     {
         var keys = p.Columns.Select(c => c.Key).ToList();
@@ -373,7 +397,7 @@ public sealed partial class EntryService
         _src().Write(Db, new Dictionary<string, JsonArray?> { [DataSheet(p.Id)] = arr });
         var updated = p with { Columns = columns.Select(Clone).ToList(), Rows = n, UpdatedAt = Now, UpdatedBy = _session.Username };
         PageInfo? stored = null;
-        SaveList(l => l.Select(x => x.Id == p.Id ? (stored = updated with { Name = x.Name, DoneAt = x.DoneAt, DoneBy = x.DoneBy }) : x).ToList());   // 1.250: giữ «đã nhập» theo bản trong danh sách
+        SaveList(l => l.Select(x => x.Id == p.Id ? (stored = updated with { Name = x.Name, DoneAt = x.DoneAt, DoneBy = x.DoneBy, Order = x.Order }) : x).ToList());   // 1.250: giữ «đã nhập» theo bản trong danh sách
         return stored ?? updated;
     }
 

@@ -63,6 +63,7 @@
             <Border Width="16"/>
             <Button x:Name="OpenButton" Content="Mở trang" Classes="primary" Click="OnOpenPage"/>
             <Button x:Name="RenameButton" Content="Đổi tên" Click="OnRename"/>
+            <Button x:Name="OrderButton" Content="Thứ tự ▾" ToolTip.Tip="Xếp thứ tự trang (dùng chung mọi máy): Lên / Xuống (Alt+↑ / Alt+↓), kéo số dòng bên trái, hoặc xếp lại theo tên"/>
             <Button x:Name="RestoreButton" Content="Khôi phục" Click="OnRestore" IsVisible="False"/>
             <Button x:Name="MergeButton" Content="Gộp trang" Click="OnMerge" ToolTip.Tip="Tích 2 trang trở lên → gộp thành 1 trang mới (trang cũ giữ nguyên)"/>
             <Button x:Name="SplitButton" Content="Tách trang" Click="OnSplit" ToolTip.Tip="Chọn 1 trang đã gộp → tách lại thành các trang theo trang gốc (dòng thêm sau khi gộp đi theo dòng phía trên)"/>

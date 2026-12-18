@@ -4886,6 +4886,47 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong423")
     sub.SelectedIndex = 0;
     s.Lan.Dispose(); Console.WriteLine("Xong (giacong423): " + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.448: thứ tự trang Kiểm kê › Danh sách trang (tên tự nhiên + tự xếp): SHOTS_ONLY=thutu448 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "thutu448")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[THUTU448] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var kkTpl = s.Entry.Templates().First(t => t.Id == "kiem-ke");
+    foreach (var n in new[] { "NSX 10/12", "KHO 4 Z", "Kho 2 G", "DỜI VỊ TRÍ", "NSX 4/12", "KHO 2 E", "KHO 4 - K", "KHO 3 J", "KHO 2 Z", "NSX 9/12" })
+        s.Entry.Create(n, kkTpl);
+    s.Entry.ResetOrder();
+    main.Navigate("m9"); W(900);
+    var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    tc.SelectedIndex = KiemKeView.TNhap; W(600);
+    var ev = main.PageHost.GetVisualDescendants().OfType<EntryView>().First(e => e.IsEffectivelyVisible);
+    ev.FindControl<TabControl>("Tabs")!.SelectedIndex = 1; W(800);
+    var pg = ev.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+    List<string> Names() => Enumerable.Range(0, pg.Model.RowCount).Select(r => pg.Model.Get(r, 0)).Where(x => x.Length > 0).ToList();
+    var names = Names(); Console.WriteLine("[THUTU448] " + string.Join(" | ", names));
+    int Ix(string n) => names.IndexOf(n);
+    Check(Ix("DỜI VỊ TRÍ") < Ix("KHO 2 E") && Ix("KHO 2 E") < Ix("Kho 2 G") && Ix("Kho 2 G") < Ix("KHO 2 Z") && Ix("KHO 4 Z") < Ix("NSX 4/12") && Ix("NSX 9/12") < Ix("NSX 10/12"), "mặc định theo tên tự nhiên (NSX 9/12 trước NSX 10/12)");
+    Snap(main, "448a-ten-tu-nhien");
+    // chọn DỜI VỊ TRÍ, Alt+↓ 3 lần
+    pg.Select(Ix("DỜI VỊ TRÍ"), 0);
+    var mv = typeof(EntryView).GetMethod("MovePages", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    for (var i = 0; i < 3; i++) { mv.Invoke(ev, new object[] { 1 }); W(200); }
+    names = Names();
+    Check(Ix("DỜI VỊ TRÍ") == 3 && s.Entry.Pages().Where(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage).ToList().FindIndex(p => p.Name == "DỜI VỊ TRÍ") == 3, "Xuống 3 bậc → DỜI VỊ TRÍ đứng thứ 4, đã lưu");
+    // kéo số dòng: NSX 10/12 lên đầu
+    Check(pg.MoveRowTo(Ix("NSX 10/12"), 0), "kéo số dòng NSX 10/12 lên đầu");
+    W(300); names = Names();
+    Check(names.FirstOrDefault() == "NSX 10/12", "NSX 10/12 đứng đầu sau khi kéo");
+    s.Entry.Create("KHO 2 H", kkTpl);
+    typeof(EntryView).GetMethod("ReloadList", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(ev, new object?[] { null }); W(400);
+    names = Names(); Console.WriteLine("[THUTU448] " + string.Join(" | ", names));
+    Check(Ix("KHO 2 H") == Ix("Kho 2 G") + 1, "trang mới KHO 2 H tự chèn sau Kho 2 G");
+    var ob = ev.FindControl<Button>("OrderButton")!;
+    Check(ob.IsEffectivelyVisible, "nút «Thứ tự ▾» có trên thanh công cụ");
+    ob.Flyout!.ShowAt(ob); W(300); SnapFlyout(main, ob, "448b-menu-thu-tu"); ob.Flyout.Hide(); W(100);
+    s.Entry.ResetOrder();
+    s.Lan.Dispose(); Console.WriteLine("Xong (thutu448): " + outDir); if (!ok) Environment.Exit(1); return;
+}
+
 // 1.446: «Chọn vị trí trên sơ đồ (F4)» › ô Số lệnh (tìm hàng nhập sau kiểm kê từ Tồn theo vị trí) + kiểu chọn «2. Danh sách vị trí» + «Chọn tất cả»: SHOTS_ONLY=solenh446 (tự kiểm, thoát mã 1)
 // (thay cảnh nhapsau389 / nhapsau445 của cửa sổ F6 đã bỏ)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "solenh446")
