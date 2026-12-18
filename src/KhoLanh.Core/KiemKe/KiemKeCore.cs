@@ -187,13 +187,15 @@ public static class KiemKeCore
 
     // ================================================================== Tồn kho An An
 
-    public sealed class Stock { public string Ma = "", Key = "", Ten = "", Dt = "", Hd = "", Nhom = ""; public double Ton; public double? Tl; }
+    /// <summary>1.457: Size / Pack / Nsx = cột Size · Quy cách · NSX của file (trống khi file không có) — Chọn từ tồn của phiếu nội địa dùng cho hàng thành phẩm.</summary>
+    public sealed class Stock { public string Ma = "", Key = "", Ten = "", Dt = "", Hd = "", Nhom = "", Size = "", Pack = "", Nsx = ""; public double Ton; public double? Tl; }
     /// <summary>Dòng Load Data của Tồn kho An An → bản ghi (Mã hàng, Tên, Đặc tính, Hợp đồng, Tồn cuối, Trọng lượng).</summary>
     public static List<Stock> MakeStock(IReadOnlyList<string> headers, IEnumerable<string[]> rows, IReadOnlyList<string>? groups = null)
     {
         var H = headers.Select(Hk).ToList();
         int At(params string[] ks) { foreach (var k in ks) { var i = H.IndexOf(k); if (i >= 0) return i; } return -1; }
-        int ma = At("mahang"), ten = At("tenhang"), dt = At("dactinh"), hd = At("hopdong"), ton = At("toncuoi"), tl = At("trongluong");
+        int ma = At("mahang"), ten = At("tenhang"), dt = At("dactinh"), hd = At("hopdong"), ton = At("toncuoi"), tl = At("trongluong"),
+            sz = At("size"), pk = At("quycach", "packing", "quycachdonggoi", "donggoi"), nsx = At("nsx", "ngaysx", "ngaysanxuat");
         var o = new List<Stock>(); if (ma < 0) return o;
         string G(string[] r, int i) => i >= 0 && i < r.Length ? (r[i] ?? "").Trim() : "";
         var idx = -1;
@@ -202,7 +204,7 @@ public static class KiemKeCore
             idx++;
             var m = G(r, ma); if (m.Length == 0) continue;
             var t = Num(G(r, ton)); var w = Num(G(r, tl));
-            o.Add(new Stock { Ma = m, Key = NormKey(m), Ten = G(r, ten), Dt = G(r, dt), Hd = G(r, hd), Nhom = groups is not null && idx < groups.Count ? groups[idx] : "", Ton = t is { } x && !double.IsNaN(x) ? x : 0, Tl = w is { } y && !double.IsNaN(y) ? y : null });
+            o.Add(new Stock { Ma = m, Key = NormKey(m), Ten = G(r, ten), Dt = G(r, dt), Hd = G(r, hd), Size = G(r, sz), Pack = G(r, pk), Nsx = G(r, nsx), Nhom = groups is not null && idx < groups.Count ? groups[idx] : "", Ton = t is { } x && !double.IsNaN(x) ? x : 0, Tl = w is { } y && !double.IsNaN(y) ? y : null });
         }
         return o;
     }
