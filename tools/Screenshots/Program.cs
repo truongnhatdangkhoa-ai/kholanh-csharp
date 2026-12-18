@@ -4929,6 +4929,66 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "thutu448")
 
 // 1.451: bỏ ô Số lệnh → Tìm tổng hợp + lọc theo cột (SHOTS_ONLY=tim451). 1.446: «Chọn vị trí trên sơ đồ (F4)» › ô Số lệnh (tìm hàng nhập sau kiểm kê từ Tồn theo vị trí) + kiểu chọn «2. Danh sách vị trí» + «Chọn tất cả»: SHOTS_ONLY=solenh446 (tự kiểm, thoát mã 1)
 // (thay cảnh nhapsau389 / nhapsau445 của cửa sổ F6 đã bỏ)
+// 1.452: SHOTS_ONLY=dc452 — cột đối chiếu (Đặc tính · Hợp đồng · Lô · Ngày nhập · Loại nhập) ở «Chọn dòng xuất» + «Chờ xử lý» của Kiểm kê
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[DC452] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    if (s.KiemKe.Locked) s.KiemKe.MoChot("demo");
+    var kkp = s.Entry.Pages(false).Where(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage).First(x => x.Rows > 0);
+    Console.WriteLine("[DC452] trang " + kkp.Name + ": " + string.Join(" | ", kkp.Columns.Select(c => c.Header)));
+    var pc = KhoLanh.Core.KiemKe.KiemKeCore.PageCols(kkp.Columns.Select(c => c.Header));
+    var rws = s.Entry.LoadWithColors(kkp); var mc = KhoLanh.Core.Entry.XuatKk.MaCol(kkp.Columns);
+    var n = 0;
+    for (var i = 0; i < rws.Count; i++)
+    {
+        if (mc < 0 || rws[i][mc].Trim().Length == 0) continue;
+        if (pc.TryGetValue("lo", out var lc) && n < 60) rws[i][lc] = $"5RO-0102{n % 3 + 8:00} NSX/{n + 1}/C1/";
+        if (pc.TryGetValue("dt", out var dc) && n < 60) rws[i][dc] = n % 2 == 0 ? "IME" : "IMF";
+        if (pc.TryGetValue("hd", out var hc) && rws[i][hc].Trim().Length == 0) rws[i][hc] = $"HD{25 + n % 3}/2026";
+        n++;
+    }
+    s.Entry.Save(kkp, kkp.Columns, rws.Select(r => (IReadOnlyList<string>)r).ToList());
+    var ro = new System.Text.Json.Nodes.JsonArray();
+    for (var k = 8; k <= 10; k++) ro.Add(new System.Text.Json.Nodes.JsonObject { ["Số lệnh"] = $"5RO-0102{k:00}", ["Ngày nhập"] = $"2026-12-0{k - 6}", ["Loại nhập"] = k == 9 ? "Nhập chuyển nội bộ" : "Nhập sản xuất" });
+    s.Lan.Write(KhoLanh.Core.ViTri.ViTriService.Db, new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { [KhoLanh.Core.ViTri.NgayNhapRo.Sheet] = ro });
+    main.Navigate("m3"); main.Navigate("m9"); W(900);
+    var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
+    tc.SelectedIndex = KiemKeView.TXuat; W(1200);
+    var kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
+    var task = kv.XuatPickForTest(); W(1500);
+    var pw = kv.XuatPickerWindow;
+    Check(pw is not null, "mở cửa sổ Chọn dòng xuất");
+    if (pw is not null)
+    {
+        var pg = pw.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+        var hs = pg.Model.Columns.Select(c => c.Header).ToList();
+        Console.WriteLine("[DC452] cột: " + string.Join(" | ", hs));
+        Check(hs.SequenceEqual(new[] { "Vị trí", "Mã hàng", "Size", "Đặc tính", "Hợp đồng", "Lô", "Ngày nhập", "Loại nhập", "Số lượng", "Net(kg)", "SL hạ chờ" }), "đủ 5 cột đối chiếu, SL hạ chờ ở cuối");
+        Check(pg.CheckCol == 10, "ô tích điền cột SL hạ chờ");
+        var withNn = Enumerable.Range(0, pg.Model.RowCount).Count(r => pg.Model.Get(r, 6).Length > 0);
+        Console.WriteLine($"[DC452] {withNn}/{pg.Model.RowCount} dòng có Ngày nhập");
+        Console.WriteLine($"[DC452] (thông tin) RO đã nạp: {s.Entry.DcNguon().Ro.Count} · lô mẫu: " + string.Join(", ", Enumerable.Range(0, Math.Min(pg.Model.RowCount, 400)).Select(r => pg.Model.Get(r, 5)).Where(x => x.Length > 0).Distinct().Take(5)) + $" · đã sửa {n} dòng");
+        Check(!pc.ContainsKey("lo") || withNn > 0, "Ngày nhập theo số RO");
+        var r0 = Enumerable.Range(0, pg.Model.RowCount).FirstOrDefault(i => pg.RowLocked?.Invoke(i) != true && pg.Model.Get(i, 6).Length > 0, -1);
+        if (r0 >= 0) { pg.Model.SetCells(new[] { (r0, 10, pg.CheckFill?.Invoke(r0) ?? "1") }); pg.Select(Math.Min(pg.Model.RowCount - 1, r0 + 25), 0); W(200); pg.Select(r0, 0); }
+        W(300);
+        Snap(pw, "452a-chon-dong-xuat-doi-chieu");
+        var go = pw.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Đưa"));
+        go.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        for (var i = 0; i < 80 && !task.IsCompleted; i++) { Thread.Sleep(50); Pump(); }
+        W(1200);
+        var chg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().Where(x => x.IsEffectivelyVisible).OrderByDescending(x => x.Model.RowCount).First();
+        var ch = chg.Model.Columns.Select(c => c.Header).ToList();
+        Console.WriteLine("[DC452] Chờ xử lý cột: " + string.Join(" | ", ch) + $" · {chg.Model.RowCount} dòng");
+        Check(ch.Contains("Đặc tính") && ch.Contains("Hợp đồng") && ch.Contains("Ngày nhập") && ch.Contains("Loại nhập") && chg.Model.RowCount >= 1, "Chờ xử lý có cột đối chiếu");
+        Check(chg.Model.RowCount >= 1 && chg.Model.Get(0, ch.IndexOf("Ngày nhập")).Length > 0, "Chờ xử lý: Ngày nhập có giá trị");
+        Snap(main, "452b-cho-xu-ly-doi-chieu");
+    }
+    Console.WriteLine(ok ? "[DC452] TẤT CẢ ĐẠT" : "[DC452] CÓ MỤC HỎNG");
+    if (!ok) Environment.ExitCode = 1;
+    return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
 {
     void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
@@ -5804,12 +5864,12 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
             if (pw is null) { Console.WriteLine("[XUAT331] LỖI: không mở được cửa sổ chọn dòng xuất"); Environment.ExitCode = 1; }
             else
             {
-                var pg = pw.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.Model.ColCount == 6);   // 1.379: thêm cột Size
+                var pg = pw.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.Model.ColCount == 11);   // 1.379: thêm cột Size · 1.452: + 5 cột đối chiếu
                 var r0 = Enumerable.Range(0, pg.Model.RowCount).FirstOrDefault(i => pg.RowLocked?.Invoke(i) != true && pg.Model.Get(i, 1).Trim().Length > 0, -1);
                 if (r0 < 0) { Console.WriteLine("[XUAT331] LỖI: không có dòng chưa xuất để chọn"); Environment.ExitCode = 1; }
                 else
                 {
-                    pg.Model.SetCells(new[] { (r0, 5, pg.CheckFill?.Invoke(r0) ?? "1") }); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
+                    pg.Model.SetCells(new[] { (r0, 10, pg.CheckFill?.Invoke(r0) ?? "1") }); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
                     Snap(pw, "26m-kiem-ke-chon-dong-xuat");
                     var go = pw.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Đưa"));
                     go.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -5823,14 +5883,14 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
                         Snap(main, "26n-kiem-ke-cho-xu-ly");
                         {   // 1.357: ô «Ngày xuất» ở Chờ xử lý phải mở được chế độ sửa + gõ ngày được
                             var ed = chos[0].Item.NgayHa;
-                            chg.Select(0, 5);
+                            chg.Select(0, 10);
                             var tabBefore = tc.SelectedIndex;
                             typeof(KiemKeView).GetMethod("ChoOpenSource", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(kv, null);
                             for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
                             if (tc.SelectedIndex != tabBefore) { Console.WriteLine("[CHO357] LỖI: nhấn đúp ô Ngày xuất nhảy sang trang nguồn"); Environment.ExitCode = 1; }
                             chg.BeginEdit(null, force: true); for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); }
                             var tb = chg.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.IsVisible);
-                            Console.WriteLine($"[CHO357] ô Ngày xuất: cột '{chg.Model.Columns[5].Header}' ReadOnly={chg.Model.Columns[5].ReadOnly}, ô sửa hiện={(tb is not null)}, giá trị='{tb?.Text}'");
+                            Console.WriteLine($"[CHO357] ô Ngày xuất: cột '{chg.Model.Columns[10].Header}' ReadOnly={chg.Model.Columns[10].ReadOnly}, ô sửa hiện={(tb is not null)}, giá trị='{tb?.Text}'");
                             if (tb is null) { Console.WriteLine("[CHO357] LỖI: không mở được ô sửa Ngày xuất"); Environment.ExitCode = 1; }
                             else
                             {

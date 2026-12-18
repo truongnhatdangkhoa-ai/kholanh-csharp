@@ -19,7 +19,11 @@ public sealed partial class EntryService
     /// <summary>Một khoản chờ: dòng <see cref="Row"/> (từ 0, chỉ là gợi ý — khớp lại theo Vị trí + Mã hàng) của trang <see cref="PageId"/>, <see cref="Sl"/> = số lượng đang chờ.</summary>
     public record ChoItem(string Id, string PageId, int Row, string Vt, string Ma, double Sl, string NgayHa, string By, string Ghi = "");
     /// <summary>Khoản chờ kèm thông tin lấy từ trang: tên trang, Size, Trọng lượng, Net(kg) = Sl × TL; <see cref="Valid"/> = tìm lại được dòng.</summary>
-    public record ChoRow(ChoItem Item, string PageName, string Size, double Tl, double Net, double SlDong, bool Valid, int RowNow, string Dt = "");
+    public record ChoRow(ChoItem Item, string PageName, string Size, double Tl, double Net, double SlDong, bool Valid, int RowNow, string Dt = "")
+    {
+        /// <summary>1.452: cột đối chiếu (Hợp đồng, Lô, Ngày nhập, Loại nhập) — Đặc tính ở <see cref="Dt"/>.</summary>
+        public KiemKe.DoiChieuXuat.Cot Dc { get; init; } = KiemKe.DoiChieuXuat.Trong;
+    }
     /// <summary>Yêu cầu hạ chờ: trang, dòng (từ 0), số lượng ("" = hết Số lượng còn lại chưa chờ / chưa xuất).</summary>
     public record ChoReq(string PageId, int Row, string Sl);
     public record DichTra(string Vt, double Sl);
@@ -107,6 +111,7 @@ public sealed partial class EntryService
         var pages = Pages(false).ToDictionary(p => p.Id);
         var cache = new Dictionary<string, List<string[]>>();
         var res = new List<ChoRow>();
+        var ng = DcNguon(); var makers = new Dictionary<string, Func<IReadOnlyList<string>, KiemKe.DoiChieuXuat.Cot>>();
         foreach (var it in raw)
         {
             if (!pages.TryGetValue(it.PageId, out var p)) { res.Add(new ChoRow(it, "(trang đã xóa)", "", 0, 0, 0, false, -1)); continue; }
@@ -117,10 +122,15 @@ public sealed partial class EntryService
             var row = data[ri];
             string G(Func<string, bool> f) { var c = p.Columns.FindIndex(x => f(GridFilter.Fold(x.Header).Trim())); return c >= 0 && c < row.Length ? row[c] ?? "" : ""; }
             Num(G(h => h == "trong luong"), out var tl); Num(G(h => h == "so luong"), out var sld);
-            res.Add(new ChoRow(it, p.Name, G(h => h == "size"), tl, it.Sl * tl, sld, true, ri, G(h => h == "dac tinh")));
+            if (!makers.TryGetValue(p.Id, out var mk)) makers[p.Id] = mk = KiemKe.DoiChieuXuat.Maker(p.Columns.Select(x => x.Header), ng);
+            var dc = mk(row);
+            res.Add(new ChoRow(it, p.Name, G(h => h == "size"), tl, it.Sl * tl, sld, true, ri, G(h => h == "dac tinh")) { Dc = dc });
         }
         return res.OrderByDescending(r => r.Item.NgayHa, StringComparer.Ordinal).ThenBy(r => r.PageName, StringComparer.Ordinal).ToList();
     }
+
+    /// <summary>1.452: nguồn cột đối chiếu ở các bảng chọn dòng xuất — bảng số RO (Ngày nhập / Loại nhập) + Tồn vị trí (Đặc tính / Hợp đồng khi trang thiếu).</summary>
+    public KiemKe.DoiChieuXuat.Nguon DcNguon() { try { return KiemKe.DoiChieuXuat.Nguon.Load(_src()); } catch { return KiemKe.DoiChieuXuat.Nguon.Empty; } }
 
     /// <summary>Số lượng đang chờ theo (mã trang, dòng) — dùng tô «Chờ xử lý» ở Bảng dữ liệu. Chỉ tính khoản còn khớp với dòng.</summary>
     public Dictionary<(string PageId, int Row), double> ChoQty(IReadOnlyDictionary<string, (IReadOnlyList<GridColumn> Cols, IReadOnlyList<string[]> Data)> pages)

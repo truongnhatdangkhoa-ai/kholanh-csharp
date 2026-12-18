@@ -156,18 +156,18 @@ public sealed partial class KiemKeView
         var seq = ++_xtSeq; var r = _xtRange;
         _xtCap.Text = "Đang gộp số liệu…";
         if (_entry is { IsDirty: true }) await _entry.FlushAsync();
-        List<EntryService.Aggregated> agg; List<XuatKk.Row> xuat; List<EntryService.PageInfo> pages; List<EntryService.ChoRow> cho; List<EntryService.SoItem> so;
+        List<EntryService.Aggregated> agg; List<XuatKk.Row> xuat; List<EntryService.PageInfo> pages; List<EntryService.ChoRow> cho; List<EntryService.SoItem> so; DoiChieuXuat.Nguon ro;
         try
         {
-            (agg, xuat, pages, cho, so) = await Task.Run(() =>
+            (agg, xuat, pages, cho, so, ro) = await Task.Run(() =>
             {
                 bool Pick(EntryService.PageInfo p) => KiemKeService.IsKkPage(p) && KiemKeXuat.InRange(p, r.From, r.To.AddSeconds(1));
-                return (Ent.AggregateByTemplate(Pick), Ent.XuatList(Pick), Ent.Pages(false).Where(Pick).ToList(), Ent.ChoList(Pick), Ent.SoList());
+                return (Ent.AggregateByTemplate(Pick), Ent.XuatList(Pick), Ent.Pages(false).Where(Pick).ToList(), Ent.ChoList(Pick), Ent.SoList(), Ent.DcNguon());
             });
         }
         catch (Exception ex) { if (seq == _xtSeq) { _xtCap.Text = ex.Message; } return; }
         if (seq != _xtSeq) return;
-        _xtAgg = agg.OrderByDescending(a => a.Rows.Count).ToList(); _xtXuat = xuat; _xtPages = pages; _xtCho = cho; _xtSo = so;
+        _xtAgg = agg.OrderByDescending(a => a.Rows.Count).ToList(); _xtXuat = xuat; _xtPages = pages; _xtCho = cho; _xtSo = so; _xtRo = ro;
         _xtSync = true;
         try
         {
@@ -234,8 +234,20 @@ public sealed partial class KiemKeView
         var canEdit = _xtEdit.IsChecked == true && _xtRange is { Chot: false } && _xtColSl >= 0 && _xtColNgay >= 0;
         if (canEdit) { cols[_xtColSl].ReadOnly = false; cols[_xtColNgay].ReadOnly = false; }
         _xtm.ReadOnly = !canEdit;
+        // 1.452: cột đối chiếu Ngày nhập / Loại nhập (theo số RO đầu Lô) ở cuối bảng; trang đã có cột «Ngày nhập» thì ô trống lấy theo RO
+        var dcOf = DoiChieuXuat.Maker(a.Columns.Select(c => c.Header), _xtRo);
+        var ndPos = KiemKeCore.PageCols(a.Columns.Select(c => c.Header)).TryGetValue("nd", out var ndc) ? Array.IndexOf(ord, ndc) : -1;
+        if (ndPos < 0) cols.Add(new GridColumn("dc_nn", "Ngày nhập", 95) { ReadOnly = true, Center = true });
+        cols.Add(new GridColumn("dc_ln", "Loại nhập", 120) { ReadOnly = true });
+        string[] Shown(string[] row)
+        {
+            var v = ord.Select(i => i < row.Length ? row[i] : "").ToList(); var dc = dcOf(row);
+            if (ndPos >= 0) { if (v[ndPos].Trim().Length == 0) v[ndPos] = dc.NgayNhap; } else v.Add(dc.NgayNhap);
+            v.Add(dc.LoaiNhap);
+            return v.ToArray();
+        }
         _xtSync = true;
-        try { _xtm.Load(cols, _xtShown.Select(row => ord.Select(i => i < row.Length ? row[i] : "").ToArray()).ToList()); }
+        try { _xtm.Load(cols, _xtShown.Select(Shown).ToList()); }
         finally { _xtSync = false; }
         _xtBase = Enumerable.Range(0, _xtm.RowCount).Select(r => Enumerable.Range(0, _xtm.ColCount).Select(c => _xtm.Get(r, c) ?? "").ToArray()).ToList();
         _xtg.Refresh();
@@ -249,6 +261,7 @@ public sealed partial class KiemKeView
         ChoShow();
     }
     private List<(string PageId, int Row)> _xtOrigin = new();
+    private DoiChieuXuat.Nguon _xtRo = DoiChieuXuat.Nguon.Empty;   // 1.452: số RO → Ngày nhập / Loại nhập · Tồn vị trí → Đặc tính / Hợp đồng
 
     /// <summary>1.370: ô đã sửa so với bản gốc (chỉ cột SL xuất / Ngày xuất).</summary>
     private List<int> XuatDirtyRows()
@@ -382,7 +395,9 @@ public sealed partial class KiemKeView
         var cols = a.Columns;
         int cVt = EntryRules.VtCol(cols), cMa = XuatKk.MaCol(cols), cSl = ColBy(cols, h => h == "so luong"), cNet = ColBy(cols, h => h.StartsWith("net"));
         int cSz = cols.ToList().FindIndex(c => c.Auto == "size" || c.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase));   // 1.379: cột Size
-        const int CX = 5;   // cột «SL hạ chờ» trong lưới (sau Vị trí · Mã hàng · Size · Số lượng · Net)
+        const int CX = 10;   // cột «SL hạ chờ» trong lưới (sau Vị trí · Mã hàng · Size · 5 cột đối chiếu · Số lượng · Net)
+        var dcOf = DoiChieuXuat.Maker(cols.Select(c => c.Header), _xtRo);   // 1.452: Đặc tính · Hợp đồng · Lô · Ngày nhập · Loại nhập để đối chiếu
+        var dcs = a.Rows.Select(r => dcOf(r)).ToList();
         string G(string[] r, int c) => c >= 0 && c < r.Length ? r[c] ?? "" : "";
         var parts = a.Rows.Select(r => cVt >= 0 ? SoDoCore.Parse(G(r, cVt)) : null).ToList();
         double Num(int i, int c) => c >= 0 && Ui.TryParseNumber(G(a.Rows[i], c), out var v) ? v : 0;
@@ -392,7 +407,9 @@ public sealed partial class KiemKeView
         var sx = new Dictionary<int, string>();     // dòng của a → SL xuất đang gõ
         var shown = new List<int>();
         var m = new GridModel();
-        var mcols = new List<GridColumn> { new("vt", "Vị trí", 130) { ReadOnly = true }, new("ma", "Mã hàng", 240) { ReadOnly = true }, new("sz", "Size", 80) { ReadOnly = true, Center = true }, new("sl", "Số lượng", 90, "number") { ReadOnly = true }, new("net", "Net(kg)", 90, "number") { ReadOnly = true }, new("sx", "SL hạ chờ", 100, "number") };
+        var mcols = new List<GridColumn> { new("vt", "Vị trí", 130) { ReadOnly = true }, new("ma", "Mã hàng", 220) { ReadOnly = true }, new("sz", "Size", 70) { ReadOnly = true, Center = true },
+            new("dt", "Đặc tính", 100) { ReadOnly = true }, new("hd", "Hợp đồng", 110) { ReadOnly = true }, new("lo", "Lô", 120) { ReadOnly = true }, new("nn", "Ngày nhập", 95) { ReadOnly = true, Center = true }, new("ln", "Loại nhập", 120) { ReadOnly = true },
+            new("sl", "Số lượng", 85, "number") { ReadOnly = true }, new("net", "Net(kg)", 85, "number") { ReadOnly = true }, new("sx", "SL hạ chờ", 95, "number") };
         var grid = new SheetGrid(m) { SpareRows = 0, CheckCol = CX, ShowTotals = true };
         grid.TotalsRowFilter = r => !(r >= 0 && r < shown.Count && done[shown[r]]);   // 1.355: Tổng chỉ cộng dòng còn hạ được
         grid.CheckFill = r => r >= 0 && r < shown.Count ? FmtNum(Math.Max(0, Avail(shown[r]))) : "";
@@ -441,7 +458,7 @@ public sealed partial class KiemKeView
             }
             finally { sync = false; }
             shown = Enumerable.Range(0, a.Rows.Count).Where(i => parts[i] is { } p ? (kk.Length == 0 || p.Kho == kk) && (ku.Length == 0 || p.Khu == ku) && (dd.Length == 0 || SoDoCore.Two(p.D) == dd) : kk.Length == 0 && ku.Length == 0 && dd.Length == 0).Where(i => anDa.IsChecked != true || !done[i]).ToList();
-            m.Load(mcols.Select(c => c.Clone()).ToList(), shown.Select(i => new[] { G(a.Rows[i], cVt), G(a.Rows[i], cMa), G(a.Rows[i], cSz), G(a.Rows[i], cSl), G(a.Rows[i], cNet), done[i] ? (i < a.Cho.Count && a.Cho[i] > 0 ? "chờ " + FmtNum(a.Cho[i]) : G(a.Rows[i], EntryRules.XuatQtyCol(cols))) : sx.GetValueOrDefault(i, "") }).ToArray().ToList());
+            m.Load(mcols.Select(c => c.Clone()).ToList(), shown.Select(i => new[] { G(a.Rows[i], cVt), G(a.Rows[i], cMa), G(a.Rows[i], cSz), dcs[i].Dt, dcs[i].Hd, dcs[i].Lo, dcs[i].NgayNhap, dcs[i].LoaiNhap, G(a.Rows[i], cSl), G(a.Rows[i], cNet), done[i] ? (i < a.Cho.Count && a.Cho[i] > 0 ? "chờ " + FmtNum(a.Cho[i]) : G(a.Rows[i], EntryRules.XuatQtyCol(cols))) : sx.GetValueOrDefault(i, "") }).ToArray().ToList());
             grid.Refresh(); Info();
         }
         kho.SelectionChanged += (_, e) => { if (!sync && ReferenceEquals(e.Source, kho)) Avalonia.Threading.Dispatcher.UIThread.Post(() => Rebuild(true)); };
