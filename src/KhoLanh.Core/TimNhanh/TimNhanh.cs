@@ -161,7 +161,7 @@ public sealed class GsService
                 foreach (var r in vt.Rows.Where(r => r.Ma.Length > 0 && r.Sl > 0))
                 {
                     vtSeen.Add(r.Ma);
-                    if (Can(ViTriService.PermKey)) Push(new GsRow { Src = "M01VT", Vt = r.Vt, Ma = r.Ma, Ten = r.Ten, Hd = r.Hd, Dt = r.Dt, Ton = r.Sl, Kg = r.Tl > 0 ? r.Sl * r.Tl : null, Lo = r.Lo, Extra = vt.NgayNhap(r) is { Length: > 0 } nn ? "Nhập " + nn : "" });   // 1.448
+                    if (Can(ViTriService.PermKey)) Push(new GsRow { Src = "M01VT", Vt = r.Vt, Ma = r.Ma, Ten = r.Ten, Hd = r.Hd, Dt = r.Dt, Ton = r.Sl, Kg = r.Tl > 0 ? r.Sl * r.Tl : null, Lo = r.Lo, Extra = vt.NgayNhap(r) is { Length: > 0 } nn ? "Nhập " + nn : "" });   // 1.449
                 }
         }
         catch (Exception e) { errors.Add("Tồn vị trí: " + e.Message); }

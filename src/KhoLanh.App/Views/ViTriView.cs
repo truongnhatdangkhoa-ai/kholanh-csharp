@@ -66,7 +66,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         new("sl", "SL tồn", 70, "number") { ReadOnly = true }, new("x", "SL xuất ✎", 80, "number"), new("done", "Đã làm phiếu", 85, "number") { ReadOnly = true },
         new("net", "Net tồn (kg)", 90, "number") { ReadOnly = true },
         new("lo", "Lô", 90) { ReadOnly = true },   // 1.92: Lô xuống cột cuối
-        new("nn", "Ngày nhập", 85, "date") { ReadOnly = true }, new("ln", "Loại nhập", 120) { ReadOnly = true },   // 1.448: theo số RO đầu Lô
+        new("nn", "Ngày nhập", 85, "date") { ReadOnly = true }, new("ln", "Loại nhập", 120) { ReadOnly = true },   // 1.449: theo số RO đầu Lô
     };
 
     // ---------- phiếu đang soạn
@@ -339,7 +339,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
     private readonly Avalonia.Threading.DispatcherTimer _xDebounce = new() { Interval = TimeSpan.FromMilliseconds(220) };
     private readonly TextBlock _xInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     internal List<ViTriService.DaXuat> _xRows = new();
-    private const int XTonCol = 10;   // 1.448: thêm cột Ngày nhập sau Lô
+    private const int XTonCol = 10;   // 1.449: thêm cột Ngày nhập sau Lô
 
     private Control BuildDaXuat()
     {
@@ -1185,7 +1185,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         if (Svc.LastRecon is { } rc) _filePanel.Children.Add(new Border { Classes = { "card" }, Child = ReconView(rc) });
     }
 
-    // 1.448: Ngày nhập theo số RO (Lô bắt đầu bằng số lệnh nhập)
+    // 1.449: Ngày nhập theo số RO (Lô bắt đầu bằng số lệnh nhập)
     private Control RoCard()
     {
         var st = new StackPanel { Spacing = 6 };

@@ -8,7 +8,7 @@ using KhoLanh.Core.TonKho;
 namespace KhoLanh.Core.ViTri;
 
 /// <summary>
-/// 1.448 — Ngày nhập theo số RO (người dùng chốt 18/12/2026): Lô (Batch) ở Tồn vị trí bắt đầu bằng số lệnh nhập (5RO-…).
+/// 1.449 — Ngày nhập theo số RO (người dùng chốt 18/12/2026): Lô (Batch) ở Tồn vị trí bắt đầu bằng số lệnh nhập (5RO-…).
 /// Người dùng nạp file «Loại chứng từ · Ngày chứng từ · Số lệnh» của phần mềm kho gốc (từ 2023, 1 file lớn) → app lưu bảng
 /// RO → Ngày nhập + Loại nhập (sheet <see cref="Sheet"/> của database Tồn vị trí, mỗi RO 1 dòng) và GHÉP LÚC HIỂN THỊ theo Lô,
 /// nên nạp lại file tồn vị trí không mất ngày. Nạp nhiều lần: cộng dồn; RO đã có mà ngày / loại khác → lấy file mới.

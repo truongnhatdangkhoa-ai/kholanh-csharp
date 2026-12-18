@@ -9,11 +9,11 @@ using Xunit.Abstractions;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.448 — Ngày nhập theo số RO ở Tồn vị trí: đọc file «Loại chứng từ · Ngày chứng từ · Số lệnh», xem trước, lưu, tra theo Lô.</summary>
-public class NgayNhapRo448Tests
+/// <summary>1.449 — Ngày nhập theo số RO ở Tồn vị trí: đọc file «Loại chứng từ · Ngày chứng từ · Số lệnh», xem trước, lưu, tra theo Lô.</summary>
+public class NgayNhapRo449Tests
 {
     private readonly ITestOutputHelper _out;
-    public NgayNhapRo448Tests(ITestOutputHelper o) { _out = o; }
+    public NgayNhapRo449Tests(ITestOutputHelper o) { _out = o; }
 
     // Giống file người dùng gửi 18/12/2026 (grdflexData): tiêu đề dòng 3, dòng nhóm chỉ có tên loại, mỗi RO lặp nhiều dòng
     private static readonly List<string[]> File3Cot = new()
@@ -126,8 +126,8 @@ public class NgayNhapRo448Tests
     [Fact]
     public void DocFile_Xlsx_NgayKieuDate_VaHieuNang()
     {
-        var n = Environment.GetEnvironmentVariable("KL_PERF448") is { Length: > 0 } s && int.TryParse(s, out var v) ? v : 3000;
-        var path = Path.Combine(Path.GetTempPath(), $"ro448-{Guid.NewGuid():N}.xlsx");
+        var n = Environment.GetEnvironmentVariable("KL_PERF449") is { Length: > 0 } s && int.TryParse(s, out var v) ? v : 3000;
+        var path = Path.Combine(Path.GetTempPath(), $"ro449-{Guid.NewGuid():N}.xlsx");
         try
         {
             using (var wb = new XLWorkbook())

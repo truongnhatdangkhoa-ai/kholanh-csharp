@@ -44,7 +44,7 @@ public sealed class KiemTraViTriService
         R = HasSoDo ? KiemTraViTriCore.Run(sd.B, _kk.Lines, sd.QcOf, ma => sd.TpcSet.Contains(ma)) : new();
     }
 
-    /// <summary>1.448: Ngày nhập theo số RO đầu Lô (bảng nạp ở Tồn vị trí).</summary>
+    /// <summary>1.449: Ngày nhập theo số RO đầu Lô (bảng nạp ở Tồn vị trí).</summary>
     public string NgayNhap(string? lo) => _kk.SoDo.NgayNhap(lo);
 
     private static string D(string iso) => DateTime.TryParseExact(iso[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yyyy") : iso;

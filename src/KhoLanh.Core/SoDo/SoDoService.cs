@@ -72,7 +72,7 @@ public sealed class SoDoService
         try { return JsonNode.Parse(t); } catch { return null; }
     }
 
-    /// <summary>1.448: Ngày nhập theo số RO đầu Lô (bảng nạp ở Tồn vị trí › Nạp file).</summary>
+    /// <summary>1.449: Ngày nhập theo số RO đầu Lô (bảng nạp ở Tồn vị trí › Nạp file).</summary>
     public NgayNhapRo.Map Ro { get; private set; } = NgayNhapRo.Map.Empty;
     public string NgayNhap(string? lo) => Ro.NgayOf(lo);
 
@@ -87,7 +87,7 @@ public sealed class SoDoService
         Live = Read(ViTriService.Db, ViTriService.SheetRows).OfType<JsonObject>()
             .Select(o => new StockRow { Ma = S(o["Mã hàng"]), Ten = S(o["Tên hàng"]), Lo = S(o["Lô (Batch)"]).Trim(), Vt = S(o["Vị trí"]), Sl = Num(o["SL Tồn"]), Tl = Num(o["T.Lượng"]) })
             .Where(r => r.Ma.Trim().Length > 0).ToList();
-        try { Ro = NgayNhapRo.Load(_src()); } catch { Ro = NgayNhapRo.Map.Empty; }   // 1.448
+        try { Ro = NgayNhapRo.Load(_src()); } catch { Ro = NgayNhapRo.Map.Empty; }   // 1.449
         var meta = Read(ViTriService.Db, ViTriService.SheetMeta);
         var mj = meta.Count > 0 && meta[0] is JsonObject mo ? JsonOf(S(mo["data"])) as JsonObject : null;
         DataDate = S(mj?["dataDate"]); FileName = S(mj?["fileName"]);

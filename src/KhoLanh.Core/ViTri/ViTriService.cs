@@ -253,13 +253,13 @@ public sealed partial class ViTriService
         Index(r);
         return r;
     }
-    /// <summary>1.448: bảng RO → ngày nhập (nạp file riêng, ghép theo Lô lúc hiển thị).</summary>
+    /// <summary>1.449: bảng RO → ngày nhập (nạp file riêng, ghép theo Lô lúc hiển thị).</summary>
     public NgayNhapRo.Map Ro { get; private set; } = NgayNhapRo.Map.Empty;
     /// <summary>Ngày nhập dd/MM/yyyy theo số RO đầu Lô ("" nếu chưa có).</summary>
     public string NgayNhap(Row r) => Ro.NgayOf(r.Lo);
     public string LoaiNhap(Row r) => Ro.LoaiOf(r.Lo);
 
-    /// <summary>1.448: đọc file «Loại chứng từ · Ngày chứng từ · Số lệnh» (chạy nền được, không đụng giao diện).</summary>
+    /// <summary>1.449: đọc file «Loại chứng từ · Ngày chứng từ · Số lệnh» (chạy nền được, không đụng giao diện).</summary>
     public NgayNhapRo.DocKq ReadRoFile(string path) { RequireEdit(); return NgayNhapRo.DocFile(path); }
     /// <summary>So file với bảng đang lưu (xem trước).</summary>
     public NgayNhapRo.Plan PlanRo(NgayNhapRo.DocKq f) => NgayNhapRo.MakePlan(NgayNhapRo.LoadOwn(_src()), f.Phieus);

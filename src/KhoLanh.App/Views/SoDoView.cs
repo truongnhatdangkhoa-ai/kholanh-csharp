@@ -630,7 +630,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         if (r < 0 || r >= _listRows.Count) return null;
         var p = _listRows[r];
         if (c == 1) return Status(p) switch { "u" => WarehouseMap.OneBg, "mm" => WarehouseMap.ManyBg, _ => null };
-        if (c >= 7 && IsOver(p, Svc.B)) return WarehouseMap.OverBg;   // 1.448: +1 cột Ngày nhập
+        if (c >= 7 && IsOver(p, Svc.B)) return WarehouseMap.OverBg;   // 1.449: +1 cột Ngày nhập
         if (c == 8 && FillLevel(p, Svc.B).Lv is "near" or "full") return NearBg;
         return null;
     }
