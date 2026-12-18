@@ -27,6 +27,15 @@ public sealed class CargoBlock
     public string Ma { get; set; } = "";
     public string Tag { get; set; } = "";
     public List<CargoLine> Lines { get; set; } = new() { new CargoLine() };
+    /// <summary>1.453 — mục Thành phẩm / TP tạm: LSX / hợp đồng lấy hàng.</summary>
+    public List<string> TpSrc { get; set; } = new();
+    /// <summary>1.453: mặt hàng chọn tay từ tồn (khóa <see cref="CargoTp.KeyOf"/>).</summary>
+    public List<string> TpMa { get; set; } = new();
+    /// <summary>1.453: Tổng xuất từng mặt hàng (khóa → kiện).</summary>
+    public Dictionary<string, double> TpWant { get; set; } = new();
+    /// <summary>1.453: true = khi thiếu hàng bớt ở date CŨ nhất (mặc định bớt date mới nhất).</summary>
+    public bool TpBotCu { get; set; }
+    public List<TpLine> TpLines { get; set; } = new();
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
@@ -74,7 +83,7 @@ public sealed class CargoCfg
 }
 
 /// <summary>Hồ sơ loại Cargo: Thuận Phước (XTP), Gia công (XGC), Gửi kho (XGK).</summary>
-public sealed record CargoProfile(string Key, string Sheet, string Code, string Loai, string Ten, string Khach, string LyDo, string Mau, bool Gk, string KhoNhan, string KieuXuat, string SoEg);
+public sealed record CargoProfile(string Key, string Sheet, string Code, string Loai, string Ten, string Khach, string LyDo, string Mau, bool Gk, string KhoNhan, string KieuXuat, string SoEg, bool Tp = false);
 
 /// <summary>
 /// LÕI TÍNH TOÁN "CARGO LIST" (port từ pnx-cargo-core.js): mỗi dòng gõ Loại + Size-quy cách (0040-6) + Lô (22.05.26 L16) + số kiện từng dãy → app tự ra mã hàng 25 ký tự,
@@ -88,6 +97,8 @@ public static class CargoCore
         new("cargo", "PNX_Cargo", "XTP", "xuat_thuan_phuoc", "Cargo xuất Thuận Phước", "THUẬN PHƯỚC", "XUẤT HÀNG VỀ THUẬN PHƯỚC", "xtp", false, "", "Xuất nội địa", "05.10 XTP 46"),
         new("cargogc", "PNX_CargoGC", "XGC", "xuat_gia_cong", "Cargo xuất Gia Công", "GIA CÔNG", "XUẤT HÀNG GIA CÔNG", "xtp", false, "", "Xuất nội địa", "05.10 XGC 01"),
         new("cargogk", "PNX_CargoGK", "XGK", "xuat_gui_kho", "Cargo xuất gửi kho", "", "", "xgk", true, "Transimex Long An", "Xuất nội địa - Gửi kho", "09.05XGK 29"),
+        // 1.453: hàng thành phẩm (+ TP tạm, BTP) — chia theo date, tự lấy từ tồn; file Excel dựng mới (không mẫu)
+        new("cargotp", "PNX_CargoTP", "XND", "xuat_noi_dia", "Cargo xuất nội địa thành phẩm", "", "XUẤT BÁN NỘI ĐỊA THÀNH PHẨM", "", false, "", "Xuất nội địa", "18.12 XND 01", Tp: true),
     };
 
     /// <summary>23 nhóm thị trường của phiếu (đúng thứ tự cột E..AA của mẫu; cách viết có dấu phẩy như mẫu).</summary>

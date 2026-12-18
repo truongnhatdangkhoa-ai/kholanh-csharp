@@ -76,7 +76,7 @@ public sealed class CargoService
     {
         var rows = new JsonArray(list.Select(p => (JsonNode?)new JsonObject
         {
-            ["id"] = p.Id, ["ngay"] = p.Ngay, ["soPhieu"] = p.SoPhieu, ["kho"] = p.Kho, ["kien"] = p.Blocks.Sum(b => b.Lines.Sum(CargoCore.LineTotal)), ["capNhat"] = p.CapNhat,
+            ["id"] = p.Id, ["ngay"] = p.Ngay, ["soPhieu"] = p.SoPhieu, ["kho"] = p.Kho, ["kien"] = CargoTp.RecKien(p), ["capNhat"] = p.CapNhat,
             ["data"] = "__JSON__" + CargoCore.ToJson(p),
         }).ToArray());
         _src().Write(Db, new Dictionary<string, JsonArray?> { [prof.Sheet] = rows });
@@ -86,6 +86,7 @@ public sealed class CargoService
     public CargoRec NewRec(CargoProfile prof, IEnumerable<CargoRec> existing)
     {
         var c = new CargoRec { Loai = prof.Loai, Ngay = DateTime.Today.ToString("yyyy-MM-dd") };
+        if (prof.Tp) { c.Kho = "An An"; c.Blocks = new() { new CargoBlock { Loai = CargoTp.LoaiTp, Id = "b" + DateTimeOffset.Now.ToUnixTimeMilliseconds().ToString("x") } }; }
         c.SoPhieu = CargoCore.NextSo(existing, c.Ngay, "", prof.Code); c.SoPhieuTuCap = c.SoPhieu;
         if (prof.Gk) { c.KhoNhan = prof.KhoNhan; c.ContSo = CargoCore.ContSoOf(c, prof.Code); c.ContSoTuCap = c.ContSo; }
         return c;
@@ -124,10 +125,12 @@ public sealed class CargoService
     public List<KiemKeCore.Stock> StockRows { get; private set; } = new();
     public List<CargoStock.SizeRow> StockBySize(CargoRec? rec) => CargoStock.BySize(StockRows, Cfg, rec, Ks);
     public string StockInfo { get; private set; } = "";
+    /// <summary>1.453: dòng tồn Thành Phẩm Chính / Tạm (đủ Size, Hợp đồng, NSX…) cho Cargo thành phẩm.</summary>
+    public List<CargoTp.Stock> TpStock { get; private set; } = new();
     /// <summary>Đọc Tồn kho An An (Load Data) để dò tồn theo mã hàng. Không có file tồn → danh sách rỗng.</summary>
     public void LoadStock()
     {
-        Stock = new(); StockRows = new(); StockInfo = "";
+        Stock = new(); StockRows = new(); StockInfo = ""; TpStock = new();
         try
         {
             var meta = Read("ton-kho-an-an", "LoadDataMeta"); var mj = meta.Count > 0 && meta[0] is JsonObject mo ? JsonNode.Parse((mo["data"]?.ToString() ?? "").Replace("__JSON__", "")) as JsonObject : null;
@@ -137,10 +140,11 @@ public sealed class CargoService
             string[] grp;
             try { grp = PhanLoaiM1.Classify(headers, rows, PhanLoaiM1.MovedOf(headers, rows, PhanLoaiM1.ManualOf(mj), Read("ton-kho-an-an", KhoLanh.Core.TonKho.ChuyenMa.Sheet)), PhanLoaiM1.CustomOf(Read("ton-kho-an-an", "DieuKienTuThem")), PhanLoaiM1.RulesOf(Read("ton-kho-an-an", "QuyTacPhanBo")), KhoLanh.Core.TonKho.QuyTacPhanBo.MaHoaOf(Read("tong-hop", "MaHoa"))).Primary; } catch { grp = Array.Empty<string>(); }
             StockRows = KiemKeCore.MakeStock(headers, rows, grp);
+            try { TpStock = CargoTp.ReadStock(headers, rows, grp); } catch { TpStock = new(); }
             Stock = CargoStock.Aggregate(StockRows);
             StockInfo = $"Tồn kho An An: {Stock.Count:#,0} mã (file {mj?["fileName"]}, ngày {mj?["dataDate"]})";
         }
-        catch { Stock = new(); StockRows = new(); }
+        catch { Stock = new(); StockRows = new(); TpStock = new(); }
     }
     public List<CargoStock.Result> StockCheck(CargoRec rec) => Stock.Count == 0 ? new() : CargoStock.CheckRec(Cfg, rec, Ks, Stock);
     /// <summary>1.88: cảnh báo từng dòng (Size-quy cách sai, không có / hết / vượt tồn An An) — chỉ cảnh báo.</summary>
@@ -165,6 +169,7 @@ public sealed class CargoService
     /// <summary>Kiểm tra trước khi xuất: các dòng còn lỗi (thiếu kết quả kháng sinh, quy cách…) chặn xuất để không ra phiếu sai.</summary>
     public Check CheckRec(CargoProfile prof, CargoRec rec)
     {
+        if (prof.Tp) { var t = CargoTp.Build(Cfg, rec, Ks); return new Check(t.Kien, t.Problems); }
         if (prof.Gk) { var g = CargoCore.BuildGk(Cfg, rec, Ks); return new Check(g.Kien, g.Problems.Select(p => p.Msg).Distinct().ToList()); }
         var ph = CargoCore.BuildPhieu(Cfg, rec, Ks); return new Check(ph.Kien, ph.Problems.Select(p => p.Msg).Distinct().ToList());
     }
@@ -177,6 +182,12 @@ public sealed class CargoService
         if (chk.Kien <= 0) throw new BusinessException("Chưa có số kiện nào để xuất.");
         if (chk.Problems.Count > 0) throw new BusinessException($"Còn {chk.Problems.Count} lỗi chưa xử lý: {chk.Problems[0]}");
         if (rec.SoPhieu.Trim().Length == 0) throw new BusinessException("Chưa có Số phiếu.");
+        if (prof.Tp)
+        {
+            File.WriteAllBytes(path, CargoTpXlsx.Build(rec, CargoTp.Build(Cfg, rec, Ks), prof));
+            Log("Xuất Excel", $"{prof.Ten}: {rec.SoPhieu} → {Path.GetFileName(path)}");
+            return;
+        }
         var d = prof.Gk ? CargoXlsx.ToDataGk(Cfg, rec, Ks, prof) : CargoXlsx.ToDataTp(Cfg, rec, Ks, prof);
         var bytes = prof.Gk ? CargoXlsx.BuildGkFile(Template(prof), d) : CargoXlsx.BuildTp(Template(prof), d);
         File.WriteAllBytes(path, bytes);
