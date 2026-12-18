@@ -89,6 +89,19 @@ public class SoLenhChon446Tests
     }
 
     [Fact]
+    public void Lines_TatCaKho_450()
+    {
+        var ton = Ton.Append(P("TG1.F.01.1.1", new Item { Ma = "K1", Lo = "5RO-000001 NSX/1/C1/", Sl = 1 })).Append(P("TG1.A.01.1.1", new Item { Ma = "K1A", Lo = "5RO-000002 NSX/1/C1/", Sl = 1 })).ToArray();
+        var ds = new List<NhapSauKk.Dong>(); var no = new List<string>();
+        Assert.Equal(6, SoLenhChon.Lines(ton, no, ds, false, "TG2", "").Count);
+        var all = SoLenhChon.Lines(ton, no, ds, false, "", "");
+        Assert.Equal(8, all.Count);                                            // mọi kho, không gồm khu Z
+        Assert.Equal("TG1.A.01.1.1", all[0].P.Code);                           // sắp Kho › Khu
+        Assert.Equal(6, SoLenhChon.Lines(ton, no, ds, false, "", "F").Count);  // khu F của mọi kho
+        Assert.Single(SoLenhChon.Lines(ton, no, ds, false, "", "Z"));
+    }
+
+    [Fact]
     public void Rows_GopLoCungSoLenh_GhiChu_VaDongThuong()
     {
         var tim = NhapSauKk.TimOf("10208");

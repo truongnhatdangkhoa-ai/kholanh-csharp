@@ -56,7 +56,7 @@ public static class SoLenhChon
     }
 
     /// <summary>Dòng của bảng Danh sách vị trí. <paramref name="onlyTim"/> + đang tìm → chỉ hàng của số lệnh tìm (mọi kho / khu, kể cả khu Z để biết);
-    /// không thì mọi dòng có hàng của <paramref name="kho"/> (+ <paramref name="khu"/>, "" = tất cả khu, «Z» = khu Z). Sắp Kho › Khu › Dãy › Tầng › Khoang.</summary>
+    /// không thì mọi dòng có hàng của <paramref name="kho"/> ("" = tất cả kho, 1.450) (+ <paramref name="khu"/>, "" = tất cả khu, «Z» = khu Z). Sắp Kho › Khu › Dãy › Tầng › Khoang.</summary>
     public static List<Line> Lines(IEnumerable<Pos> pos, IReadOnlyList<string> tim, IEnumerable<NhapSauKk.Dong> dongs, bool onlyTim, string kho, string khu)
     {
         var by = dongs.ToDictionary(d => d.Key, StringComparer.Ordinal);
@@ -70,7 +70,7 @@ public static class SoLenhChon
                 if (onlyTim && tim.Count > 0) { if (!hit) continue; }
                 else
                 {
-                    if (p.Z ? khu != "Z" : p.Kho != kho || (khu.Length > 0 && p.Khu != khu)) continue;
+                    if (p.Z ? khu != "Z" : (kho.Length > 0 && p.Kho != kho) || (khu.Length > 0 && p.Khu != khu)) continue;
                 }
                 o.Add(new Line(p, it, so, hit && !p.Z ? by.GetValueOrDefault(NhapSauKk.KeyOf(so, p.Code, it.Ma)) : null));
             }

@@ -26,7 +26,7 @@ public partial class EntryView
     private static readonly IBrush SdTim = AppTheme.Brush("#FFE3D3"), SdTimLine = AppTheme.Brush("#C2410C"),
         SdLock = AppTheme.Brush("#EEF1F4"), SdLockText = AppTheme.Brush("#8A96A3"), SdTrung = AppTheme.Brush("#FFF2D6");
     private static string _sdSoLast = "";
-    private static bool _sdList, _sdGhi = true, _sdOnlySo = true;
+    private static bool _sdList, _sdGhi = true, _sdOnlySo = true, _sdAllKho;   // _sdAllKho (1.450): Danh sách vị trí đang «Tất cả kho» — giữ trong phiên
 
     private sealed partial class SoDoPicker
     {
@@ -72,7 +72,7 @@ public partial class EntryView
         private void InitTim()
         {
             _ghi.IsChecked = _sdGhi; _onlySo.IsChecked = _sdOnlySo;
-            _lKhoSel = _khoSel; _lKhuSel = "";
+            _lKhoSel = _sdAllKho ? "" : _khoSel; _lKhuSel = "";
             if (_kk is null) return;
             _so.Text = _sdSoLast; _tim = NhapSauKk.TimOf(_sdSoLast);
             _lOnlyTim.IsChecked = _tim.Count > 0;
@@ -246,8 +246,8 @@ public partial class EntryView
             _lg.CellBackground = (r, _) => r < 0 || r >= _lines.Count ? null : _lines[r] is var l && l.Locked ? SdLock : l.D is { } d ? (d.Trung.Length > 0 ? SdTrung : SdTim) : null;
             _lg.CellForeground = (r, _) => r >= 0 && r < _lines.Count && _lines[r].Locked ? SdLockText : null;
             _lg.ChecksChanged += LCount;
-            _lKho.ItemsSource = _khos.Select(KhoLabel).ToList();
-            _lKho.SelectionChanged += (_, e) => { if (_lLoading || !ReferenceEquals(e.Source, _lKho) || _lKho.SelectedIndex < 0) return; _lKhoSel = _khos[_lKho.SelectedIndex]; _lKhuSel = ""; Avalonia.Threading.Dispatcher.UIThread.Post(ReloadList); };
+            _lKho.ItemsSource = new[] { "Tất cả kho" }.Concat(_khos.Select(KhoLabel)).ToList();   // 1.450: dòng đầu = mọi kho
+            _lKho.SelectionChanged += (_, e) => { if (_lLoading || !ReferenceEquals(e.Source, _lKho) || _lKho.SelectedIndex < 0) return; _lKhoSel = _lKho.SelectedIndex == 0 ? "" : _khos[_lKho.SelectedIndex - 1]; _sdAllKho = _lKhoSel.Length == 0; _lKhuSel = ""; Avalonia.Threading.Dispatcher.UIThread.Post(ReloadList); };
             _lKhu.SelectionChanged += (_, e) => { if (_lLoading || !ReferenceEquals(e.Source, _lKhu) || _lKhu.SelectedIndex < 0 || _lKhu.SelectedIndex >= _lKhus.Count) return; _lKhuSel = _lKhus[_lKhu.SelectedIndex]; Avalonia.Threading.Dispatcher.UIThread.Post(ReloadList); };
             var qTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             qTimer.Tick += (_, _) => { qTimer.Stop(); ReloadList(); };
@@ -287,9 +287,9 @@ public partial class EntryView
         {
             if (_lg is null) return;
             _lLoading = true;
-            if (!_khos.Contains(_lKhoSel)) _lKhoSel = _khos[0];
-            _lKho.SelectedIndex = _khos.IndexOf(_lKhoSel);
-            var khus = _sd.KhuList(_lKhoSel).ToList();
+            if (_lKhoSel.Length > 0 && !_khos.Contains(_lKhoSel)) _lKhoSel = _khos[0];
+            _lKho.SelectedIndex = _lKhoSel.Length == 0 ? 0 : _khos.IndexOf(_lKhoSel) + 1;
+            var khus = (_lKhoSel.Length == 0 ? _khos.SelectMany(_sd.KhuList).Distinct().OrderBy(k => k, StringComparer.Ordinal) : _sd.KhuList(_lKhoSel).AsEnumerable()).ToList();
             var hasZ = _sd.B.Pos.Any(p => p.Z && p.It.Count > 0);
             _lKhus = new[] { "" }.Concat(khus).Concat(hasZ ? new[] { "Z" } : Array.Empty<string>()).ToList();
             if (!_lKhus.Contains(_lKhuSel)) _lKhuSel = "";

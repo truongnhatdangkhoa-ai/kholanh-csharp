@@ -5024,6 +5024,15 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "solenh446")
             Press(Find<Button>("SdLAdd")); W(500);
             Console.WriteLine($"[SOLENH446] (thông tin) thêm từ danh sách: {g.Model.UsedRows() - b2} dòng (tích {n2})");
             Check(g.Model.UsedRows() > b2, "Thêm từ danh sách → có dòng mới cuối trang");
+            // 1.450: Kho «Tất cả kho» (dòng đầu) → hàng của mọi kho
+            hide.IsChecked = false; W(400);
+            var lKho = dlg.GetVisualDescendants().OfType<ComboBox>().First(x => x.IsEffectivelyVisible && x.ItemsSource is IEnumerable<string> it && it.FirstOrDefault() == "Tất cả kho");
+            var nMot = lg.Model.RowCount; lKho.SelectedIndex = 0; W(600);
+            var nTatCa = lg.Model.RowCount; var nKho = Enumerable.Range(0, nTatCa).Select(r => lg.Model.Get(r, 0).Split('.')[0]).Distinct().Count();
+            Console.WriteLine($"[SOLENH446] (thông tin) Tất cả kho: {nTatCa} dòng ({nKho} kho) · 1 kho: {nMot} dòng");
+            Check(nTatCa >= nMot && nKho >= 1, "«Tất cả kho» → không ít dòng hơn 1 kho");
+            Snap(dlg, "450-danh-sach-tat-ca-kho");
+            lKho.SelectedIndex = 1; W(400);
             Press(Find<Button>("SdViewMap")); W(200);
         }
         dlg.Close(); W(300);
