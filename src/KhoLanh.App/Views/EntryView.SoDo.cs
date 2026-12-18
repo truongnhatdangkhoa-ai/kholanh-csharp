@@ -19,8 +19,8 @@ namespace KhoLanh.App.Views;
 /// Ô đã có trên trang viền xanh; bấm vào → cảnh báo trùng, bấm lần nữa mới điền. Dữ liệu sơ đồ đọc riêng (không xét quyền Sơ đồ kho, như kiểm tra vị trí lạ).
 /// 1.386: nút «⚡ Chuyển vị trí nhanh» như Sơ đồ kho › Phiếu In vị trí — ô lẫn nhiều size (vàng) chuyển nhóm ít hàng sang ô trống cùng tầng (tím);
 /// sau khi chuyển, «Kèm hàng theo sổ» điền theo chỗ MỚI + Ghi chú «chuyển từ …» (khớp phiếu đã in). Chỉ trong popup, không đổi tồn; giữ theo dãy tới khi đóng app / Hoàn tác.
-/// 1.446 (người dùng duyệt mẫu 17/12/2026): ô «Số lệnh» (trang kiểm kê) — tìm hàng nhập sau kiểm kê ngay trong popup này (bỏ cửa sổ F6 riêng + nạp file nhập; F6 mở popup này,
-/// con trỏ ở ô Số lệnh) và 2 kiểu chọn «1. Sơ đồ» / «2. Danh sách vị trí» (bảng như Tồn theo vị trí). Phần tìm + danh sách: EntryView.SoDoTim.cs, lõi <see cref="KhoLanh.Core.KiemKe.SoLenhChon"/>.
+/// 1.446: 2 kiểu chọn «1. Sơ đồ» / «2. Danh sách vị trí» (bảng như Tồn theo vị trí) — EntryView.SoDoTim.cs, lõi <see cref="KhoLanh.Core.KiemKe.SoLenhChon"/>.
+/// 1.451: bỏ ô «Số lệnh» (Ngày nhập đã theo số RO) → Danh sách vị trí có ô Tìm tổng hợp + lọc theo từng cột; F6 mở thẳng Danh sách vị trí, con trỏ ở ô tìm.
 /// </summary>
 public partial class EntryView
 {
@@ -42,28 +42,21 @@ public partial class EntryView
         {
             if (e.KeyModifiers != KeyModifiers.None || !SoDoButton.IsVisible) return;
             if (e.Key == Key.F4) { e.Handled = true; await PickFromSoDo(); }
-            else if (e.Key == Key.F6 && SoLenhOn) { e.Handled = true; await PickFromSoDo(focusSo: true); }   // 1.446: F6 = tìm số lệnh (thay cửa sổ «Thêm hàng nhập sau kiểm kê»)
+            else if (e.Key == Key.F6) { e.Handled = true; await PickFromSoDo(focusQ: true); }   // 1.451: F6 = Danh sách vị trí, con trỏ ở ô Tìm tổng hợp
         }, RoutingStrategies.Tunnel);
     }
     private void SyncSoDoButton(IReadOnlyList<GridColumn> cols) => SoDoButton.IsVisible = Svc.CanEdit && EntryRules.VtCol(cols) >= 0;
 
-    /// <summary>1.446: trang kiểm kê (không phải Gia công) → popup có ô «Số lệnh» tìm hàng nhập sau kiểm kê.</summary>
-    private bool SoLenhOn => !GcMode && KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(PageCols.Select(c => c.Header));
-
-    private async Task PickFromSoDo(bool focusSo = false)
+    private async Task PickFromSoDo(bool focusQ = false)
     {
         if (!CanPickSoDo) { if (_model.ReadOnly && SoDoButton.IsVisible) await Ui.Message(this, "Trang đang chỉ xem (thùng rác / không có quyền sửa) — không điền vị trí được.", "Chỉ xem"); return; }
         var s = App.Services;
-        SoDoService? sd = null; var ns = SoLenhOn; List<(string Vt, string Ngay, string Ma, string Ghi, double Con, string Page)>? kk = null;
-        if (!await Ui.RunAsync(this, () => Task.Run(() =>
-        {
-            var x = new SoDoService(() => s.Lan, s.Session, s.Audit, s.Entry); x.ReloadForRead(); sd = x;
-            if (ns) kk = KhoLanh.Core.KiemKe.NhapSauKk.KkRows(s.Entry);   // dòng các trang kiểm kê: chống thêm trùng + nghi trùng
-        }))) return;
+        SoDoService? sd = null;
+        if (!await Ui.RunAsync(this, () => Task.Run(() => { var x = new SoDoService(() => s.Lan, s.Session, s.Audit, s.Entry); x.ReloadForRead(); sd = x; }))) return;
         if (sd is null) return;
         var khos = sd.KhoList().Where(k => sd.KhuList(k).Count > 0).ToList();
         if (khos.Count == 0) { await Ui.Message(this, "Sơ đồ kho chưa có cấu hình kho / khu nào.", "Chưa có sơ đồ"); return; }
-        new SoDoPicker(this, sd, khos, kk, focusSo).Show();
+        new SoDoPicker(this, sd, khos, focusQ).Show();
     }
 
     /// <summary>Dòng trống (mọi cột của trang rỗng).</summary>
@@ -91,9 +84,9 @@ public partial class EntryView
         private string _khoSel = "", _khuSel = ""; private int _day = 1; private string _warn = ""; private bool _loading;
         private Window? _w;
 
-        public SoDoPicker(EntryView v, SoDoService sd, List<string> khos, List<(string Vt, string Ngay, string Ma, string Ghi, double Con, string Page)>? kk, bool focusSo)
+        public SoDoPicker(EntryView v, SoDoService sd, List<string> khos, bool focusQ)
         {
-            _v = v; _sd = sd; _khos = khos; _kk = kk; _focusSo = focusSo && kk is not null;
+            _v = v; _sd = sd; _khos = khos; _focusQ = focusQ;
             // mở đúng dãy của dòng đang chọn (nếu có vị trí), không thì dãy lần trước
             var cur = Parse(v._model.Get(Math.Max(0, v._grid.Row), EntryRules.VtCol(v.PageCols)));
             var want = cur is { Z: false } ? (cur.Kho, cur.Khu, cur.D) : _sdLast ?? (khos[0], sd.KhuList(khos[0]).FirstOrDefault() ?? "", 1);
@@ -101,7 +94,7 @@ public partial class EntryView
             var khus = sd.KhuList(_khoSel); _khuSel = khus.Contains(want.Item2) ? want.Item2 : khus.FirstOrDefault() ?? "";
             var days = sd.DayList(_khoSel, _khuSel); _day = days.Contains(want.Item3) ? want.Item3 : days.FirstOrDefault(1);
             _withSo.IsChecked = _sdWithSo;
-            InitTim();
+            InitList();
         }
 
         public void Show()
@@ -133,14 +126,11 @@ public partial class EntryView
             legend.Children.Add(Swatch(SdEmpty, SdLine, "Trống")); legend.Children.Add(Swatch(SdHas, SdHas, "Có hàng (sổ)"));
             legend.Children.Add(Swatch(SdOn, SdAccent, "Đã có trên trang")); legend.Children.Add(Swatch(SdPick, SdPick, "Đang chọn"));
             legend.Children.Add(Swatch(SdMove, SdMoveLine, "Đề xuất chuyển")); legend.Children.Add(Swatch(SdMoved, SdMovedLine, "Đã chuyển tới"));
-            if (_kk is not null) legend.Children.Add(Swatch(SdTim, SdTimLine, "Có số lệnh đang tìm"));
             var left = new StackPanel(); left.Children.Add(sel); left.Children.Add(legend);
             left.Children.Add(new ScrollViewer { Content = _map, MaxHeight = 470, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
             _msgBox.Child = _msg;
             var right = new StackPanel { Spacing = 10, Width = 250, Margin = new Thickness(18, 0, 0, 0) };
             right.Children.Add(_one); right.Children.Add(_many); right.Children.Add(_withSo); right.Children.Add(_moveBar); right.Children.Add(_msgBox); right.Children.Add(_manyBar); right.Children.Add(_add);
-            right.Children.Insert(3, _onlySo);   // 1.446: sau «Kèm hàng theo sổ»
-            right.Children.Insert(right.Children.IndexOf(_manyBar), _allTim);   // 1.446: «Chọn tất cả ô của số lệnh»
             var map = new DockPanel(); DockPanel.SetDock(right, Dock.Right); map.Children.Add(right); map.Children.Add(left);
             _mapArea = map;
             var mid = new Panel(); mid.Children.Add(map); mid.Children.Add(BuildList());
@@ -149,16 +139,15 @@ public partial class EntryView
             var foot = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; DockPanel.SetDock(close, Dock.Right); foot.Children.Add(close); foot.Children.Add(hint);
             head.Children.Add(ViewToggle());
             _hint = hint;
-            var top = new StackPanel(); top.Children.Add(head); if (_kk is not null) top.Children.Add(BuildSoBox());
+            var top = new StackPanel(); top.Children.Add(head);
             var body = new DockPanel(); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
             body.Children.Add(top); body.Children.Add(foot); body.Children.Add(mid);
             _w = Ui.Dialog("Chọn vị trí trên sơ đồ kho", body, 1000);
             close.Click += (_, _) => _w.Close();
             _w.Closed += (_, _) => { _sdLast = (_khoSel, _khuSel, _day); _v._grid.Focus(); };
-            if (_tim.Count > 0) RebuildTim(jump: true, pick: false);
             ApplyView();
             Render();
-            if (_focusSo) _w.Opened += (_, _) => { _so.Focus(); _so.SelectAll(); };
+            if (_focusQ) _w.Opened += (_, _) => { _lQ.Focus(); _lQ.SelectAll(); };
             _ = Ui.Show(_v, _w);
         }
 
@@ -208,9 +197,7 @@ public partial class EntryView
             _days.Children.Clear();
             foreach (var d in _sd.DayList(_khoSel, _khuSel))
             {
-                var nTim = TimDay.GetValueOrDefault(d);
-                var b = new Button { Content = nTim > 0 ? $"{Two(d)} ({nTim})" : Two(d), Padding = new Thickness(9, 2), MinWidth = 0, Classes = { d == _day ? "primary" : "ghost" } };
-                if (nTim > 0) { b.BorderBrush = SdTimLine; b.BorderThickness = new Thickness(2); ToolTip.SetTip(b, $"{nTim} ô có hàng của số lệnh đang tìm (chưa thêm)"); }
+                var b = new Button { Content = Two(d), Padding = new Thickness(9, 2), MinWidth = 0, Classes = { d == _day ? "primary" : "ghost" } };
                 b.Click += (_, _) => { _day = d; _warn = ""; Render(); };
                 _days.Children.Add(b);
             }
@@ -233,24 +220,22 @@ public partial class EntryView
                 var from = view?.GetValueOrDefault(p.Code)?.Where(x => x.From.Length > 0).Select(x => x.From).Distinct().ToList() ?? new();
                 var sg = sugFrom.GetValueOrDefault(p.Code);
                 var pg = on.ContainsKey(p.Code); var pk = _picked.Contains(p.Code); var has = its.Count > 0;
-                var tm = _tCodes.TryGetValue(p.Code, out var tmN) && tmN > 0;   // 1.446: ô còn hàng chưa thêm của số lệnh đang tìm
                 var lab = SoDoChon.CellLabel(its, _sd.SizeOf);
                 var b = new Button
                 {
                     Content = new TextBlock { Text = (pg ? "✓ " : "") + lab, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center },
                     Margin = new Thickness(2), Padding = new Thickness(4, 0), MinWidth = 0,
                     HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-                    Background = pk ? SdPick : tm ? SdTim : pg ? SdOn : from.Count > 0 ? SdMoved : sg is not null ? SdMove : has ? SdHas : SdEmpty,
+                    Background = pk ? SdPick : pg ? SdOn : from.Count > 0 ? SdMoved : sg is not null ? SdMove : has ? SdHas : SdEmpty,
                     Foreground = pk ? SdWhite : has || pg ? SdText : SdMuted,
-                    BorderBrush = tm ? SdTimLine : pk ? SdPick : pg ? SdAccent : p.Code == curVt ? SdText : from.Count > 0 ? SdMovedLine : sg is not null ? SdMoveLine : SdLine,
-                    BorderThickness = new Thickness(tm ? 2.5 : pk || pg || p.Code == curVt || from.Count > 0 || sg is not null ? 2 : 1),
+                    BorderBrush = pk ? SdPick : pg ? SdAccent : p.Code == curVt ? SdText : from.Count > 0 ? SdMovedLine : sg is not null ? SdMoveLine : SdLine,
+                    BorderThickness = new Thickness(pk || pg || p.Code == curVt || from.Count > 0 || sg is not null ? 2 : 1),
                     FontWeight = pg || pk ? FontWeight.SemiBold : FontWeight.Normal, FontSize = 12.5,
                 };
                 ToolTip.SetTip(b, p.Code + (has ? "\n" + string.Join("\n", its.Select(x => $"{_sd.ShowMa(x.Ma, x.Ten, true)} · {x.Sl:#,0.##} {x.Dv}" + (SoDoChon.DacTinh(x.Ten) is { Length: > 0 } dt ? " · " + dt : ""))) : "\nTrống theo sổ")
                     + (from.Count > 0 ? $"\nĐã chuyển tới từ {string.Join(", ", from)}" : "")
                     + (sg is not null ? "\n" + string.Join("\n", sg.Select(m => $"Đề xuất chuyển size {SizeOfGrp(m)} → {m.To}")) : "")
-                    + (pg ? $"\nĐã có trên trang: dòng {string.Join(", ", on[p.Code].Select(r => r + 1))}" : "")
-                    + TimTip(p.Code));
+                    + (pg ? $"\nĐã có trên trang: dòng {string.Join(", ", on[p.Code].Select(r => r + 1))}" : ""));
                 var code = p.Code;
                 b.Click += (_, _) => Click(code);
                 Put(b, row, p.K);
@@ -261,7 +246,6 @@ public partial class EntryView
             _move.Content = sugs.Count > 0 && view is null ? $"⚡ Chuyển vị trí nhanh ({sugs.Count})" : "⚡ Chuyển vị trí nhanh";
             _move.IsEnabled = sugs.Count > 0 && view is null; _undo.IsEnabled = view is not null;
             _add.Content = $"Thêm {_picked.Count} vị trí vào trang"; _add.IsEnabled = _picked.Count > 0;
-            RenderTimBar();
             if (_warn.Length == 0 && _msgBox.Tag is null) Say("", "");
         }
         private string SizeOfGrp(SoDoChon.Chuyen m) => m.Items.Select(x => _sd.SizeOf(x.Ma, x.Ten)).FirstOrDefault(x => x.Length > 0) ?? m.Grp;
@@ -280,7 +264,6 @@ public partial class EntryView
                 _msgBox.Tag = "keep"; Render(); return;
             }
             _warn = "";
-            if (TimOnly && _dongs.Any(d => d.Code == code && !d.Added)) { FillTim(code, r); return; }   // 1.446: chỉ hàng của số lệnh đang tìm
             var withSo = _withSo.IsChecked == true;
             var rows = SoDoChon.RowsOf(_sd.B.ByCode, new[] { code }, withSo, View());
             var cot = SoDoChon.Cot.Of(v.PageCols.Select(c => c.Header));
@@ -298,7 +281,6 @@ public partial class EntryView
 
         private void AddPicked()
         {
-            if (TimOnly && _picked.Any(c => _tCodes.ContainsKey(c))) { AddPickedTim(); return; }   // 1.446
             var v = _v; var on = OnPage();
             var (add, skip) = SoDoChon.SplitPicked(_picked, on);
             if (add.Count == 0) { Say("Không thêm dòng nào: các vị trí đã chọn đều đã có trên trang.", "warn"); _msgBox.Tag = "keep"; Render(); return; }

@@ -80,7 +80,8 @@ public static class SoLenhChon
 
     /// <summary>Ô của 1 dòng đã chọn để thêm vào trang. Dòng số lệnh đang tìm (gộp cùng số lệnh + vị trí + mã thành 1) → như «nhập sau KK»
     /// (Ghi chú «nhập sau KK · 5RO-…» nếu <paramref name="ghi"/>); dòng khác → như «Kèm hàng theo sổ» (không ghi lô).</summary>
-    public static List<List<(int C, string V)>> Rows(IEnumerable<Line> picked, SoDoChon.Cot cot, int ngayCol, bool ghi, Func<string, string, string> sizeOf)
+    /// <remarks>1.451: <paramref name="ngayOf"/> (Lô → «dd/MM/yyyy» theo số RO, "" = chưa biết) điền cột Ngày nhập (<paramref name="ngayCol"/>) cho dòng thường.</remarks>
+    public static List<List<(int C, string V)>> Rows(IEnumerable<Line> picked, SoDoChon.Cot cot, int ngayCol, bool ghi, Func<string, string, string> sizeOf, Func<string, string>? ngayOf = null)
     {
         var o = new List<List<(int, string)>>(); var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var l in picked)
@@ -92,7 +93,9 @@ public static class SoLenhChon
                 o.Add(DongCells(cot, ngayCol, d, ghi, sizeOf));
                 continue;
             }
-            o.Add(SoDoChon.Cells(cot, new KkRow { Code = l.P.Code, T = l.P.T, K = l.P.K, Known = true, Ma = l.It.Ma, Ten = l.It.Ten, Lo = l.It.Lo, Sl0 = l.It.Sl, Tl = l.It.Tl, First = true }, sizeOf));
+            var cs = SoDoChon.Cells(cot, new KkRow { Code = l.P.Code, T = l.P.T, K = l.P.K, Known = true, Ma = l.It.Ma, Ten = l.It.Ten, Lo = l.It.Lo, Sl0 = l.It.Sl, Tl = l.It.Tl, First = true }, sizeOf);
+            if (ngayCol >= 0 && ngayOf?.Invoke(l.It.Lo) is { Length: > 0 } ng) cs.Add((ngayCol, ng));
+            o.Add(cs);
         }
         return o;
     }
