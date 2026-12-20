@@ -91,6 +91,10 @@ public sealed class SoDoService
         var meta = Read(ViTriService.Db, ViTriService.SheetMeta);
         var mj = meta.Count > 0 && meta[0] is JsonObject mo ? JsonOf(S(mo["data"])) as JsonObject : null;
         DataDate = S(mj?["dataDate"]); FileName = S(mj?["fileName"]);
+        // 1.459: phiếu xuất đã trừ khỏi ViTri — để Kiểm tra vị trí dựng lại tồn theo file gốc
+        ImportedAt = mj?["importedAt"] is JsonValue iv && iv.TryGetValue<double>(out var ia) ? ia : 0;
+        var sl = Read(ViTriService.Db, ViTriService.SheetSlips);
+        try { SlipTra = KiemTraViTri.TonGoc.FromSlips(sl.Count > 0 && sl[0] is JsonObject so ? JsonOf(S(so["data"])) : null, ImportedAt); } catch { SlipTra = new(); }
         var cf = Read(Db, SheetCfg);
         Config = cf.Count > 0 && cf[0] is JsonObject co && JsonOf(S(co["json"])) is JsonObject cj ? CleanCfg(cj) : DefaultCfg();
         QcMap = new();
@@ -136,6 +140,26 @@ public sealed class SoDoService
     {
         if (!Loaded) LoadForRead();
         return B.Pos.Select(p => p.Code).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>1.459: <c>importedAt</c> của lần nạp Tồn theo vị trí hiện tại + các dòng phiếu đang trừ tồn (xem <see cref="KiemTraViTri.TonGoc"/>).</summary>
+    public double ImportedAt { get; private set; }
+    public List<KiemTraViTri.TonGoc.Tra> SlipTra { get; private set; } = new();
+    public sealed record Goc(Built B, int NPhieu, double SlCong, int NThieu);
+    /// <summary>1.459: sơ đồ theo TỒN FILE GỐC (cộng lại phiếu xuất của app đã trừ), vẫn áp khóa kiểm kê (số chụp lúc khóa cũng cộng lại phiếu trừ trước lúc khóa).
+    /// Chỉ cho Kiểm tra vị trí — Sơ đồ kho / popup vẫn dùng tồn đã trừ.</summary>
+    public Goc BuildGoc()
+    {
+        var act = KiemTraViTri.TonGoc.Active(SlipTra, ImportedAt);
+        var live = KiemTraViTri.TonGoc.Restore(Live, act);
+        var snaps = new Dictionary<string, List<StockRow>>();
+        foreach (var l in Locks)
+        {
+            var tra = KiemTraViTri.TonGoc.ForLock(SlipTra, ImportedAt, l.Ts);
+            snaps[l.Id] = KiemTraViTri.TonGoc.Restore(Snaps.GetValueOrDefault(l.Id) ?? new(), tra).Rows;
+        }
+        var rows = ApplyLocks(live.Rows, Locks, snaps).Rows;
+        return new Goc(Build(rows, Config, QcOf, GrpOf), live.NPhieu, live.Added, live.Missing);
     }
 
     public void Rebuild()

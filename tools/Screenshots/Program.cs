@@ -5519,6 +5519,18 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
     Snap(main, "v438b-kiem-tra-vi-tri-tim");
     var xp = System.IO.Path.Combine(tmp, "kiem-tra-vi-tri.xlsx"); svc.Export(xp, "", "");
     using (var wb = new ClosedXML.Excel.XLWorkbook(xp)) Check(wb.Worksheets.Count == 2 && wb.Worksheet(1).LastRowUsed()!.RowNumber() == 3 + svc.R.SaiViTri.Count, "Excel 2 sheet, đủ dòng sai vị trí");
+    {   // 1.459: làm phiếu xuất (trừ Tồn theo vị trí) ở ô đã đếm đúng → Kiểm tra vị trí vẫn so với tồn FILE GỐC, không sinh lệch
+        var (nSai, nLech) = (svc.R.SaiViTri.Count, svc.R.LechSl.Count);
+        s.ViTri.Load(); var ix = s.ViTri.Rows.FindIndex(r => r.MaGoc == Ma(3));
+        s.ViTri.CreateSlip(new() { new(ix, 10) }, false, "xuatxa", DateTime.Today, "");
+        s.ViTri.Load(); Check(s.ViTri.Rows[ix].Sl == pm[3].Sl - 10, "phiếu xuất đã trừ Tồn theo vị trí 10 kiện");
+        svc.Load();
+        Console.WriteLine("  · nguồn: " + svc.NguonText);
+        Check(svc.R.SaiViTri.Count == nSai && svc.R.LechSl.Count == nLech && !svc.R.LechSl.Any(x => x.Ma == Ma(3)), "(1.459) so với tồn file gốc: phiếu xuất không làm lệch ô đã đếm");
+        Check(svc.NPhieuCong == 1 && svc.SlCong == 10 && svc.NguonText.Contains("cộng lại 1 phiếu"), "(1.459) dòng nguồn ghi đã cộng lại 1 phiếu xuất");
+        main.Navigate("tongquan"); W(20); main.Navigate("m9vt"); W(80);
+        Snap(main, "v459-kiem-tra-vi-tri-file-goc");
+    }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ktvt438): " : "HỎNG (ktvt438): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.442: SHOTS_ONLY=tl442 — Nhập kiểm kê: Trọng lượng mã chưa có tồn = kg/gói × số gói/thùng; trang cũ còn 1.8 (kg 1 gói) tự sửa khi mở; số sửa tay giữ khi đổi mã.
