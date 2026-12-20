@@ -8,7 +8,7 @@ namespace KhoLanh.Core.KiemTraViTri;
 
 /// <summary>
 /// 1.438: module Kiểm tra vị trí (Tồn kho › Kiểm tra vị trí). CHỈ ĐỌC: mọi trang kiểm kê (như Kiểm kê › Đối chiếu) + Tồn theo vị trí / Sơ đồ kho
-/// (đã áp khóa kiểm kê). Dùng 1 <see cref="KiemKeService"/> riêng nên không đụng trạng thái màn hình Kiểm kê. Quyền riêng <see cref="PermKey"/>.
+/// (đã áp khóa kiểm kê). 1.459: tồn theo FILE GỐC nạp vào (<see cref="SoDoService.BuildGoc"/>), không phải tồn đã trừ phiếu xuất. Dùng 1 <see cref="KiemKeService"/> riêng nên không đụng trạng thái màn hình Kiểm kê. Quyền riêng <see cref="PermKey"/>.
 /// </summary>
 public sealed class KiemTraViTriService
 {
@@ -28,6 +28,9 @@ public sealed class KiemTraViTriService
     /// <summary>Nguồn phần mềm kho: file Tồn theo vị trí đã nạp.</summary>
     public string NguonText { get; private set; } = "";
     public bool HasSoDo { get; private set; }
+    /// <summary>1.459: số phiếu xuất (đang trừ tồn) đã cộng lại để ra tồn file gốc, tổng SL cộng lại.</summary>
+    public int NPhieuCong { get; private set; }
+    public double SlCong { get; private set; }
     public int NLines { get; private set; }
 
     public void Load()
@@ -40,8 +43,12 @@ public sealed class KiemTraViTriService
         var days = _kk.Lines.Select(l => l.Ngay).Where(d => d.Length >= 10).Distinct().OrderBy(d => d, StringComparer.Ordinal).ToList();
         DotText = _kk.Pages.Count == 0 ? "Chưa có trang kiểm kê"
             : $"{_kk.Pages.Count} trang kiểm kê" + (days.Count == 0 ? "" : days.Count == 1 ? $", đếm {D(days[0])}" : $", đếm {D(days[0])} – {D(days[^1])}");
-        NguonText = !HasSoDo ? "" : (sd.FileName.Length > 0 ? sd.FileName : "Tồn theo vị trí") + (sd.DataDate.Length > 0 ? $" (dữ liệu ngày {sd.DataDate})" : "");
-        R = HasSoDo ? KiemTraViTriCore.Run(sd.B, _kk.Lines, sd.QcOf, ma => sd.TpcSet.Contains(ma)) : new();
+        // 1.459: so với tồn theo FILE GỐC đã nạp (cộng lại phiếu xuất của app đã trừ khỏi Tồn theo vị trí) — phần mềm kho chính vẫn ghi đủ số file
+        var goc = HasSoDo ? sd.BuildGoc() : null;
+        NPhieuCong = goc?.NPhieu ?? 0; SlCong = goc?.SlCong ?? 0;
+        NguonText = !HasSoDo ? "" : "file gốc " + (sd.FileName.Length > 0 ? sd.FileName : "Tồn theo vị trí") + (sd.DataDate.Length > 0 ? $" (dữ liệu ngày {sd.DataDate})" : "")
+            + (NPhieuCong > 0 ? $", đã cộng lại {NPhieuCong} phiếu xuất đã trừ ({SlCong:#,0.##} SL)" : "");
+        R = goc is not null ? KiemTraViTriCore.Run(goc.B, _kk.Lines, sd.QcOf, ma => sd.TpcSet.Contains(ma)) : new();
     }
 
     /// <summary>1.449: Ngày nhập theo số RO đầu Lô (bảng nạp ở Tồn vị trí).</summary>
