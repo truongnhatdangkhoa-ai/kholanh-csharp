@@ -90,7 +90,8 @@ public class PhieuKhoTests : IDisposable
         Assert.Equal("01.07 XKAA 01", p.SoPhieu);
         p.Id = "x"; p.Ngay = "2026-06-20";
         Assert.False(RefreshNumbers(list, p));                      // phiếu đã lưu có số → giữ
-        Assert.Equal("AA160 05.06XKAA LSX 26.09.057 (PHIẾU XUẤT KHO).xlsm".Replace("AA160", "AA04"), FileName(new Phieu { SoPhieu = "05.06 XKAA 04", Lsx = "26.09.057" }));
+        Assert.Equal("AA04 05.06XKAA LSX 26.09.057.xlsm", FileName(new Phieu { SoPhieu = "05.06 XKAA 04", Lsx = "26.09.057" }));
+        Assert.Equal("AA15 15.12XKAA LSX 26.12.056 Ngày xuất 21.12.2026.xlsm", FileName(new Phieu { SoPhieu = "15.12 XKAA 15", Lsx = "26.12.056", Ngay = "2026-12-21" }));
     }
 
     [Fact]
@@ -158,7 +159,8 @@ public class PhieuKhoTests : IDisposable
         p.SoPhieu = "05.11 XKAA 03";
         var path = Path.Combine(_dir, FileName(p));
         sv.Export(p, path);
-        Assert.EndsWith("(PHIẾU XUẤT KHO).xlsm", path);
+        Assert.DoesNotContain("PHIẾU XUẤT KHO", path);
+        Assert.EndsWith(".xlsm", path);
         using var z = ZipFile.OpenRead(path);
         Assert.NotNull(z.GetEntry("xl/vbaProject.bin"));            // macro được giữ
         var sheetXml = new StreamReader(z.GetEntry("xl/worksheets/sheet1.xml")!.Open()).ReadToEnd();
