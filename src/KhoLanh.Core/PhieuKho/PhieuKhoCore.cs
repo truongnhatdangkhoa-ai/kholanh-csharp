@@ -159,6 +159,8 @@ public static class PhieuKhoCore
 
     private static string Pad2(int n) => n.ToString("00");
     public static string TodayKey() => DateTime.Today.ToString("yyyy-MM-dd");
+    /// <summary>yyyy-MM-dd → dd.MM.yyyy (không hợp lệ → "").</summary>
+    public static string NgayDmy(string k) => Regex.IsMatch(k ?? "", @"^\d{4}-\d{2}-\d{2}$") ? k![8..10] + "." + k[5..7] + "." + k[..4] : "";
     public static string Dm(string k) => Regex.IsMatch(k ?? "", @"^\d{4}-\d{2}-\d{2}$") ? k![8..10] + "." + k[5..7] : "";
 
     /// <summary>So sánh có số tự nhiên: "PX2" &lt; "PX10".</summary>
@@ -453,11 +455,12 @@ public static class PhieuKhoCore
         return changed;
     }
 
+    /// <summary>Tên file xuất phiếu (1.460): «AA15 15.12XKAA LSX 26.12.056 Ngày xuất 21.12.2026.xlsm» — bỏ «(PHIẾU XUẤT KHO)».</summary>
     public static string FileName(Phieu p)
     {
         var q = ParseSo(p.SoPhieu);
         var b = q is { } x
-            ? $"{x.Side}{Pad2(x.Kk)} {Pad2(x.Nn)}.{Pad2(x.Mm)}XK{x.Side}{(p.Lsx.Length > 0 ? " LSX " + p.Lsx : "")} (PHIẾU XUẤT KHO)"
+            ? $"{x.Side}{Pad2(x.Kk)} {Pad2(x.Nn)}.{Pad2(x.Mm)}XK{x.Side}{(p.Lsx.Length > 0 ? " LSX " + p.Lsx : "")}{(NgayDmy(p.Ngay) is { Length: > 0 } nx ? " Ngày xuất " + nx : "")}"
             : Regex.Replace(p.SoPhieu.Length > 0 ? p.SoPhieu : "Phieu xuat", @"^Số\s*:\s*", "", RegexOptions.IgnoreCase) + (p.Lsx.Length > 0 ? " LSX " + p.Lsx : "") + " (" + Dm(p.Ngay) + ")" + (p.Khach.Length > 0 ? " " + p.Khach : "");
         return Regex.Replace(Regex.Replace(b, @"[\\/:*?""<>|]+", "-"), @"\s+", " ").Trim() + ".xlsm";
     }
