@@ -5971,8 +5971,8 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
         var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
         var g = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
         g.Select(3, 1); Snap(main, "23-doi-chieu");
-        tc.SelectedIndex = 1; Snap(main, "23b-doi-chieu-lien-ket");
-        tc.SelectedIndex = 2; Snap(main, "23c-doi-chieu-lich-su");
+        tc.SelectedIndex = 2; Snap(main, "23b-doi-chieu-lien-ket");
+        tc.SelectedIndex = 3; Snap(main, "23c-doi-chieu-lich-su");
         tc.SelectedIndex = 0;
         // 1.362: file Xưởng đổi tên cột Net → «TỔNG KG»: app đề xuất, người dùng xác nhận
         {
