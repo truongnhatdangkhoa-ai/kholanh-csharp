@@ -56,7 +56,10 @@ public partial class EntryView
         if (sd is null) return;
         var khos = sd.KhoList().Where(k => sd.KhuList(k).Count > 0).ToList();
         if (khos.Count == 0) { await Ui.Message(this, "Sơ đồ kho chưa có cấu hình kho / khu nào.", "Chưa có sơ đồ"); return; }
-        new SoDoPicker(this, sd, khos, focusQ).Show();
+        // 1.472: các trang kiểm kê khác — nhận dòng đã thêm theo mã hàng (lỗi đọc → chỉ xét trang đang mở, có báo trong popup)
+        List<KhoLanh.Core.KiemKe.ChongTrung.Row>? khac = null; var openId = _page?.Id; var svc = Svc;
+        if (!await Ui.RunAsync(this, () => Task.Run(() => { try { khac = KhoLanh.Core.KiemKe.ChongTrung.OtherPages(svc, openId); } catch { khac = null; } }))) return;
+        new SoDoPicker(this, sd, khos, focusQ, khac).Show();
     }
 
     /// <summary>Dòng trống (mọi cột của trang rỗng).</summary>
@@ -84,9 +87,9 @@ public partial class EntryView
         private string _khoSel = "", _khuSel = ""; private int _day = 1; private string _warn = ""; private bool _loading;
         private Window? _w;
 
-        public SoDoPicker(EntryView v, SoDoService sd, List<string> khos, bool focusQ)
+        public SoDoPicker(EntryView v, SoDoService sd, List<string> khos, bool focusQ, List<KhoLanh.Core.KiemKe.ChongTrung.Row>? khac)
         {
-            _v = v; _sd = sd; _khos = khos; _focusQ = focusQ;
+            _khac = khac; _v = v; _sd = sd; _khos = khos; _focusQ = focusQ;
             // mở đúng dãy của dòng đang chọn (nếu có vị trí), không thì dãy lần trước
             var cur = Parse(v._model.Get(Math.Max(0, v._grid.Row), EntryRules.VtCol(v.PageCols)));
             var want = cur is { Z: false } ? (cur.Kho, cur.Khu, cur.D) : _sdLast ?? (khos[0], sd.KhuList(khos[0]).FirstOrDefault() ?? "", 1);
@@ -271,7 +274,7 @@ public partial class EntryView
             if (rows.Count > 1) v._model.InsertRows(r + 1, rows.Count - 1);
             var cells = new List<(int, int, string)>();
             for (var i = 0; i < rows.Count; i++) foreach (var (c, val) in SoDoChon.Cells(cot, rows[i], _sd.SizeOf)) cells.Add((r + i, c, val));
-            v._model.SetCells(cells);
+            PutCells(cells, rows.Select((x, i) => (r + i, x.Ma, x.Lo)));
             var next = SoDoChon.NextEmpty(v._model.RowCount, v.RowEmpty, r + rows.Count);
             v._grid.Select(next, Math.Max(0, cot.Vt)); v._grid.Refresh();
             var p = _sd.B.ByCode.GetValueOrDefault(code); var nIt = rows.Count(x => x.Known);
@@ -287,10 +290,10 @@ public partial class EntryView
             if (add.Count == 0) { Say("Không thêm dòng nào: các vị trí đã chọn đều đã có trên trang.", "warn"); _msgBox.Tag = "keep"; Render(); return; }
             var rows = SoDoChon.RowsOf(_sd.B.ByCode, add, _withSo.IsChecked == true, View());
             var cot = SoDoChon.Cot.Of(v.PageCols.Select(c => c.Header));
-            var start = v._model.UsedRows();
+            var start = FirstFree();
             var cells = new List<(int, int, string)>();
             for (var i = 0; i < rows.Count; i++) foreach (var (c, val) in SoDoChon.Cells(cot, rows[i], _sd.SizeOf)) cells.Add((start + i, c, val));
-            v._model.SetCells(cells);
+            PutCells(cells, rows.Select((x, i) => (start + i, x.Ma, x.Lo)));
             v._grid.Select(start, Math.Max(0, cot.Vt)); v._grid.Refresh();
             _picked.Clear();
             Say($"Đã thêm {rows.Count} dòng ({add.Count} vị trí) từ dòng {start + 1}" + (skip.Count > 0 ? $", bỏ qua {skip.Count} vị trí đã có trên trang." : "."), "ok");

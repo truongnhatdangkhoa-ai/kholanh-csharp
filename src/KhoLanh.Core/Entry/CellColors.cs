@@ -92,13 +92,13 @@ public static class CellColors
             var i = part.LastIndexOf(':');
             if (i <= 0) continue;
             var k = part[..i]; var v = part[(i + 1)..];
-            if (Hex(v) is not null || (IsStyle(k) && v == "1")) d[k] = v;
+            if (Hex(v) is not null || k == RoKey || (IsStyle(k) && v == "1")) d[k] = v;
         }
         return d;
     }
 
     /// <summary>(mã cột, mã màu HTML) để vẽ / xuất Excel.</summary>
-    public static IEnumerable<(string Key, string Hex)> Parse(string? s) => Codes(s).Select(kv => (kv.Key, Hex(kv.Value) ?? ""));
+    public static IEnumerable<(string Key, string Hex)> Parse(string? s) => Codes(s).Where(kv => kv.Key != RoKey).Select(kv => (kv.Key, Hex(kv.Value) ?? ""));
 
     public static string Join(Dictionary<string, string> d) => string.Join(",", d.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + ":" + kv.Value));
 
@@ -147,11 +147,28 @@ public static class CellColors
     /// <summary>Tô màu CHỮ (code rỗng = bỏ) các cột <paramref name="keys"/>.</summary>
     public static string SetFg(string? current, IEnumerable<string> keys, string code) => Set(current, keys.Select(FgKey), code);
 
+    /// <summary>1.472: SỐ RO lưu ngầm của dòng thêm từ popup F4 (chống nhập trùng, <see cref="KiemKe.ChongTrung"/>) — đi cùng chuỗi màu nên theo dòng khi chèn / xóa / sắp / gộp trang.
+    /// Dạng «@ro:5RO-010030/MÃ HÀNG»: dòng bị đổi sang mã khác thì số RO cũ không còn hiệu lực.</summary>
+    public const string RoKey = "@ro";
+    private static string RoMa(string ma) => KiemKe.KiemKeCore.NormKey(ma).Replace(",", "").Replace(":", "");
+    /// <summary>Số RO của dòng ("" = chưa lưu, hoặc mã hàng của dòng đã đổi).</summary>
+    public static string RoOf(string? s, string ma)
+    {
+        if (string.IsNullOrEmpty(s) || !s.Contains(RoKey, StringComparison.Ordinal) || !Codes(s).TryGetValue(RoKey, out var v)) return "";
+        var i = v.IndexOf('/'); return i > 0 && v[(i + 1)..] == RoMa(ma) ? v[..i] : "";
+    }
+    /// <summary>Ghi số RO cho dòng (<paramref name="ro"/> rỗng = bỏ), giữ nguyên màu.</summary>
+    public static string SetRo(string? s, string ro, string ma)
+    {
+        var d = Codes(s); if (ro.Length == 0 || RoMa(ma).Length == 0) d.Remove(RoKey); else d[RoKey] = ro + "/" + RoMa(ma);
+        return Join(d);
+    }
+
     /// <summary>Bỏ màu của cột không còn trong trang.</summary>
     public static string Clean(string? s, IReadOnlyList<GridColumn> cols)
     {
         var d = Codes(s);
-        foreach (var k in d.Keys.Where(k => cols.All(c => c.Key != BaseKey(k))).ToList()) d.Remove(k);
+        foreach (var k in d.Keys.Where(k => k != RoKey && cols.All(c => c.Key != BaseKey(k))).ToList()) d.Remove(k);
         return Join(d);
     }
 }

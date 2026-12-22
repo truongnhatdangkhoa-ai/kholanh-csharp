@@ -39,8 +39,8 @@ public partial class EntryView
         private SheetGrid? _lg;
         private readonly ComboBox _lKho = new() { MinWidth = 110 }, _lKhu = new() { MinWidth = 120 };
         private readonly TextBox _lQ = new() { Watermark = "Tìm tổng hợp: vị trí, mã, size, đặc tính, lô, ngày nhập…", Width = 380, Name = "SdLQ" };
-        private readonly CheckBox _lHide = new() { Content = "Ẩn dòng đã có trên trang", VerticalAlignment = VerticalAlignment.Center, IsChecked = true };
-        private readonly Button _lAll = new() { Content = "Chọn tất cả", Name = "SdLAll" }, _lNone = new() { Content = "Bỏ chọn", Classes = { "ghost" } };
+        private readonly CheckBox _lHide = new() { Content = "Ẩn dòng đã thêm", Name = "SdLHide", VerticalAlignment = VerticalAlignment.Center, IsChecked = true };
+        private readonly Button _lAll = new() { Content = "Chọn tất cả", Name = "SdLAll" }, _lNone = new() { Content = "Bỏ chọn", Name = "SdLNone", Classes = { "ghost" } };
         private readonly Button _lAdd = new() { Classes = { "primary" }, Name = "SdLAdd" };
         private readonly TextBlock _lTot = new() { Foreground = SdMuted, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock _lMsg = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
@@ -95,7 +95,7 @@ public partial class EntryView
             _vList.Classes.Set("primary", IsList); _vList.Classes.Set("ghost", !IsList);
             _target.Text = IsList ? "Thêm dòng mới cuối trang" : Many ? "Thêm dòng mới cuối trang" : $"Đang điền dòng {Math.Max(0, _v._grid.Row) + 1}";
             if (_hint is not null) _hint.Text = IsList
-                ? "Esc: đóng · tích đầu dòng (tích ô tiêu đề = chọn hết dòng đang hiện) · dòng Tìm… / nút ▾ đầu cột: lọc theo cột · khu Z (chưa vị trí) ở cuối «Tất cả khu»"
+                ? "Esc: đóng · tích đầu dòng (tích ô tiêu đề = chọn hết dòng đang hiện) · dòng vàng: mã đã đủ số tồn hoặc đã thêm, dễ trùng · dòng Tìm… / nút ▾ đầu cột: lọc theo cột · khu Z (chưa vị trí) ở cuối «Tất cả khu»"
                 : "Esc: đóng · popup giữ nguyên để bấm tiếp dòng sau · rê chuột lên ô để xem hàng theo sổ";
             if (IsList) ReloadList();
         }
@@ -107,7 +107,7 @@ public partial class EntryView
             // 1.451: dòng tìm + lọc ▾ theo từng cột (như các bảng khác)
             _lg = new SheetGrid(_lm) { SpareRows = 0, RowChecks = true, Filterable = true, FillSpread = true, LargeTitle = "Danh sách vị trí", EmptyText = "Không có dòng nào khớp bộ lọc." };
             _lg.RowLocked = r => r >= 0 && r < _lines.Count && _lines[r].Locked;
-            _lg.CellBackground = (r, _) => r >= 0 && r < _lines.Count && _lines[r].Locked ? SdLock : null;
+            _lg.CellBackground = (r, _) => r >= 0 && r < _lines.Count && _lines[r].Locked ? SdLock : r >= 0 && r < _lines.Count && Tt(_lines[r]).Muc != ChongTrung.Muc.Moi ? SdMove : null;
             _lg.CellForeground = (r, _) => r >= 0 && r < _lines.Count && _lines[r].Locked ? SdLockText : null;
             _lg.ChecksChanged += LCount;
             _lg.FilterChanged += LCount;
@@ -120,10 +120,11 @@ public partial class EntryView
             _lQ.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; qTimer.Stop(); ReloadList(); } };
             ToolTip.SetTip(_lQ, "Gõ nhiều từ cách nhau bằng dấu cách: dòng phải có đủ các từ (ở cột bất kỳ), vd «TG1.A 170 46.H».\nNhiều nhóm cách nhau bằng dấu phẩy: khớp một trong các nhóm, vd «10208, 10211» = hàng của 2 số lệnh.\nLọc thêm theo từng cột ở dòng Tìm… / nút ▾ đầu cột.");
             _lHide.IsCheckedChanged += (_, _) => ReloadList();
-            _lAll.Click += (_, _) => { if (_lg is { } g) g.SetChecked(g.ShownRows, true); };
+            _lAll.Click += (_, _) => { if (_lg is { } g) g.SetChecked(g.ShownRows.Where(r => r < _lines.Count && Tt(_lines[r]).Muc == ChongTrung.Muc.Moi).ToList(), true); };
             _lNone.Click += (_, _) => { if (_lg is { } g) g.SetChecked(Enumerable.Range(0, _lm.RowCount), false); };
-            _lAdd.Click += (_, _) => AddList();
-            ToolTip.SetTip(_lAll, "Tích mọi dòng đang hiện trong bảng.");
+            _lAdd.Click += async (_, _) => await AddList();
+            ToolTip.SetTip(_lAll, "Tích mọi dòng đang hiện, trừ dòng vàng (đã thêm / mã đã đủ số tồn). Dòng vàng cần thì tích tay.");
+            ToolTip.SetTip(_lHide, "Ẩn dòng đã có trên MỌI trang kiểm kê: cùng Mã hàng + số RO + Vị trí (dòng cũ chưa lưu số RO: cùng Mã hàng + Vị trí).\nVị trí có nhiều dòng thì chỉ ẩn đúng dòng đã thêm.");
 
             var sel = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Margin = new Thickness(0, 0, 0, 6) };
             sel.Children.Add(Lbl("Kho")); sel.Children.Add(_lKho); sel.Children.Add(Lbl("Khu")); sel.Children.Add(_lKhu); sel.Children.Add(_lQ);
@@ -161,16 +162,18 @@ public partial class EntryView
             _lLoading = false;
 
             var on = OnPage(); var q = TimTongHop.Parse(_lQ.Text); var hide = _lHide.IsChecked == true;
-            string OnTxt(SoLenhChon.Line l) => on.TryGetValue(l.P.Code, out var rs) ? "dòng " + string.Join(", ", rs.Select(r => r + 1)) : "";
+            TinhTrung();
+            // chưa thêm nhưng vị trí đã có dòng khác trên trang đang mở → chỉ báo, không ẩn
+            string OnTxt(SoLenhChon.Line l) => Tt(l).Text is { Length: > 0 } t ? t : on.TryGetValue(l.P.Code, out var rs) ? $"vị trí có hàng khác (dòng {string.Join(", ", rs.Take(3).Select(r => r + 1))}{(rs.Count > 3 ? "…" : "")})" : "";
             string[] Cells(SoLenhChon.Line l) => new[]
             {
-                l.P.Code, l.It.Ma, _sd.SizeOf(l.It.Ma, l.It.Ten), SoDoChon.DacTinh(l.It.Ten), l.It.Lo, _sd.NgayNhap(l.It.Lo),
-                l.It.Sl.ToString("0.####", Inv), (l.It.Net != 0 ? l.It.Net : l.It.Sl * l.It.Tl).ToString("0.##", Inv), OnTxt(l),
+                l.P.Code, l.It.Ma, OnTxt(l), _sd.SizeOf(l.It.Ma, l.It.Ten), SoDoChon.DacTinh(l.It.Ten), l.It.Lo, _sd.NgayNhap(l.It.Lo),
+                l.It.Sl.ToString("0.####", Inv), (l.It.Net != 0 ? l.It.Net : l.It.Sl * l.It.Tl).ToString("0.##", Inv),
             };
             var rows = new List<string[]>(); _lines = new();
             foreach (var l in SoLenhChon.Lines(_sd.B.Pos, Array.Empty<string>(), Array.Empty<NhapSauKk.Dong>(), false, _lKhoSel, _lKhuSel))
             {
-                if (hide && on.ContainsKey(l.P.Code)) continue;
+                if (hide && Tt(l).Muc == ChongTrung.Muc.DaThem) continue;
                 var c = Cells(l);
                 if (!TimTongHop.Match(q, c)) continue;
                 _lines.Add(l); rows.Add(c);
@@ -178,11 +181,12 @@ public partial class EntryView
             // 1.471: tìm lại thì giữ bề rộng cột đang có (kể cả cột người dùng tự kéo)
             _lm.Load(_lm.ColCount > 0 ? _lm.Columns.ToArray() : new[]
             {
-                new GridColumn("vt", "Vị trí", 92), new GridColumn("ma", "Mã hàng", 180), new GridColumn("size", "Size", 62), new GridColumn("dt", "Đặc tính", 80),
-                new GridColumn("lo", "Lô", 160), new GridColumn("nn", "Ngày nhập", 82, "date"), new GridColumn("sl", "SL tồn", 64, "number"), new GridColumn("net", "Net", 82, "number"), new GridColumn("on", "Trên trang", 130),
+                new GridColumn("vt", "Vị trí", 92), new GridColumn("ma", "Mã hàng", 180), new GridColumn("on", "Đã thêm", 150), new GridColumn("size", "Size", 62), new GridColumn("dt", "Đặc tính", 80),
+                new GridColumn("lo", "Lô", 160), new GridColumn("nn", "Ngày nhập", 82, "date"), new GridColumn("sl", "SL tồn", 64, "number"), new GridColumn("net", "Net", 82, "number"),
             }, rows);
             _lg.Refresh();
             LCount();
+            if (_khac is null) LSay("Chưa đọc được các trang kiểm kê khác — chỉ nhận dòng đã thêm trên trang đang mở.", "warn");
         }
 
         /// <summary>Dòng đã tích VÀ đang hiện (lọc theo cột ẩn dòng nào thì dòng đó không thêm), theo thứ tự đang thấy.</summary>
@@ -203,15 +207,52 @@ public partial class EntryView
             _lAdd.Content = $"Thêm {n} dòng vào trang"; _lAdd.IsEnabled = n > 0;
         }
 
-        private void AddList()
+        // ------------------------------------------------------------------ 1.472: chống nhập trùng theo mã hàng (ChongTrung)
+
+        private readonly List<ChongTrung.Row>? _khac;   // dòng của các trang kiểm kê khác, đọc lúc mở popup; null = không đọc được
+        private List<SoLenhChon.Line>? _tonAll; private ChongTrung.KetQua? _trung; private int _trungVer = -1;
+        private ChongTrung.TinhTrang Tt(SoLenhChon.Line l) => _trung!.Of(l.It);
+        /// <summary>Tính lại khi trang đang mở đã đổi (gõ tìm thì dùng lại kết quả cũ).</summary>
+        private void TinhTrung()
+        {
+            if (_trung is not null && _trungVer == _v._model.Version) return;
+            _tonAll ??= SoLenhChon.Lines(_sd.B.Pos, Array.Empty<string>(), Array.Empty<NhapSauKk.Dong>(), false, "", "");
+            var here = ChongTrung.RowsOf("", _v.PageCols, _v._model.Snapshot());
+            _trung = ChongTrung.Tinh(_tonAll, _khac is null ? here : here.Concat(_khac).ToList()); _trungVer = _v._model.Version;
+        }
+
+        /// <summary>Dòng đầu tiên sau dòng cuối có nội dung (dòng chỉ còn số RO lưu ngầm coi như trống).</summary>
+        private int FirstFree() { var n = _v._model.RowCount; while (n > 0 && _v.RowEmpty(n - 1)) n--; return n; }
+
+        /// <summary>Điền các ô + số RO lưu ngầm trong cùng 1 lần hoàn tác. Cột chỉ đọc / dòng khóa vẫn được bỏ qua như khi gõ.</summary>
+        private void PutCells(List<(int R, int C, string V)> cells, IEnumerable<(int R, string Ma, string Lo)> ros)
+        {
+            var m = _v._model; var cc = _v.ColorCol;
+            var all = cells.Where(x => x.C >= 0 && x.C < m.ColCount && !m.Columns[x.C].ReadOnly && !m.IsLocked(x.R, x.C)).ToList();
+            if (cc >= 0) foreach (var (r, ma, lo) in ros) if (!m.RowLocked(r)) all.Add((r, cc, CellColors.SetRo(m.Get(r, cc), NhapSauKk.SoOf(lo), ma)));
+            m.SetCells(all, force: true);
+        }
+
+        private async Task AddList()
         {
             var v = _v; var pk = LPicked(); if (pk.Count == 0) return;
+            TinhTrung();
+            var (nghi, loi) = _trung!.KiemThem(pk);
+            if (nghi.Count > 0)
+            {
+                var sach = pk.Where(l => !nghi.Contains(l.It)).ToList();
+                var ops = new List<string>(); if (sach.Count > 0) ops.Add($"Chỉ thêm {sach.Count} dòng không bị nghi trùng");
+                ops.Add((sach.Count > 0 ? $"Vẫn thêm cả {pk.Count} dòng" : $"Vẫn thêm {pk.Count} dòng") + " (đếm thực tế có hàng thật)");
+                var k = await Ui.Pick(_w!, $"{nghi.Count} dòng có thể bị nhập trùng:\n\n• " + string.Join("\n• ", loi.Take(8)) + (loi.Count > 8 ? $"\n• … và {loi.Count - 8} mã khác" : ""), "Có thể nhập trùng", ops, 620);
+                if (k < 0) return;
+                if (sach.Count > 0 && k == 0) pk = sach;
+            }
             var cot = SoDoChon.Cot.Of(v.PageCols.Select(c => c.Header)); var ngCol = NhapSauKk.NgayNhapCol(v.PageCols.Select(c => c.Header));
             var rows = SoLenhChon.Rows(pk, cot, ngCol, false, _sd.SizeOf, _sd.NgayNhap);   // 1.451: Ngày nhập theo số RO
             if (rows.Count == 0) return;
-            var start = v._model.UsedRows(); var cells = new List<(int, int, string)>();
+            var start = FirstFree(); var cells = new List<(int, int, string)>();
             for (var i = 0; i < rows.Count; i++) foreach (var (c, val) in rows[i]) cells.Add((start + i, c, val));
-            v._model.SetCells(cells);
+            PutCells(cells, pk.Select((l, i) => (start + i, l.It.Ma, l.It.Lo)));
             v._grid.Select(start, Math.Max(0, cot.Vt)); v._grid.Refresh();
             ReloadList();
             LSay($"Đã thêm {rows.Count} dòng từ dòng {start + 1}. Bấm Lưu (Ctrl+S) để ghi trang.", "ok");

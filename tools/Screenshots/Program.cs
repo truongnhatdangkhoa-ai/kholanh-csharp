@@ -5207,13 +5207,14 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
         Press(Find<Button>("SdViewList")); W(600);
         var lg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
         Check(lg.Filterable, "bảng Danh sách vị trí có dòng tìm / lọc theo cột");
-        var hide = dlg.GetVisualDescendants().OfType<CheckBox>().First(x => (x.Content as string) == "Ẩn dòng đã có trên trang");
+        var hide = dlg.GetVisualDescendants().OfType<CheckBox>().First(x => x.Name == "SdLHide");
         var lKho = dlg.GetVisualDescendants().OfType<ComboBox>().First(x => x.IsEffectivelyVisible && x.ItemsSource is IEnumerable<string> it && it.FirstOrDefault() == "Tất cả kho");
         lKho.SelectedIndex = 0; W(600);
         var q = Find<TextBox>("SdLQ");
         void Enter() { q.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter }); W(500); }
         var num = so1[(so1.LastIndexOf('-') + 1)..].TrimStart('0');
         var wantLines = s.SoDo.B.Pos.Where(p => !p.Z).SelectMany(p => p.It).Count(it => it.Lo.Contains(num, StringComparison.OrdinalIgnoreCase));
+        hide.IsChecked = false; W(300);   // 1.472: dữ liệu mẫu có trang khác đã đếm các dòng này → tắt «Ẩn» khi so số dòng tìm được
         q.Text = num; Enter();
         var colLo = lg.Model.Columns.FindIndex(c => c.Header == "Lô");
         Console.WriteLine($"[SOLENH446] (thông tin) Tìm tổng hợp «{num}» (Tất cả kho): {lg.Model.RowCount} dòng, mong đợi {wantLines}");
@@ -5226,7 +5227,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
             var n1 = lg.Model.RowCount; q.Text = num + ", " + num2; Enter();
             Check(lg.Model.RowCount > n1, $"«{num}, {num2}» → hàng của cả 2 số lệnh ({lg.Model.RowCount} dòng)");
         }
-        q.Text = ""; Enter();
+        q.Text = ""; hide.IsChecked = true; Enter();
         var nAll = lg.Model.RowCount;
         var nZ = s.SoDo.B.Pos.Where(p => p.Z).Sum(p => p.It.Count);
         var zRows = Enumerable.Range(0, nAll).Where(r => lg.Model.Get(r, 0).Contains(".Z.")).ToList();
@@ -5241,12 +5242,37 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
         Check(shown > 0 && shown < nAll, "lọc theo cột Mã hàng → bớt dòng");
         Press(Find<Button>("SdLAll")); W(300);
         Snap(dlg, "451b-loc-theo-cot");
-        var b2 = g.Model.UsedRows();
+        var b2 = g.Model.UsedRows(); var tick = lg.CheckedRows.Count();
+        var vtA = lg.CheckedRows.Select(r => lg.Model.Get(r, 0)).First();
         Press(Find<Button>("SdLAdd")); W(500);
         var added = g.Model.UsedRows() - b2;
-        Check(added == shown, $"«Chọn tất cả» khi đang lọc cột → chỉ thêm {shown} dòng đang hiện (thêm {added})");
+        Console.WriteLine($"[SOLENH446] (thông tin) trước khi thêm: hiện {shown}, tích {tick}, thêm {added}");
+        Check(added == tick && tick > 0, $"«Chọn tất cả» khi đang lọc cột → chỉ thêm {shown} dòng đang hiện (thêm {added})");
         Check(Enumerable.Range(b2, Math.Max(0, added)).All(r => g.Model.Get(r, KhoLanh.Core.SoDo.SoDoChon.Cot.Of(g.Model.Columns.Select(c => c.Header)).Ma) == ma1), "dòng thêm đúng mã đang lọc");
         if (cNd >= 0) Console.WriteLine($"[SOLENH446] (thông tin) Ngày nhập dòng thêm đầu: «{g.Model.Get(b2, cNd)}» (theo số RO, trống nếu chưa nạp file RO)");
+        // 1.472: dòng vừa thêm ẩn đi; bỏ «Ẩn» → hiện vàng, ghi «dòng N»; chọn lại → hỏi trước khi thêm trùng; ô Vị trí bị sửa → vẫn nhận ra theo mã / RO
+        {
+            var colOn = lg.Model.Columns.FindIndex(c => c.Header == "Đã thêm");
+            string On(int r) => lg.Model.Get(r, colOn);
+            Check(!Enumerable.Range(0, lg.Model.RowCount).Any(r => On(r).StartsWith("dòng ")), "1.472: dòng đã thêm được ẩn");
+            hide.IsChecked = false; W(500);
+            var da = Enumerable.Range(0, lg.Model.RowCount).Where(r => On(r).StartsWith("dòng ")).ToList();
+            Check(da.Count >= tick && da.All(r => lg.CellBackground?.Invoke(r, 0) is not null), $"1.472: bỏ «Ẩn» → {da.Count} dòng đã thêm tô vàng");
+            Snap(dlg, "472a-dong-da-them");
+            lg.SetChecked(da.Take(1), true); W(200);
+            var b3 = g.Model.UsedRows(); var w3 = dlg.OwnedWindows.Count;
+            Press(Find<Button>("SdLAdd")); W(500);
+            Check(dlg.OwnedWindows.Count == w3 + 1 && g.Model.UsedRows() == b3, "1.472: thêm lại dòng đã thêm → hỏi trước, chưa ghi");
+            if (dlg.OwnedWindows.Count > w3) { var ask = dlg.OwnedWindows.Last(); Snap(ask, "472b-hoi-trung"); ask.Close(); W(300); }
+            Check(g.Model.UsedRows() == b3, "1.472: bấm Đóng → không thêm");
+            Press(Find<Button>("SdLNone")); W(200);
+            var rowA = Enumerable.Range(b2, tick).First(r => g.Model.Get(r, vt) == vtA);
+            g.Model.Set(rowA, vt, ""); Enter();
+            var tt = Enumerable.Range(0, lg.Model.RowCount).Where(r => lg.Model.Get(r, 0) == vtA && lg.Model.Get(r, colMa) == ma1).Select(On).ToList();
+            Console.WriteLine($"[SOLENH446] (thông tin) xóa ô Vị trí {vtA}: " + string.Join(" | ", tt));
+            Check(tt.Any(t => t.Contains("đã đủ") || t.Contains("đã thêm") || t.Contains("mã đã có")), "1.472: xóa ô Vị trí → vẫn nhận ra theo mã / RO");
+            g.Model.Undo(); hide.IsChecked = true; W(400);
+        }
         lg.ClearFilters(); W(300);
         // 1.471: phóng to cửa sổ → bảng chiếm hết bề ngang + chiều cao còn trống; thu nhỏ → về bề rộng gốc
         {
