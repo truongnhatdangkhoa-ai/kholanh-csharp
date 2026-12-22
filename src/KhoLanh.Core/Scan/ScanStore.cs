@@ -94,7 +94,7 @@ public sealed class ScanStore
                 ["file"] = file, ["cropOn"] = pg.CropOn, ["rot"] = pg.Rot, ["mode"] = pg.Mode, ["nhom"] = pg.Nhom,
                 ["quad"] = new JsonArray(pg.Quad.Select(q => (JsonNode)new JsonObject { ["x"] = q.X, ["y"] = q.Y }).ToArray()),
             };
-            if (pg.P is { } p) o["p"] = new JsonObject { ["kieu"] = p.Kieu, ["bong"] = p.Bong, ["trang"] = p.Trang, ["dam"] = p.Dam, ["li"] = p.Li, ["gam"] = p.Gam, ["nhat"] = p.Nhat };
+            if (pg.P is { } p) o["p"] = new JsonObject { ["kieu"] = p.Kieu, ["bong"] = p.Bong, ["trang"] = p.Trang, ["dam"] = p.Dam, ["li"] = p.Li, ["gam"] = p.Gam, ["nhat"] = p.Nhat, ["net"] = p.Net };
             pages.Add(o);
         }
         doc.Updated = DateTime.Now;
@@ -122,7 +122,7 @@ public sealed class ScanStore
             var pg = new ScanPage { Source = File.ReadAllBytes(file), CropOn = n["cropOn"]?.GetValue<bool>() ?? false, Rot = (int)(n["rot"]?.GetValue<double>() ?? 0), Mode = n["mode"]?.GetValue<string>() ?? ScanCore.DefaultMode, Nhom = n["nhom"]?.GetValue<string>() ?? "" };
             if (n["quad"] is JsonArray q && q.Count == 4) pg.Quad = q.Select(x => new ScanPoint(x?["x"]?.GetValue<double>() ?? 0, x?["y"]?.GetValue<double>() ?? 0)).ToList();
             if (n["p"] is JsonObject p)
-                pg.P = new ScanParams(p["kieu"]?.GetValue<string>() ?? "xam", p["bong"]?.GetValue<double>() ?? 80, p["trang"]?.GetValue<double>() ?? 50, p["dam"]?.GetValue<double>() ?? 50, p["li"]?.GetValue<bool>() ?? false, p["gam"]?.GetValue<double>() ?? 1, p["nhat"]?.GetValue<double>() ?? 0);
+                pg.P = new ScanParams(p["kieu"]?.GetValue<string>() ?? "xam", p["bong"]?.GetValue<double>() ?? 80, p["trang"]?.GetValue<double>() ?? 50, p["dam"]?.GetValue<double>() ?? 50, p["li"]?.GetValue<bool>() ?? false, p["gam"]?.GetValue<double>() ?? 1, p["nhat"]?.GetValue<double>() ?? 0, p["net"]?.GetValue<double>() ?? ScanCore.DefaultNet);
             doc.Pages.Add(pg);
         }
         return doc;
@@ -165,22 +165,25 @@ public sealed class ScanStore
         SetSetting(ModeKey(mode), p is null ? "" : FormatP(p));
     }
 
-    public static string FormatP(ScanParams q) => string.Join(";", q.Kieu, q.Bong.ToString(CultureInfo.InvariantCulture), q.Trang.ToString(CultureInfo.InvariantCulture), q.Dam.ToString(CultureInfo.InvariantCulture), q.Li ? "1" : "0", q.Gam.ToString(CultureInfo.InvariantCulture), q.Nhat.ToString(CultureInfo.InvariantCulture));
+    public static string FormatP(ScanParams q) => string.Join(";", q.Kieu, q.Bong.ToString(CultureInfo.InvariantCulture), q.Trang.ToString(CultureInfo.InvariantCulture), q.Dam.ToString(CultureInfo.InvariantCulture), q.Li ? "1" : "0", q.Gam.ToString(CultureInfo.InvariantCulture), q.Nhat.ToString(CultureInfo.InvariantCulture), q.Net.ToString(CultureInfo.InvariantCulture));
 
     public static ScanParams? ParseP(string s)
     {
         var a = s.Split(';'); if (a.Length < 7) return null;
         double D(string x) => double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
-        return new ScanParams(a[0], D(a[1]), D(a[2]), D(a[3]), a[4] == "1", D(a[5]), D(a[6]));
+        return new ScanParams(a[0], D(a[1]), D(a[2]), D(a[3]), a[4] == "1", D(a[5]), D(a[6]), a.Length > 7 ? D(a[7]) : ScanCore.DefaultNet);   // bản trước 1.463 chưa có độ nét
     }
 }
 
-/// <summary>Ghi PDF gồm các ảnh JPEG (mỗi ảnh 1 trang) — không cần thư viện ngoài.</summary>
+/// <summary>Ghi PDF gồm các ảnh (mỗi ảnh 1 trang) — không cần thư viện ngoài. Trang đen trắng ghi lớp chữ 1 bit (nét khi in, file nhỏ), trang khác ghi JPEG.</summary>
 public static class JpegPdf
 {
-    public sealed record Page(byte[] Jpeg, int W, int H, bool Gray, double PtW = 0, double PtH = 0);
+    public sealed record Page(byte[] Jpeg, int W, int H, bool Gray, double PtW = 0, double PtH = 0, BwPage? Bw = null)
+    {
+        public Page(BwPage bw) : this(Array.Empty<byte>(), bw.W, bw.H, true, 0, 0, bw) { }
+    }
 
-    /// <param name="a4">true = khổ A4 (ảnh căn giữa, xoay khổ theo chiều ảnh); false = trang vừa khít ảnh (0,75 pt / điểm ảnh).</param>
+    /// <param name="a4">true = khổ A4 (ảnh căn giữa, xoay khổ theo chiều ảnh); false = trang vừa khít ảnh (cạnh dài bằng cạnh dài A4 — 1.463, trước là 0,75 pt / điểm ảnh).</param>
     public static byte[] Build(IEnumerable<Page> pages, bool a4, string title = "")
     {
         var ms = new MemoryStream(); var offs = new List<long>();
@@ -188,26 +191,35 @@ public static class JpegPdf
         string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
         var list = pages.ToList(); if (list.Count == 0) throw new BusinessException("Chưa có trang nào.");
         W("%PDF-1.4\n"); ms.Write(new byte[] { 0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A });
-        // 1 = catalog, 2 = pages, 3 = info, rồi mỗi trang 3 đối tượng: page, image, content
-        var n = list.Count; var pageIds = Enumerable.Range(0, n).Select(i => 4 + i * 3).ToList();
+        // 1 = catalog, 2 = pages, 3 = info, rồi mỗi trang 4 đối tượng: page, ảnh (JPEG / lớp chữ), lớp dòng kẻ, content
+        var n = list.Count; var pageIds = Enumerable.Range(0, n).Select(i => 4 + i * 4).ToList();
         void Obj(int id, Action body) { while (offs.Count < id) offs.Add(0); offs[id - 1] = ms.Position; W(id + " 0 obj\n"); body(); W("\nendobj\n"); }
+        void Mask(int id, int w, int h, byte[] bits) => Obj(id, () =>
+        {
+            var z = Deflate(bits, (w + 7) / 8, h);
+            W($"<< /Type /XObject /Subtype /Image /ImageMask true /Width {w} /Height {h} /BitsPerComponent 1 /Decode [1 0] /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 1 /Columns {w} >> /Length {z.Length} >>\nstream\n");
+            ms.Write(z, 0, z.Length); W("\nendstream");
+        });
         Obj(1, () => W("<< /Type /Catalog /Pages 2 0 R >>"));
         Obj(2, () => W("<< /Type /Pages /Kids [" + string.Join(" ", pageIds.Select(i => i + " 0 R")) + "] /Count " + n + " >>"));
         Obj(3, () => W("<< /Producer (Kho Lanh - Scan tai lieu) /Title " + PdfText(title) + " >>"));
         for (var i = 0; i < n; i++)
         {
-            var pg = list[i]; int pid = pageIds[i], iid = pid + 1, cid = pid + 2;
+            var pg = list[i]; int pid = pageIds[i], iid = pid + 1, lid = pid + 2, cid = pid + 3; var line = pg.Bw?.Line;
             var land = pg.W > pg.H; double pw, ph, w, h, x0, y0;
             if (a4) { pw = land ? 841.89 : 595.28; ph = land ? 595.28 : 841.89; var k = Math.Min(pw / pg.W, ph / pg.H); w = pg.W * k; h = pg.H * k; x0 = (pw - w) / 2; y0 = (ph - h) / 2; }
             else if (pg.PtW > 0 && pg.PtH > 0) { pw = pg.PtW; ph = pg.PtH; w = pw; h = ph; x0 = 0; y0 = 0; }
-            else { pw = pg.W * 0.75; ph = pg.H * 0.75; w = pw; h = ph; x0 = 0; y0 = 0; }
-            Obj(pid, () => W($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {F(pw)} {F(ph)}] /Resources << /XObject << /Im0 {iid} 0 R >> >> /Contents {cid} 0 R >>"));
-            Obj(iid, () =>
+            else { var k = 841.89 / Math.Max(pg.W, pg.H); pw = pg.W * k; ph = pg.H * k; w = pw; h = ph; x0 = 0; y0 = 0; }
+            Obj(pid, () => W($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {F(pw)} {F(ph)}] /Resources << /XObject << /Im0 {iid} 0 R{(line is null ? "" : $" /Im1 {lid} 0 R")} >> >> /Contents {cid} 0 R >>"));
+            if (pg.Bw is { } bw) Mask(iid, bw.W, bw.H, bw.Bits);
+            else Obj(iid, () =>
             {
                 W($"<< /Type /XObject /Subtype /Image /Width {pg.W} /Height {pg.H} /ColorSpace /{(pg.Gray ? "DeviceGray" : "DeviceRGB")} /BitsPerComponent 8 /Filter /DCTDecode /Length {pg.Jpeg.Length} >>\nstream\n");
                 ms.Write(pg.Jpeg, 0, pg.Jpeg.Length); W("\nendstream");
             });
-            var content = $"q {F(w)} 0 0 {F(h)} {F(x0)} {F(y0)} cm /Im0 Do Q";
+            if (line is not null) Mask(lid, pg.Bw!.LineW, pg.Bw.LineH, line); else Obj(lid, () => W("null"));
+            var cm = $"{F(w)} 0 0 {F(h)} {F(x0)} {F(y0)} cm";
+            var content = pg.Bw is null ? $"q {cm} /Im0 Do Q" : (line is null ? "" : $"q {F(pg.Bw.LineGray / 255.0)} g {cm} /Im1 Do Q ") + $"q 0 g {cm} /Im0 Do Q";
             Obj(cid, () => W($"<< /Length {content.Length} >>\nstream\n{content}\nendstream"));
         }
         var xref = ms.Position;
@@ -215,6 +227,19 @@ public static class JpegPdf
         foreach (var o in offs) W(o.ToString("0000000000", CultureInfo.InvariantCulture) + " 00000 n \n");
         W("trailer\n<< /Size " + (offs.Count + 1) + " /Root 1 0 R /Info 3 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
         return ms.ToArray();
+    }
+
+    // Nén Flate, mỗi hàng ghi phần khác hàng trên (bộ dự đoán PNG "Up") → trang chữ nhỏ hơn hẳn.
+    private static byte[] Deflate(byte[] bits, int stride, int h)
+    {
+        using var o = new MemoryStream(); var row = new byte[stride + 1]; row[0] = 2;
+        using (var z = new System.IO.Compression.ZLibStream(o, System.IO.Compression.CompressionLevel.Optimal, true))
+            for (var y = 0; y < h; y++)
+            {
+                for (var x = 0; x < stride; x++) row[x + 1] = (byte)(bits[y * stride + x] - (y > 0 ? bits[(y - 1) * stride + x] : 0));
+                z.Write(row, 0, row.Length);
+            }
+        return o.ToArray();
     }
 
     // chuỗi PDF dạng UTF-16BE có BOM (tiêu đề tiếng Việt)

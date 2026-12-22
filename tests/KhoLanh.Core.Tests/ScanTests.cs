@@ -101,6 +101,67 @@ public class ScanTests
         Assert.True(doc.GetPage(2).Width > doc.GetPage(2).Height);   // A4 ngang (ảnh ngang)
     }
 
+    // Trang giấy phẳng: 1 hàng "chữ nhỏ" (nét mảnh, chân chữ thẳng hàng — kiểu từng bị nhận nhầm là dòng kẻ) + 1 dòng kẻ thật suốt trang.
+    private static RgbaImage SmallTextPage()
+    {
+        const int W = 1240, H = 1754; var img = new RgbaImage(W, H); Array.Fill(img.Px, (byte)255);
+        void Dot(int x, int y, byte v) { var p = (y * W + x) * 4; img.Px[p] = img.Px[p + 1] = img.Px[p + 2] = v; }
+        for (var x = 200; x < 1000; x += 8)
+            for (var i = 0; i < 6; i++) { Dot(x + i, 600, 60); Dot(x + i, 606, 60); if (i < 1) for (var y = 600; y < 606; y++) Dot(x + i, y, 60); }
+        for (var x = 60; x < 1180; x++) { Dot(x, 900, 120); Dot(x, 901, 120); }
+        return img;
+    }
+
+    [Fact]
+    public void Small_text_row_stays_black_while_ruled_line_fades_463()
+    {
+        var o = ScanCore.Process(SmallTextPage(), null, 0, "bw", null, print: true);
+        Assert.Equal(ScanCore.PrintSide, o.H);                              // phóng tới khổ in 300 dpi
+        int dark = 0, gray = 0; byte line = 255;
+        for (var x = 420; x < 1980; x++)
+        {
+            byte m = 255; for (var y = 1196; y < 1218; y++) m = Math.Min(m, o.Px[(y * o.W + x) * 4]);
+            if (m < 90) dark++; else if (m < 240) gray++;
+        }
+        for (var y = 1795; y < 1810; y++) line = Math.Min(line, o.Px[(y * o.W + 1200) * 4]);
+        Assert.True(dark > gray * 4, $"chữ đen {dark} · xám {gray}");
+        Assert.InRange(line, 200, 240);                                      // dòng kẻ vẫn làm nhạt
+    }
+
+    [Fact]
+    public void Net_makes_blurred_edges_steeper_and_keeps_paper_clean_463()
+    {
+        const int W = 600, H = 800; var img = new RgbaImage(W, H); var rnd = new Random(1);
+        for (var y = 0; y < H; y++) for (var x = 0; x < W; x++)
+        {   // cột chữ mờ nhòe rộng ~4 điểm trên giấy có nhiễu nhẹ
+            var d = Math.Abs(x % 40 - 20) / 2.2; var v = 225 - 110 * Math.Exp(-d * d / 2) + rnd.Next(-3, 4); var p = (y * W + x) * 4;
+            img.Px[p] = img.Px[p + 1] = img.Px[p + 2] = (byte)v; img.Px[p + 3] = 255;
+        }
+        var baseP = ScanCore.Resolve("tay", null) with { Li = false };
+        var soft = ScanCore.Process(img, null, 0, "tay", baseP with { Net = 0 }); var sharp = ScanCore.Process(img, null, 0, "tay", baseP with { Net = 100 });
+        byte At(RgbaImage i, int x) => i.Px[(400 * i.W + x) * 4];
+        Assert.True(At(sharp, 300) < At(soft, 300) - 20, $"{At(soft, 300)} → {At(sharp, 300)}");
+        Assert.True(At(sharp, 280) >= 250);
+    }
+
+    [Fact]
+    public void Bw_pdf_page_is_one_bit_mask_double_resolution_463()
+    {
+        var b = ScanCore.ProcessBw(SmallTextPage(), null, 0, "bw", null);
+        Assert.Equal(ScanCore.PrintSide * 2, b.H); Assert.NotNull(b.Line); Assert.Equal(222, b.LineGray);
+        var ink = 0; foreach (var x in b.Bits) ink += System.Numerics.BitOperations.PopCount(x);
+        Assert.InRange(ink, 1000, b.W * b.H / 50);
+        Assert.Equal(0, b.Bits[b.H / 4 * ((b.W + 7) / 8) + 100]);           // nền giấy: không có mực
+        var pdf = JpegPdf.Build(new[] { new JpegPdf.Page(b), new JpegPdf.Page(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 }, 100, 200, false) }, a4: false);
+        Assert.True(pdf.Length < 200_000, pdf.Length + " byte");
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        Assert.Equal(2, doc.NumberOfPages); Assert.Equal(841.89, doc.GetPage(1).Height, 1);
+        Assert.Equal(2, doc.GetPage(1).GetImages().Count()); Assert.Single(doc.GetPage(2).GetImages());
+        // bản lưu trước 1.463 (7 thông số) → độ nét mặc định
+        Assert.Equal(ScanCore.DefaultNet, ScanStore.ParseP("bw;100;55;50;0;1;80")!.Net);
+        Assert.Equal(30, ScanStore.ParseP(ScanStore.FormatP(new ScanParams("bw", 1, 2, 3, false, 1, 4, 30)))!.Net);
+    }
+
     [Fact]
     public void Store_saves_per_account()
     {
