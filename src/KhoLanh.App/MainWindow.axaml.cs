@@ -260,7 +260,8 @@ public partial class MainWindow : Window
         try { s.PhoneSync.StartInstantPush(); } catch { /* 1.145: đẩy ngay khi có thay đổi (nếu bật ở Điện thoại) */ }
         try { s.PhoneSync.StartInstantSlipPush(); } catch { /* 1.72 (B6): đẩy phiếu PC lên điện thoại ngay khi lưu */ }
         Closed += (_, _) => s.Lan.Changed -= OnLanChanged;
-        _lanTimer.Tick += (_, _) => ShowLan();
+        s.Lan.DuLieuMoi += OnDuLieuMoi; Closed += (_, _) => s.Lan.DuLieuMoi -= OnDuLieuMoi;   // 1.468
+        _lanTimer.Tick += (_, _) => { ShowLan(); TryReloadLate(); };
         _lanTimer.Start();
         Closed += (_, _) => _lanTimer.Stop();
         ShowLan();
@@ -303,6 +304,22 @@ public partial class MainWindow : Window
     }
 
     private readonly Avalonia.Threading.DispatcherTimer _lanTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+    // 1.468: trang vừa hiện bằng bản cũ trên máy (đồng bộ LAN đang chậm), đồng bộ xong có thay đổi → trang đang mở tự đọc lại tại chỗ.
+    // Chờ tới lúc người dùng ngừng gõ / bấm 3 giây, không có hộp thoại, không sửa dở.
+    private readonly HashSet<string> _late = new(StringComparer.Ordinal);
+    private void OnDuLieuMoi(IReadOnlyCollection<string> dbs) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { _late.UnionWith(dbs); TryReloadLate(); });
+    internal bool TryReloadLate()
+    {
+        if (_late.Count == 0) return false;
+        if (_current.Length == 0 || PageHost.Content is not Control page || page is not IReloadOnShow || !DepsOf(_current).Any(_late.Contains)) { _late.Clear(); return false; }   // trang khác: tự đọc lại khi mở (so phiên bản)
+        if (page is IUnsaved { HasUnsaved: true } || OwnedWindows.Count > 0 || DateTime.UtcNow - _lastInput < TimeSpan.FromSeconds(3)) return false;   // nhịp 5 giây sau thử lại
+        if (FocusManager?.GetFocusedElement() is TextBox { IsReadOnly: false, Text.Length: > 0 }) return false;   // đang gõ dở trong một ô
+        _late.Clear();
+        PageHost.Content = null;      // gỡ rồi gắn lại đúng trang này → trang tự đọc lại, giữ tab con / bộ lọc / vị trí cuộn
+        Show(_current, null);
+        return true;
+    }
+
     private void OnLanChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(ShowLan);
 
     /// <summary>1.328: trạng thái đồng bộ KHÔNG còn nhãn ở thanh menu — chi tiết ở Trợ lý hệ thống › tab Đồng bộ; thanh menu chỉ có chấm / số trên nút Trợ lý (Quản trị) + thông báo khi đổi trạng thái.</summary>
@@ -893,14 +910,14 @@ public partial class MainWindow : Window
 
     private void StartPreload()
     {
-        if (!CacheEnabled) return;
-        try { if (App.Services.Settings.Get("ui_napsan", "1") == "0") return; } catch { }
-        if (!EnsurePreHost()) return;
         void Touch(object? s, RoutedEventArgs e) => _lastInput = DateTime.UtcNow;
         AddHandler(KeyDownEvent, Touch, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, Touch, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerMovedEvent, Touch, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerWheelChangedEvent, Touch, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        if (!CacheEnabled) return;
+        try { if (App.Services.Settings.Get("ui_napsan", "1") == "0") return; } catch { }
+        if (!EnsurePreHost()) return;
         Closed += (_, _) => _closedPre = true;
         _ = PreloadLoopAsync();
     }

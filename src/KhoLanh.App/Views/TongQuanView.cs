@@ -198,7 +198,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
     {
         try
         {
-            await Task.Run(() => { Svc.Load(); _stock = Svc.Stock(); });
+            await Ui.TaiTrang(() => { Svc.Load(); _stock = Svc.Stock(); });
             _loaded = true;
         }
         catch (Exception e) { _warn.Text = "Không đọc được lịch xuất: " + e.Message; _warn.IsVisible = true; return; }

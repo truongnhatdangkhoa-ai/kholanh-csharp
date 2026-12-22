@@ -100,7 +100,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private async Task LoadAsync()
     {
         _status.Text = "Đang tải…";
-        try { await Task.Run(Svc.Load); }
+        try { await Ui.TaiTrang(Svc.Load); }
         catch (Exception ex) { _status.Text = ""; await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return; }
         _status.Text = "";
         RenderAll();

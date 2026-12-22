@@ -131,6 +131,18 @@ public class ModuleStore
         tx.Commit();
     }
 
+    /// <summary>1.468: như <see cref="SetExact"/> cho nhiều bảng trong MỘT giao dịch (1 lần ép ghi đĩa thay vì mỗi bảng 1 lần — ổ HDD máy yếu mỗi lần ~10–50 ms).</summary>
+    public void SetExactMany(IReadOnlyCollection<SheetRow> rows)
+    {
+        if (rows.Count == 0) return;
+        using var c = _db.Open();
+        using var tx = c.BeginTransaction();
+        var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        foreach (var r in rows) Put(c, tx, r.DbKey, r.Sheet, r.Data, r.Version, now, "");
+        SetSeq(c, tx, Math.Max(Seq(c, tx), rows.Max(r => r.Version)));
+        tx.Commit();
+    }
+
     private static void Put(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx, string dbKey, string name, string? data, long v, string now, string by)
     {
         var meta = c.QuerySingleOrDefault<(long version, long storage)?>("SELECT version, storage FROM module_sheets WHERE db_key=@dbKey AND sheet=@name", new { dbKey, name }, tx);

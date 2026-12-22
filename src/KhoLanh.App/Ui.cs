@@ -32,6 +32,10 @@ public static class Ui
         return false;
     }
 
+    /// <summary>1.468: tải dữ liệu để HIỆN trang ở luồng nền — LAN đang đồng bộ chậm thì hiện bản có trên máy trước, xong thì trang tự đọc lại
+    /// (<c>MainWindow.OnDuLieuMoi</c>). Không dùng cho việc đọc – sửa – ghi.</summary>
+    public static Task TaiTrang(Action load) => Task.Run(() => { using (KhoLanh.Core.Lan.LanService.DocNhanh()) load(); });
+
     public static readonly CultureInfo Vi = KhoLanh.Core.Grid.NumFmt.Culture;
 
     public static Window? Owner(Visual v) => TopLevel.GetTopLevel(v) as Window;
@@ -79,6 +83,7 @@ public static class Ui
         {
             var th = Thread.CurrentThread; var old = th.Priority;
             try { th.Priority = ThreadPriority.BelowNormal; } catch { }
+            using var nhuong = App.Services.Lan.Nhuong();   // 1.468: đồng bộ LAN nhường tới khi xuất xong
             try { return work(ct); }
             finally { try { th.Priority = old; } catch { } }
         }, true, op, detail);
@@ -144,7 +149,7 @@ public static class Ui
     /// </summary>
     public static async Task<bool> RunNen(Visual v, Action work, string text = "Đang xuất file…", string detail = "")
     {
-        try { var (done, _) = await Busy(v, text, () => { work(); return true; }, false, "Xuất file", detail); return done; }
+        try { var (done, _) = await Busy(v, text, () => { using var nhuong = App.Services.Lan.Nhuong(); work(); return true; }, false, "Xuất file", detail); return done; }
         catch (BusinessException e) { await Message(v, e.Message, "Không thực hiện được"); }
         catch (Exception e) { await Message(v, Describe(e), "Lỗi"); }
         return false;
