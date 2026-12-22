@@ -5561,6 +5561,36 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ktvt438): " : "HỎNG (ktvt438): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.467: đồng bộ LAN xong có thay đổi → trang đang mở tự đọc lại tại chỗ: SHOTS_ONLY=dongbo467 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dongbo467")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    void Input(DateTime at) => typeof(MainWindow).GetField("_lastInput", BF)!.SetValue(main, at);
+    main.Width = 1366; main.Height = 768;
+    MainWindow.CacheEnabled = true;
+    foreach (var (key, db) in new[] { ("m1", "ton-kho-an-an"), ("m2", "ton-kho-gui"), ("lx", "tong-quan") })
+    {
+        main.Navigate(key); W(60);
+        if (main.PageHost.Content is not Control page || main.CurrentKey != key) { Console.WriteLine("  (bỏ qua " + key + ")"); continue; }
+        var reload = 0; page.AttachedToVisualTree += (_, _) => reload++;
+        var tabs = page.GetVisualDescendants().OfType<TabControl>().FirstOrDefault();
+        if (tabs is not null && tabs.ItemCount > 1 && key != "m2") { tabs.SelectedIndex = 1; W(); }   // m2: dữ liệu mẫu không có tồn gửi → trang luôn về tab nạp file
+        var tab = tabs?.SelectedIndex;
+        var deps = ((IEnumerable<string>)typeof(MainWindow).GetMethod("DepsOf", BF)!.Invoke(main, new object[] { key })!).ToList();
+        var d = deps.Contains(db) ? db : deps.First();
+        s.Modules.WriteSheets(d, new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["zz-467"] = new() });
+        Input(DateTime.UtcNow);
+        typeof(MainWindow).GetMethod("OnDuLieuMoi", BF)!.Invoke(main, new object[] { new[] { d } }); W(5);
+        Check(reload == 0, $"{key}: đang bấm / gõ thì chưa đọc lại");
+        Input(DateTime.UtcNow.AddSeconds(-10));
+        Check(main.TryReloadLate(), $"{key}: đọc lại khi ngừng gõ ({d})"); W(60);
+        Check(reload == 1 && main.LastShowReloaded && ReferenceEquals(main.PageHost.Content, page) && tabs?.SelectedIndex == tab, $"{key}: đọc lại đúng 1 lần, giữ trang và tab đang mở ({reload} lần, tab {tab} → {tabs?.SelectedIndex})");
+        Check(!main.TryReloadLate(), $"{key}: không lặp lại");
+    }
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (dongbo467): " : "HỎNG (dongbo467): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.463: Công cụ › Ngày Julian: SHOTS_ONLY=julian463 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "julian463")
 {
