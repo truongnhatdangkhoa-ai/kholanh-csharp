@@ -123,6 +123,27 @@ public class PhieuKhoTests : IDisposable
     }
 
     [Fact]
+    public void Kiem_tra_hinh_anh_nhap_so_day_va_nhac_462()
+    {
+        var mau = new GhiChuCuoi().HinhAnh;
+        Assert.Equal(("", "dãy. Có hình ảnh bên ngoài"), HinhAnhTach(mau));
+        Assert.Equal("", HinhAnhTach("Đã kiểm tra hình ảnh: .... dãy. Có hình ảnh bên ngoài")!.Value.So);
+        var co = HinhAnhGhi(mau, "22");
+        Assert.Equal("Đã kiểm tra hình ảnh: 22 dãy. Có hình ảnh bên ngoài", co);
+        Assert.Equal("22", HinhAnhTach(co)!.Value.So);
+        Assert.Equal(co, HinhAnhGhi(mau, " 22 dãy "));
+        Assert.Equal(mau, HinhAnhGhi(co, ""));                      // xóa số → trở lại dấu …
+        Assert.Equal(mau, HinhAnhText(""));
+        Assert.Null(HinhAnhTach("Đã chụp đủ ảnh"));                 // câu sửa khác mẫu: giữ nguyên
+        Assert.Equal("Đã chụp đủ ảnh", HinhAnhGhi("Đã chụp đủ ảnh", "5"));
+
+        var p = new Phieu();
+        Assert.Equal(3, NhacCuoiPhieu(p).Count);
+        p.Gc.HinhAnh = co; p.Gc.Sole = "co"; Assert.Single(NhacCuoiPhieu(p));
+        p.Gc.NhietKe = "khong"; Assert.Empty(NhacCuoiPhieu(p));
+    }
+
+    [Fact]
     public void Json_roundtrip_keeps_unknown_fields_and_old_shapes()
     {
         var old = """

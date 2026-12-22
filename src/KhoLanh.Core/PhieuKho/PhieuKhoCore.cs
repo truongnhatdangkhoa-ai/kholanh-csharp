@@ -109,6 +109,42 @@ public sealed class Phieu
 /// </summary>
 public static class PhieuKhoCore
 {
+    // ---- 1.462: dòng «Đã kiểm tra hình ảnh: … dãy. Có hình ảnh bên ngoài» — nhập riêng số dãy, cả câu vẫn lưu ở gc.hinhAnh như trước.
+    private static readonly string HinhAnhMau = new GhiChuCuoi().HinhAnh;
+    private static readonly Regex HinhAnhRe = new(@"^(.*?hình ảnh\s*:)\s*(.*?)\s*(dãy.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+    /// <summary>Câu kiểm tra hình ảnh in ra Excel (trống → câu mẫu có dấu …).</summary>
+    public static string HinhAnhText(string? cau) => string.IsNullOrWhiteSpace(cau) ? HinhAnhMau : cau;
+
+    /// <summary>Tách câu thành số dãy ("" khi còn dấu …) + phần chữ sau ô nhập. null = câu đã sửa khác mẫu, không tách được.</summary>
+    public static (string So, string Sau)? HinhAnhTach(string? cau)
+    {
+        var m = HinhAnhRe.Match(HinhAnhText(cau).Normalize(System.Text.NormalizationForm.FormC));
+        if (!m.Success) return null;
+        return (BoCham(m.Groups[2].Value), m.Groups[3].Value);
+    }
+
+    /// <summary>Thay số dãy trong câu, giữ nguyên phần chữ khác; để trống → trả lại dấu ….</summary>
+    public static string HinhAnhGhi(string? cau, string? so)
+    {
+        var m = HinhAnhRe.Match(HinhAnhText(cau).Normalize(System.Text.NormalizationForm.FormC));
+        if (!m.Success) return cau ?? "";
+        var v = BoCham(Regex.Replace((so ?? "").Trim(), @"\s*dãy\.?$", "", RegexOptions.IgnoreCase));
+        return m.Groups[1].Value + " " + (v.Length > 0 ? v : "…") + " " + m.Groups[3].Value;
+    }
+
+    private static string BoCham(string v) => v.Trim().Trim('.', '…', ' ').Length == 0 ? "" : v.Trim();
+
+    /// <summary>Mục cuối phiếu còn trống để NHẮC sau khi lưu (không chặn): số dãy kiểm tra hình ảnh, đóng sole, nhiệt kế.</summary>
+    public static List<string> NhacCuoiPhieu(Phieu p)
+    {
+        var L = new List<string>();
+        if (HinhAnhTach(p.Gc.HinhAnh) is { So.Length: 0 }) L.Add("Đã kiểm tra hình ảnh (số dãy)");
+        if (p.Gc.Sole.Length == 0) L.Add("Đóng sole (có / không)");
+        if (p.Gc.NhietKe.Length == 0) L.Add("Nhiệt kế (có / không)");
+        return L;
+    }
+
     public sealed record Loai(string Key, string Ten, string Nhom);
     public static readonly Loai[] Loais =
     {
@@ -606,7 +642,7 @@ public static class PhieuKhoCore
             if (m.Lo.Length == 0) hide.Add(bl.Lot);
         }
         var b0 = lay.Bottom0;
-        c["B" + b0] = g.HinhAnh; c["B" + (b0 + 2)] = "Bằng chữ: " + (t.Kien > 0 ? DocSo(t.Kien) + " " + unit : "");
+        c["B" + b0] = HinhAnhText(g.HinhAnh); c["B" + (b0 + 2)] = "Bằng chữ: " + (t.Kien > 0 ? DocSo(t.Kien) + " " + unit : "");
         c["C" + (b0 + 4)] = "Bắt đầu xuất: " + g.NdBatDau; c["F" + (b0 + 4)] = "Khi rời nhà máy:   " + g.NdRoi;
         c["C" + (b0 + 6)] = g.Sole == "co" ? "X" : ""; c["F" + (b0 + 6)] = g.Sole == "khong" ? "X" : "";
         c["C" + (b0 + 8)] = g.NhietKe == "co" ? "X" : ""; c["F" + (b0 + 8)] = g.NhietKe == "khong" ? "X" : "";

@@ -2865,6 +2865,34 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v384")
     Snap(main, "v384-phieu-xuat-doi-ve-40rf");
     s.Lan.Dispose(); Console.WriteLine((ok && ok2 ? "Xong (v384) — ĐẠT: " : "Xong (v384) — HỎNG: ") + outDir); if (!(ok && ok2)) Environment.Exit(1); return;
 }
+// 1.462: SHOTS_ONLY=v462 — Phiếu xuất khẩu: ô số dãy «Đã kiểm tra hình ảnh» + nhắc nhở sau khi lưu (không chặn). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v462")
+{
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    s.PhieuKho.Load();
+    var xp = KhoLanh.Core.PhieuKho.PhieuKhoCore.Clone(s.PhieuKho.List.First(x => x.Id == "pxdemo1")); xp.Id = ""; xp.SoPhieu = "15.12 XKAA 15"; xp.Gc = new();
+    var saved = s.PhieuKho.Save(xp);
+    main.Width = 1366; main.Height = 768; P(10);
+    var view = new PhieuKhoView(0, saved.Id); main.Show("m13", view); P(60);
+    void Cuon() { var sv = view.GetVisualDescendants().OfType<ScrollViewer>().LastOrDefault(x => x.IsEffectivelyVisible && x.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Cuối phiếu")); if (sv is not null) { sv.Offset = new Vector(0, 420); P(10); } }
+    Cuon(); Snap(main, "v462a-o-so-day-trong");
+    var luu = view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && b.Classes.Contains("primary"));
+    void Bam() { luu.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(60); }
+    Window? Hop() => main.OwnedWindows.FirstOrDefault();
+    var tb = view.GetVisualDescendants().OfType<TextBox>().First(t => (ToolTip.GetTip(t) as string)?.StartsWith("Nhập số dãy") == true);
+    Bam();
+    var ok = Hop() is not null && s.PhieuKho.List.Any(x => x.Id == saved.Id);
+    if (Hop() is { } h) { Snap(h, "v462b-nhac-nho"); h.Close(); P(10); }
+    tb = view.GetVisualDescendants().OfType<TextBox>().First(t => (ToolTip.GetTip(t) as string)?.StartsWith("Nhập số dãy") == true);
+    tb.Text = "22"; P(10);
+    foreach (var cb in view.GetVisualDescendants().OfType<ComboBox>().Where(c => c.ItemsSource is System.Collections.IEnumerable && c.SelectedIndex == 0 && c.ItemCount == 3 && c.IsEffectivelyVisible).TakeLast(2)) cb.SelectedIndex = 1;
+    P(10); Cuon(); Snap(main, "v462c-da-nhap");
+    Bam();
+    var sau = s.PhieuKho.List.First(x => x.Id == saved.Id).Gc;
+    var ok2 = Hop() is null && sau.HinhAnh == "Đã kiểm tra hình ảnh: 22 dãy. Có hình ảnh bên ngoài" && sau.Sole == "co" && sau.NhietKe == "co";
+    Console.WriteLine($"[v462] nhắc khi trống: {ok} · đủ thì không nhắc: {ok2} · «{sau.HinhAnh}» sole={sau.Sole} nk={sau.NhietKe}");
+    s.Lan.Dispose(); if (!(ok && ok2)) Environment.Exit(1); return;
+}
 // 1.396: SHOTS_ONLY=v395 — Lịch xuất: thống kê tách Cont / Xe (thẻ Xuất tháng ở Tổng quan, Lịch xuất theo tháng, Thống kê năm). Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v395")
 {
