@@ -35,12 +35,16 @@ public static class XlsxGhiThang
 
         var xfs = new Dictionary<XfKey, int>();
         var sst = new Dictionary<string, int>(StringComparer.Ordinal); var sstList = new List<string>();
+        var filters = new List<(int I, string Ref)>();
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, true, Utf8);
         for (var si = 0; si < x.Sheets.Count; si++)
         {
             ct.ThrowIfCancellationRequested();
             using var w = Entry(zip, $"xl/worksheets/sheet{si + 1}.xml");
-            WriteSheet(w, x.Sheets[si], xfs, sst, sstList, ct);
+            var sh = x.Sheets[si];
+            WriteSheet(w, sh, xfs, sst, sstList, ct);
+            if (sh.AutoFilter is not null && sh.Aoa.Count > sh.AutoFilter.Value.r) filters.Add((si, FilterRef(sh)));
+            sh.Nha();   // 1.469: ghi xong sheet nào bỏ khỏi bộ nhớ sheet đó
         }
         using (var w = Entry(zip, "xl/sharedStrings.xml"))
         {
@@ -53,12 +57,11 @@ public static class XlsxGhiThang
         var wb = new StringBuilder(Xml).Append($"<workbook xmlns=\"{Main}\" xmlns:r=\"{RelNs}\"><bookViews><workbookView/></bookViews><sheets>");
         for (var i = 0; i < sheetNames.Count; i++) wb.Append($"<sheet name=\"{Attr(sheetNames[i])}\" sheetId=\"{i + 1}\" r:id=\"rId{i + 1}\"/>");
         wb.Append("</sheets>");
-        var filters = x.Sheets.Select((s, i) => (s, i)).Where(t => t.s.AutoFilter is not null && t.s.Aoa.Count > t.s.AutoFilter.Value.r).ToList();
         if (filters.Count > 0)
         {
             wb.Append("<definedNames>");
-            foreach (var (s, i) in filters)
-                wb.Append($"<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"{i}\" hidden=\"1\">{Attr("'" + sheetNames[i].Replace("'", "''") + "'!" + Abs(FilterRef(s)))}</definedName>");
+            foreach (var (i, fr) in filters)
+                wb.Append($"<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"{i}\" hidden=\"1\">{Attr("'" + sheetNames[i].Replace("'", "''") + "'!" + Abs(fr))}</definedName>");
             wb.Append("</definedNames>");
         }
         wb.Append("<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
@@ -83,11 +86,11 @@ public static class XlsxGhiThang
 
     private static void WriteSheet(StreamWriter w, XlsxOut.Sheet sh, Dictionary<XfKey, int> xfs, Dictionary<string, int> sst, List<string> sstList, CancellationToken ct)
     {
-        var intCells = SoNguyenCells(sh);
+        var intCells = SoNguyenO(sh);
         // ô có kiểu / công thức nằm ngoài độ dài dòng của Aoa (vd ô trống chỉ có kiểu)
         var extra = new Dictionary<int, int>();
         void Ext(int r, int c) { var len = r < sh.Aoa.Count ? sh.Aoa[r].Length : 0; if (c >= len && (!extra.TryGetValue(r, out var m) || m < c)) extra[r] = c; }
-        foreach (var k in sh.Styles.Keys) Ext(k.r, k.c);
+        for (var r = 0; r < sh.Styles.RowCount; r++) if (sh.Styles.LastCol(r) is >= 0 and var lc) Ext(r, lc);
         foreach (var k in sh.Formulas.Keys) Ext(k.r, k.c);
         var merged = MergeMap(sh);
         foreach (var k in merged.Keys) Ext(k.r, k.c);
@@ -109,6 +112,17 @@ public static class XlsxGhiThang
         w.Write("<sheetData>");
         var colNames = new List<string>();
         string Col(int c) { while (colNames.Count <= c) colNames.Add(XlsxOut.ColName(colNames.Count)); return colNames[c]; }
+        // các ô liền trên cùng cột thường cùng kiểu → nhớ số hiệu kiểu gần nhất của mỗi cột, khỏi tạo + băm khóa cho từng ô
+        var nho = new List<(St? St, string? Fmt, byte No, bool Nl, int S)>();
+        int KieuSo(int c, St? st, string? fmt, byte no, bool nl)
+        {
+            while (nho.Count <= c) nho.Add((null, null, 0, false, 0));
+            var k = nho[c];
+            if (ReferenceEquals(k.St, st) && k.Fmt == fmt && k.No == no && k.Nl == nl) return k.S;
+            var gon = nl && st is not null ? st with { Wrap = true, NumFmt = null } : st is null ? null : st with { NumFmt = null };
+            var s = st is null && fmt is null && !nl ? 0 : Xf(xfs, new XfKey(gon, fmt, st is { Border: true } ? no : (byte)0, nl && st is null));
+            nho[c] = (st, fmt, no, nl, s); return s;
+        }
         for (var r = 0; r <= lastRow; r++)
         {
             if ((r & 511) == 0) ct.ThrowIfCancellationRequested();
@@ -138,11 +152,10 @@ public static class XlsxGhiThang
                 var isNum = v is double or int; var text = TextOf(v); var isText = text is not null;
                 if (!isNum && !isText && st is null && f is null && !inMerge) continue;
                 if (!opened) { w.Write("<row r=\""); w.Write(r + 1); w.Write("\">"); opened = true; }
-                if (intCells.Contains((r, c))) fmt = XlsxSoNguyen.IntFmt;
+                if (intCells.TryGetValue(r, out var ic) && ic.Contains(c)) fmt = XlsxSoNguyen.IntFmt;
                 // ClosedXML tự bật «xuống dòng» cho ô chữ có ký tự xuống dòng
                 var nl = isText && f is null && text!.Contains('\n');
-                if (nl && st is not null) st = st with { Wrap = true };
-                var s = st is null && fmt is null && !nl ? 0 : Xf(xfs, new XfKey(st is null ? null : st with { NumFmt = null }, fmt, st is { Border: true } ? no : (byte)0, nl && st is null));
+                var s = KieuSo(c, st, fmt, no, nl);
                 w.Write("<c r=\""); w.Write(Col(c)); w.Write(r + 1); w.Write('"');
                 if (s > 0) { w.Write(" s=\""); w.Write(s); w.Write('"'); }
                 if (f is not null) { w.Write("><f>"); Esc(w, f); w.Write("</f></c>"); }
@@ -202,7 +215,9 @@ public static class XlsxGhiThang
     /// có nội dung đều là chữ (không công thức); cột loại «số lượng» theo tiêu đề gần nhất phía trên (chưa có thì tiêu đề gần nhất phía dưới);
     /// chỉ đổi ô số / công thức đang để định dạng chung hoặc định dạng có phần lẻ.
     /// </summary>
-    internal static HashSet<(int r, int c)> SoNguyenCells(XlsxOut.Sheet sh)
+    internal static HashSet<(int r, int c)> SoNguyenCells(XlsxOut.Sheet sh) => SoNguyenO(sh).SelectMany(kv => kv.Value.Select(c => (kv.Key, c))).ToHashSet();
+
+    private static Dictionary<int, List<int>> SoNguyenO(XlsxOut.Sheet sh)
     {
         // các ô "có nội dung" theo từng dòng (giá trị khác rỗng hoặc công thức), xếp theo cột
         var merged = MergeMap(sh);
@@ -228,7 +243,7 @@ public static class XlsxGhiThang
             heads[i] = named.Select((c, j) => (c, k[j])).ToDictionary(t => t.c, t => t.Item2);
         }
         var headIdx = heads.Keys.OrderBy(x => x).ToList();
-        var res = new HashSet<(int, int)>();
+        var res = new Dictionary<int, List<int>>();
         var cls = new Dictionary<int, NumFmt.Cls>();
         for (var i = 0; i < rows.Count; i++)
         {
@@ -243,7 +258,8 @@ public static class XlsxGhiThang
                 sh.Styles.TryGetValue((r, c), out var st);
                 var f = EffFmt(st, v);
                 if (f is { Length: > 0 } && (!f.Contains('.') || f.Contains('%') || f.Contains('_') || f.Contains('"'))) continue;
-                res.Add((r, c));
+                if (!res.TryGetValue(r, out var l)) res[r] = l = new(4);
+                l.Add(c);
             }
         }
         return res;

@@ -5603,6 +5603,24 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ktvt438): " : "HỎNG (ktvt438): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.469: tab Báo Cáo An An bảng lớn tính ở luồng nền, app không đứng: SHOTS_ONLY=baocao469 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "baocao469")
+{
+    var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    main.Width = 1366; main.Height = 768; main.Navigate("m1"); W(60);
+    var v = main.PageHost.GetVisualDescendants().OfType<AnAnView>().First(); var tabs = v.GetVisualDescendants().OfType<TabControl>().First();
+    var d = s.AnAn.D; var mau = d.Rows.ToList();
+    while (d.Rows.Count < 12000) d.Rows.AddRange(mau.Select(r => r.ToArray()));
+    d.Invalidate(); tabs.SelectedIndex = 0; W(5);
+    var sw = System.Diagnostics.Stopwatch.StartNew(); tabs.SelectedIndex = 1; var bam = sw.ElapsedMilliseconds;
+    Check(v.DangTinhBc && !d.BaoCaoNong && !tabs.IsEnabled, $"bấm tab Báo Cáo trả lại ngay ({bam} ms), đang tính ở nền");
+    Snap(main, "v469a-dang-tinh");
+    for (var i = 0; i < 400 && v.DangTinhBc; i++) { Thread.Sleep(25); Pump(); }
+    W(10); Check(!v.DangTinhBc && d.BaoCaoNong && tabs.IsEnabled && tabs.SelectedIndex == 1, $"tính xong, mở khóa trang ({sw.ElapsedMilliseconds} ms)");
+    Snap(main, "v469b-bao-cao");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (baocao469): " : "HỎNG (baocao469): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.468: đồng bộ LAN xong có thay đổi → trang đang mở tự đọc lại tại chỗ: SHOTS_ONLY=dongbo468 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dongbo468")
 {

@@ -14,7 +14,8 @@ public static class GuiExport
     private static XlsxOut Table(string sheet, List<object?[]> aoa, int cols)
     {
         var ws = new Sheet { Name = sheet, Aoa = aoa, Widths = AutoWidths(aoa) };
-        for (var r = 0; r < aoa.Count; r++) for (var c = 0; c < cols; c++) ws.Set(r, c, r == 0 ? new St(true, White, Navy, "center", true) : new St(false, null, null, "left"));
+        St dau = new(true, White, Navy, "center", true), thuong = new(false, null, null, "left");
+        for (var r = 0; r < aoa.Count; r++) for (var c = 0; c < cols; c++) ws.Set(r, c, r == 0 ? dau : thuong);
         ws.AutoFilter = (0, 0, cols - 1); ws.FreezeRows = 1;
         return new XlsxOut { Sheets = { ws } };
     }
@@ -62,8 +63,13 @@ public static class GuiExport
     {
         var x = new XlsxOut();
         if (summary && pick.Count > 0) x.Sheets.Add(BangTongHop(d.ComputePivot(pick.ToHashSet()), reportDate).Sheets[0]);
+        var nhom = d.GroupRowsAll(pick.ToHashSet());
         foreach (var g in GuiData.Groups)
-            if (pick.Contains(g.Id)) x.Sheets.Add(Rows(d, d.GroupRows(g.Id), GroupSheetName(g.Id)).Sheets[0]);
+            if (pick.Contains(g.Id))
+            {
+                var rows = nhom[g.Id]; var ten = GroupSheetName(g.Id);
+                x.Sheets.Add(XlsxOut.Sheet.DungSau(ten, ws => { var t = Rows(d, rows, ten).Sheets[0]; ws.LayCua(t); }));   // 1.469: dựng lúc ghi tới
+            }
         return x.Sheets.Count == 0 ? null : x;
     }
     public static string TuChonFileName(DateTime t) => $"BangTongHop_TuChon_{t:yyyyMMdd}_{t:HHmm}.xlsx";

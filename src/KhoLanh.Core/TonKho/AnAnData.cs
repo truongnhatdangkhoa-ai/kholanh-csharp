@@ -541,7 +541,19 @@ public sealed class AnAnData
     private (bool Done, Recon? V) _recon;
     private (bool Done, (List<GapRow> Rows, double Weight)? V) _gap;
     private (double Total, bool Has)? _hlsoTot;
-    private void ClearMemo() { _mw.Clear(); _twAll = default; _recon = default; _gap = default; _hlsoTot = null; lock (_funnel) { _funnel.Clear(); _funnelGen++; } }
+    // 1.469: tab Báo Cáo tính sẵn ở luồng nền (lần đầu sau khi nạp / sửa, bảng lớn mất ~1 giây ở máy khỏe, vài giây ở máy yếu)
+    private int _memoGen, _nongGen = -1;
+    /// <summary>Các số của tab Báo Cáo đã tính xong và dữ liệu chưa đổi từ đó.</summary>
+    public bool BaoCaoNong => Volatile.Read(ref _nongGen) == Volatile.Read(ref _memoGen);
+    /// <summary>Tính sẵn mọi số tab Báo Cáo dùng. Trong lúc chạy KHÔNG được đọc / sửa dữ liệu này ở luồng khác.</summary>
+    public void LamNongBaoCao()
+    {
+        var gen = Volatile.Read(ref _memoGen);
+        BaoCaoTongTon.Bang(this); BaoCaoTongTon.DoiSoat(this); Reconcile(); HlsoGap(); HlsoColumnsWithData();
+        foreach (var r in HlsoRows()) HlsoTotal(r);
+        Volatile.Write(ref _nongGen, gen);
+    }
+    private void ClearMemo() { Interlocked.Increment(ref _memoGen); _mw.Clear(); _twAll = default; _recon = default; _gap = default; _hlsoTot = null; lock (_funnel) { _funnel.Clear(); _funnelGen++; } }
 
     public double? ModuleWeight(string id) { if (!_mw.TryGetValue(id, out var v)) _mw[id] = v = ModuleWeightCore(id); return v; }
     private double? ModuleWeightCore(string id)
