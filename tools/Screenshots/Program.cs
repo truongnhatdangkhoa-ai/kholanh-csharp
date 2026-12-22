@@ -5581,6 +5581,45 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "julian463")
     Snap(main, "v463b-ngay-julian-danh-sach");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (julian463): " : "HỎNG (julian463): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.465: Tồn vị trí › Phiếu xuất / Lưu trữ theo ngày — danh sách trái, chi tiết phải, không kéo trang: SHOTS_ONLY=chitiet465 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chitiet465")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    var vt = s.ViTri; vt.Load(); var P = vt.Rows.Select((r, i) => (r, i)).Where(x => x.r.Sl >= 40 && x.r.Vt.Length > 0).Select(x => x.i).ToList();
+    var id = new List<string>();
+    for (var d = 0; d < 14; d++)
+        id.Add(vt.CreateSlip(Enumerable.Range(0, 6 + d * 5).Select(k => P[(d * 3 + k) % P.Count]).Distinct().Select((k, n) => new KhoLanh.Core.ViTri.ViTriService.Pick(k, 1 + n % 3)).ToList(), false, d % 4 == 2 ? "thaythung" : "xuatxa", DateTime.Today.AddDays(-d / 2), "").Id);
+    vt.SetDeducted(id[1], false);
+    main.Width = 1366; main.Height = 706; main.Navigate("m7"); W(60);
+    var v = main.PageHost.GetVisualDescendants().OfType<ViTriView>().First();
+    var tabs = v.GetVisualDescendants().OfType<TabControl>().First(); var fs = main.PageHost.GetVisualAncestors().OfType<KhoLanh.App.Controls.FillScroll>().First();
+    foreach (var (t, ten) in new[] { (2, "phieu"), (3, "luu-tru") })
+    {
+        tabs.SelectedIndex = t; W(30);
+        var sp = v.GetVisualDescendants().OfType<KhoLanh.App.Controls.DanhSachChiTiet>().First(x => x.IsEffectivelyVisible);
+        var gs = sp.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().ToList(); var (l, g) = (gs[0], gs[1]);
+        l.Select(0, 0); W(10); Snap(main, $"v465-{ten}");
+        Check(fs.Extent.Height <= fs.Viewport.Height + 1, $"{ten}: trang không phải kéo ({fs.Extent.Height:0} / {fs.Viewport.Height:0})");
+        Check(l.Bounds.Height > 400 && g.Bounds.Height > 380 && l.IsEffectivelyVisible && g.IsEffectivelyVisible, $"{ten}: bảng cao {l.Bounds.Height:0} / {g.Bounds.Height:0}");
+        foreach (var x in gs) Check(!x.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>().Any(b => b.Orientation == Avalonia.Layout.Orientation.Horizontal && b.IsVisible), $"{ten}: không thanh cuộn ngang ({x.Bounds.Width:0})");
+        var t0 = sp.TitleText; Check(!sp.Up.IsEnabled && sp.Down.IsEnabled, $"{ten}: đầu danh sách khóa ▲ — {t0}");
+        sp.Down.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(5);
+        Check(l.Row == 1 && sp.TitleText != t0 && sp.Up.IsEnabled, $"{ten}: ▼ sang dòng sau — {sp.TitleText}");
+        l.SetChecked(new[] { 0, 2 }, true); W(5); Snap(main, $"v465-{ten}-tich");
+        Check(!sp.Down.IsEnabled && sp.TitleText.StartsWith("Đang xem 2"), $"{ten}: tích 2 dòng — {sp.TitleText} · {sp.SumText}");
+        l.SetChecked(new[] { 0, 2 }, false);
+        // bấm đúp ô đầu của dòng 3 → chi tiết chiếm cả trang; bấm đúp dòng tiêu đề thì không
+        void Dbl(double y) { var q = l.TranslatePoint(new Avalonia.Point(130, y), main)!.Value; for (var k = 0; k < 2; k++) { main.MouseDown(q, Avalonia.Input.MouseButton.Left); main.MouseUp(q, Avalonia.Input.MouseButton.Left); } W(8); }
+        Dbl(l.TopH + 26 * 2 + 12);
+        Check(sp.Mode.Selected == 2 && !l.IsEffectivelyVisible && l.Row == 2 && g.Bounds.Width > 1200, $"{ten}: bấm đúp mở rộng chi tiết (dòng {l.Row}, rộng {g.Bounds.Width:0})");
+        Snap(main, $"v465-{ten}-chi-tiet");
+        sp.SetMode(0); W(10); Snap(main, $"v465-{ten}-danh-sach");
+        Check(l.Model.Columns.All(c => c.Width > 20) && !g.IsEffectivelyVisible, $"{ten}: chế độ Danh sách đủ {l.Model.ColCount} cột");
+        sp.SetMode(1); W(10); Check(l.Model.Columns.Any(c => c.Width == 0) && g.IsEffectivelyVisible, $"{ten}: về Cả hai, cột gọn lại");
+    }
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (chitiet465): " : "HỎNG (chitiet465): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.461: Công cụ › Ghi chú (trang kiểu Excel, dùng chung bảng + định dạng với Nhập kiểm kê): SHOTS_ONLY=ghichu461 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ghichu461")
 {
