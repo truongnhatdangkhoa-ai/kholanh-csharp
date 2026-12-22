@@ -48,7 +48,7 @@ public partial class MainWindow : Window
     /// <summary>Mục "users" chỉ Quản trị; các mục khác theo phân quyền tài khoản (mức Xem trở lên).</summary>
     private static bool Allowed(NavItem i) => i.Key is "users" ? App.Services.Session.CanManageAccounts   // 1.110: Quản trị hoặc quyền "Tạo / sửa tài khoản"
         : i.Key is "troly" ? Roles.IsAdmin(App.Services.Session.Role)
-        : i.Key is "dongbo" or "capnhat" ? App.Services.Session.CurrentUser is not null   // 1.121 / 1.387: mọi tài khoản (nội dung theo quyền)
+        : i.Key is "dongbo" or "capnhat" or "julian" ? App.Services.Session.CurrentUser is not null   // 1.121 / 1.387: mọi tài khoản (nội dung theo quyền) · 1.463: julian = bảng tra ngày, không có dữ liệu kho
         : i.Key is "ketnoi" ? Roles.IsAdmin(App.Services.Session.Role) || App.Services.Session.Can("backup") || App.Services.Session.Can("phone")
         : App.Services.Session.Can(i.Key);
 
@@ -197,6 +197,7 @@ public partial class MainWindow : Window
                 new NavItem("m14", "Container 3D", () => new C3dView()),
                 new NavItem("m15", "Scan tài liệu", () => new ScanView()),
                 new NavItem("ghichu", "Ghi chú", () => new GhiChuView()),   // 1.461
+                new NavItem("julian", "Ngày Julian", () => new JulianView()),   // 1.463
                 new NavItem("m19", "Lưu trữ cá nhân", () => new LuuTruView()),
                 new NavItem("m21", "Xử lý PDF & Excel", () => new XuLyTepView()),
                 new NavItem("m22", "So sánh & Tra cứu bảng", () => new SoSanhBangView()),
@@ -476,7 +477,7 @@ public partial class MainWindow : Window
         ["m1"] = "box", ["m2"] = "warehouse", ["m7"] = "pin", ["m3sk"] = "list", ["m1vtb"] = "map", ["m8"] = "grid", ["m9vt"] = "compare",
         ["m4"] = "snow", ["m5"] = "calendar", ["m9"] = "check", ["m7ck"] = "chart", ["m3"] = "doc", ["m3dm"] = "tag", ["m24cc"] = "calendar", ["m10"] = "ok",
         ["m13"] = "truck", ["m25gc"] = "layers", ["m12"] = "print", ["m11"] = "layers",
-        ["m14"] = "cube", ["m15"] = "scan", ["m19"] = "folder", ["ghichu"] = "edit", ["m21"] = "tool", ["m22"] = "compare", ["hengio"] = "history",
+        ["m14"] = "cube", ["m15"] = "scan", ["m19"] = "folder", ["ghichu"] = "edit", ["julian"] = "calendar", ["m21"] = "tool", ["m22"] = "compare", ["hengio"] = "history",
         ["users"] = "users", ["capnhat"] = "download", ["ketnoi"] = "network", ["dongbo"] = "cloud", ["audit"] = "history", ["napgoc"] = "folder", ["troly"] = "assist",
     };
     /// <summary>Biểu tượng nhóm trên tầng 2 của menu.</summary>

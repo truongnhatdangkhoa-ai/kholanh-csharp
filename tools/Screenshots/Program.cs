@@ -600,7 +600,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "audit")
 {
     var aw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; aw.Show();
     var rep = new System.Text.StringBuilder();
-    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m7", "m3sk", "m1vtb", "m8", "m4", "m5", "m9", "m7ck", "m3", "m3dm", "m10", "m24cc", "m25gc", "m12", "m11", "m14", "m15", "ghichu", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "audit", "troly" };
+    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m7", "m3sk", "m1vtb", "m8", "m4", "m5", "m9", "m7ck", "m3", "m3dm", "m10", "m24cc", "m25gc", "m12", "m11", "m14", "m15", "ghichu", "julian", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "audit", "troly" };
     if (Environment.GetEnvironmentVariable("SMALL_KEYS") is { Length: > 0 } ak) keys = ak.Split(',');
     var seen = new HashSet<TabControl>();
     void Wait(int n) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
@@ -1809,7 +1809,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v249")
     var ok = true;
     void P(int n = 30) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     var zw = new MainWindow { Width = int.Parse(Environment.GetEnvironmentVariable("WIN_W") ?? "1366"), Height = int.Parse(Environment.GetEnvironmentVariable("WIN_H") ?? "768"), WindowState = WindowState.Normal }; zw.Show(); P();
-    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m3sk", "m8", "m4", "m5", "m9", "m3", "m3dm", "m12", "m11", "m14", "m15", "ghichu", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "troly" };
+    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m3sk", "m8", "m4", "m5", "m9", "m3", "m3dm", "m12", "m11", "m14", "m15", "ghichu", "julian", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "troly" };
     if (Environment.GetEnvironmentVariable("SMALL_KEYS") is { Length: > 0 } zk) keys = zk.Split(',');
     var scales = (Environment.GetEnvironmentVariable("ZOOMS") ?? "1,1.1,1.2,1.3").Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
     foreach (var sc in scales)
@@ -5560,6 +5560,26 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
         Snap(main, "v459-kiem-tra-vi-tri-file-goc");
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ktvt438): " : "HỎNG (ktvt438): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
+// 1.463: Công cụ › Ngày Julian: SHOTS_ONLY=julian463 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "julian463")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    main.Width = 1366; main.Height = 768; main.Navigate("julian"); W(40);
+    var v = main.PageHost.GetVisualDescendants().OfType<JulianView>().First();
+    Check(v.Nam == DateTime.Today.Year && v.KetQua.StartsWith("Hôm nay"), v.KetQua);
+    v.TraBox.Text = "26138"; W();
+    Check(v.Nam == 2026 && v.KetQua == "Thứ hai 18/05/2026 = 138", v.KetQua);
+    Snap(main, "v463a-ngay-julian");
+    v.TraBox.Text = "29/2/2028"; W(); Check(v.Nam == 2028 && v.KetQua.EndsWith("= 060"), v.KetQua);
+    v.TraBox.Text = "29/2/2026"; W(); Check(v.KetQua.Contains("không có thật"), v.KetQua);
+    v.TraBox.Text = "26138"; W();
+    var tabs = v.GetVisualDescendants().OfType<TabControl>().First(); tabs.SelectedIndex = 1; W();
+    var g = v.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+    Check(g.Model.RowCount == 365 && g.Model.Get(137, 1) == "18/05/2026", $"danh sách {g.Model.RowCount} dòng, dòng 138 = {g.Model.Get(137, 1)}");
+    Snap(main, "v463b-ngay-julian-danh-sach");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (julian463): " : "HỎNG (julian463): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.461: Công cụ › Ghi chú (trang kiểu Excel, dùng chung bảng + định dạng với Nhập kiểm kê): SHOTS_ONLY=ghichu461 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ghichu461")
