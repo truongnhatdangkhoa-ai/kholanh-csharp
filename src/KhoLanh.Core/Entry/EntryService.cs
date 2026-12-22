@@ -398,7 +398,9 @@ public sealed partial class EntryService
             rows = copy;
         }
         var n = rows.Count;
-        while (n > 0 && rows[n - 1].All(string.IsNullOrWhiteSpace)) n--;
+        // 1.472: dòng đã xóa hết nội dung chỉ còn số RO lưu ngầm = dòng trống
+        bool Trong(IReadOnlyList<string> r) => r.Take(columns.Count).All(string.IsNullOrWhiteSpace) && (r.Count <= columns.Count || CellColors.SetRo(r[columns.Count], "", "").Length == 0);
+        while (n > 0 && Trong(rows[n - 1])) n--;
         var arr = new JsonArray();
         for (var r = 0; r < n; r++)
         {
@@ -408,7 +410,11 @@ public sealed partial class EntryService
                 var v = c < rows[r].Count ? rows[r][c] : "";
                 if (v.Length > 0) o[columns[c].Key] = v;
             }
-            if (rows[r].Count > columns.Count && CellColors.Clean(rows[r][columns.Count], columns) is { Length: > 0 } bg) o[ColorKey] = bg;
+            if (rows[r].Count > columns.Count && CellColors.Clean(rows[r][columns.Count], columns) is { Length: > 0 } bg)
+            {
+                if (rows[r].Take(columns.Count).All(string.IsNullOrWhiteSpace)) bg = CellColors.SetRo(bg, "", "");
+                if (bg.Length > 0) o[ColorKey] = bg;
+            }
             arr.Add(o);
         }
         _src().Write(Db, new Dictionary<string, JsonArray?> { [DataSheet(p.Id)] = arr });
@@ -672,6 +678,7 @@ public sealed partial class EntryService
                     var codes = CellColors.Codes(bg).Where(kv => !(p.Columns.FindIndex(x => x.Key == CellColors.BaseKey(kv.Key)) is var c0 && c0 >= 0 && map[c0] < 0))
                         .Select(kv => (key: (p.Columns.FindIndex(x => x.Key == CellColors.BaseKey(kv.Key)) is var ci && ci >= 0 ? CellColors.Rekey(kv.Key, cols[map[ci]].Key) : kv.Key), code: kv.Value)).ToList();
                     foreach (var g in codes.GroupBy(x => x.code)) s2 = CellColors.Set(s2, g.Select(x => x.key).ToList(), g.Key);
+                    if (CellColors.Codes(bg).TryGetValue(CellColors.RoKey, out var ro)) s2 = CellColors.Join(new(CellColors.Codes(s2)) { [CellColors.RoKey] = ro });   // 1.472
                 }
                 rows.Add((cells, s2, gopIdx >= 0 && gopIdx < r.Length && r[gopIdx].Length > 0 ? r[gopIdx] : p.Id));
             }
@@ -994,7 +1001,7 @@ public sealed partial class EntryService
                 var nr = keep.Select(c => c < r.Length ? r[c] : "").ToList();
                 var bg = r.Length > nc ? r[nc] : "";
                 var ks = cols.Select(c => c.Key).ToHashSet();
-                nr.Add(CellColors.Join(CellColors.Codes(bg).Where(kv => ks.Contains(CellColors.BaseKey(kv.Key))).ToDictionary(kv => kv.Key, kv => kv.Value)));
+                nr.Add(CellColors.Join(CellColors.Codes(bg).Where(kv => kv.Key == CellColors.RoKey || ks.Contains(CellColors.BaseKey(kv.Key))).ToDictionary(kv => kv.Key, kv => kv.Value)));
                 return (IReadOnlyList<string>)nr;
             }).ToList();
             outp.Add(Save(np, cols, data));
