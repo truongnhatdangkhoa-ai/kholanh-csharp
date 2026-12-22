@@ -5671,6 +5671,34 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "julian463")
     Snap(main, "v463b-ngay-julian-danh-sach");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (julian463): " : "HỎNG (julian463): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.470: Tồn vị trí › Phiếu xuất › «Tách mã ra phiếu mới» — tích dòng = SL tách tự điền đủ, sửa tay được: SHOTS_ONLY=tachma470 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tachma470")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    var vt = s.ViTri; vt.Load(); var P = vt.Rows.Select((r, i) => (r, i)).Where(x => x.r.Sl >= 40 && x.r.Vt.Length > 0).Select(x => x.i).Take(8).ToList();
+    var id = vt.CreateSlip(P.Select((k, n) => new KhoLanh.Core.ViTri.ViTriService.Pick(k, 10 + n)).ToList(), false, "xuatxa", DateTime.Today, "").Id;
+    main.Width = 1366; main.Height = 768; main.Navigate("m7"); W(60);
+    var v = main.PageHost.GetVisualDescendants().OfType<ViTriView>().First();
+    v.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 2; W(30);
+    v.GetVisualDescendants().OfType<KhoLanh.App.Controls.DanhSachChiTiet>().First(x => x.IsEffectivelyVisible).GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First().Select(0, 0); W(10);
+    _ = (Task)typeof(ViTriView).GetMethod("SplitLines", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(v, null)!; W(20);
+    var d = main.OwnedWindows.Last(); var g = d.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(); var m = g.Model;
+    void Tick(int r) { var q = g.TranslatePoint(new Avalonia.Point(57, g.TopH + 26 * r + 13), d)!.Value; d.MouseDown(q, Avalonia.Input.MouseButton.Left); d.MouseUp(q, Avalonia.Input.MouseButton.Left); W(4); }
+    Check(m.RowCount == 8 && Enumerable.Range(0, 8).All(r => m.Get(r, 4) == ""), "mở hộp: 8 dòng, SL tách trống");
+    Tick(1); Tick(2); Tick(4);
+    Check(new[] { 1, 2, 4 }.All(r => m.Get(r, 4) == m.Get(r, 3) && m.Get(r, 3) != "") && m.Get(0, 4) == "", $"tích dòng → SL tách = SL phiếu ({m.Get(1, 4)}, {m.Get(2, 4)}, {m.Get(4, 4)})");
+    Tick(4); Check(m.Get(4, 4) == "", "bỏ tích → SL tách xóa");
+    m.SetCells(new[] { (2, 4, "3") }.ToList()); W(4); Check(m.Get(2, 4) == "3" && g.CheckedRows.SequenceEqual(new[] { 1, 2 }), "sửa tay 3: giữ số, dòng vẫn tích");
+    Snap(d, "v470-tach-ma");
+    var btn = d.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Tách ra phiếu mới"); var p = btn.TranslatePoint(new Avalonia.Point(0, btn.Bounds.Height), d)!.Value;
+    Check(p.Y <= d.ClientSize.Height, $"nút Tách không bị cắt ({p.Y:0} / {d.ClientSize.Height:0})");
+    double want = double.Parse(m.Get(1, 3), System.Globalization.CultureInfo.InvariantCulture) + 3;
+    btn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(20);
+    var ns = vt.Slips.FirstOrDefault(x => x.Id != id && x.GhiChu.StartsWith("Tách từ"));
+    Check(ns is not null && Math.Abs(ns.TongSl - want) < 1e-6, $"phiếu mới SL {ns?.TongSl} (cần {want})");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (tachma470): " : "HỎNG (tachma470): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.465: Tồn vị trí › Phiếu xuất / Lưu trữ theo ngày — danh sách trái, chi tiết phải, không kéo trang: SHOTS_ONLY=chitiet465 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chitiet465")
 {
