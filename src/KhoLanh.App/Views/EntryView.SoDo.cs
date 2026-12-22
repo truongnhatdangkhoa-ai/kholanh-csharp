@@ -142,7 +142,8 @@ public partial class EntryView
             var top = new StackPanel(); top.Children.Add(head);
             var body = new DockPanel(); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
             body.Children.Add(top); body.Children.Add(foot); body.Children.Add(mid);
-            _w = Ui.Dialog("Chọn vị trí trên sơ đồ kho", body, 1000);
+            _w = Ui.Dialog("Chọn vị trí trên sơ đồ kho", body, OpenWidth());
+            FillListHeight(_w);
             close.Click += (_, _) => _w.Close();
             _w.Closed += (_, _) => { _sdLast = (_khoSel, _khuSel, _day); _v._grid.Focus(); };
             ApplyView();
