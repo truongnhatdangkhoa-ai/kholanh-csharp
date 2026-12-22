@@ -106,14 +106,18 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
     private List<Slip> _slipRows = new();
     private readonly GridModel _sdm = new() { ReadOnly = true };
     private readonly SheetGrid _sd;
-    private readonly TextBlock _slipInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+    private DanhSachChiTiet _slipSplit = null!;
+    private int _slipShown = -1;   // dòng đang xem chi tiết (tô nền ở danh sách)
 
     // ---------- tab Lưu trữ theo ngày
     private readonly GridModel _am = new() { ReadOnly = true };
     private readonly SheetGrid _ag;
     private List<ArcGroup> _arcRows = new();
     private readonly GridModel _adm = new() { ReadOnly = true };
-    private readonly TextBlock _arcInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+    private readonly SheetGrid _adg;
+    private DanhSachChiTiet _arcSplit = null!;
+    private int _arcShown = -1;
+    private readonly TextBlock _arcWarn = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, IsVisible = false, Foreground = AppTheme.Brush("#9A5B00"), Margin = new Thickness(0, 0, 0, 6) };
 
     // ---------- tab Thống kê Size
     private readonly ComboBox _range = new() { MinWidth = 140 };
@@ -142,10 +146,11 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         _pv = new SheetGrid(_pvm) { SpareRows = 0 };
         _dg = new SheetGrid(_dm) { SpareRows = 0, CellBackground = DraftBg, EmptyText = "Phiếu chưa có dòng nào — bấm “Chọn hàng từ tồn…” để chọn mã hàng cần xuất.", LargeTitle = "Phiếu đang soạn" };
         _dm.Changed += () => { if (!_dLoading) OnDraftChanged(); };
-        _sg = new SheetGrid(_sm) { SpareRows = 0, CellBackground = SlipBg, RowChecks = true };   // 1.379: ô tích → bảng chi tiết bên dưới
+        _sg = new SheetGrid(_sm) { SpareRows = 0, CellBackground = SlipBg, RowChecks = true };   // 1.379: ô tích → bảng chi tiết (1.465: bên phải)
         _sg.SelectionChanged += ShowSlipDetail; _sg.ChecksChanged += ShowSlipDetail;
         _sd = new SheetGrid(_sdm) { SpareRows = 0 };
-        _ag = new SheetGrid(_am) { SpareRows = 0, RowChecks = true };
+        _ag = new SheetGrid(_am) { SpareRows = 0, RowChecks = true, CellBackground = (r, _) => r == _arcShown ? ShownBg : null };
+        _adg = new SheetGrid(_adm) { SpareRows = 0 };
         _ag.SelectionChanged += ShowArcDetail; _ag.ChecksChanged += ShowArcDetail;
         _save = Btn("💾 Lưu phiếu (trừ tồn)", async () => await SaveDraft(), primary: true);
         _cancelEdit = Btn("Hủy sửa", CancelEdit);
@@ -859,20 +864,30 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
             act.Children.Add(Btn("Xuất Excel…", async () => { if (CurSlip() is { } s) await ExportItems(Svc.ViewOfSlip(s), s.TieuDe ?? TitleDefault, Local(s.CreatedAt) ?? DateTime.Today, s.Loai); }));
             act.Children.Add(Btn("Ảnh PNG…", async () => { if (CurSlip() is { } s) await ShowImage(Svc.ViewOfSlip(s), s.TieuDe ?? TitleDefault, Local(s.CreatedAt) ?? DateTime.Today, s.Loai); }));
         }
-        var hint = new TextBlock
-        {
-            Text = "Phiếu đã qua ngày và đã chọn loại tự chuyển sang tab “Lưu trữ theo ngày”. Phiếu của lần nạp file trước bị khóa (xám) — số liệu file mới đã gồm phiếu đó.",
-            Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
-        };
-        // 1.379 (người dùng duyệt mẫu https://claude.ai/artifact/7MphbmV1piUMx9CccCZDad): 1 khung chia 2 phần thay 2 tab con —
-        // trên danh sách phiếu (ô tích), dưới chi tiết các phiếu đã tích (không tích = phiếu đang chọn); ô «Chi tiết phiếu» ẩn / hiện nửa dưới
-        var (split, tg) = Ui.SplitDetail("vt-phieu", Framed(_sg), Framed(_sd), _slipInfo, "Chi tiết phiếu");
-        act.Children.Add(ToolRow.Gap()); act.Children.Add(ToolRow.Pin(tg));
-        var head = new StackPanel(); head.Children.Add(act); head.Children.Add(hint);
+        // 1.465: danh sách bên trái, chi tiết bên phải (trước: trên – dưới, phải kéo trang)
+        _slipSplit = new DanhSachChiTiet("vt-phieu", _sg, _sd, 456);
+        _slipSplit.FullChanged += () => FitList(_sm, _sg, _slipSplit.Full, SlipExtra);
+        act.Children.Add(ToolRow.Gap()); act.Children.Add(ToolRow.Pin(_slipSplit.Mode));
+        return SplitPage(act, _slipSplit, "Phiếu đã qua ngày và đã chọn loại tự chuyển sang tab “Lưu trữ theo ngày”. Phiếu của lần nạp file trước bị khóa (xám) — số liệu file mới đã gồm phiếu đó.");
+    }
+    private static readonly IBrush ShownBg = AppTheme.Brush("#DBE9FC", "#1D3657");
+    /// <summary>Trang danh sách + chi tiết: thanh công cụ trên, 1 dòng ghi chú ở đáy (không chiếm chỗ của bảng).</summary>
+    private static DockPanel SplitPage(Control top, Control split, string hint)
+    {
+        var note = new TextBlock { Text = hint, Classes = { "muted" }, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 5, 0, 0) };
+        ToolTip.SetTip(note, hint);
         var dock = new DockPanel();
-        DockPanel.SetDock(head, Dock.Top);
-        dock.Children.Add(head); dock.Children.Add(split);
+        DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(note, Dock.Bottom);
+        dock.Children.Add(top); dock.Children.Add(note); dock.Children.Add(split);
         return dock;
+    }
+    // Cột chỉ hiện khi danh sách đủ rộng (chế độ «Danh sách» hoặc kéo rộng); khi gọn rộng 0 = ẩn
+    private static readonly Dictionary<string, double> SlipExtra = new() { ["ngay"] = 90, ["tt"] = 150, ["nguoi"] = 110, ["td"] = 170, ["gc"] = 260 };
+    private static readonly Dictionary<string, double> ArcExtra = new() { ["n"] = 80, ["ids"] = 420 };
+    private static void FitList(GridModel m, SheetGrid g, bool full, Dictionary<string, double> extra)
+    {
+        foreach (var c in m.Columns) if (extra.TryGetValue(c.Key, out var w)) c.Width = full ? w : 0;
+        g.Refresh();
     }
 
     private static string State(Slip s) => !Svc.Active(s) ? "Đã khóa (lần nạp trước)" : s.Deducted ? "Đang trừ tồn" : "Đã hủy trừ";
@@ -882,25 +897,25 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         _slipRows = Svc.OpenSlips();
         _sm.Load(new[]
         {
-            new GridColumn("id", "Mã phiếu", 120), new GridColumn("ngay", "Ngày", 85), new GridColumn("loai", "Loại", 120), new GridColumn("td", "Tiêu đề", 150),
-            new GridColumn("n", "Số dòng", 60, "number"), new GridColumn("sl", "Tổng SL", 70, "number"), new GridColumn("tt", "Trạng thái", 150),
-            new GridColumn("nguoi", "Người tạo", 110), new GridColumn("gc", "Ghi chú", 220),
+            new GridColumn("id", "Mã phiếu", 122), new GridColumn("loai", "Loại", 118), new GridColumn("n", "Dòng", 56, "number"), new GridColumn("sl", "SL", 58, "number"),
+            new GridColumn("ngay", "Ngày", 0), new GridColumn("tt", "Trạng thái", 0), new GridColumn("nguoi", "Người tạo", 0), new GridColumn("td", "Tiêu đề", 0), new GridColumn("gc", "Ghi chú", 0),
         }, _slipRows.Select(s => new[]
         {
-            s.Id + (s.FromPhone ? " 📱" : ""), Dmy(DayKey(s)), LoaiLabel(s.Loai) is { Length: > 0 } l ? l : "— chưa chọn —", s.TieuDe ?? "",
-            s.Lines.Count.ToString(CultureInfo.InvariantCulture), Raw(s.TongSl), State(s), s.NguoiTao, s.GhiChu,
+            s.Id + (s.FromPhone ? " 📱" : ""), LoaiLabel(s.Loai) is { Length: > 0 } l ? l : "— chưa chọn —",
+            s.Lines.Count.ToString(CultureInfo.InvariantCulture), Raw(s.TongSl), Dmy(DayKey(s)), State(s), s.NguoiTao, s.TieuDe ?? "", s.GhiChu,
         }).ToList());
-        _sg.Refresh();
+        FitList(_sm, _sg, _slipSplit.Full, SlipExtra);
         ShowSlipDetail();
     }
 
     private IBrush? SlipBg(int r, int c)
     {
         if (r >= _slipRows.Count) return null;
+        if (r == _slipShown && c > 0) return ShownBg;   // cột Mã phiếu giữ màu trạng thái
         var s = _slipRows[r];
         if (!Svc.Active(s)) return LockBg;
         if (!s.Deducted) return OffBg;
-        if (c == 2 && s.Loai.Length == 0) return ChuaBg;
+        if (c == 1 && s.Loai.Length == 0) return ChuaBg;
         return null;
     }
 
@@ -914,22 +929,29 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         {
             var rows = ticked.SelectMany(t => Svc.ViewOfSlip(t).Select(v => new[] { t.Id }.Concat(ItemRow(v)).ToArray())).ToList();
             _sdm.Load(new[] { new GridColumn("phieu", "Mã phiếu", 120) }.Concat(ItemCols()).ToArray(), rows);
-            _sd.Refresh();
-            _slipInfo.Text = $"Chi tiết {ticked.Count} phiếu đã tích: {string.Join(", ", ticked.Select(t => t.Id))} · {rows.Count} dòng · SL {Q(ticked.Sum(t => t.TongSl))}";
+            _sd.Refresh(); _slipShown = -1;
+            _slipSplit.SetHead($"Đang xem {ticked.Count} phiếu đã tích", string.Join(", ", ticked.Select(t => t.Id)), $"{rows.Count} dòng · SL {Q(ticked.Sum(t => t.TongSl))}", many: true);
             return;
         }
         var s = ticked.Count == 1 ? ticked[0] : CurSlip();
         var view = s is null ? new List<ViewItem>() : Svc.ViewOfSlip(s);
         _sdm.Load(ItemCols(), view.Select(ItemRow).ToList());
         _sd.Refresh();
-        _slipInfo.Text = s is null
-            ? (_slipRows.Count == 0 ? "Chưa có phiếu nào (ngoài các phiếu đã vào Lưu trữ theo ngày)." : "Chọn một phiếu để xem chi tiết.")
-            : $"{s.Id} · {LoaiLabel(s.Loai)} · {Dmy(DayKey(s))} · {s.Lines.Count} dòng · SL {Q(s.TongSl)} · {State(s)}" + (s.MergedFrom is { Count: > 0 } m ? $" · gộp từ {m.Count} phiếu" : "") + (s.View?.Gop == true ? " · bản gộp theo Size" : "");
+        _slipShown = s is null ? -1 : _slipRows.IndexOf(s);
+        if (s is null) { _slipSplit.SetHead(_slipRows.Count == 0 ? "Chưa có phiếu nào" : "Chọn một phiếu để xem chi tiết", _slipRows.Count == 0 ? "Phiếu các ngày trước nằm ở tab Lưu trữ theo ngày." : "", ""); return; }
+        var sub = new List<string> { Dmy(DayKey(s)) };
+        if (s.NguoiTao.Length > 0) sub.Add(s.NguoiTao);
+        if (s.MergedFrom is { Count: > 0 } m) sub.Add($"gộp từ {m.Count} phiếu");
+        if (s.View?.Gop == true) sub.Add("bản gộp theo Size");
+        if (s.TieuDe is { Length: > 0 } td) sub.Add(td);
+        if (s.GhiChu.Length > 0) sub.Add(s.GhiChu);
+        _slipSplit.SetHead($"{s.Id} · {(s.Loai.Length > 0 ? LoaiLabel(s.Loai) : "chưa chọn loại")}", string.Join(" · ", sub), $"{view.Count} dòng · SL {Q(s.TongSl)}",
+            pill: State(s), pillKind: !Svc.Active(s) ? "info" : s.Deducted ? "ok" : "warn");
     }
-    private static GridColumn[] ItemCols() => new[]
+    private static GridColumn[] ItemCols(double ma = 170) => new[]
     {
-        new GridColumn("vt", "Vị trí", 90), new GridColumn("ma", "Mã hàng", 200), new GridColumn("x", "SL xuất", 70, "number"), new GridColumn("kien", "Số kiện", 70, "number") { ReadOnly = true }, new GridColumn("dt", "Đặc tính", 130),
-        new GridColumn("hd", "Hợp đồng", 120), new GridColumn("ma21", "Mã gốc (khi gộp)", 260),
+        new GridColumn("vt", "Vị trí", 96), new GridColumn("ma", "Mã hàng", ma), new GridColumn("x", "SL xuất", 74, "number"), new GridColumn("kien", "Số kiện", 74, "number") { ReadOnly = true }, new GridColumn("dt", "Đặc tính", 110),
+        new GridColumn("hd", "Hợp đồng", 100), new GridColumn("ma21", "Mã gốc (khi gộp)", 260),
     };
     private string[] ItemRow(ViewItem v) => new[] { v.Vt, v.Ma, Raw(v.X), Raw(Svc.KienShown(v)), v.Dt, v.Hd, v.Ma21.Replace("\n", ", ") };
 
@@ -1071,13 +1093,11 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
             act.Children.Add(Btn("Xuất Excel ngày…", async () => { if (CurArc() is { } g) await ExportItems(Svc.ArchiveItems(g), ArcTitle(g), ParseDay(g.Day), g.Loai); }, primary: true));
             act.Children.Add(Btn("Ảnh PNG…", async () => { if (CurArc() is { } g) await ShowImage(Svc.ArchiveItems(g), ArcTitle(g), ParseDay(g.Day), g.Loai); }));
         }
-        act.Children.Add(Label("Mỗi ngày + mỗi loại phiếu tự gộp thành 1 phiếu (gộp theo Size).", size: 12));
-        var (split, tg) = Ui.SplitDetail("vt-luutru", Framed(_ag), Framed(new SheetGrid(_adm) { SpareRows = 0 }), _arcInfo, "Chi tiết ngày");   // 1.379: như Phiếu xuất
-        act.Children.Add(ToolRow.Gap()); act.Children.Add(ToolRow.Pin(tg));
-        var dock = new DockPanel();
-        DockPanel.SetDock(act, Dock.Top);
-        dock.Children.Add(act); dock.Children.Add(split);
-        return dock;
+        _arcSplit = new DanhSachChiTiet("vt-luutru", _ag, _adg, 456);   // 1.465: như Phiếu xuất
+        _arcSplit.FullChanged += () => FitList(_am, _ag, _arcSplit.Full, ArcExtra);
+        act.Children.Add(ToolRow.Gap()); act.Children.Add(ToolRow.Pin(_arcSplit.Mode));
+        var top = new StackPanel(); top.Children.Add(act); top.Children.Add(_arcWarn);
+        return SplitPage(top, _arcSplit, "Mỗi ngày + mỗi loại phiếu tự gộp thành 1 phiếu (gộp theo Size).");
     }
     private static DateTime ParseDay(string ymd) => DateTime.TryParseExact(ymd, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : DateTime.Today;
     private static string ArcTitle(ArcGroup g) => ViTriService.Loai.FirstOrDefault(l => l.Key == g.Loai).Title ?? TitleDefault;
@@ -1089,10 +1109,10 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         (_arcRows, _arcMissing) = Svc.Archive();
         _am.Load(new[]
         {
-            new GridColumn("ngay", "Ngày", 90), new GridColumn("loai", "Loại", 140), new GridColumn("n", "Số phiếu", 70, "number"),
-            new GridColumn("d", "Số dòng", 70, "number"), new GridColumn("sl", "Tổng SL", 80, "number"), new GridColumn("ids", "Các phiếu", 380),
-        }, _arcRows.Select(g => new[] { Dmy(g.Day), LoaiLabel(g.Loai), g.Slips.Count.ToString(CultureInfo.InvariantCulture), g.NLines.ToString(CultureInfo.InvariantCulture), Raw(g.Tong), string.Join(", ", g.Slips.Select(s => s.Id)) }).ToList());
-        _ag.Refresh();
+            new GridColumn("ngay", "Ngày", 88), new GridColumn("loai", "Loại", 122), new GridColumn("d", "Dòng", 62, "number"),
+            new GridColumn("sl", "Tổng SL", 80, "number"), new GridColumn("n", "Số phiếu", 0, "number"), new GridColumn("ids", "Các phiếu", 0),
+        }, _arcRows.Select(g => new[] { Dmy(g.Day), LoaiLabel(g.Loai), g.NLines.ToString(CultureInfo.InvariantCulture), Raw(g.Tong), g.Slips.Count.ToString(CultureInfo.InvariantCulture), string.Join(", ", g.Slips.Select(s => s.Id)) }).ToList());
+        FitList(_am, _ag, _arcSplit.Full, ArcExtra);
         ShowArcDetail();
     }
     private void ShowArcDetail()
@@ -1100,17 +1120,20 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         var ticked = _ag.CheckedRows.Where(r => r < _arcRows.Count).Select(r => _arcRows[r]).ToList();
         if (ticked.Count > 1)   // 1.379: nhiều ngày đã tích → gộp chi tiết, thêm cột Ngày · Loại
         {
-            var rows = ticked.SelectMany(t => Svc.ArchiveItems(t).Select(v => new[] { Dmy(t.Day), ArcTitle(t) }.Concat(ItemRow(v)).ToArray())).ToList();
-            _adm.Load(new[] { new GridColumn("ngay", "Ngày", 85), new GridColumn("loai", "Loại", 130) }.Concat(ItemCols()).ToArray(), rows);
-            _arcInfo.Text = $"Chi tiết {ticked.Count} dòng đã tích · {rows.Count} dòng hàng";
+            var rows = ticked.SelectMany(t => Svc.ArchiveItems(t).Select(v => new[] { Dmy(t.Day), LoaiLabel(t.Loai) }.Concat(ItemRow(v)).ToArray())).ToList();
+            _adm.Load(new[] { new GridColumn("ngay", "Ngày", 85), new GridColumn("loai", "Loại", 122) }.Concat(ItemCols(130)).ToArray(), rows);
+            _adg.Refresh(); _arcShown = -1;
+            _arcSplit.SetHead($"Đang xem {ticked.Count} dòng đã tích", string.Join(", ", ticked.Select(t => $"{Dmy(t.Day)} {LoaiLabel(t.Loai)}")), $"{rows.Count} dòng · SL {Q(ticked.Sum(t => t.Tong))}", many: true);
             return;
         }
         var g = ticked.Count == 1 ? ticked[0] : CurArc();
         var items = g is null ? new List<ViewItem>() : Svc.ArchiveItems(g);
-        _adm.Load(ItemCols(), items.Select(ItemRow).ToList());
-        var miss = _arcMissing.Count == 0 ? "" : "  ⚠ Phiếu chưa chọn loại (chưa vào lưu trữ, xem ở tab Phiếu xuất): " + string.Join(", ", _arcMissing.OrderByDescending(k => k.Key).Select(k => $"{Dmy(k.Key)}: {k.Value}"));
-        _arcInfo.Text = (g is null ? (_arcRows.Count == 0 ? "Chưa có ngày nào (phiếu hôm nay vẫn ở tab Phiếu xuất)." : "Chọn một ngày để xem phiếu gộp.")
-            : $"{ArcTitle(g)} : {Dmy(g.Day)} · {items.Count} dòng · SL {Q(items.Sum(i => i.X))}") + miss;
+        _adm.Load(ItemCols(130), items.Select(ItemRow).ToList());
+        _adg.Refresh(); _arcShown = g is null ? -1 : _arcRows.IndexOf(g);
+        _arcWarn.IsVisible = _arcMissing.Count > 0;
+        _arcWarn.Text = _arcMissing.Count == 0 ? "" : "⚠ Phiếu chưa chọn loại (chưa vào lưu trữ, xem ở tab Phiếu xuất): " + string.Join(", ", _arcMissing.OrderByDescending(k => k.Key).Select(k => $"{Dmy(k.Key)}: {k.Value}"));
+        if (g is null) { _arcSplit.SetHead(_arcRows.Count == 0 ? "Chưa có ngày nào" : "Chọn một ngày để xem phiếu gộp", _arcRows.Count == 0 ? "Phiếu hôm nay vẫn ở tab Phiếu xuất." : "", ""); return; }
+        _arcSplit.SetHead($"{LoaiLabel(g.Loai)} {Dmy(g.Day)}", $"Gồm {g.Slips.Count} phiếu: {string.Join(", ", g.Slips.Select(x => x.Id))}", $"{items.Count} dòng · SL {Q(items.Sum(i => i.X))}");
     }
 
     // =====================================================================================
