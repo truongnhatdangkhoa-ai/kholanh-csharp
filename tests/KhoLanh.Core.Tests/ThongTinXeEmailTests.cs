@@ -62,6 +62,25 @@ public class ThongTinXeEmailTests : IDisposable
     }
 
     [Fact]
+    public void So_seal_o_Lich_xuat_lay_tu_thu_roi_theo_phieu_465()
+    {
+        var lich = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "26.09.020" });
+        Assert.Equal("", Lx.BuildHome("2026-11-26").Today.Single().Seal);
+        // thư sau chỉ có số xe, không có seal → số xe theo thư mới, số seal vẫn giữ theo thư trước
+        var xe2 = XeMail.Replace("Số seal: IAAJ420482\n", "").Replace("51C-63773", "50E-88725");
+        Lx.ProcessMessages(Chuoi(M("x", "t", Now.AddMinutes(-40), "tien ha <ha@x.vn>", "Re: LSX 26.09.020 - KEO DONG", XeMail),
+            M("y", "t", Now.AddMinutes(-20), "tien ha <ha@x.vn>", "Re: LSX 26.09.020 - KEO DONG", xe2)), Cfg);
+        var row = Lx.BuildHome("2026-11-26").Today.Single();
+        Assert.Equal("IAAJ420482", row.Seal); Assert.Equal("50E-88725", row.Xe); Assert.False(row.HasPhieu);
+
+        // có phiếu: số seal sửa ở phiếu là số hiện trên lịch
+        var (p, _, _) = Lx.CreatePhieu(new[] { lich.Id });
+        _s.PhieuKho.Load(); var px = _s.PhieuKho.List.Single(z => z.Id == p.Id); px.Xe.Seal = " SL-889900 "; _s.PhieuKho.Save(px);
+        Lx.Load(); row = Lx.BuildHome("2026-11-26").Today.Single();
+        Assert.True(row.HasPhieu); Assert.Equal("SL-889900", row.Seal);
+    }
+
+    [Fact]
     public void Phieu_tao_tay_sau_khi_thu_den_luot_quet_sau_tu_dien_va_thu_moi_thang()
     {
         Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "26.09.020" });
