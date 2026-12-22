@@ -600,7 +600,7 @@ public sealed partial class DoiChieuView : UserControl, IPage, IReloadOnShow
     private void RenderLinks()
     {
         _linkPanel.Children.Clear();
-        if (_edit)            // 1.465: việc làm thường xuyên nhất ở tab này → đặt đầu trang
+        if (_edit)            // 1.466: việc làm thường xuyên nhất ở tab này → đặt đầu trang
         {
             var g = new StackPanel { Spacing = 6 };
             g.Children.Add(Label("Nạp file gốc của phần mềm kho", true, 13.5));
