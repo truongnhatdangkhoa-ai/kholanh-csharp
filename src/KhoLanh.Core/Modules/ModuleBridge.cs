@@ -314,6 +314,7 @@ public static class ModuleBridge
         "container-3d" => "m14",
         "so-lieu-cuoi-ky" => "m7ck",
         "gia-cong" or "gia-cong-nxt" => "m25gc",
+        "ghi-chu" => "ghichu",
         _ => null,
     };
 }

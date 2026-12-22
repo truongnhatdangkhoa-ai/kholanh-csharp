@@ -41,6 +41,8 @@ public static class Perm
         new("m21", "Xử lý PDF & Excel", "Công cụ", new[] { Edit }, "Gộp / tách / xoay / đóng dấu PDF, ảnh ↔ PDF; gộp / tách / làm sạch Excel (chỉ tạo file mới)"),
         new("m22", "So sánh & Tra cứu bảng", "Công cụ", new[] { Edit }, "So 2 bảng Excel / CSV theo cột khóa (giống / khác / chỉ có ở A / B); kéo cột từ bảng B sang A kiểu VLOOKUP"),
         new("m15", "Scan tài liệu", "Công cụ", new[] { Edit }, "Quét ảnh / PDF thành bản in sạch; tài liệu lưu riêng từng tài khoản"),
+        // 1.461: trang ghi chú kiểu Excel, chia sẻ theo từng trang (mọi người sửa / chỉ xem / chỉ mình tôi).
+        new("ghichu", "Ghi chú", "Công cụ", new[] { View, Export, Edit }, "Trang ghi chú kiểu Excel dùng chung; Sửa = tạo / sửa / xóa trang (mỗi trang người tạo chọn ai xem, ai sửa)"),
         new("m19", "Lưu trữ cá nhân", "Công cụ", new[] { Edit }, "Ghi chú, liên kết, ảnh, tệp riêng từng tài khoản; đăng nhập Google cá nhân để sao lưu Drive"),
         // 1.139: hẹn giờ tắt máy tính — chỉ Quản trị (hoặc tài khoản Quản trị tích riêng).
         new("hengio", "Hẹn giờ tắt máy", "Công cụ", new[] { Edit }, "Hẹn giờ tắt máy tính này theo số phút hoặc giờ đồng hồ, hủy hẹn giờ. Mặc định chỉ Quản trị"),
@@ -61,7 +63,7 @@ public static class Perm
     /// Mục quyền thêm sau: tài khoản đã chỉnh quyền riêng từ trước (chưa có mục này trong bảng quyền) vẫn được mức này, để nâng cấp app
     /// không tự tắt Trang Tổng quan / không chặn máy ở nhà. Quản trị đổi lại được bất cứ lúc nào.
     /// </summary>
-    public static readonly Dictionary<string, string> MissingDefault = new() { ["lx"] = View, ["m1vtb"] = View, ["m21"] = Edit, ["m22"] = Edit, ["m3dm"] = View, ["m19"] = Edit, ["m25gc"] = View, ["dkpl"] = View, ["napgoc"] = View, ["m9vt"] = View };
+    public static readonly Dictionary<string, string> MissingDefault = new() { ["lx"] = View, ["m1vtb"] = View, ["m21"] = Edit, ["m22"] = Edit, ["m3dm"] = View, ["m19"] = Edit, ["ghichu"] = Edit, ["m25gc"] = View, ["dkpl"] = View, ["napgoc"] = View, ["m9vt"] = View };
 
     public static int Rank(string? level) => level switch { View => 1, Export => 2, Edit => 3, _ => 0 };
 

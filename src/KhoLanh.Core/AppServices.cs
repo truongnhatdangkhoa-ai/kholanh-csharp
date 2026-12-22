@@ -70,6 +70,8 @@ public class AppServices
     public KhoLanh.Core.GiaCong.GiaCongService GiaCong { get; }
     /// <summary>1.423: trang Nhập / Xuất / Tồn của Gia công — cùng lõi Nhập liệu, database riêng «gia-cong-nxt», quyền Gia công.</summary>
     public EntryService GiaCongNhap { get; }
+    /// <summary>1.461: trang Ghi chú kiểu Excel — cùng lõi Nhập liệu, database riêng «ghi-chu», chia sẻ theo từng trang.</summary>
+    public EntryService GhiChu { get; }
     public KhoLanh.Core.DanhMuc.DanhMucService DanhMuc { get; }
     public KhoLanh.Core.CuoiKy.CkService CuoiKy { get; }
     public KhoLanh.Core.SoKho.VtbService Vtb { get; }
@@ -160,6 +162,7 @@ public class AppServices
         SoKho = new KhoLanh.Core.SoKho.SoKhoService(() => Lan, Session, Audit);
         GiaCong = new KhoLanh.Core.GiaCong.GiaCongService(() => Lan, Session, Audit);
         GiaCongNhap = new EntryService(() => Lan, Session, Audit, KhoLanh.Core.GiaCong.GiaCongCore.DbNxt, KhoLanh.Core.GiaCong.GiaCongService.PermKey, "Gia công", new[] { EntryService.GiaCongTpl });
+        GhiChu = new EntryService(() => Lan, Session, Audit, EntryService.GhiChuDb, EntryService.GhiChuPerm, "Ghi chú", new[] { EntryService.GhiChuTpl });
         DanhMuc = new KhoLanh.Core.DanhMuc.DanhMucService(() => Lan, Session, Audit, () => TongHop);
         CuoiKy = new KhoLanh.Core.CuoiKy.CkService(() => Lan, Session, Settings);
         Vtb = new KhoLanh.Core.SoKho.VtbService(() => Lan, Session, Audit);
