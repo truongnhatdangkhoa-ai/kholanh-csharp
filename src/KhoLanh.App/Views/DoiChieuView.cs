@@ -600,6 +600,24 @@ public sealed partial class DoiChieuView : UserControl, IPage, IReloadOnShow
     private void RenderLinks()
     {
         _linkPanel.Children.Clear();
+        if (_edit)            // 1.466: việc làm thường xuyên nhất ở tab này → đặt đầu trang
+        {
+            var g = new StackPanel { Spacing = 6 };
+            g.Children.Add(Label("Nạp file gốc của phần mềm kho", true, 13.5));
+            g.Children.Add(Label("Mọi cách nạp đều xem trước từng ngày × từng loại rồi mới ghi; loại không có trong file thì giữ nguyên, không bị xóa."));
+            g.Children.Add(new WrapPanel
+            {
+                ItemSpacing = 6,
+                Children =
+                {
+                    Btn("Nạp file gốc (có cả 2 loại)…", async () => await LoadGoc(0), primary: true),
+                    Btn("Nạp riêng Xuất thay bao bì…", async () => await LoadGoc(1)),
+                    Btn("Nạp riêng Xuất xả…", async () => await LoadGoc(2)),
+                },
+            });
+            g.Children.Add(Label("• «Nạp riêng»: file chỉ cần Ngày · Mã hàng · Số lượng · Net (không cần cột Loại chứng từ), chỉ ghi vào 1 file Excel.\n• «Nạp file gốc»: app tách theo cột Loại chứng từ (“Xuất thay bao bì” / “Xuất xả”)."));
+            _linkPanel.Children.Add(Card(g));
+        }
         if (Svc.Needs.Count > 0)
         {
             var warn = new StackPanel { Spacing = 4 };
@@ -642,24 +660,6 @@ public sealed partial class DoiChieuView : UserControl, IPage, IReloadOnShow
         bk.Children.Add(bb);
         _linkPanel.Children.Add(Card(bk));
 
-        if (_edit)
-        {
-            var g = new StackPanel { Spacing = 6 };
-            g.Children.Add(Label("Nạp file gốc của phần mềm kho", true, 13.5));
-            g.Children.Add(Label("Mọi cách nạp đều xem trước từng ngày × từng loại rồi mới ghi; loại không có trong file thì giữ nguyên, không bị xóa."));
-            g.Children.Add(new WrapPanel
-            {
-                ItemSpacing = 6,
-                Children =
-                {
-                    Btn("Nạp file gốc (có cả 2 loại)…", async () => await LoadGoc(0), primary: true),
-                    Btn("Nạp riêng Xuất thay bao bì…", async () => await LoadGoc(1)),
-                    Btn("Nạp riêng Xuất xả…", async () => await LoadGoc(2)),
-                },
-            });
-            g.Children.Add(Label("• «Nạp riêng»: file chỉ cần Ngày · Mã hàng · Số lượng · Net (không cần cột Loại chứng từ), chỉ ghi vào 1 file Excel.\n• «Nạp file gốc»: app tách theo cột Loại chứng từ (“Xuất thay bao bì” / “Xuất xả”)."));
-            _linkPanel.Children.Add(Card(g));
-        }
         if (Svc.St.Links.Count > 0)
             _linkPanel.Children.Add(new WrapPanel
             {
