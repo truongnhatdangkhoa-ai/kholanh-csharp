@@ -480,11 +480,11 @@ public sealed partial class ScanView : UserControl, IPage
     /// <summary>Mở tài liệu đã lưu (từ tab Đã lưu) để sửa tiếp ở tab Làm việc.</summary>
     private async Task OpenDoc(string id)
     {
-        if (_doc.Id == id && _doc.Pages.Count > 0) { _tabs.SelectedIndex = 0; return; }
+        if (_doc.Id == id && _doc.Pages.Count > 0) { Ui.MoTab(_tabs, 0); return; }
         if (_doc.Pages.Count > 0 && _dirty && !await Ui.Confirm(this, "Tài liệu đang làm chưa lưu — vẫn mở tài liệu khác?", yes: "Mở")) return;
         var doc = await Task.Run(() => Store.Load(id)); if (doc is null) { await Ui.Message(this, "Không mở được tài liệu này."); return; }
         _doc = doc; _name.Text = doc.Name; _cur = 0; _cropMode = false; _dirty = false; _thumbs.Clear(); _src.Clear(); _srcOrder.Clear();
-        _tabs.SelectedIndex = 0; RenderAll(); _status.Text = $"Đã mở “{doc.Name}” ({doc.Pages.Count} trang).";
+        Ui.MoTab(_tabs, 0); RenderAll(); _status.Text = $"Đã mở “{doc.Name}” ({doc.Pages.Count} trang).";
     }
 
     private static string Clean(string s)

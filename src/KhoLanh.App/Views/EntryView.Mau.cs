@@ -232,7 +232,7 @@ public partial class EntryView
         if (TrashToggle.IsChecked == true) TrashToggle.IsChecked = false;
         ReloadList(p!.Id);
         Open(p);
-        Tabs.SelectedIndex = 0;
+        Ui.MoTab(Tabs, 0);
         Dispatcher.UIThread.Post(() => _grid.Focus());
     }
 

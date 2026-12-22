@@ -137,13 +137,14 @@ public partial class MainWindow : Window
             if (e.KeyModifiers != Avalonia.Input.KeyModifiers.Alt || e.Delta.Y == 0) return;
             Zoom(e.Delta.Y > 0 ? 0.1 : -0.1); e.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        // 1.473: ESC lùi từng tab đã mở chi tiết trong màn hình (Ui.MoTab) trước, hết mới sang màn hình trước.
         // 1.81: ESC = quay lại màn hình trước (tối đa 3 lần), hết thì về Tổng quan. Đăng ký dạng Bubble: ô bảng đang sửa,
         // danh sách lọc, hộp thoại… xử lý ESC trước (e.Handled) thì không chuyển trang. Đang gõ trong ô chữ: ESC đầu chỉ rời ô.
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Handled || e.Key != Avalonia.Input.Key.Escape || e.KeyModifiers != Avalonia.Input.KeyModifiers.None) return;
             if (FocusManager?.GetFocusedElement() is TextBox) { PageHost.Focusable = true; PageHost.Focus(); e.Handled = true; return; }   // rời ô chữ (vùng trang nhận tiêu điểm)
-            e.Handled = GoBack();
+            e.Handled = LuiTrongTrang() || GoBack();
         }, Avalonia.Interactivity.RoutingStrategies.Bubble);
         VersionItem.Header = $"Phiên bản {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}";
         ToolTip.SetTip(LogoImage, "KHO LẠNH · " + s.Settings.Get(SettingsService.WarehouseName, "Quản lý kho"));
@@ -662,6 +663,7 @@ public partial class MainWindow : Window
             _back.Add(_current);
             while (_back.Count > BackMax) _back.RemoveAt(0);
         }
+        if (!_goingBack) _buocLui.Remove(key);       // 1.473: mở màn hình từ menu / lối tắt → không còn bước lùi của lần trước
         _current = key;
     }
 
@@ -672,6 +674,33 @@ public partial class MainWindow : Window
     /// <summary>Lịch sử màn hình (mới nhất cuối) — công cụ chụp kiểm tra.</summary>
     internal IReadOnlyList<string> BackHistory => _back;
     internal string CurrentKey => _current;
+
+    // 1.473: các tab đã mở chi tiết trong từng màn hình (khóa = màn hình)
+    private readonly Dictionary<string, List<(TabControl Tabs, int From, int To)>> _buocLui = new();
+    private const int BuocLuiMax = 10;
+
+    /// <summary>1.473: ghi 1 bước lùi trong màn hình đang mở — gọi qua <see cref="Ui.MoTab"/>.</summary>
+    internal void GhiBuocLui(TabControl tabs, int from, int to)
+    {
+        if (!_buocLui.TryGetValue(_current, out var l)) _buocLui[_current] = l = new();
+        l.Add((tabs, from, to));
+        if (l.Count > BuocLuiMax) l.RemoveAt(0);
+    }
+
+    /// <summary>1.473: lùi về tab đã mở chi tiết. Bước không còn đúng (đã tự bấm sang tab khác, trang dựng lại) thì bỏ qua. False = không còn bước nào.</summary>
+    internal bool LuiTrongTrang()
+    {
+        if (!_buocLui.TryGetValue(_current, out var l)) return false;
+        while (l.Count > 0)
+        {
+            var (tabs, from, to) = l[^1]; l.RemoveAt(l.Count - 1);
+            if (!tabs.IsEffectivelyVisible || Of(tabs) != this || tabs.SelectedIndex != to || from >= tabs.ItemCount) continue;
+            tabs.SelectedIndex = from;
+            PageHost.Focusable = true; PageHost.Focus();   // ô đang đứng đã ẩn theo tab cũ
+            return true;
+        }
+        return false;
+    }
 
     /// <summary>Quay lại màn hình trước (tối đa 3 bước); hết lịch sử thì về Tổng quan. Trả false nếu đã ở Tổng quan, không còn gì để lùi.</summary>
     internal bool GoBack()

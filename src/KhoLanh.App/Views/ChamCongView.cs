@@ -309,7 +309,7 @@ public sealed partial class ChamCongView : UserControl, IPage, IReloadOnShow
     {
         if (_t is null || bangRow < 0 || bangRow >= _t.Nvs.Count) return;
         _cNv.SelectedIndex = bangRow + 1;
-        _tabs.SelectedIndex = 1;
+        Ui.MoTab(_tabs, 1);
     }
 
     // ================================================================== Chi tiết ngày

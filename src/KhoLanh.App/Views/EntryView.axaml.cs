@@ -298,7 +298,7 @@ public partial class EntryView : UserControl, IPage
             SyncChecks();
         };
         _pg.SelectionChanged += () => { if (!_pgSync) OnPageSelected(); };
-        _pg.DoubleTapped += (_, _) => { if (_page is not null) Tabs.SelectedIndex = 0; };
+        _pg.DoubleTapped += (_, _) => { if (_page is not null) Ui.MoTab(Tabs, 0); };
         PageGridHost.Children.Add(_pg);
         // 1.448: thứ tự trang tự xếp — kéo số dòng, Alt+↑ / Alt+↓, menu «Thứ tự»
         _pg.RowMoveHandler = (from, to) => SaveOrder(TrangThuTu.MoveTo(_shown.Select(i => i.Page.Id).ToList(), from, to), _shown[from].Page.Id);
@@ -441,7 +441,7 @@ public partial class EntryView : UserControl, IPage
         CountText.Text = n > 0 ? $"{shown.Count} trang · đã tích {n}" : $"{shown.Count} trang";
     }
 
-    private void OnOpenPage(object? sender, RoutedEventArgs e) { if (_page is not null) Tabs.SelectedIndex = 0; }
+    private void OnOpenPage(object? sender, RoutedEventArgs e) { if (_page is not null) Ui.MoTab(Tabs, 0); }
 
     /// <summary>1.423: thêm nút vào thanh Danh sách trang (Gia công: «Lấy từ Tồn kho An An…»), đứng trước «Mở trang».</summary>
     public void AddListButton(Button b)
@@ -552,7 +552,7 @@ public partial class EntryView : UserControl, IPage
         if (TrashToggle.IsChecked == true) TrashToggle.IsChecked = false;
         ReloadList(p!.Id);
         Open(p);
-        Tabs.SelectedIndex = 0;
+        Ui.MoTab(Tabs, 0);
     }
 
     private async void OnRename(object? sender, RoutedEventArgs e)
@@ -619,7 +619,7 @@ public partial class EntryView : UserControl, IPage
             await Ui.Run(this, () => { foreach (var p in pages) Svc.Delete(p.Id); });
         _page = null;
         ReloadList(merged.Id);
-        Tabs.SelectedIndex = 0;
+        Ui.MoTab(Tabs, 0);
     }
 
     /// <summary>1.256: tách trang đã gộp về các trang theo trang gốc.</summary>
@@ -638,7 +638,7 @@ public partial class EntryView : UserControl, IPage
             await Ui.Run(this, () => Svc.Delete(m.Id));
         _page = null;
         ReloadList(parts[0].Id);
-        Tabs.SelectedIndex = 0;
+        Ui.MoTab(Tabs, 0);
     }
 
     private async void OnExportPages(object? sender, RoutedEventArgs e)
@@ -822,7 +822,7 @@ public partial class EntryView : UserControl, IPage
             TrashToggle.IsChecked = false;
             ReloadList(page!.Id);
             Open(page);
-            Tabs.SelectedIndex = 0;
+            Ui.MoTab(Tabs, 0);
             return;
         }
         // thêm vào cuối: hộp «Cột đã nhận» — mỗi cột của trang chọn 1 cột của file (đã chọn sẵn theo tên / tên đồng nghĩa / đã nhớ)
@@ -1164,8 +1164,10 @@ public partial class EntryView : UserControl, IPage
     }
 
     /// <summary>Mở trang <paramref name="pageId"/> và chọn dòng <paramref name="row"/> (cột Vị trí nếu có) — Sơ đồ kho › kết quả kiểm kê gọi.</summary>
-    public void OpenAt(string pageId, int row)
+    /// <param name="tuTrong">1.473: mở từ tab khác của chính màn hình này → ESC lùi về tab đó (module cha gọi thì module cha tự ghi bước lùi).</param>
+    public void OpenAt(string pageId, int row, bool tuTrong = false)
     {
+        void VeBang() { if (tuTrong) Ui.MoTab(Tabs, 0); else Tabs.SelectedIndex = 0; }
         if (TrashToggle.IsChecked == true) TrashToggle.IsChecked = false;
         if (_page?.Id != pageId)
         {
@@ -1174,11 +1176,11 @@ public partial class EntryView : UserControl, IPage
         }
         void Go()
         {
-            Tabs.SelectedIndex = 0;
+            VeBang();
             var c = Math.Max(0, ColBy("vi tri"));
             Dispatcher.UIThread.Post(() => { _grid.Select(Math.Max(0, row), c); _grid.Focus(); });
         }
-        if (_page?.Id != pageId) { if (_openingId == pageId) { Tabs.SelectedIndex = 0; _afterOpen = Go; } return; }
+        if (_page?.Id != pageId) { if (_openingId == pageId) { VeBang(); _afterOpen = Go; } return; }
         Go();
     }
 

@@ -471,7 +471,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         if (_export) bar.Children.Add(Btn("⬇ Xuất Excel", async () => { var d = D; var id = PlId; var rows = _plRows; await SaveXlsx(() => AnAnExport.Module(d, id, rows), AnAnExport.ModuleFileName(id, DateTime.Now)); }));
         var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(_plStats);
         var exp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };   // 1.406: điều kiện lọc lên tab riêng
-        exp.Children.Add(Btn("Điều kiện lọc của bảng này ›", () => { var id = PlId; _tabs.SelectedIndex = DkTab; _dk.Select(id); }, tip: "Mở tab Điều kiện lọc: điều kiện mặc định (khóa) + quy tắc phân bổ tự lập"));
+        exp.Children.Add(Btn("Điều kiện lọc của bảng này ›", () => { var id = PlId; Ui.MoTab(_tabs, DkTab); _dk.Select(id); }, tip: "Mở tab Điều kiện lọc: điều kiện mặc định (khóa) + quy tắc phân bổ tự lập"));
         exp.Children.Add(_plRuleHint);
         var p = new DockPanel();
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(exp, Dock.Bottom);
@@ -1070,7 +1070,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     /// <summary>1.96: mở Tổng Hợp › Báo cáo ngoài sổ sách, đặt con trỏ vào ô cần sửa.</summary>
     private void GoNgss(bool khoGui)
     {
-        _tabs.SelectedIndex = 5;   // Tổng Hợp
+        Ui.MoTab(_tabs, 5);   // Tổng Hợp
         if (_thTabs is not null) _thTabs.SelectedIndex = 2;
         Avalonia.Threading.Dispatcher.UIThread.Post(() => { var b = khoGui ? _ngssKhoGui : _ngssManual; b.Focus(); b.SelectAll(); }, Avalonia.Threading.DispatcherPriority.Background);
     }

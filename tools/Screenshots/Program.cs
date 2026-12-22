@@ -2126,6 +2126,55 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v181")
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v181) — ĐẠT: " : "Xong (v181) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.473: SHOTS_ONLY=esc473 — ESC lùi từng tab đã mở chi tiết trong màn hình (Ui.MoTab), hết mới sang màn hình trước. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "esc473")
+{
+    void W(int ms = 450) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    void Esc() { main.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null); main.KeyRelease(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null); W(); }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[ESC473] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var kkTpl = s.Entry.Templates().First(t => t.Id == "kiem-ke");
+    foreach (var n in new[] { "ESC 1", "ESC 2" }) s.Entry.Create(n, kkTpl);
+    KiemKeView kv = null!; TabControl outer = null!, tabs = null!; EntryView ev = null!;
+    void Mo()   // mở Kiểm kê từ menu; trang có thể dựng lại nên tìm lại control
+    {
+        main.Navigate("m9"); W(900);
+        kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
+        outer = kv.GetVisualDescendants().OfType<TabControl>().First();
+        outer.SelectedIndex = KiemKeView.TNhap; W();
+        ev = kv.GetVisualDescendants().OfType<EntryView>().First(e => e.IsEffectivelyVisible);
+        tabs = ev.FindControl<TabControl>("Tabs")!;
+    }
+    main.Navigate("lx"); W(); Mo();
+    void MoTrang() => typeof(EntryView).GetMethod("OnOpenPage", BF)!.Invoke(ev, new object?[] { null, new Avalonia.Interactivity.RoutedEventArgs() });
+    KhoLanh.App.Controls.SheetGrid Luoi() => ev.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+
+    tabs.SelectedIndex = 1; W(); Luoi().Select(0, 0); W(); MoTrang(); W(); Luoi().Focus(); W(90);
+    Check(tabs.SelectedIndex == 0, "mở trang từ Danh sách trang");
+    Esc(); Check(main.CurrentKey == "m9" && tabs.SelectedIndex == 1, "ESC về Danh sách trang, vẫn ở Kiểm kê");
+    Snap(main, "473-esc-ve-danh-sach-trang");
+    Esc(); Check(main.CurrentKey == "lx", "ESC lần 2 sang màn hình trước (Tổng quan)");
+
+    Mo(); tabs.SelectedIndex = 1; W(); MoTrang(); W();
+    tabs.SelectedIndex = 2; W(); Check(tabs.IsEffectivelyVisible && tabs.SelectedIndex == 2, "tự bấm sang tab Mẫu / Bảng dữ liệu"); Esc(); Check(main.CurrentKey == "lx", "tự bấm sang tab khác → bước lùi cũ bỏ qua");
+
+    Mo(); tabs.SelectedIndex = 1; W(); MoTrang(); W();
+    main.Navigate("lx"); W(); Mo(); tabs.SelectedIndex = 0; W();
+    Esc(); Check(main.CurrentKey == "lx", "mở lại từ menu → không còn bước lùi lần trước");
+
+    Mo(); outer.SelectedIndex = KiemKeView.TTon; W(); tabs.SelectedIndex = 1;
+    kv.OpenEntry(s.Entry.Pages().First(p => p.Name == "ESC 2").Id, 0); W(900);
+    Check(outer.SelectedIndex == KiemKeView.TNhap && tabs.SelectedIndex == 0, "mở trang từ tab khác của Kiểm kê");
+    Esc(); Check(main.CurrentKey == "m9" && outer.SelectedIndex == KiemKeView.TTon, "ESC về đúng tab đã bấm mở");
+
+    outer.SelectedIndex = KiemKeView.TNhap; W(); tabs.SelectedIndex = 1; W(); MoTrang(); W();
+    var g = Luoi(); g.Focus(); g.Select(0, 1); main.KeyPress(Avalonia.Input.Key.F2, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.F2, null); W(90);
+    var ed = (TextBox)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_editor", BF)!.GetValue(g)!;
+    Check(ed.IsEffectivelyVisible, "đang sửa ô");
+    Esc(); Check(tabs.SelectedIndex == 0 && !ed.IsEffectivelyVisible, "ESC khi đang sửa ô chỉ hủy sửa ô");
+    Esc(); Check(tabs.SelectedIndex == 1, "ESC tiếp theo về Danh sách trang");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (esc473) — ĐẠT: " : "Xong (esc473) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // Giai đoạn 5: SHOTS_ONLY=v203 — Trợ lý › Các máy (dữ liệu mẫu 3 máy, 1 máy mất liên lạc) + Lịch sử 7 / 30 ngày, 1440×880 và 1366×768.
 // Tự kiểm: bảng đủ 3 máy, nhãn "Mất liên lạc", khung phải có cảnh báo, biểu đồ đủ cao, không control nào tràn ngang trang. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v203")
