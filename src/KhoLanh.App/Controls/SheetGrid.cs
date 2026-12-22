@@ -63,6 +63,8 @@ public sealed class SheetGrid : UserControl
     }
     /// <summary>Có chọn nhiều vùng rời nhau không.</summary>
     public bool MultiSelect => Extra.Count > 0;
+    /// <summary>1.461: đang gõ dở trong một ô.</summary>
+    public bool Editing => _editing;
     /// <summary>Số dòng trống thêm ở cuối để gõ / dán tiếp.</summary>
     public int SpareRows { get; set; } = 20;
     /// <summary>Chữ hiện giữa bảng khi bảng chỉ đọc không có dòng nào (null = không hiện).</summary>

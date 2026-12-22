@@ -600,7 +600,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "audit")
 {
     var aw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; aw.Show();
     var rep = new System.Text.StringBuilder();
-    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m7", "m3sk", "m1vtb", "m8", "m4", "m5", "m9", "m7ck", "m3", "m3dm", "m10", "m24cc", "m25gc", "m12", "m11", "m14", "m15", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "audit", "troly" };
+    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m7", "m3sk", "m1vtb", "m8", "m4", "m5", "m9", "m7ck", "m3", "m3dm", "m10", "m24cc", "m25gc", "m12", "m11", "m14", "m15", "ghichu", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "audit", "troly" };
     if (Environment.GetEnvironmentVariable("SMALL_KEYS") is { Length: > 0 } ak) keys = ak.Split(',');
     var seen = new HashSet<TabControl>();
     void Wait(int n) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
@@ -1809,7 +1809,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v249")
     var ok = true;
     void P(int n = 30) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     var zw = new MainWindow { Width = int.Parse(Environment.GetEnvironmentVariable("WIN_W") ?? "1366"), Height = int.Parse(Environment.GetEnvironmentVariable("WIN_H") ?? "768"), WindowState = WindowState.Normal }; zw.Show(); P();
-    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m3sk", "m8", "m4", "m5", "m9", "m3", "m3dm", "m12", "m11", "m14", "m15", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "troly" };
+    var keys = new[] { "lx", "m6", "m13", "m1", "m2", "m3sk", "m8", "m4", "m5", "m9", "m3", "m3dm", "m12", "m11", "m14", "m15", "ghichu", "m19", "m21", "m22", "users", "ketnoi", "dongbo", "capnhat", "troly" };
     if (Environment.GetEnvironmentVariable("SMALL_KEYS") is { Length: > 0 } zk) keys = zk.Split(',');
     var scales = (Environment.GetEnvironmentVariable("ZOOMS") ?? "1,1.1,1.2,1.3").Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
     foreach (var sc in scales)
@@ -4353,8 +4353,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nl")
     m.Paste(new KhoLanh.Core.Grid.CellRange(0, 4, 0, 4), string.Join("\r\n", codes.Select((_, i) => (12 + i * 7).ToString())));
     g.Select(1, 0); g.Select(2, 5, extend: true);
     var paint = typeof(EntryView).GetMethod("PaintSelection", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-    paint.Invoke(ev, new object[] { "y" });
-    g.Select(4, 4); g.Select(4, 5, extend: true); paint.Invoke(ev, new object[] { "r" });
+    paint.Invoke(ev, new object[] { "y", false });
+    g.Select(4, 4); g.Select(4, 5, extend: true); paint.Invoke(ev, new object[] { "r", false });
     g.Select(0, 1); WaitNl(300);
     Snap(main, "20-nhap-lieu");
     Console.WriteLine("   dòng 1: " + string.Join(" | ", m.Row(0)));
@@ -5532,6 +5532,84 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
         Snap(main, "v459-kiem-tra-vi-tri-file-goc");
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ktvt438): " : "HỎNG (ktvt438): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
+// 1.461: Công cụ › Ghi chú (trang kiểu Excel, dùng chung bảng + định dạng với Nhập kiểm kê): SHOTS_ONLY=ghichu461 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ghichu461")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var svc = s.GhiChu; var tpl = KhoLanh.Core.Entry.EntryService.GhiChuTpl;
+    KhoLanh.Core.Entry.EntryService.PageInfo Mk(string name, string share, params string[][] rows)
+    {
+        var p = svc.Create(name, tpl);
+        p = svc.Save(p, tpl.Columns, rows.Select(r => (IReadOnlyList<string>)r.Concat(Enumerable.Repeat("", 26 - r.Length)).ToArray()).ToList());
+        return share.Length > 0 ? svc.SetShare(p.Id, share) : p;
+    }
+    Mk("Số điện thoại tài xế", "", new[] { "Tài xế", "Biển số", "Điện thoại" }, new[] { "Anh Tâm", "51C-123.45", "0901 000 111" });
+    Mk("Việc riêng", KhoLanh.Core.Entry.EntryService.ShareRieng, new[] { "Hỏi lại định mức mạ băng" });
+    var bg = Mk("Bàn giao ca", KhoLanh.Core.Entry.EntryService.ShareXem, new[] { "Bàn giao ca chiều 22/12" }, Array.Empty<string>(), new[] { "Việc", "Kho", "Kiện", "kg / kiện", "", "Ghi chú" },
+        new[] { "Chờ hạ hàng LSX 26.11.097", "TG1", "120", "10", "", "Xe tới 7:30" }, new[] { "Kiểm lại dãy B, tầng 3", "TG2", "46", "12", "", "Lệch 2 kiện" }, new[] { "Hàng giữ cho khách", "TG1", "30", "9.5", "", "Không xuất trước 25/12" });
+    main.Width = 1366; main.Height = 768;
+    main.Navigate("ghichu"); W(50);
+    var v = main.PageHost.GetVisualDescendants().OfType<GhiChuView>().First();
+    var g = v.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+    Task Call(string m, params object[] a) => (Task)typeof(GhiChuView).GetMethod(m, BF)!.Invoke(v, a)!;
+    KhoLanh.Core.Entry.EntryService.PageInfo Cur() => (KhoLanh.Core.Entry.EntryService.PageInfo)typeof(GhiChuView).GetField("_page", BF)!.GetValue(v)!;
+    Check(v.ListButtons.Count == 3 && g.IsEffectivelyVisible, "danh sách 3 trang, tự mở 1 trang");
+    v.ListButtons[bg.Id].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W();
+    Check(Cur().Id == bg.Id && g.Model.Get(3, 2) == "120", "bấm danh sách mở đúng trang");
+    // định dạng bằng nút dùng chung với Nhập kiểm kê
+    Button Btn(string tip) => v.GetVisualDescendants().OfType<Button>().First(b => (ToolTip.GetTip(b) as string)?.StartsWith(tip) == true);
+    g.Select(0, 0); var bold = (Avalonia.Controls.Primitives.ToggleButton)Btn("In đậm"); bold.IsChecked = true; bold.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+    g.SelectRange(new KhoLanh.Core.Grid.CellRange(2, 0, 2, 5)); bold.IsChecked = true; bold.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+    var fmt = typeof(GhiChuView).GetField("_fmt", BF)!.GetValue(v)!; var paint = fmt.GetType().GetMethod("PaintSelection")!;
+    paint.Invoke(fmt, new object[] { "#DCE6F1", false });
+    g.SelectRange(new KhoLanh.Core.Grid.CellRange(4, 0, 4, 5)); paint.Invoke(fmt, new object[] { "#FFEB9C", false });
+    g.Select(5, 5); paint.Invoke(fmt, new object[] { "#C00000", true }); W(4);
+    Check(g.CellStyle!(0, 0) == 1 && g.CellBackground!(4, 1) is not null && g.CellForeground!(5, 5) is not null && g.CellBackground!(5, 1) is null, "đậm / nền / màu chữ đúng ô");
+    // công thức cả cột E = C * D
+    async Task Fx() => await Call("DoiCot", new Func<List<KhoLanh.Core.Grid.GridColumn>, List<string[]>, (List<KhoLanh.Core.Grid.GridColumn>, List<string[]>)>((c, r) => { var x = c.Select(y => y.Clone()).ToList(); x[4].Formula = "=IFERROR(C*D,\"kg\")"; return (x, r); }), 0);
+    _ = Fx(); W(4);
+    Check(g.Model.Get(3, 4) == "1200" && g.Model.Get(5, 4) == "285", $"công thức cả cột: {g.Model.Get(3, 4)}, {g.Model.Get(5, 4)}");
+    g.Model.Set(3, 2, "100"); Check(g.Model.Get(3, 4) == "1000", "sửa ô → công thức tính lại");
+    g.Model.Undo(); Check(g.Model.Get(3, 2) == "120" && g.Model.Get(3, 4) == "1200", "hoàn tác cả ô công thức");
+    // chèn cột trước B: chữ cột dời, công thức dời theo, màu theo ô
+    g.Select(0, 1); _ = Call("DoiCot", new Func<List<KhoLanh.Core.Grid.GridColumn>, List<string[]>, (List<KhoLanh.Core.Grid.GridColumn>, List<string[]>)>((c, r) => KhoLanh.Core.Entry.GhiChuCot.Chen(c, r, 1)), 0); W(4);
+    Check(g.Model.Columns[1].Header == "B" && g.Model.Get(3, 1) == "" && g.Model.Get(3, 2) == "TG1" && g.Model.Get(3, 5) == "1200" && g.CellBackground!(4, 2) is not null, "chèn cột: chữ cột, dữ liệu, màu, công thức dời đúng");
+    g.Select(0, 1); _ = Call("XoaCot"); W(4);
+    Check(g.Model.Get(3, 1) == "TG1" && g.Model.ColCount == 27, "xóa cột vừa chèn");
+    // dán rộng quá cột Z
+    g.Model.Paste(new KhoLanh.Core.Grid.CellRange(8, 24, 8, 24), "y\tz\taa\tab"); W(2);
+    Check(g.Model.Columns.Count(c => c.Key != "_bg") == 28 && g.Model.Columns[27].Header == "AB" && g.Model.Get(8, 26) == "aa" && g.Model.Get(8, 27) == "ab" && g.CellBackground!(4, 1) is not null, $"dán quá cột Z tự thêm cột ({g.Model.Columns[27].Header})");
+    g.Model.Undo(); Check(g.Model.ColCount == 27 && g.CellBackground!(4, 1) is not null, "hoàn tác dán: cột thêm biến mất, màu giữ nguyên"); g.Select(3, 5);
+    foreach (var (c, w) in new[] { (0, 230.0), (5, 190.0) }) g.Model.Columns[c].Width = w;
+    typeof(GhiChuView).GetMethod("MarkDirty", BF)!.Invoke(v, null);
+    var sv = (Task<bool>)Call("SaveAsync"); for (var i = 0; i < 100 && !sv.IsCompleted; i++) W(1); W(5);
+    var back = svc.LoadWithColors(svc.Pages().First(p => p.Id == bg.Id));
+    Check(sv.IsCompletedSuccessfully && sv.Result && !v.HasUnsaved && back[3][4] == "1200" && back[4][^1].Contains(":"), "tự lưu: dữ liệu + màu đọc lại đúng");
+    g.Refresh(); W(5); Snap(main, "v461a-ghi-chu");
+    // tìm theo nội dung (không dấu)
+    var tb = v.GetVisualDescendants().OfType<TextBox>().First(x => x.Watermark?.StartsWith("Tìm tên trang") == true);
+    tb.Text = "tai xe"; var se = Call("SearchAsync"); for (var i = 0; i < 100 && !se.IsCompleted; i++) W(1); W(2);
+    Check(v.ListButtons.Count == 1, $"tìm «tai xe» ra {v.ListButtons.Count} trang");
+    Snap(main, "v461b-ghi-chu-tim");
+    tb.Text = ""; _ = Call("SearchAsync"); W(5);
+    var np = Call("NewPage"); W(20);
+    Check(v.ListButtons.Count == 4 && Cur().Name.StartsWith("Ghi chú "), "trang mới: " + Cur().Name);
+    v.NameBox.Text = "Kế hoạch tuần"; var rn = Call("RenameAsync"); W(10);
+    Check(svc.Pages().Any(p => p.Name == "Kế hoạch tuần"), "đổi tên trang tại chỗ");
+    Snap(main, "v461c-ghi-chu-trang-moi");
+    svc.Delete(Cur().Id); typeof(GhiChuView).GetMethod("Close", BF)!.Invoke(v, null); typeof(GhiChuView).GetMethod("RefreshAll", BF)!.Invoke(v, null); W(10);
+    Btn2("Thùng rác").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(10);
+    v.ListButtons.Values.First().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(10);
+    Check(g.Model.ReadOnly && Cur().Deleted, "thùng rác: xem trang đã xóa, không sửa được");
+    Snap(main, "v461d-ghi-chu-thung-rac");
+    _ = Call("RestoreAsync"); W(10); Check(!Cur().Deleted && v.ListButtons.Count == 4, "khôi phục từ thùng rác");
+    // Nhập kiểm kê vẫn định dạng như cũ qua phần dùng chung
+    main.Navigate("m9"); W(60);
+    Button Btn2(string t) => v.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string)?.StartsWith(t) == true);
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ghichu461): " : "HỎNG (ghichu461): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.442: SHOTS_ONLY=tl442 — Nhập kiểm kê: Trọng lượng mã chưa có tồn = kg/gói × số gói/thùng; trang cũ còn 1.8 (kg 1 gói) tự sửa khi mở; số sửa tay giữ khi đổi mã.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tl442")
