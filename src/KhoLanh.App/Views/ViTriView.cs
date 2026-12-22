@@ -1046,7 +1046,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
             new GridColumn("p", "Phiếu", 110) { ReadOnly = true }, new GridColumn("ma", "Mã hàng", 190) { ReadOnly = true }, new GridColumn("vt", "Vị trí", 80) { ReadOnly = true },
             new GridColumn("sl", "SL phiếu", 70, "number") { ReadOnly = true }, new GridColumn("t", "SL tách ✎", 80, "number"),
         }, lines.Select(x => new[] { x.s.Id, ShortCode(x.l.MaGoc), x.l.Vt, Raw(x.l.Qty), "" }).ToList());
-        var g = new SheetGrid(m) { SpareRows = 0, Height = 300 };
+        var g = new SheetGrid(m) { SpareRows = 0, Height = 340, CheckCol = 4, CheckFill = r => r >= 0 && r < lines.Count ? Raw(lines[r].l.Qty) : "" };   // 1.470: tích dòng = tách hết, sửa tay được
         var loai = new ComboBox { ItemsSource = ViTriService.Loai.Select(l => l.Label).ToList(), SelectedIndex = list[0].Loai == "thaythung" ? 1 : 0, MinWidth = 160 };
         var day = new CalendarDatePicker { SelectedDate = Local(list[0].CreatedAt)?.Date ?? DateTime.Today, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy" };
         var note = new TextBox { Watermark = "Ghi chú (không bắt buộc)" };
@@ -1055,9 +1055,9 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         var opts = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         opts.Children.Add(Label("Loại phiếu mới:")); opts.Children.Add(loai); opts.Children.Add(Label("Ngày:")); opts.Children.Add(day);
         var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(Label("Gõ SL tách vào cột “SL tách ✎” (gõ x = tách hết dòng đó). Tồn không đổi — chỉ chia lại phiếu."));
+        body.Children.Add(Label("Tích ô đầu dòng = tách hết dòng đó (SL tách tự điền đủ), cần tách ít hơn thì sửa số ở cột “SL tách ✎”. Tồn không đổi, chỉ chia lại phiếu."));
         body.Children.Add(Framed(g)); body.Children.Add(opts); body.Children.Add(note); body.Children.Add(Ui.Buttons(cancel, ok));
-        var w = Ui.Dialog("Tách mã ra phiếu mới", body, 640);
+        var w = Ui.Dialog("Tách mã ra phiếu mới", body, 720);
         cancel.Click += (_, _) => w.Close();
         ok.Click += async (_, _) =>
         {

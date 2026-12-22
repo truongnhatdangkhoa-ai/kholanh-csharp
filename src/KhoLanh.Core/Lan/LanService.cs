@@ -1193,11 +1193,11 @@ public sealed partial class LanService : ISheetSource, IDisposable
         catch (LanUnreachableException) { GoOffline(); return; }
         do_.Ghep += sw.ElapsedMilliseconds;
         var changed = await ApDung(r["items"] as JsonArray ?? new JsonArray(), resolved, stamp, since == 0, seq, burst, do_, ct).ConfigureAwait(false);
-        Interlocked.Increment(ref _pullsApplied);
         var ep = r["epoch"]?.GetValue<long>() ?? 0;
         if (ep != _serverEpoch) { _serverEpoch = ep; _settings.Set("lan_sync_epoch", "-1"); BaoDuLieuMoi(changed, sentAt); return; } // «-1» = bản trên máy vẫn dùng tạm được (1.468); đổi nhiệm kỳ giữa chừng: lượt sau tải lại
         SetNeuDoi("lan_last_seq", seq.ToString());
         SetNeuDoi("lan_sync_epoch", ep.ToString());
+        Interlocked.Increment(ref _pullsApplied);   // 1.470: đếm SAU khi ghi mốc — đếm trước thì test tưởng máy con đã nhận đủ, lần đọc nhanh lại phải chờ (CI đỏ chập chờn)
         if (burst) { _freshSrv = n.Id; Interlocked.Exchange(ref _freshAtTicks, sentAt); }
         GhiLucDongBo();   // 1.121
         if (_settings.Get("lan_offline_src").Length > 0) _settings.Set("lan_offline_src", "");   // 1.121: đã nhận dữ liệu thật của máy chủ
