@@ -279,7 +279,7 @@ public partial class EntryView
         if (r < 0 || r >= _bdlOrigin.Count || _bdlOrigin[r].PageId.Length == 0) return;
         var (pid, row) = _bdlOrigin[r];
         if (Svc.Pages(false).All(p => p.Id != pid)) { await Ui.Message(this, "Không còn trang nguồn của dòng này (đã xóa hoặc vào thùng rác).", "Bảng dữ liệu"); return; }
-        OpenAt(pid, row);
+        OpenAt(pid, row, tuTrong: true);
     }
 
     /// <summary>1.324: nhãn bộ lọc Kho / Khu / Dãy đang chọn — đưa vào tên file / sheet khi xuất.</summary>

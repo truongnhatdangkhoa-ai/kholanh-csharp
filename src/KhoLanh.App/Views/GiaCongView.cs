@@ -316,7 +316,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             _g = new SheetGrid(_m) { SpareRows = 0, RowChecks = true, MinRows = 8, EmptyText = "Chưa có dòng nào đã xuất trong khoảng ngày này. Bấm «Chọn dòng xuất…»." };
             _g.CellBackground = (r, c) => Dirty(r, c) ? AppTheme.Brush("#DCEAFB") : null;
             _g.RowMarkTip = r => r >= 0 && r < _shown.Count ? $"Đã xuất từ trang «{_shown[r].PageName}» dòng {_shown[r].Row + 1} — chọn dòng › «Hoàn xuất» để mở" : null;
-            _g.DoubleTapped += async (_, _) => { if (_edit.IsChecked == true || _g.Row < 0 || _g.Row >= _shown.Count) return; _host._tabs.SelectedIndex = TNhap; await _host._entry.OpenPageById(_shown[_g.Row].PageId); };
+            _g.DoubleTapped += async (_, _) => { if (_edit.IsChecked == true || _g.Row < 0 || _g.Row >= _shown.Count) return; Ui.MoTab(_host._tabs, TNhap); await _host._entry.OpenPageById(_shown[_g.Row].PageId); };
             foreach (var b in new[] { _loai, _lsx }) b.SelectionChanged += (_, e) => { if (!_busy && ReferenceEquals(e.Source, b)) PaintRows(); };
             _from.SelectedDateChanged += (_, _) => PaintRows(); _to.SelectedDateChanged += (_, _) => PaintRows(); _q.TextChanged += (_, _) => PaintRows();
             _m.Changed += () => { if (!_busy) EditState(); };

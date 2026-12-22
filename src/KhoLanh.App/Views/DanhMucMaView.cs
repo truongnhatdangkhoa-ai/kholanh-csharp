@@ -274,7 +274,7 @@ public sealed class DanhMucMaView : UserControl, IPage, IReloadOnShow
     }
 
     /// <summary>Mở 1 mã trên lưới (từ tab Cần xử lý).</summary>
-    private void Go(string code) { _f.SelectedIndex = 0; _q.Text = code; _find.Stop(); Draw(0); _tabs.SelectedIndex = 0; }
+    private void Go(string code) { _f.SelectedIndex = 0; _q.Text = code; _find.Stop(); Draw(0); Ui.MoTab(_tabs, 0); }
 
     // ------------------------------------------------------------------ Cần xử lý
 

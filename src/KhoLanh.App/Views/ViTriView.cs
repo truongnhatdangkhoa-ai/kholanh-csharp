@@ -443,10 +443,10 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         if (_xg is null || _xg.Row < 0 || _xg.Row >= _xRows.Count) return;
         var id = _xRows[_xg.Row].SlipId;
         if (id.Length == 0) { _status.Text = "Dòng này từ Excel kho gốc — không có phiếu trong app."; return; }
-        _tabs.SelectedIndex = TSlips; await Task.Delay(50);
+        var luuTru = Svc.OpenSlips().All(x => x.Id != id);   // 1.473: đi thẳng tới đúng tab, ESC lùi 1 lần là về dòng đã xuất
+        Ui.MoTab(_tabs, luuTru ? TArc : TSlips); await Task.Delay(50);
         var i = _slipRows.FindIndex(x => x.Id == id);
-        if (i >= 0) { _sg.Select(i, 0); return; }
-        _tabs.SelectedIndex = TArc; await Task.Delay(50);
+        if (!luuTru && i >= 0) { _sg.Select(i, 0); return; }
         var g = _arcRows.FindIndex(a => a.Slips.Any(x => x.Id == id));
         if (g >= 0) _ag.Select(g, 0); else _status.Text = $"Không thấy phiếu {id} trong danh sách phiếu / lưu trữ.";
     }
@@ -967,7 +967,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         _loai.SelectedIndex = Array.FindIndex(ViTriService.Loai, l => l.Key == e.Loai) + 1;
         _ngay.SelectedDate = e.Ngay; _title.Text = e.Title; _gop.IsChecked = e.Gop; _onlyPick.IsChecked = true;
         _loading = false;
-        _tabs.SelectedIndex = TLap;
+        Ui.MoTab(_tabs, TLap);
         RenderAll();
     }
     private async Task ToggleSlip()

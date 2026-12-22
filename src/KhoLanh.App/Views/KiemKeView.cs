@@ -268,7 +268,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
     public void OpenEntry(string pageId, int row)
     {
         if (_entry is null) { _ = Ui.Message(this, "Tài khoản chưa được phân quyền nhập số liệu kiểm kê."); return; }
-        _tabs.SelectedIndex = TNhap;
+        Ui.MoTab(_tabs, TNhap);
         _entry.OpenAt(pageId, row);
     }
     /// <summary>1.304: mở thẳng tab Nhập kiểm kê (khóa cũ "m6" của module Nhập liệu đã bỏ).</summary>
@@ -407,7 +407,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
     private Control BuildAn()
     {
         var srcRow = new ToolRow { Margin = new Thickness(0, 4, 0, 0) };
-        srcRow.Children.Add(Btn("Nguồn: Tồn kho An An ›", () => { _nSrc = KiemKeService.NguonAn; _tabs.SelectedIndex = TNguon; }, tip: "Nạp / đổi file tồn An An và ghép mã ở tab Nguồn dữ liệu"));
+        srcRow.Children.Add(Btn("Nguồn: Tồn kho An An ›", () => { _nSrc = KiemKeService.NguonAn; Ui.MoTab(_tabs, TNguon); }, tip: "Nạp / đổi file tồn An An và ghép mã ở tab Nguồn dữ liệu"));
         _chot.LostFocus += async (_, _) => { var v = (_chot.Text ?? "").Trim(); if (_loading || v == Svc.ChotDate || !_edit) return; if (!await Act(() => Svc.SetChotDate(v), "Đã đặt ngày chốt tồn")) { _loading = true; _chot.Text = Svc.ChotDate; _loading = false; } };
         srcRow.Children.Add(new TextBlock { Text = "Ngày chốt tồn:", FontSize = 12, VerticalAlignment = VerticalAlignment.Center }); srcRow.Children.Add(_chot);
         srcRow.Children.Add(TonNgayBox());
@@ -448,12 +448,12 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
     private void RenderTodo()
     {
         _todo.Children.Clear(); var s = Svc.Summary;
-        if (Svc.Lines.Count == 0) { _todo.Children.Add(Label("📝 Chưa có số liệu kiểm kê — nhập kiểm kê ở tab “Nhập kiểm kê”.", fg: Warn)); _todo.Children.Add(Btn("Mở Số liệu tổng hợp", () => _tabs.SelectedIndex = TSo)); }
+        if (Svc.Lines.Count == 0) { _todo.Children.Add(Label("📝 Chưa có số liệu kiểm kê — nhập kiểm kê ở tab “Nhập kiểm kê”.", fg: Warn)); _todo.Children.Add(Btn("Mở Số liệu tổng hợp", () => Ui.MoTab(_tabs, TSo))); }
         if (Svc.Stock.Count == 0) _todo.Children.Add(Label("📦 Chưa có Tồn kho An An — nạp file ở module Tồn kho An An.", fg: Warn));
         if (s.Auto > 0 && _edit && !Svc.Locked)
             _todo.Children.Add(Btn($"🪄 Sửa {s.Auto} mã kiểm kê gõ sai theo mã An An", async () => await FixAll(), tip: "Cặp mã chỉ khác 1–2 ký tự và cùng số kg — đổi mã ở trang Nhập liệu nguồn"));
         if (Svc.Adj.NReview > 0) _todo.Children.Add(Label($"⚠ {Svc.Adj.NReview} phát sinh nhập / xuất cần rà (ngày trống / trước ngày đếm / xuất quá số có) — chọn mã để xem.", fg: Warn));
-        if (Svc.Recounts.Count > 0 && !Svc.LatestOnly) _todo.Children.Add(Btn($"⚠ {Svc.Recounts.Count} nhóm đếm ở 2 ngày — xem", () => _tabs.SelectedIndex = TSo));
+        if (Svc.Recounts.Count > 0 && !Svc.LatestOnly) _todo.Children.Add(Btn($"⚠ {Svc.Recounts.Count} nhóm đếm ở 2 ngày — xem", () => Ui.MoTab(_tabs, TSo)));
     }
     private List<Row> AnFiltered()
     {
@@ -580,8 +580,8 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
         _ktOnlyLech.IsCheckedChanged += (_, _) => { if (!_loading) RenderKtResult(); };
         var right = new DockPanel(); DockPanel.SetDock(rh, Dock.Top); right.Children.Add(rh); right.Children.Add(Framed(_krg));
         // 1.256: bảng số kế toán (dán / nạp) chuyển sang tab Nguồn dữ liệu › Kế toán; ở đây chỉ còn kết quả đối chiếu
-        rh.Children.Add(Btn("Nguồn: Kế toán ›", () => { _nSrc = KiemKeService.NguonKt; _tabs.SelectedIndex = TNguon; }));
-        rh.Children.Add(Btn("Nguồn: Tồn kho gửi ›", () => { _nSrc = KiemKeService.NguonGui; _tabs.SelectedIndex = TNguon; }));
+        rh.Children.Add(Btn("Nguồn: Kế toán ›", () => { _nSrc = KiemKeService.NguonKt; Ui.MoTab(_tabs, TNguon); }));
+        rh.Children.Add(Btn("Nguồn: Tồn kho gửi ›", () => { _nSrc = KiemKeService.NguonGui; Ui.MoTab(_tabs, TNguon); }));
         _ktHead = Framed(_kg);   // nguồn Kế toán ở tab Nguồn dữ liệu hiện bảng này
         return new Border { Margin = new Thickness(0, 8, 0, 0), Child = right };
     }

@@ -534,6 +534,16 @@ public static class Ui
         return tc;
     }
 
+    /// <summary>1.473: chuyển tab vì người dùng MỞ chi tiết từ một danh sách — ghi lại tab đang đứng để ESC lùi về đúng chỗ đó.
+    /// Bấm tab bằng tay, nạp file… thì gán SelectedIndex như thường (không tạo bước lùi).</summary>
+    public static void MoTab(TabControl tabs, int index)
+    {
+        var from = tabs.SelectedIndex;
+        if (from == index) return;
+        tabs.SelectedIndex = index;
+        if (from >= 0 && tabs.SelectedIndex == index) MainWindow.Of(tabs)?.GhiBuocLui(tabs, from, index);
+    }
+
     /// <summary>Danh sách + chi tiết thành 2 tab con (màn hình nhỏ không phải xem 2 bảng chồng nhau):
     /// bấm đúp ở danh sách → mở tab chi tiết; <paramref name="info"/> (nếu có) nằm trên bảng chi tiết.</summary>
     public static TabControl MasterDetail(string listHeader, Control list, Control listGrid, string detHeader, Control detail, Control? info = null)
@@ -548,7 +558,7 @@ public static class Ui
             det = dp;
         }
         var tc = SubTabs((listHeader, list), (detHeader, det));
-        listGrid.DoubleTapped += (_, _) => tc.SelectedIndex = 1;
+        listGrid.DoubleTapped += (_, _) => MoTab(tc, 1);
         return tc;
     }
 
