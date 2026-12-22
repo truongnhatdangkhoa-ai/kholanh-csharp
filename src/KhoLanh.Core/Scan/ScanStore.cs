@@ -171,7 +171,7 @@ public sealed class ScanStore
     {
         var a = s.Split(';'); if (a.Length < 7) return null;
         double D(string x) => double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
-        return new ScanParams(a[0], D(a[1]), D(a[2]), D(a[3]), a[4] == "1", D(a[5]), D(a[6]), a.Length > 7 ? D(a[7]) : ScanCore.DefaultNet);   // bản trước 1.463 chưa có độ nét
+        return new ScanParams(a[0], D(a[1]), D(a[2]), D(a[3]), a[4] == "1", D(a[5]), D(a[6]), a.Length > 7 ? D(a[7]) : ScanCore.DefaultNet);   // bản trước 1.464 chưa có độ nét
     }
 }
 
@@ -183,7 +183,7 @@ public static class JpegPdf
         public Page(BwPage bw) : this(Array.Empty<byte>(), bw.W, bw.H, true, 0, 0, bw) { }
     }
 
-    /// <param name="a4">true = khổ A4 (ảnh căn giữa, xoay khổ theo chiều ảnh); false = trang vừa khít ảnh (cạnh dài bằng cạnh dài A4 — 1.463, trước là 0,75 pt / điểm ảnh).</param>
+    /// <param name="a4">true = khổ A4 (ảnh căn giữa, xoay khổ theo chiều ảnh); false = trang vừa khít ảnh (cạnh dài bằng cạnh dài A4 — 1.464, trước là 0,75 pt / điểm ảnh).</param>
     public static byte[] Build(IEnumerable<Page> pages, bool a4, string title = "")
     {
         var ms = new MemoryStream(); var offs = new List<long>();

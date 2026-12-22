@@ -113,7 +113,7 @@ public class ScanTests
     }
 
     [Fact]
-    public void Small_text_row_stays_black_while_ruled_line_fades_463()
+    public void Small_text_row_stays_black_while_ruled_line_fades_464()
     {
         var o = ScanCore.Process(SmallTextPage(), null, 0, "bw", null, print: true);
         Assert.Equal(ScanCore.PrintSide, o.H);                              // phóng tới khổ in 300 dpi
@@ -129,7 +129,7 @@ public class ScanTests
     }
 
     [Fact]
-    public void Net_makes_blurred_edges_steeper_and_keeps_paper_clean_463()
+    public void Net_makes_blurred_edges_steeper_and_keeps_paper_clean_464()
     {
         const int W = 600, H = 800; var img = new RgbaImage(W, H); var rnd = new Random(1);
         for (var y = 0; y < H; y++) for (var x = 0; x < W; x++)
@@ -145,7 +145,7 @@ public class ScanTests
     }
 
     [Fact]
-    public void Bw_pdf_page_is_one_bit_mask_double_resolution_463()
+    public void Bw_pdf_page_is_one_bit_mask_double_resolution_464()
     {
         var b = ScanCore.ProcessBw(SmallTextPage(), null, 0, "bw", null);
         Assert.Equal(ScanCore.PrintSide * 2, b.H); Assert.NotNull(b.Line); Assert.Equal(222, b.LineGray);
@@ -157,7 +157,7 @@ public class ScanTests
         using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
         Assert.Equal(2, doc.NumberOfPages); Assert.Equal(841.89, doc.GetPage(1).Height, 1);
         Assert.Equal(2, doc.GetPage(1).GetImages().Count()); Assert.Single(doc.GetPage(2).GetImages());
-        // bản lưu trước 1.463 (7 thông số) → độ nét mặc định
+        // bản lưu trước 1.464 (7 thông số) → độ nét mặc định
         Assert.Equal(ScanCore.DefaultNet, ScanStore.ParseP("bw;100;55;50;0;1;80")!.Net);
         Assert.Equal(30, ScanStore.ParseP(ScanStore.FormatP(new ScanParams("bw", 1, 2, 3, false, 1, 4, 30)))!.Net);
     }

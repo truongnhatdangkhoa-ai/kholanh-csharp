@@ -11,7 +11,7 @@ public sealed class RgbaImage
 
 public sealed record ScanPoint(double X, double Y);
 
-/// <summary>Thông số xử lý 1 trang: kieu = mau | muc | xam | bw | goc · bong (khử bóng) · trang (độ trắng nền) · dam (độ đậm chữ) · li (xóa ô li) · nhat (làm nhạt dòng kẻ) · gam · net (độ nét chữ, 1.463; 0 = như bản cũ).</summary>
+/// <summary>Thông số xử lý 1 trang: kieu = mau | muc | xam | bw | goc · bong (khử bóng) · trang (độ trắng nền) · dam (độ đậm chữ) · li (xóa ô li) · nhat (làm nhạt dòng kẻ) · gam · net (độ nét chữ, 1.464; 0 = như bản cũ).</summary>
 public sealed record ScanParams(string Kieu, double Bong, double Trang, double Dam, bool Li, double Gam, double Nhat, double Net = ScanCore.DefaultNet);
 
 public sealed record ScanMode(string Key, string Ten, string Full, string Tip, ScanParams P);
@@ -24,7 +24,7 @@ public sealed record ScanMode(string Key, string Ten, string Full, string Tip, S
 /// </summary>
 public static class ScanCore
 {
-    /// <summary>Ảnh nguồn giữ tối đa (cạnh dài, px). 1.463: 2600 → 3600 để trang A4 đạt ~300 dpi sau khi cắt.</summary>
+    /// <summary>Ảnh nguồn giữ tối đa (cạnh dài, px). 1.464: 2600 → 3600 để trang A4 đạt ~300 dpi sau khi cắt.</summary>
     public const int MaxSide = 3600;
     /// <summary>Cạnh dài trang khi xuất / in = A4 ở 300 dpi (ảnh nhỏ hơn được phóng tối đa 2 lần để mép chữ mượt).</summary>
     public const int PrintSide = 3508;
@@ -396,7 +396,7 @@ public static class ScanCore
                 if (sx < 0) sx = 0; else if (sx > W0 - 1) sx = W0 - 1; if (sy < 0) sy = 0; else if (sy > H0 - 1) sy = H0 - 1;
                 int x0 = (int)sx, y0 = (int)sy, x1 = x0 + 1 < W0 ? x0 + 1 : x0, y1 = y0 + 1 < H0 ? y0 + 1 : y0; double tx = sx - x0, ty = sy - y0;
                 if (cubic)
-                {   // 1.463: bản xuất / in lấy mẫu Catmull-Rom — nét chữ không bị nhòe thêm như nội suy song tuyến
+                {   // 1.464: bản xuất / in lấy mẫu Catmull-Rom — nét chữ không bị nhòe thêm như nội suy song tuyến
                     CubicW(tx, cx); CubicW(ty, cy); double r = 0, g = 0, b = 0;
                     for (var j = 0; j < 4; j++)
                     {
@@ -451,7 +451,7 @@ public static class ScanCore
         var n = W * H; var ink = new byte[n]; var lm = new byte[n]; var lh = sep ? new byte[n] : null; var lv = sep ? new byte[n] : null;
         for (var i = 0; i < n; i++) ink[i] = (byte)(nv[i] < thr ? 1 : 0);
         int T = Math.Max(3, (int)Math.Round(Math.Max(W, H) * 0.004)), Lh = Math.Max(60, (int)Math.Round(W * 0.12)), Lv = Math.Max(60, (int)Math.Round(H * 0.12));
-        // 1.463: hàng chữ nhỏ bị nhòe dính thành vệt dài cũng trông như dòng kẻ → chữ bị xóa / làm nhạt. Đoạn chưa tới 60% trang mà quá nửa số
+        // 1.464: hàng chữ nhỏ bị nhòe dính thành vệt dài cũng trông như dòng kẻ → chữ bị xóa / làm nhạt. Đoạn chưa tới 60% trang mà quá nửa số
         // điểm có nét khác kề bên (≤ ~1,5 mm) hoặc dày > ~0,75 mm thì là chữ, bỏ qua. Dòng kẻ suốt trang giữ cách nhận cũ (chữ viết đè lên dòng).
         int M = Math.Max(W, H), D = Math.Max(6, (int)Math.Round(M * 0.005)), TK = Math.Max(5, (int)Math.Round(M * 0.0025));
         bool TextLike(int i)   // chỉ xét đoạn NGANG: đường kẻ dọc của bảng có chữ canh lề sát bên vẫn là đường kẻ
@@ -522,7 +522,7 @@ public static class ScanCore
         return o;
     }
 
-    // 1.463: hàng CHỮ NHỎ (nét mảnh, chân chữ thẳng hàng) từng bị nhận nhầm là dòng kẻ đứt đoạn → chữ thành xám. Phân biệt: sát trên / dưới
+    // 1.464: hàng CHỮ NHỎ (nét mảnh, chân chữ thẳng hàng) từng bị nhận nhầm là dòng kẻ đứt đoạn → chữ thành xám. Phân biệt: sát trên / dưới
     // dòng kẻ là giấy trống, còn nét của hàng chữ luôn có nét khác kề bên (cách ≤ ~1,5 mm) → quá nửa số điểm như vậy thì là chữ, không làm nhạt.
     // ink = null: không xét (dòng dọc).
     private static byte[] ThinLines(byte[] thin, byte[]? ink, int W, int H, bool horiz, int minLen, int rr)
@@ -626,7 +626,7 @@ public static class ScanCore
     }
 
     /// <summary>
-    /// LÀM NÉT CHỮ (1.463) trên độ sáng đã chuẩn hóa: cộng lại phần chênh với bản làm mờ ở 2 cỡ — cỡ nhỏ (mép nét) và cỡ lớn (chữ mờ nhòe do
+    /// LÀM NÉT CHỮ (1.464) trên độ sáng đã chuẩn hóa: cộng lại phần chênh với bản làm mờ ở 2 cỡ — cỡ nhỏ (mép nét) và cỡ lớn (chữ mờ nhòe do
     /// rung tay / lệch nét). Chênh nhỏ (nhiễu hạt, vân giấy) bỏ qua nên nền không bị lốm đốm. Cỡ lọc theo cạnh ảnh → xem trước và bản in giống nhau.
     /// </summary>
     private static byte[] Sharpen(byte[] nv, int W, int H, double net)
@@ -748,7 +748,7 @@ public static class ScanCore
     }
 
     /// <summary>
-    /// Trang Trắng đen để IN (1.463): chữ thành lớp 1 bit gấp đôi độ phân giải (A4 ≈ 600 dpi) — máy in in đen đặc, mép chữ sắc,
+    /// Trang Trắng đen để IN (1.464): chữ thành lớp 1 bit gấp đôi độ phân giải (A4 ≈ 600 dpi) — máy in in đen đặc, mép chữ sắc,
     /// không phải rắc chấm như mép xám của ảnh JPEG; dòng kẻ làm nhạt là lớp riêng tô xám.
     /// </summary>
     public static BwPage ProcessBw(RgbaImage src, IList<ScanPoint>? quad, int rot, string mode, ScanParams? p)

@@ -295,7 +295,7 @@ public sealed partial class ScanView : UserControl, IPage
     private async Task Preview()
     {
         var p = Cur; if (p is null || _cropMode) return;
-        var ver = ++_ver; _busy.Text = "Đang xử lý…"; var hi = _zoom.Value > 1.3;   // 1.463: phóng to → vẽ đúng độ nét bản xuất
+        var ver = ++_ver; _busy.Text = "Đang xử lý…"; var hi = _zoom.Value > 1.3;   // 1.464: phóng to → vẽ đúng độ nét bản xuất
         try
         {
             var bmp = await Task.Run(() => ScanImaging.ToBitmap(ScanCore.Process(SourceOf(p), p.CropOn ? p.Quad : null, p.Rot, p.Mode, p.P, PreviewSide, hi)));
@@ -510,7 +510,7 @@ public sealed partial class ScanView : UserControl, IPage
                 outp.Add(await Task.Run(() =>
                 {
                     var kieu = ScanCore.Resolve(p.Mode, p.P).Kieu; var src = ScanImaging.Decode(p.Source); var quad = p.CropOn ? p.Quad : null;
-                    if (kieu == "bw") return new JpegPdf.Page(ScanCore.ProcessBw(src, quad, p.Rot, p.Mode, p.P));   // 1.463: chữ 1 bit ~600 dpi, in đen đặc
+                    if (kieu == "bw") return new JpegPdf.Page(ScanCore.ProcessBw(src, quad, p.Rot, p.Mode, p.P));   // 1.464: chữ 1 bit ~600 dpi, in đen đặc
                     var img = ScanCore.Process(src, quad, p.Rot, p.Mode, p.P, print: true); var gray = kieu == "xam";
                     return new JpegPdf.Page(ScanImaging.EncodeJpeg(img, 90, gray), img.W, img.H, gray);
                 }));
