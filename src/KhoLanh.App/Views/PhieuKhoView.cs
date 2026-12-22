@@ -338,7 +338,15 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
         // --- cuối phiếu
         var gc = p.Gc;
         _side.Children.Add(SideHead("Cuối phiếu"));
-        _side.Children.Add(F("Kiểm tra hình ảnh", Tb(gc.HinhAnh, v => gc.HinhAnh = v)));
+        if (HinhAnhTach(gc.HinhAnh) is { } ha)
+        {   // 1.462: chỉ nhập số dãy vào ô, phần chữ cố định; để trống thì Excel vẫn in dấu …
+            var soDay = Tb(ha.So, v => gc.HinhAnh = HinhAnhGhi(gc.HinhAnh, v)); soDay.Width = 64;
+            ToolTip.SetTip(soDay, "Nhập số dãy đã kiểm tra hình ảnh. Để trống thì file Excel in dấu … để ghi tay.");
+            var sau = new TextBlock { Text = ha.Sau, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
+            var hang = new DockPanel(); DockPanel.SetDock(soDay, Dock.Left); hang.Children.Add(soDay); hang.Children.Add(sau);
+            _side.Children.Add(F("Đã kiểm tra hình ảnh", hang));
+        }
+        else _side.Children.Add(F("Kiểm tra hình ảnh", Tb(gc.HinhAnh, v => gc.HinhAnh = v)));   // câu cũ đã gõ khác mẫu → giữ nguyên cả câu
         _side.Children.Add(P(F("Nhiệt độ bắt đầu xuất", Tb(gc.NdBatDau, v => gc.NdBatDau = v)), F("Nhiệt độ rời nhà máy", Tb(gc.NdRoi, v => gc.NdRoi = v))));
         _side.Children.Add(P(F("Đóng sole", Cb(new[] { "", "co", "khong" }, gc.Sole, v => gc.Sole = v)), F("Nhiệt kế", Cb(new[] { "", "co", "khong" }, gc.NhietKe, v => gc.NhietKe = v))));
         _side.Children.Add(P(F("Mã số nhiệt kế", Tb(gc.MaNhietKe, v => gc.MaNhietKe = v)), F("Cửa XH", Tb(gc.CuaXH, v => gc.CuaXH = v))));
@@ -620,6 +628,8 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
             RenderList(saved.Id);
             ShowEditor();
             _status.Text = "Đã lưu phiếu " + saved.SoPhieu + " (" + DateTime.Now.ToString("HH:mm:ss") + ")";
+            var nhac = NhacCuoiPhieu(saved);   // 1.462: lưu xong mới nhắc — không chặn
+            if (nhac.Count > 0) await Ui.Message(this, "Phiếu đã được lưu. Phần Cuối phiếu còn chưa nhập:\n• " + string.Join("\n• ", nhac), "Nhắc nhở");
         }
         catch (SheetConflictException)
         {
