@@ -323,6 +323,7 @@ public sealed class SheetGrid : UserControl
         var head = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);
         double W(string t, Typeface tf) => new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, tf, 13, null).Width;
         var scan = Math.Min(Model.RowCount, 4000); var changed = false; var fill = FillCol();
+        if (FillSpread && _manualCols.Count == 0) { changed = _spread.Count > 0; for (var c = 0; c < Model.ColCount; c++) Model.Columns[c].Width = BaseWidth(c); }   // 1.471: đo theo bề rộng gốc, xong chia lại chỗ thừa
         for (var c = 0; c < Model.ColCount; c++)
         {
             var col = Model.Columns[c];
@@ -840,7 +841,7 @@ public sealed class SheetGrid : UserControl
         _vbar.Value = TopRow;
         var viewW = Math.Max(0, _surface.Bounds.Width - RowHeadW);
         ApplyFill(viewW);
-        _hbar.Maximum = FillLast > 0 && TotalWidth <= viewW ? 0 : Math.Max(0, TotalWidth - viewW + 20);
+        _hbar.Maximum = (FillLast > 0 || FillSpread) && TotalWidth <= viewW ? 0 : Math.Max(0, TotalWidth - viewW + 20);
         _hbar.ViewportSize = viewW;
         _hbar.LargeChange = Math.Max(40, viewW - 40);
         OffsetX = Math.Clamp(OffsetX, 0, _hbar.Maximum);
@@ -895,8 +896,33 @@ public sealed class SheetGrid : UserControl
         for (var c = Model.ColCount - 1; c >= 0; c--) if (Model.Columns[c].Width >= 4) return _manualCols.Contains(FKey(Model.Columns[c], c)) ? -1 : c;
         return -1;
     }
+    /// <summary>1.471: true = chỗ trống bên phải chia đều cho MỌI cột theo tỷ lệ bề rộng (bảng luôn vừa hết bề ngang khung; thiếu chỗ thì cuộn ngang như thường).
+    /// Người dùng tự kéo một cột → giữ nguyên mọi bề rộng, không chia lại nữa.</summary>
+    public bool FillSpread { get; set; }
+    private readonly Dictionary<string, (double Base, double Filled)> _spread = new();
+    /// <summary>Bề rộng gốc (chưa cộng phần chia thêm); cột vừa bị đổi bề rộng nơi khác thì bề rộng hiện tại là gốc mới.</summary>
+    private double BaseWidth(int c)
+    {
+        var w = Model.Columns[c].Width;
+        return _spread.TryGetValue(FKey(Model.Columns[c], c), out var f) && f.Filled == w ? f.Base : w;
+    }
+    private void ApplySpread(double viewW)
+    {
+        if (_manualCols.Count > 0 || viewW <= 0) return;
+        var cols = Enumerable.Range(0, Model.ColCount).Where(c => Model.Columns[c].Width >= 4).Select(c => (c, w: BaseWidth(c))).ToList();
+        if (cols.Count == 0) return;
+        var sum = cols.Sum(x => x.w); var extra = Math.Max(0, Math.Floor(viewW - sum)); var left = extra;
+        for (var i = 0; i < cols.Count; i++)
+        {
+            var (c, w) = cols[i];
+            var add = i == cols.Count - 1 ? left : Math.Floor(extra * w / sum);
+            left -= add;
+            Model.Columns[c].Width = w + add; _spread[FKey(Model.Columns[c], c)] = (w, w + add);
+        }
+    }
     private void ApplyFill(double viewW)
     {
+        if (FillSpread) { ApplySpread(viewW); return; }
         var c = FillCol(); if (c < 0 || viewW <= 0) return;
         Model.Columns[c].Width = Math.Max(FillLast, Math.Floor(viewW - (TotalWidth - Model.Columns[c].Width)));
     }

@@ -5248,9 +5248,38 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
         Check(Enumerable.Range(b2, Math.Max(0, added)).All(r => g.Model.Get(r, KhoLanh.Core.SoDo.SoDoChon.Cot.Of(g.Model.Columns.Select(c => c.Header)).Ma) == ma1), "dòng thêm đúng mã đang lọc");
         if (cNd >= 0) Console.WriteLine($"[SOLENH446] (thông tin) Ngày nhập dòng thêm đầu: «{g.Model.Get(b2, cNd)}» (theo số RO, trống nếu chưa nạp file RO)");
         lg.ClearFilters(); W(300);
+        // 1.471: phóng to cửa sổ → bảng chiếm hết bề ngang + chiều cao còn trống; thu nhỏ → về bề rộng gốc
+        {
+            double Cols() => lg.Model.Columns.Sum(c => c.Width);
+            var (w0, h0) = (dlg.Width, dlg.Height);
+            foreach (var (ww, hh) in new[] { (1366d, 726d), (1900d, 1000d), (900d, 600d), (1366d, 726d) })
+            {
+                dlg.Width = ww; dlg.Height = hh; W(500);
+                var foot = dlg.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Đóng");
+                var add = Find<Button>("SdLAdd");
+                var gap = foot.TranslatePoint(new Point(0, 0), dlg)!.Value.Y - add.TranslatePoint(new Point(0, add.Bounds.Height), dlg)!.Value.Y;
+                var freeW = lg.Bounds.Width - Cols();
+                Console.WriteLine($"[SOLENH446] (thông tin) cửa sổ {ww}×{hh}: bảng {lg.Bounds.Width:0}×{lg.Bounds.Height:0}, tổng cột {Cols():0}, trống dưới bảng {gap:0}");
+                Check(gap < 70,   // gồm ô thông báo «Đã thêm … dòng» dưới bảng
+                     $"1.471: {ww}×{hh} không còn khoảng trống dưới bảng");
+                if (ww > 1300) Check(freeW is > 0 and < 110, $"1.471: {ww}×{hh} cột chiếm hết bề ngang");
+                if (ww > 1300) Snap(dlg, $"471-danh-sach-{ww:0}");
+            }
+            dlg.Width = w0; dlg.Height = h0; W(300);
+        }
         lKho.SelectedIndex = 1; W(400);
-        Press(Find<Button>("SdViewMap")); W(200);
         dlg.Close(); W(300);
+        dlg = Open();   // 1.471: mở lại đang ở kiểu Danh sách → cửa sổ rộng hơn, đủ cột
+        Check(dlg is not null, "1.471: mở lại popup");
+        if (dlg is not null)
+        {
+            var g2 = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+            Console.WriteLine($"[SOLENH446] (thông tin) mở thẳng Danh sách: cửa sổ {dlg.ClientSize.Width:0}×{dlg.ClientSize.Height:0}, bảng {g2.Bounds.Width:0}×{g2.Bounds.Height:0}");
+            Check(dlg.ClientSize.Width > 1000 && g2.Model.Columns.Sum(c => c.Width) < g2.Bounds.Width, "1.471: mở thẳng Danh sách → rộng hơn 1000, thấy đủ cột không cuộn ngang");
+            Snap(dlg, "471-mo-thang-danh-sach");
+            Press(Find<Button>("SdViewMap")); W(300); Snap(dlg, "471-ve-so-do");
+            dlg.Close(); W(300);
+        }
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (solenh446): " + outDir); if (!ok) Environment.Exit(1); return;
 }

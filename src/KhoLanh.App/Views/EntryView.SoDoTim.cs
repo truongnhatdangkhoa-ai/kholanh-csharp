@@ -50,6 +50,22 @@ public partial class EntryView
         private string _lKhoSel = "", _lKhuSel = ""; private bool _lLoading;
 
         private bool IsList => _sdList;
+        private double _listH0 = 440;
+
+        /// <summary>1.471: mở thẳng kiểu Danh sách → cửa sổ rộng tới 1320, bảng cao hơn, trong phạm vi màn hình.</summary>
+        private double OpenWidth()
+        {
+            if (!IsList || TopLevel.GetTopLevel(_v) is not Window owner) return 1000;
+            var scr = owner.Screens.ScreenFromWindow(owner)?.WorkingArea; var sc = (owner.RenderScaling <= 0 ? 1 : owner.RenderScaling) * (AppTheme.Scale <= 0 ? 1 : AppTheme.Scale);
+            _listH0 = Math.Clamp((scr?.Height ?? 768) / sc * 0.9 - 210, 380, 640);   // 210 = đầu trang + dòng nhắc + nút Đóng + thanh tiêu đề cửa sổ
+            return Math.Clamp((scr?.Width ?? 1366) / sc * 0.95, 860, 1320);
+        }
+
+        /// <summary>1.471: khi cửa sổ thôi cao theo nội dung (Ui.AllowResize) thì bỏ chiều cao cố định → bảng giãn theo cửa sổ.</summary>
+        private void FillListHeight(Window w) => w.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Window.SizeToContentProperty && w.SizeToContent == SizeToContent.Manual) _listArea.Height = double.NaN;
+        };
 
         private void InitList()
         {
@@ -71,8 +87,9 @@ public partial class EntryView
 
         private void ApplyView()
         {
-            // bảng cao bằng sơ đồ (cửa sổ không nhảy kích thước khi đổi kiểu); mở thẳng kiểu Danh sách thì 440
-            if (IsList) _listArea.Height = _mapArea.IsVisible && _mapArea.Bounds.Height > 200 ? _mapArea.Bounds.Height : double.IsNaN(_listArea.Height) ? 440 : _listArea.Height;
+            // lúc mở (cửa sổ cao theo nội dung): bảng cao bằng sơ đồ, mở thẳng kiểu Danh sách thì _listH0.
+            // 1.471: cửa sổ đã có cỡ riêng (kéo giãn / phóng to được) → không đặt cao cố định, bảng chiếm hết chỗ trống (FillListHeight)
+            if (IsList && _w is not { SizeToContent: SizeToContent.Manual }) _listArea.Height = _mapArea.IsVisible && _mapArea.Bounds.Height > 200 ? _mapArea.Bounds.Height : double.IsNaN(_listArea.Height) ? _listH0 : _listArea.Height;
             _mapArea.IsVisible = !IsList; _listArea.IsVisible = IsList;
             _vMap.Classes.Set("primary", !IsList); _vMap.Classes.Set("ghost", IsList);
             _vList.Classes.Set("primary", IsList); _vList.Classes.Set("ghost", !IsList);
@@ -88,7 +105,7 @@ public partial class EntryView
         private Control BuildList()
         {
             // 1.451: dòng tìm + lọc ▾ theo từng cột (như các bảng khác)
-            _lg = new SheetGrid(_lm) { SpareRows = 0, RowChecks = true, Filterable = true, LargeTitle = "Danh sách vị trí", EmptyText = "Không có dòng nào khớp bộ lọc." };
+            _lg = new SheetGrid(_lm) { SpareRows = 0, RowChecks = true, Filterable = true, FillSpread = true, LargeTitle = "Danh sách vị trí", EmptyText = "Không có dòng nào khớp bộ lọc." };
             _lg.RowLocked = r => r >= 0 && r < _lines.Count && _lines[r].Locked;
             _lg.CellBackground = (r, _) => r >= 0 && r < _lines.Count && _lines[r].Locked ? SdLock : null;
             _lg.CellForeground = (r, _) => r >= 0 && r < _lines.Count && _lines[r].Locked ? SdLockText : null;
@@ -158,7 +175,8 @@ public partial class EntryView
                 if (!TimTongHop.Match(q, c)) continue;
                 _lines.Add(l); rows.Add(c);
             }
-            _lm.Load(new[]
+            // 1.471: tìm lại thì giữ bề rộng cột đang có (kể cả cột người dùng tự kéo)
+            _lm.Load(_lm.ColCount > 0 ? _lm.Columns.ToArray() : new[]
             {
                 new GridColumn("vt", "Vị trí", 92), new GridColumn("ma", "Mã hàng", 180), new GridColumn("size", "Size", 62), new GridColumn("dt", "Đặc tính", 80),
                 new GridColumn("lo", "Lô", 160), new GridColumn("nn", "Ngày nhập", 82, "date"), new GridColumn("sl", "SL tồn", 64, "number"), new GridColumn("net", "Net", 82, "number"), new GridColumn("on", "Trên trang", 130),
