@@ -149,12 +149,12 @@ public sealed partial class LichXuatService
         var xe = p0?.Xe.SoXe.Trim() ?? "";
         var seal = p0?.Xe.Seal.Trim() ?? "";
         if (xe.Length == 0) xe = FromMail(codes, ngay, "soXe");   // 1.184: chưa có phiếu / phiếu chưa có số xe → lấy số xe từ thư «Thông tin xe» đã nhận
-        if (seal.Length == 0) seal = FromMail(codes, ngay, "seal");   // 1.465: số seal cùng cách
+        if (seal.Length == 0) seal = FromMail(codes, ngay, "seal");   // 1.466: số seal cùng cách
         return new PnxState(list, p0 is not null, p0?.Xe.Cont.Trim().ToUpperInvariant() ?? "", xe, cu is null ? "" : (cu.SoPhieu.Length > 0 ? cu.SoPhieu : "phiếu") + (IsIso(cu.Ngay) ? " · " + DateOf(cu.Ngay).ToString("dd/MM") : ""),
             p0 is not null && PhieuKhoCore.IsXe(p0), seal);
     }
 
-    // 1.184: số xe (1.465: và số seal) theo thư «Thông tin xe» (Đã duyệt, 14 ngày) — nhớ ngắn để vẽ Tổng quan không đọc / tách lại thư cho từng dòng
+    // 1.184: số xe (1.466: và số seal) theo thư «Thông tin xe» (Đã duyệt, 14 ngày) — nhớ ngắn để vẽ Tổng quan không đọc / tách lại thư cho từng dòng
     private List<(HashSet<string> Codes, string SoXe, string Seal, DateTime At)>? _xeMail; private DateTime _xeMailAt;
     private string FromMail(List<string> codes, string ngay, string muc)
     {

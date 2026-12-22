@@ -17,7 +17,7 @@ namespace KhoLanh.App.Views;
 /// • Lịch xuất trong ngày (lùi / tới ngày): mỗi container 1 thẻ — LSX, khách, công ty, việc cần làm, số cont, số xe, tấn, trạng thái;
 ///   nút Tạo List / Tạo phiếu xuất (hoặc "Đã có" → mở thẳng), ✉ Cont (dán email Thông tin xe), Sửa. Bấm thẻ → chi tiết lịch.
 /// • + Thêm lịch · ⚡ Nhập nhanh (dán kế hoạch "Ngày dd/mm: … LSX …") · ✉ Email (duyệt thư cập nhật lịch, tự quét Gmail).
-/// • 1.465: MỘT khung 4 tab — Lịch xuất trong ngày · Việc cần làm (đến hạn, chuẩn bị còn thiếu, LSX chưa có lịch) ·
+/// • 1.466: MỘT khung 4 tab — Lịch xuất trong ngày · Việc cần làm (đến hạn, chuẩn bị còn thiếu, LSX chưa có lịch) ·
 ///   Lịch xuất gần đây · Lịch xuất dự kiến (lọc An An / Thuận Phước, tìm). Tab Lịch tháng (danh sách theo ngày) và Thống kê (theo tháng trong năm).
 /// </summary>
 public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
@@ -161,7 +161,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         DockPanel.SetDock(_rPager, Dock.Right); headRow.Children.Add(_rPager); headRow.Children.Add(rHead);
         recentBox.Children.Add(headRow); recentBox.Children.Add(_recent);
 
-        // 1.465: trong ngày · việc cần làm · gần đây · dự kiến = 4 tab của MỘT khung (trước «gần đây / dự kiến» là khung riêng bên dưới, phải cuộn xuống)
+        // 1.466: trong ngày · việc cần làm · gần đây · dự kiến = 4 tab của MỘT khung (trước «gần đây / dự kiến» là khung riêng bên dưới, phải cuộn xuống)
         static StackPanel Host(params Control[] c) { var h = new StackPanel { Margin = new Thickness(0, 8, 0, 0) }; h.Children.AddRange(c); return h; }
         _todoTab.Header = "Việc cần làm"; _todoTab.Content = Host(_todo);
         // gần đây / dự kiến dùng chung một bảng (bộ lọc, ô tìm giữ nguyên khi đổi tab) → chuyển bảng sang tab đang mở
