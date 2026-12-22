@@ -110,7 +110,7 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
         _undoBtn = Btn("↶ Hoàn tác", async () => await Act(() => { var l = Svc.UndoBang2(); if (l is not null) _status.Text = "Đã hoàn tác: " + l; }, b2: true));
         _undoUpd = Btn("↶ Hoàn tác cập nhật", async () => await UndoUpdate());
         _delMonth = Btn("Xóa tháng", async () => await DeleteMonth());
-        _exportYear = Btn("Xuất Excel năm…", async () => await ExportYear(), primary: true);
+        _exportYear = Btn("Xuất file tổng", async () => await ExportYear(), primary: true);
         _imgBtn = Btn("🖼 Ảnh ngày đã chọn…", async () => await DayImage());
         _imgClear = Btn("Bỏ tích", () => { _imgSel.Clear(); ShowBang3(); });
 
@@ -731,7 +731,7 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
         var months = new List<string> { "Tất cả" }; months.AddRange(Enumerable.Range(1, 12).Select(m => "Tháng " + m));
         _month.ItemsSource = months; _month.SelectedIndex = int.Parse(_selMonth);
         _loading = false;
-        _exportYear.Content = $"Xuất Excel năm {_selYear}…";
+        ToolTip.SetTip(_exportYear, $"Xuất file Excel báo cáo rã đông cả năm {_selYear}");
         _delMonth.IsEnabled = _selMonth != "0";
         _delMonth.Content = _selMonth != "0" ? $"Xóa tháng {_selMonth}/{_selYear}" : "Xóa tháng";
         _undoUpd.IsVisible = Svc.Undo is not null;
@@ -885,7 +885,7 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
     {
         if (!int.TryParse(_selYear, out var y)) return;
         if (!Svc.SavedRows.Any(r => r.Date.StartsWith(_selYear))) { await Ui.Message(this, $"Chưa có dữ liệu năm {y} để xuất."); return; }
-        var path = await Ui.SaveFile(this, "Xuất Excel năm", $"bao-cao-ra-dong-{y}.xlsx", "xlsx", "Excel");
+        var path = await Ui.SaveFile(this, "Xuất file tổng", $"bao-cao-ra-dong-{y}.xlsx", "xlsx", "Excel");
         if (path is null) return;
         if (await Ui.RunAsync(this, () => Task.Run(() => Svc.ExportYear(y, path)))) Ui.Exported(this, path);
     }
