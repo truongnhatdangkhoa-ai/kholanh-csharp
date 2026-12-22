@@ -133,7 +133,7 @@ public sealed partial class LichXuatService
 
     public Home BuildHome(string day) { AutoDone(Rows, Now()); return LichXuatCore.BuildHome(Rows, day, Now(), StateOf); }   // 1.211: mở app qua nửa đêm không cần tải lại
 
-    /// <summary>List / phiếu xuất kho / số cont / số xe của nhóm LSX (đọc từ module Phiếu xuất kho).</summary>
+    /// <summary>List / phiếu xuất kho / số cont / số xe / số seal của nhóm LSX (đọc từ module Phiếu xuất kho).</summary>
     public PnxState StateOf(List<Lich> g)
     {
         var codes = g.SelectMany(z => Codes(z.Lsx)).Select(PhieuKhoCore.LsxNorm).Distinct().ToList();
@@ -147,14 +147,16 @@ public sealed partial class LichXuatService
         var list = Lists.Any(l => Hit(l.Lsx));
         var p0 = ph.FirstOrDefault();
         var xe = p0?.Xe.SoXe.Trim() ?? "";
-        if (xe.Length == 0) xe = XeFromMail(codes, ngay);   // 1.184: chưa có phiếu / phiếu chưa có số xe → lấy số xe từ thư «Thông tin xe» đã nhận
+        var seal = p0?.Xe.Seal.Trim() ?? "";
+        if (xe.Length == 0) xe = FromMail(codes, ngay, "soXe");   // 1.184: chưa có phiếu / phiếu chưa có số xe → lấy số xe từ thư «Thông tin xe» đã nhận
+        if (seal.Length == 0) seal = FromMail(codes, ngay, "seal");   // 1.467: số seal cùng cách
         return new PnxState(list, p0 is not null, p0?.Xe.Cont.Trim().ToUpperInvariant() ?? "", xe, cu is null ? "" : (cu.SoPhieu.Length > 0 ? cu.SoPhieu : "phiếu") + (IsIso(cu.Ngay) ? " · " + DateOf(cu.Ngay).ToString("dd/MM") : ""),
-            p0 is not null && PhieuKhoCore.IsXe(p0));
+            p0 is not null && PhieuKhoCore.IsXe(p0), seal);
     }
 
-    // 1.184: số xe theo thư «Thông tin xe» (Đã duyệt, 14 ngày) — nhớ ngắn để vẽ Tổng quan không đọc / tách lại thư cho từng dòng
-    private List<(HashSet<string> Codes, string SoXe, DateTime At)>? _xeMail; private DateTime _xeMailAt;
-    private string XeFromMail(List<string> codes, string ngay)
+    // 1.184: số xe (1.467: và số seal) theo thư «Thông tin xe» (Đã duyệt, 14 ngày) — nhớ ngắn để vẽ Tổng quan không đọc / tách lại thư cho từng dòng
+    private List<(HashSet<string> Codes, string SoXe, string Seal, DateTime At)>? _xeMail; private DateTime _xeMailAt;
+    private string FromMail(List<string> codes, string ngay, string muc)
     {
         try
         {
@@ -162,12 +164,16 @@ public sealed partial class LichXuatService
             {
                 var cut = Now().AddDays(-14);
                 _xeMail = EmailRows().Where(r => r.HanhDong == "xe" && r.TrangThai == "Đã duyệt" && r.NhanLuc >= cut).GroupBy(r => r.Id).Select(g => g.First())
-                    .Select(r => (Codes: LichXuatEmail.CodesOf(r.Lsx).Select(PhieuKhoCore.LsxNorm).ToHashSet(), SoXe: PhieuKhoCore.ParseXeEmail(r.GhiChu).Xe.GetValueOrDefault("soXe", "").Trim(), At: r.NhanLuc))
-                    .Where(x => x.SoXe.Length > 0).ToList();
+                    .Select(r =>
+                    {
+                        var tt = PhieuKhoCore.ParseXeEmail(r.GhiChu).Xe;
+                        return (Codes: LichXuatEmail.CodesOf(r.Lsx).Select(PhieuKhoCore.LsxNorm).ToHashSet(), SoXe: tt.GetValueOrDefault("soXe", "").Trim(), Seal: tt.GetValueOrDefault("seal", "").Trim(), At: r.NhanLuc);
+                    })
+                    .Where(x => x.SoXe.Length > 0 || x.Seal.Length > 0).ToList();
                 _xeMailAt = DateTime.UtcNow;
             }
-            var hit = _xeMail.Where(x => x.Codes.Overlaps(codes) && (!IsIso(ngay) || Math.Abs((x.At.Date - DateOf(ngay)).TotalDays) <= 3)).OrderByDescending(x => x.At).FirstOrDefault();
-            return hit.SoXe ?? "";
+            var hit = _xeMail.Where(x => (muc == "seal" ? x.Seal : x.SoXe).Length > 0 && x.Codes.Overlaps(codes) && (!IsIso(ngay) || Math.Abs((x.At.Date - DateOf(ngay)).TotalDays) <= 3)).OrderByDescending(x => x.At).FirstOrDefault();
+            return (muc == "seal" ? hit.Seal : hit.SoXe) ?? "";
         }
         catch { return ""; }
     }

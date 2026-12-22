@@ -260,7 +260,7 @@ public partial class MainWindow : Window
         try { s.PhoneSync.StartInstantPush(); } catch { /* 1.145: đẩy ngay khi có thay đổi (nếu bật ở Điện thoại) */ }
         try { s.PhoneSync.StartInstantSlipPush(); } catch { /* 1.72 (B6): đẩy phiếu PC lên điện thoại ngay khi lưu */ }
         Closed += (_, _) => s.Lan.Changed -= OnLanChanged;
-        s.Lan.DuLieuMoi += OnDuLieuMoi; Closed += (_, _) => s.Lan.DuLieuMoi -= OnDuLieuMoi;   // 1.467
+        s.Lan.DuLieuMoi += OnDuLieuMoi; Closed += (_, _) => s.Lan.DuLieuMoi -= OnDuLieuMoi;   // 1.468
         _lanTimer.Tick += (_, _) => { ShowLan(); TryReloadLate(); };
         _lanTimer.Start();
         Closed += (_, _) => _lanTimer.Stop();
@@ -304,7 +304,7 @@ public partial class MainWindow : Window
     }
 
     private readonly Avalonia.Threading.DispatcherTimer _lanTimer = new() { Interval = TimeSpan.FromSeconds(5) };
-    // 1.467: trang vừa hiện bằng bản cũ trên máy (đồng bộ LAN đang chậm), đồng bộ xong có thay đổi → trang đang mở tự đọc lại tại chỗ.
+    // 1.468: trang vừa hiện bằng bản cũ trên máy (đồng bộ LAN đang chậm), đồng bộ xong có thay đổi → trang đang mở tự đọc lại tại chỗ.
     // Chờ tới lúc người dùng ngừng gõ / bấm 3 giây, không có hộp thoại, không sửa dở.
     private readonly HashSet<string> _late = new(StringComparer.Ordinal);
     private void OnDuLieuMoi(IReadOnlyCollection<string> dbs) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { _late.UnionWith(dbs); TryReloadLate(); });

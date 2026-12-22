@@ -131,7 +131,7 @@ public class ModuleStore
         tx.Commit();
     }
 
-    /// <summary>1.467: như <see cref="SetExact"/> cho nhiều bảng trong MỘT giao dịch (1 lần ép ghi đĩa thay vì mỗi bảng 1 lần — ổ HDD máy yếu mỗi lần ~10–50 ms).</summary>
+    /// <summary>1.468: như <see cref="SetExact"/> cho nhiều bảng trong MỘT giao dịch (1 lần ép ghi đĩa thay vì mỗi bảng 1 lần — ổ HDD máy yếu mỗi lần ~10–50 ms).</summary>
     public void SetExactMany(IReadOnlyCollection<SheetRow> rows)
     {
         if (rows.Count == 0) return;

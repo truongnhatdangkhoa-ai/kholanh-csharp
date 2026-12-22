@@ -157,7 +157,7 @@ public sealed partial class TongQuanView
             head.Children.Add(new TextBlock { Text = x.Lsx, FontSize = 19, FontWeight = FontWeight.Bold, Foreground = Dark });
             head.Children.Add(CoBadge(x.Co)); head.Children.Add(StPill(x.St));
             body.Children.Add(head);
-            body.Children.Add(new TextBlock { Text = $"{DayLabel(x.Ngay)}{(x.Gio.Length > 0 ? " · kéo đóng " + GioVn(x.Gio) : "")} · {(g.Count > 1 ? $"chung 1 container ({g.Count} LSX)" : "1 container")} · cont {(x.Cont.Length > 0 ? x.Cont : "—")} · xe {(x.Xe.Length > 0 ? x.Xe : "—")}", FontSize = 13 });
+            body.Children.Add(new TextBlock { Text = $"{DayLabel(x.Ngay)}{(x.Gio.Length > 0 ? " · kéo đóng " + GioVn(x.Gio) : "")} · {(g.Count > 1 ? $"chung 1 container ({g.Count} LSX)" : "1 container")} · cont {(x.Cont.Length > 0 ? x.Cont : "—")} · xe {(x.Xe.Length > 0 ? x.Xe : "—")} · seal {(x.Seal.Length > 0 ? x.Seal : "—")}", FontSize = 13 });
             // chuẩn bị
             var prep = new WrapPanel { ItemSpacing = 6 };
             prep.Children.Add(new TextBlock { Text = "Chuẩn bị:", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });

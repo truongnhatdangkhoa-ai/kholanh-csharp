@@ -8,7 +8,7 @@ using KhoLanh.Core.Services;
 namespace KhoLanh.Core.Lan;
 
 /// <summary>
-/// 1.467 — máy yếu «đứng» đúng bằng thời gian một lượt nhận thay đổi (cham.log máy thật: 40 giây đồng bộ = 40 giây giao diện đứng), vì luồng giao diện
+/// 1.468 — máy yếu «đứng» đúng bằng thời gian một lượt nhận thay đổi (cham.log máy thật: 40 giây đồng bộ = 40 giây giao diện đứng), vì luồng giao diện
 /// đọc bảng thì chờ lượt đó xong. Nay: giao diện / tải trang chỉ chờ có hạn rồi dùng bản đang có trên máy, đồng bộ xong thì báo (<see cref="DuLieuMoi"/>)
 /// để trang tự đọc lại; áp thay đổi theo từng gói, ưu tiên thấp, nhường khi đang xuất file.
 /// Ghi vẫn kiểm phiên bản ở máy chủ như cũ: sửa trên bản cũ mà máy khác đã đổi → báo trùng, không ghi đè.

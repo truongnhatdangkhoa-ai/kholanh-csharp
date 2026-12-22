@@ -2893,6 +2893,48 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v462")
     Console.WriteLine($"[v462] nhắc khi trống: {ok} · đủ thì không nhắc: {ok2} · «{sau.HinhAnh}» sole={sau.Sole} nk={sau.NhietKe}");
     s.Lan.Dispose(); if (!(ok && ok2)) Environment.Exit(1); return;
 }
+// 1.467: SHOTS_ONLY=seal467 — Lịch xuất: 4 tab trong 1 khung + cột Số seal (trong ngày, dự kiến, theo tháng) ở 1366×768. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "seal467")
+{
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var lx = s.LichXuat; lx.Load();
+    var hn = KhoLanh.Core.LichXuat.LichXuatCore.Iso(DateTime.Today);
+    var seals = new[] { "IAAJ420482", "NMTS ANAN 00132", "" };
+    for (var i = 0; i < 3; i++)
+    {
+        var l0 = lx.Add(new() { Ngay = hn, Lsx = "26.12.20" + (i + 1), ContSo = "HMMU540029" + i });
+        if (i == 2) continue;
+        var (p0, _, _) = lx.CreatePhieu(new[] { l0.Id });
+        s.PhieuKho.Load(); var px = s.PhieuKho.List.First(z => z.Id == p0.Id); px.Xe.Cont = "HMMU540029" + i; px.Xe.SoXe = "50E-887.2" + i; px.Xe.Seal = seals[i]; s.PhieuKho.Save(px);
+    }
+    lx.Load();
+    var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P(30);
+    hw.Navigate("lx"); P(60);
+    var tqv = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.TongQuanView>().First();
+    string Txt() => string.Join(" | ", tqv.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? ""));
+    var k = Txt(); var ok = k.Contains("Số seal") && k.Contains("IAAJ420482") && k.Contains("NMTS ANAN 00132");
+    Console.WriteLine($"[seal467] trong ngày: {(ok ? "đạt" : "HỎNG")}");
+    var sc = tqv.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "NMTS ANAN 00132"); sc.BringIntoView(); P(10);
+    Snap(hw, "v467a-lich-xuat-seal");
+    foreach (var sv in tqv.GetVisualDescendants().OfType<ScrollViewer>()) sv.ScrollToHome();
+    // 4 tab trong 1 khung: gần đây / dự kiến / quay lại gần đây đều có bảng; về trong ngày vẫn còn thẻ lịch
+    var t4 = tqv.GetVisualDescendants().OfType<TabControl>().First(t => t.Items.OfType<TabItem>().Any(i => (i.Header as string ?? "").StartsWith("Việc cần làm")));
+    var ok4 = t4.Items.Count == 4;
+    foreach (var (ix, ten, co) in new[] { (1, "viec", false), (2, "gan-day", true), (3, "du-kien", true), (2, "", true), (3, "", true), (0, "", false) })
+    {
+        t4.SelectedIndex = ix; P(20); var x4 = Txt();
+        if (x4.Contains("Khách hàng") != co || ix == 0 && !x4.Contains("Đang đóng") || ix == 3 && !x4.Contains("chưa xuất, ngày gần nhất") || ix == 2 && x4.Contains("chưa xuất, ngày gần nhất")) { Console.WriteLine($"[seal467] LỖI tab {ix}"); ok4 = false; }
+        if (ten.Length > 0) Snap(hw, "v467b-" + ten);
+    }
+    Console.WriteLine($"[seal467] 4 tab: {(ok4 ? "đạt" : "HỎNG")}");
+    var tabs = tqv.GetVisualDescendants().OfType<TabControl>().First(); tabs.SelectedIndex = 1; P(30);
+    var ok2 = Txt().Contains("NMTS ANAN 00132");
+    Console.WriteLine($"[seal467] theo tháng: {(ok2 ? "đạt" : "HỎNG")}");
+    Snap(hw, "v467c-thang-seal");
+    ok = ok && ok2 && ok4;
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (seal467) — ĐẠT: " : "Xong (seal467) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
+
 // 1.396: SHOTS_ONLY=v395 — Lịch xuất: thống kê tách Cont / Xe (thẻ Xuất tháng ở Tổng quan, Lịch xuất theo tháng, Thống kê năm). Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v395")
 {
@@ -5561,8 +5603,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (ktvt438): " : "HỎNG (ktvt438): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.467: đồng bộ LAN xong có thay đổi → trang đang mở tự đọc lại tại chỗ: SHOTS_ONLY=dongbo467 (tự kiểm, thoát mã 1)
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dongbo467")
+// 1.468: đồng bộ LAN xong có thay đổi → trang đang mở tự đọc lại tại chỗ: SHOTS_ONLY=dongbo468 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dongbo468")
 {
     void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
@@ -5580,7 +5622,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dongbo467")
         var tab = tabs?.SelectedIndex;
         var deps = ((IEnumerable<string>)typeof(MainWindow).GetMethod("DepsOf", BF)!.Invoke(main, new object[] { key })!).ToList();
         var d = deps.Contains(db) ? db : deps.First();
-        s.Modules.WriteSheets(d, new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["zz-467"] = new() });
+        s.Modules.WriteSheets(d, new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["zz-468"] = new() });
         Input(DateTime.UtcNow);
         typeof(MainWindow).GetMethod("OnDuLieuMoi", BF)!.Invoke(main, new object[] { new[] { d } }); W(5);
         Check(reload == 0, $"{key}: đang bấm / gõ thì chưa đọc lại");
@@ -5589,7 +5631,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dongbo467")
         Check(reload == 1 && main.LastShowReloaded && ReferenceEquals(main.PageHost.Content, page) && tabs?.SelectedIndex == tab, $"{key}: đọc lại đúng 1 lần, giữ trang và tab đang mở ({reload} lần, tab {tab} → {tabs?.SelectedIndex})");
         Check(!main.TryReloadLate(), $"{key}: không lặp lại");
     }
-    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (dongbo467): " : "HỎNG (dongbo467): ") + outDir); if (!ok) Environment.Exit(1); return;
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (dongbo468): " : "HỎNG (dongbo468): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.463: Công cụ › Ngày Julian: SHOTS_ONLY=julian463 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "julian463")

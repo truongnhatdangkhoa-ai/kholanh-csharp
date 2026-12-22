@@ -10,11 +10,11 @@ using Xunit;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.467 — máy yếu: đồng bộ LAN chậm KHÔNG được làm giao diện đứng; dữ liệu vẫn đúng, ghi trên bản cũ vẫn bị chặn.</summary>
-public class LanKhongCho467Tests : IDisposable
+/// <summary>1.468 — máy yếu: đồng bộ LAN chậm KHÔNG được làm giao diện đứng; dữ liệu vẫn đúng, ghi trên bản cũ vẫn bị chặn.</summary>
+public class LanKhongCho468Tests : IDisposable
 {
     private const string Db = "ton-kho-an-an";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "klcs-467-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "klcs-468-" + Guid.NewGuid().ToString("N"));
     private readonly List<AppServices> _live = new();
 
     public void Dispose()

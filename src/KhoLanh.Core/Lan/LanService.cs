@@ -493,7 +493,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
             // 1.121: đang đi Internet (đường hầm) mà máy đã về mạng kho → tự chuyển sang LAN (nhanh hơn ~100 lần mỗi lượt gọi)
             if (Via == "net" && now - _lastLanProbe > T(60)) { _lastLanProbe = now; await ProbeLan(ct); }
             var every = Capable ? T(1) : T(15);
-            if (now - _lastPull > every && !DangNhuong) await Pull(ct, full: false);   // 1.467: đang xuất file → hoãn
+            if (now - _lastPull > every && !DangNhuong) await Pull(ct, full: false);   // 1.468: đang xuất file → hoãn
             if (Online && PendingCount() > 0) await Flush(ct);
         }
         if (Role == RoleClient && now - _lastBeat > T(5)) { _lastBeat = now; await Beat(ct); }
@@ -869,7 +869,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
 
     /// <summary>Bắt buộc mã hóa (không nhận / không dùng kênh thường). Đặt lan_enc = 1 (máy chủ trên Internet nên bật).</summary>
     public bool RequireEnc => _settings.Get("lan_enc") == "1";
-    /// <param name="nang">1.467: lượt nhận thay đổi đi kết nối RIÊNG — một kết nối gọi lần lượt, câu trả lời lớn đang tải sẽ chặn lệnh lưu / đọc của người dùng.</param>
+    /// <param name="nang">1.468: lượt nhận thay đổi đi kết nối RIÊNG — một kết nối gọi lần lượt, câu trả lời lớn đang tải sẽ chặn lệnh lưu / đọc của người dùng.</param>
     private ILanConn Conn(string ep, bool nang = false) => _conns.GetOrAdd(nang ? ep + "#nang" : ep, _ => { var e = ep; return LanHttp.IsUrl(e) ? new HttpLanConnection(e, _key) : new LanConnection(e, _key, RequireEnc); });
 
     private async Task<JsonObject> Goi(string ep, JsonObject req, TimeSpan timeout, CancellationToken ct, bool nang)
@@ -1112,7 +1112,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
     private bool IsFresh(Node n) => _freshSrv == n.Id && DateTime.UtcNow.Ticks - Interlocked.Read(ref _freshAtTicks) <= FreshWindow.Ticks;
 
     /// <summary>Đảm bảo bản trên máy vừa khớp máy chủ: còn hạn → Moi ngay; hết hạn → 1 lượt «changes» (chờ lượt nền nếu đang chạy). Lỗi → Khong (đọc như cũ).
-    /// 1.467: luồng giao diện / tải trang chỉ chờ có hạn → Cu = dùng bản trên máy (xem LanService.Nhanh.cs).</summary>
+    /// 1.468: luồng giao diện / tải trang chỉ chờ có hạn → Cu = dùng bản trên máy (xem LanService.Nhanh.cs).</summary>
     private DoMoi EnsureFresh()
     {
         if (_server is not { } n || !Online) return DoMoi.Khong;
@@ -1195,7 +1195,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         var changed = await ApDung(r["items"] as JsonArray ?? new JsonArray(), resolved, stamp, since == 0, seq, burst, do_, ct).ConfigureAwait(false);
         Interlocked.Increment(ref _pullsApplied);
         var ep = r["epoch"]?.GetValue<long>() ?? 0;
-        if (ep != _serverEpoch) { _serverEpoch = ep; _settings.Set("lan_sync_epoch", "-1"); BaoDuLieuMoi(changed, sentAt); return; } // «-1» = bản trên máy vẫn dùng tạm được (1.467); đổi nhiệm kỳ giữa chừng: lượt sau tải lại
+        if (ep != _serverEpoch) { _serverEpoch = ep; _settings.Set("lan_sync_epoch", "-1"); BaoDuLieuMoi(changed, sentAt); return; } // «-1» = bản trên máy vẫn dùng tạm được (1.468); đổi nhiệm kỳ giữa chừng: lượt sau tải lại
         SetNeuDoi("lan_last_seq", seq.ToString());
         SetNeuDoi("lan_sync_epoch", ep.ToString());
         if (burst) { _freshSrv = n.Id; Interlocked.Exchange(ref _freshAtTicks, sentAt); }
@@ -1552,7 +1552,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
     {
         ReadTrack.Note(dbKey);
         if (Serving || !Enabled || !Online) return _store.ListSheets(dbKey);
-        // 1.467: luồng giao diện không gọi thẳng máy chủ — dùng danh sách trên máy (vừa khớp, hoặc tạm dùng bản cũ rồi tự làm mới)
+        // 1.468: luồng giao diện không gọi thẳng máy chủ — dùng danh sách trên máy (vừa khớp, hoặc tạm dùng bản cũ rồi tự làm mới)
         if (_serverProto >= ProtoRows && _session.CurrentUser is { IsActive: true } me && CanAccess(me, dbKey, write: false) && DocNhanhDuoc() && EnsureFresh() is var moi and not DoMoi.Khong)
         {
             if (moi == DoMoi.Cu) NoteCu(dbKey);

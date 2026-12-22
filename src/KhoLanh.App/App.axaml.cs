@@ -183,7 +183,7 @@ public partial class App : Application
     /// <summary>Bật chế độ LAN (nếu đã cấu hình) và tắt khi thoát. Máy chủ / dự phòng ghi địa chỉ lên Google Sheet mỗi 2 phút.</summary>
     public static void StartLan(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        KhoLanh.Core.Lan.LanService.LuongGiaoDien = Avalonia.Threading.Dispatcher.UIThread.CheckAccess;   // 1.467: luồng giao diện không chờ đồng bộ quá hạn
+        KhoLanh.Core.Lan.LanService.LuongGiaoDien = Avalonia.Threading.Dispatcher.UIThread.CheckAccess;   // 1.468: luồng giao diện không chờ đồng bộ quá hạn
         try { Services.Lan.Start(); } catch (Exception ex) { Ui.Describe(ex); }
         // 1.436: lưu file Excel gốc mỗi lần nạp (gửi máy chủ, gửi lại file chờ, dọn theo hạn giữ)
         KhoLanh.Core.NapGoc.NapGocService.Current = Services.NapGoc;

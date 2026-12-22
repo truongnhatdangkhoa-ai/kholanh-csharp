@@ -32,7 +32,7 @@ public static class Ui
         return false;
     }
 
-    /// <summary>1.467: tải dữ liệu để HIỆN trang ở luồng nền — LAN đang đồng bộ chậm thì hiện bản có trên máy trước, xong thì trang tự đọc lại
+    /// <summary>1.468: tải dữ liệu để HIỆN trang ở luồng nền — LAN đang đồng bộ chậm thì hiện bản có trên máy trước, xong thì trang tự đọc lại
     /// (<c>MainWindow.OnDuLieuMoi</c>). Không dùng cho việc đọc – sửa – ghi.</summary>
     public static Task TaiTrang(Action load) => Task.Run(() => { using (KhoLanh.Core.Lan.LanService.DocNhanh()) load(); });
 
@@ -83,7 +83,7 @@ public static class Ui
         {
             var th = Thread.CurrentThread; var old = th.Priority;
             try { th.Priority = ThreadPriority.BelowNormal; } catch { }
-            using var nhuong = App.Services.Lan.Nhuong();   // 1.467: đồng bộ LAN nhường tới khi xuất xong
+            using var nhuong = App.Services.Lan.Nhuong();   // 1.468: đồng bộ LAN nhường tới khi xuất xong
             try { return work(ct); }
             finally { try { th.Priority = old; } catch { } }
         }, true, op, detail);
