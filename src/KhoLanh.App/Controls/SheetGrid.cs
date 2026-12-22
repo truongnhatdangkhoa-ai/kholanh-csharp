@@ -322,11 +322,11 @@ public sealed class SheetGrid : UserControl
         var face = new Typeface(FontFamily.Default);
         var head = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);
         double W(string t, Typeface tf) => new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, tf, 13, null).Width;
-        var scan = Math.Min(Model.RowCount, 4000); var changed = false;
+        var scan = Math.Min(Model.RowCount, 4000); var changed = false; var fill = FillCol();
         for (var c = 0; c < Model.ColCount; c++)
         {
             var col = Model.Columns[c];
-            if (col.Width < 4 || _manualCols.Contains(FKey(col, c))) continue;
+            if (c == fill || col.Width < 4 || _manualCols.Contains(FKey(col, c))) continue;
             var need = W(col.Header + (SortCol == c ? " ▼" : ""), head) + 14 + (Filterable ? GridSurface.DropW : 0);
             // chỉ đo vài chữ dài nhất (chọn theo độ dài) — bảng hàng chục nghìn dòng vẫn tức thì
             var best = new List<(int len, int m)>(24);
@@ -839,7 +839,8 @@ public sealed class SheetGrid : UserControl
         TopRow = Math.Clamp(TopRow, 0, (int)_vbar.Maximum);
         _vbar.Value = TopRow;
         var viewW = Math.Max(0, _surface.Bounds.Width - RowHeadW);
-        _hbar.Maximum = Math.Max(0, TotalWidth - viewW + 20);
+        ApplyFill(viewW);
+        _hbar.Maximum = FillLast > 0 && TotalWidth <= viewW ? 0 : Math.Max(0, TotalWidth - viewW + 20);
         _hbar.ViewportSize = viewW;
         _hbar.LargeChange = Math.Max(40, viewW - 40);
         OffsetX = Math.Clamp(OffsetX, 0, _hbar.Maximum);
@@ -872,6 +873,33 @@ public sealed class SheetGrid : UserControl
 
     /// <summary>Chọn ô theo dòng DỮ LIỆU (dòng bị bộ lọc ẩn → chọn dòng đang hiện gần nhất).</summary>
     public void Select(int r, int c, bool extend = false) => SelectV(ToVisual(r), c, extend);
+
+    /// <summary>1.465: chuyển sang dòng trên / dưới theo thứ tự ĐANG THẤY (đúng cả khi bảng sắp xếp / lọc).</summary>
+    public void Step(int d) { if (CanStep(d)) SelectV(VR + d, Col); }
+    public bool CanStep(int d) => VR + d >= 0 && VR + d < VCount;
+    /// <summary>1.465: nhấn đúp đúng vào một ô dữ liệu (không phải tiêu đề, dòng tìm kiếm, số dòng / ô tích, thanh cuộn, dòng Tổng).</summary>
+    internal bool IsDataCell(TappedEventArgs e)
+    {
+        if (!ReferenceEquals(e.Source, _surface)) return false;
+        var p = e.GetPosition(_surface);
+        if (p.Y < TopH || p.X < RowHeadW || p.X >= ColX(Model.ColCount)) return false;
+        var r = HitCell(p).r;
+        return r >= 0 && r < VCount && TopRow + (int)((p.Y - TopH) / RH) < VCount;
+    }
+    /// <summary>1.465: &gt; 0 = cột cuối đang hiện tự co giãn cho vừa hết bề ngang bảng (tối thiểu ngần này), không tự giãn theo chữ dài
+    /// → không thừa khoảng trắng, không cuộn ngang khi đủ chỗ. Cột người dùng tự kéo thì giữ nguyên.</summary>
+    public double FillLast { get; set; }
+    private int FillCol()
+    {
+        if (FillLast <= 0) return -1;
+        for (var c = Model.ColCount - 1; c >= 0; c--) if (Model.Columns[c].Width >= 4) return _manualCols.Contains(FKey(Model.Columns[c], c)) ? -1 : c;
+        return -1;
+    }
+    private void ApplyFill(double viewW)
+    {
+        var c = FillCol(); if (c < 0 || viewW <= 0) return;
+        Model.Columns[c].Width = Math.Max(FillLast, Math.Floor(viewW - (TotalWidth - Model.Columns[c].Width)));
+    }
 
     internal void SelectV(int r, int c, bool extend = false)
     {
