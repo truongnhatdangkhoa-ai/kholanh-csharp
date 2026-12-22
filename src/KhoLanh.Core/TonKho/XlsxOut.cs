@@ -14,15 +14,63 @@ public sealed class XlsxOut
     public sealed class Sheet
     {
         public string Name = "Sheet1";
-        public List<object?[]> Aoa = new();
-        public Dictionary<(int r, int c), St> Styles = new();
-        public Dictionary<(int r, int c), string> Formulas = new();
-        public List<(int r1, int c1, int r2, int c2)> Merges = new();
-        public (int r, int c1, int c2)? AutoFilter;   // dòng tiêu đề (0-based) + cột đầu / cuối
-        public int FreezeRows = 1;
-        public double[]? Widths;
-        public bool FitToPage;
+        private sealed class Than
+        {
+            public List<object?[]> Aoa = new(); public KieuO Styles = new(); public Dictionary<(int r, int c), string> Formulas = new();
+            public List<(int r1, int c1, int r2, int c2)> Merges = new(); public (int r, int c1, int c2)? AutoFilter; public int FreezeRows = 1; public double[]? Widths; public bool FitToPage;
+        }
+        private Than? _t; private Action<Sheet>? _dung;
+        private Than B { get { if (_t is null) { _t = new(); _dung?.Invoke(this); } return _t; } }
+        /// <summary>1.469: sheet chỉ DỰNG lúc ghi tới nó, ghi xong bỏ khỏi bộ nhớ (<see cref="Nha"/>) — file nhiều sheet không giữ mọi sheet cùng lúc.
+        /// <paramref name="dung"/> phải dựng ra cùng kết quả mỗi lần gọi (đọc lại sau khi nhả thì dựng lại).</summary>
+        public static Sheet DungSau(string name, Action<Sheet> dung) => new() { Name = name, _dung = dung };
+        /// <summary>Lấy nguyên nội dung của sheet đã dựng.</summary>
+        internal void LayCua(Sheet s) => _t = s.B;
+        /// <summary>Bỏ nội dung khỏi bộ nhớ (chỉ sheet <see cref="DungSau"/>).</summary>
+        internal void Nha() { if (_dung is not null) _t = null; }
+
+        public List<object?[]> Aoa { get => B.Aoa; set => B.Aoa = value; }
+        public KieuO Styles => B.Styles;
+        public Dictionary<(int r, int c), string> Formulas => B.Formulas;
+        public List<(int r1, int c1, int r2, int c2)> Merges => B.Merges;
+        public (int r, int c1, int c2)? AutoFilter { get => B.AutoFilter; set => B.AutoFilter = value; }   // dòng tiêu đề (0-based) + cột đầu / cuối
+        public int FreezeRows { get => B.FreezeRows; set => B.FreezeRows = value; }
+        public double[]? Widths { get => B.Widths; set => B.Widths = value; }
+        public bool FitToPage { get => B.FitToPage; set => B.FitToPage = value; }
         public void Set(int r, int c, St st) => Styles[(r, c)] = st;
+    }
+
+    /// <summary>1.469: kiểu từng ô, lưu mảng theo dòng (8 byte / ô) thay Dictionary (~50 byte / ô); ô cùng kiểu dùng chung 1 đối tượng.</summary>
+    public sealed class KieuO : IEnumerable<KeyValuePair<(int r, int c), St>>
+    {
+        private readonly List<St?[]> _rows = new();
+        public int Count { get; private set; }
+        public St this[(int r, int c) k]
+        {
+            get => TryGetValue(k, out var s) ? s : throw new KeyNotFoundException();
+            set
+            {
+                while (_rows.Count <= k.r) _rows.Add(Array.Empty<St?>());
+                var row = _rows[k.r];
+                if (row.Length <= k.c) { Array.Resize(ref row, Math.Max(k.c + 1, k.r > 0 ? _rows[k.r - 1].Length : 0)); _rows[k.r] = row; }
+                if (row[k.c] is null) Count++;
+                // giống ô ngay trên (cùng cột) → dùng chung
+                row[k.c] = k.r > 0 && _rows[k.r - 1] is var up && k.c < up.Length && up[k.c] is { } u && u == value ? u : value;
+            }
+        }
+        public bool TryGetValue((int r, int c) k, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out St st)
+        {
+            st = k.r < _rows.Count && k.c < _rows[k.r].Length ? _rows[k.r][k.c] : null;
+            return st is not null;
+        }
+        /// <summary>Số dòng có kiểu / cột cuối có kiểu của dòng (−1 = không có).</summary>
+        internal int RowCount => _rows.Count;
+        internal int LastCol(int r) { if (r >= _rows.Count) return -1; var row = _rows[r]; var c = row.Length - 1; while (c >= 0 && row[c] is null) c--; return c; }
+        public IEnumerator<KeyValuePair<(int r, int c), St>> GetEnumerator()
+        {
+            for (var r = 0; r < _rows.Count; r++) for (var c = 0; c < _rows[r].Length; c++) if (_rows[r][c] is { } s) yield return new((r, c), s);
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     public List<Sheet> Sheets = new();

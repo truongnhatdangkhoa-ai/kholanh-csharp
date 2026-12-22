@@ -100,7 +100,9 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     private async Task LoadAsync()
     {
         _status.Text = "Đang tải…";
-        try { await Ui.TaiTrang(Svc.Load); }
+        if (_bcTinh is { } dang) await dang;   // đang tính Báo Cáo ở nền trên dữ liệu cũ → chờ xong mới nạp lại
+        var bc = _tabs.SelectedIndex == 1;
+        try { await Ui.TaiTrang(() => { Svc.Load(); if (bc && D.Rows.Count >= BcNenTu) D.LamNongBaoCao(); }); }
         catch (Exception ex) { _status.Text = ""; await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return; }
         _status.Text = "";
         RenderAll();
@@ -176,7 +178,10 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             switch (_tabs.SelectedIndex)
             {
                 case 0: RenderLoad(); break;
-                case 1: RenderBc(); break;
+                case 1:
+                    if (D.Rows.Count >= BcNenTu && !D.BaoCaoNong) { if (_bcTinh is null) _bcTinh = TinhBcNen(); }
+                    else RenderBc();
+                    break;
                 case 2: RenderPl(); break;
                 case 3: RenderTd(); break;
                 case 4: RenderDt(); break;
@@ -748,6 +753,22 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         var old = D.KhoGui; var dateTxt = info.DataDate.Length > 0 ? $" (số liệu ngày {info.DataDate})" : "";
         if (old is double o && Math.Abs(o - info.Kg) >= 0.005 && !await Ui.Confirm(this, $"Hiện tại: {Kg(o)} kg → Tồn kho gửi{dateTxt}: {Kg(info.Kg)} kg ({N(info.Rows)} dòng). Thay bằng số của Tồn kho gửi?", "Thay số Kho Gửi?", "Thay")) return;
         await Act(() => Svc.SyncKhoGui(true), $"Đã nạp Kho Gửi: {Kg(info.Kg)} kg từ Tồn kho gửi{dateTxt}");
+    }
+
+    // 1.469: bảng lớn → số của tab Báo Cáo tính ở luồng nền, trang tạm khóa (không sửa được dữ liệu đang tính) nhưng app không đứng
+    private const int BcNenTu = 3000;
+    private Task? _bcTinh;
+    internal bool DangTinhBc => _bcTinh is not null;
+    private async Task TinhBcNen()
+    {
+        var d = D; var old = _status.Text;
+        _status.Text = "Đang tính Báo Cáo…"; _tabs.IsEnabled = false;
+        await Task.Yield();
+        try { await Task.Run(d.LamNongBaoCao); }
+        catch (Exception e) { Ui.Describe(e); /* ghi loi.log; RenderBc bên dưới tính lại và báo như cũ */ }
+        finally { _bcTinh = null; _tabs.IsEnabled = true; if (_status.Text == "Đang tính Báo Cáo…") _status.Text = old; }
+        if (_tabs.SelectedIndex != 1) return;
+        _loading = true; try { RenderBc(); } finally { _loading = false; }
     }
 
     private void RenderBc()

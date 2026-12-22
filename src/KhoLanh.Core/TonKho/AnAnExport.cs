@@ -18,6 +18,8 @@ public static class AnAnExport
     /// <summary>styleExportedSheet(ws, displayCols, totalRowIdx, {headerRowIdx, subtotalRowIdx, plain}).</summary>
     public static void StyleSheet(XlsxOut.Sheet ws, IList<(string Label, bool Num)> cols, int totalRowIdx, int headerRowIdx = 0, int? subtotalRowIdx = null, bool plain = false)
     {
+        // dòng thường: 2 kiểu dùng chung cho mọi ô (không tạo kiểu mới từng ô)
+        St thuong = new(false, null, null, "left"), so = new(false, null, null, "right", NumFmt: NumFmt);
         for (var r = 0; r <= totalRowIdx; r++)
             for (var c = 0; c < cols.Count; c++)
             {
@@ -26,7 +28,7 @@ public static class AnAnExport
                 if (subtotalRowIdx == r) st = new St(true, White, Navy, num ? "right" : "center", NumFmt: num ? NumFmt : null);
                 else if (r == headerRowIdx) st = plain ? new St(true, "000000", null, "center", true, NumFmt: NumFmt) : new St(true, White, Navy, "center", true, NumFmt: NumFmt);
                 else if (r == totalRowIdx) st = new St(true, null, plain ? null : Total, num ? "right" : "left", TopMedium: true, NumFmt: num ? NumFmt : null);
-                else st = new St(false, null, null, num ? "right" : "left", NumFmt: num ? NumFmt : null);
+                else st = num ? so : thuong;
                 ws.Set(r, c, st);
                 EnsureCell(ws, r, c);
             }
@@ -150,11 +152,15 @@ public static class AnAnExport
             if (ma != -1) { var at = cols.FindIndex(c => c.Label == "Tên hàng"); cols.Insert(at == -1 ? cols.Count : at + 1, new DCol("Loại hàng", ma, LoaiHang: true)); }
         }
         var rows = d.BaseRows(modId);
-        var ws = new XlsxOut.Sheet { Name = Trunc31(AnAnData.LabelOf(modId)) };
+        return XlsxOut.Sheet.DungSau(Trunc31(AnAnData.LabelOf(modId)), ws => FillModule(ws, d, modId, cols, basis, rows));
+    }
+
+    private static void FillModule(XlsxOut.Sheet ws, AnAnData d, string modId, List<DCol> cols, (int Qty, int W)? basis, IList<int> rows)
+    {
         if (cols.Count == 0)
         {
             ws.Aoa.Add(new object?[] { "(Không tìm thấy cột dữ liệu)" });
-            return ws;
+            return;
         }
         var totalsRow = TotalsRow(d, rows, cols, basis, out var totals);
         ws.Aoa.Add(cols.Select((c, idx) => AnAnData.IsSummableCol(c.Label) || c.Virtual ? (object?)(totals[idx] is double t ? t : 0d) : "").ToArray());
@@ -173,7 +179,6 @@ public static class AnAnExport
                 ws.Formulas[(0, idx)] = $"SUBTOTAL(109,{L}{first}:{L}{last})";
             }
         }
-        return ws;
     }
 
     public const string TongTonTitle = "BÁO CÁO TỒN KHO AN AN ĐẾN", TongTonMain = "Tồn Kho An An", TongTonMainTotal = "TỔNG TỒN AN AN",

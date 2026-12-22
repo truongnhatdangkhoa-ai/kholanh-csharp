@@ -262,6 +262,15 @@ public sealed class GuiData
     /// <summary>Dòng của 1 nhóm sau điều kiện tự thêm và quy tắc phân bổ người dùng (1.406).</summary>
     public List<GuiRow> GroupRows(string id) => Rules.Any(r => r.On) ? (RulesResult().Sets.GetValueOrDefault(id) ?? new()).Select(i => Rows[i]).ToList() : DefaultGroupRows(id);
 
+    /// <summary>1.469: như <see cref="GroupRows"/> cho nhiều nhóm — quy tắc chỉ tính 1 lần (trước: tính lại toàn bộ cho từng nhóm).</summary>
+    public Dictionary<string, List<GuiRow>> GroupRowsAll(ISet<string>? only = null)
+    {
+        var ids = GroupOrder.Where(g => only is null || only.Contains(g));
+        if (!Rules.Any(r => r.On)) return ids.ToDictionary(g => g, DefaultGroupRows);
+        var sets = RulesResult().Sets;
+        return ids.ToDictionary(g => g, g => (sets.GetValueOrDefault(g) ?? new()).Select(i => Rows[i]).ToList());
+    }
+
     // ------------------------------------------------------------------ 1.406: quy tắc phân bổ người dùng tự lập
     public List<QuyTac> Rules = new();
     public static string[] GroupOrder => Cur.Order;
@@ -432,16 +441,27 @@ public sealed class GuiData
     {
         if (string.IsNullOrEmpty(v)) return null;
         var t = JsText.JsTrim(v); if (t.Length == 0) return null;
-        long? vNum = Regex.IsMatch(t, @"^\d+$") && long.TryParse(t, out var n0) ? n0 : null;
-        foreach (var (_, dacTinh) in DtManual)
+        var b = BangTay();
+        var i = b.Chu.TryGetValue(t, out var a) ? a : int.MaxValue;
+        if (Regex.IsMatch(t, @"^\d+$") && long.TryParse(t, out var n) && b.So.TryGetValue(n, out var c)) i = Math.Min(i, c);
+        return i == int.MaxValue ? null : b.Dt[i];   // dòng đầu tiên khớp trong bảng nhập tay
+    }
+    // 1.469: chỉ mục bảng nhập tay theo phần trước dấu chấm (trước: chạy Regex qua cả bảng cho TỪNG dòng tồn). Dựng lại khi bảng đổi.
+    private sealed record Tay(List<(string MaHang, string DacTinh)> Src, int Count, string[] Dt, Dictionary<string, int> Chu, Dictionary<long, int> So);
+    private volatile Tay? _tay;
+    private Tay BangTay()
+    {
+        if (_tay is { } x && ReferenceEquals(x.Src, DtManual) && x.Count == DtManual.Count) return x;
+        var src = DtManual; var dts = new string[src.Count]; var chu = new Dictionary<string, int>(StringComparer.Ordinal); var so = new Dictionary<long, int>();
+        for (var i = 0; i < src.Count; i++)
         {
-            var dt = JsText.JsTrim(dacTinh); if (dt.Length == 0) continue;
+            var dt = dts[i] = JsText.JsTrim(src[i].DacTinh); if (dt.Length == 0) continue;
             var m = Regex.Match(dt, @"^([^.]+)\."); if (!m.Success) continue;
             var prefix = JsText.JsTrim(m.Groups[1].Value);
-            if (prefix == t) return dt;
-            if (vNum is not null && Regex.IsMatch(prefix, @"^\d+$") && long.TryParse(prefix, out var pn) && pn == vNum) return dt;
+            chu.TryAdd(prefix, i);
+            if (Regex.IsMatch(prefix, @"^\d+$") && long.TryParse(prefix, out var pn)) so.TryAdd(pn, i);
         }
-        return null;
+        return _tay = new Tay(src, src.Count, dts, chu, so);
     }
     public static string LoKey(string? s) => JsText.JsTrim(s ?? "").ToLowerInvariant();
     /// <summary>deriveDacTinhFromTenHang: phần sau dấu phẩy cuối của Tên hàng, đối chiếu bảng nhập tay; "CKQ" → dùng Số lô (hoặc đặc tính đã chuyển tay).</summary>
@@ -560,12 +580,12 @@ public sealed class GuiData
     /// <summary>only = id nhóm cần tính (1.126: xuất file HLSO tự chọn); null = cả 6 nhóm.</summary>
     public Pivot ComputePivot(ISet<string>? only = null)
     {
-        var p = new Pivot();
+        var p = new Pivot(); var nhom = GroupRowsAll(only);
         foreach (var g in Groups)
         {
             if (only is not null && !only.Contains(g.Id)) continue;
             var cat = new PivotCat { Label = g.Cat }; var order = new List<string>(); var map = new Dictionary<string, Bucket>();
-            foreach (var r in GroupRows(g.Id))
+            foreach (var r in nhom[g.Id])
             {
                 var dt = DeriveDacTinh(r.TenHang, r.SoLo); if (dt.Length == 0) continue;
                 var rawSize = JsText.JsTrim(r.Size);
