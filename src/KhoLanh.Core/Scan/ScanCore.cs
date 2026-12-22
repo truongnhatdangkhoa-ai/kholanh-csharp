@@ -11,8 +11,8 @@ public sealed class RgbaImage
 
 public sealed record ScanPoint(double X, double Y);
 
-/// <summary>Thông số xử lý 1 trang: kieu = mau | muc | xam | bw | goc · bong (khử bóng) · trang (độ trắng nền) · dam (độ đậm chữ) · li (xóa ô li) · nhat (làm nhạt dòng kẻ) · gam.</summary>
-public sealed record ScanParams(string Kieu, double Bong, double Trang, double Dam, bool Li, double Gam, double Nhat);
+/// <summary>Thông số xử lý 1 trang: kieu = mau | muc | xam | bw | goc · bong (khử bóng) · trang (độ trắng nền) · dam (độ đậm chữ) · li (xóa ô li) · nhat (làm nhạt dòng kẻ) · gam · net (độ nét chữ, 1.464; 0 = như bản cũ).</summary>
+public sealed record ScanParams(string Kieu, double Bong, double Trang, double Dam, bool Li, double Gam, double Nhat, double Net = ScanCore.DefaultNet);
 
 public sealed record ScanMode(string Key, string Ten, string Full, string Tip, ScanParams P);
 
@@ -24,7 +24,11 @@ public sealed record ScanMode(string Key, string Ten, string Full, string Tip, S
 /// </summary>
 public static class ScanCore
 {
-    public const int MaxSide = 2600;
+    /// <summary>Ảnh nguồn giữ tối đa (cạnh dài, px). 1.464: 2600 → 3600 để trang A4 đạt ~300 dpi sau khi cắt.</summary>
+    public const int MaxSide = 3600;
+    /// <summary>Cạnh dài trang khi xuất / in = A4 ở 300 dpi (ảnh nhỏ hơn được phóng tối đa 2 lần để mép chữ mượt).</summary>
+    public const int PrintSide = 3508;
+    public const double DefaultNet = 75;
     public const int PdfMaxPages = 200;
     public const string DefaultMode = "bw";
 
@@ -49,7 +53,7 @@ public static class ScanCore
         var m = ModeOf(mode); var b = m.P;
         if (mode == "goc" && p is null) p = b with { Kieu = "goc" };
         var o = p ?? b;
-        return new ScanParams(Kieu.ContainsKey(o.Kieu) ? o.Kieu : b.Kieu, Clamp(o.Bong, 0, 100), Clamp(o.Trang, 0, 100), Clamp(o.Dam, 0, 100), o.Li, Clamp(o.Gam, 0.4, 1.6), Clamp(o.Nhat, 0, 100));
+        return new ScanParams(Kieu.ContainsKey(o.Kieu) ? o.Kieu : b.Kieu, Clamp(o.Bong, 0, 100), Clamp(o.Trang, 0, 100), Clamp(o.Dam, 0, 100), o.Li, Clamp(o.Gam, 0.4, 1.6), Clamp(o.Nhat, 0, 100), Clamp(o.Net, 0, 100));
     }
 
     public static List<ScanPoint> DefaultQuad() => new() { new(0.06, 0.06), new(0.94, 0.06), new(0.94, 0.94), new(0.06, 0.94) };
@@ -359,12 +363,12 @@ public static class ScanCore
     }
 
     /// <summary>Nắn thẳng góc: cắt tứ giác q (4 góc 0–1: TL, TR, BR, BL) thành ảnh chữ nhật (biến đổi phối cảnh, nội suy song tuyến).</summary>
-    public static RgbaImage Warp(RgbaImage src, IList<ScanPoint> q, int maxSide = MaxSide)
+    public static RgbaImage Warp(RgbaImage src, IList<ScanPoint> q, int maxSide = MaxSide, double maxUp = 1)
     {
         int W0 = src.W, H0 = src.H; var P = q.Select(p => (x: p.X * W0, y: p.Y * H0)).ToArray();
         static double Dist((double x, double y) a, (double x, double y) b) => Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
         double ow = (Dist(P[0], P[1]) + Dist(P[3], P[2])) / 2, oh = (Dist(P[0], P[3]) + Dist(P[1], P[2])) / 2;
-        var k = Math.Min(1, (maxSide > 0 ? maxSide : MaxSide) / Math.Max(ow, Math.Max(oh, 1)));
+        var k = Math.Min(maxUp, (maxSide > 0 ? maxSide : MaxSide) / Math.Max(ow, Math.Max(oh, 1)));
         int w = Math.Max(2, (int)Math.Round(ow * k)), h = Math.Max(2, (int)Math.Round(oh * k));
         var dst = new (double x, double y)[] { (0, 0), (w, 0), (w, h), (0, h) }; var A = new double[8][];
         for (var i = 0; i < 4; i++)
@@ -381,15 +385,28 @@ public static class ScanCore
             for (var j = 0; j < 8; j++) if (j != i) { var fct = A[j][i]; if (fct != 0) for (var c = i; c < 9; c++) A[j][c] -= fct * A[i][c]; }
         }
         double h0 = A[0][8], h1 = A[1][8], h2 = A[2][8], h3 = A[3][8], h4 = A[4][8], h5 = A[5][8], h6 = A[6][8], h7 = A[7][8];
-        var o = new RgbaImage(w, h); var od = o.Px; var sd = src.Px;
+        var o = new RgbaImage(w, h); var od = o.Px; var sd = src.Px; var cubic = maxUp > 1;
         Parallel.For(0, h, yy =>
         {
+            Span<double> cx = stackalloc double[4], cy = stackalloc double[4];
             var py = yy + 0.5; var p4 = yy * w * 4;
             for (var xx = 0; xx < w; xx++, p4 += 4)
             {
                 var px = xx + 0.5; var den = h6 * px + h7 * py + 1; var sx = (h0 * px + h1 * py + h2) / den - 0.5; var sy = (h3 * px + h4 * py + h5) / den - 0.5;
                 if (sx < 0) sx = 0; else if (sx > W0 - 1) sx = W0 - 1; if (sy < 0) sy = 0; else if (sy > H0 - 1) sy = H0 - 1;
                 int x0 = (int)sx, y0 = (int)sy, x1 = x0 + 1 < W0 ? x0 + 1 : x0, y1 = y0 + 1 < H0 ? y0 + 1 : y0; double tx = sx - x0, ty = sy - y0;
+                if (cubic)
+                {   // 1.464: bản xuất / in lấy mẫu Catmull-Rom — nét chữ không bị nhòe thêm như nội suy song tuyến
+                    CubicW(tx, cx); CubicW(ty, cy); double r = 0, g = 0, b = 0;
+                    for (var j = 0; j < 4; j++)
+                    {
+                        var ry = Math.Clamp(y0 + j - 1, 0, H0 - 1) * W0; double rr = 0, rg = 0, rb = 0;
+                        for (var i = 0; i < 4; i++) { var q4 = (ry + Math.Clamp(x0 + i - 1, 0, W0 - 1)) * 4; rr += sd[q4] * cx[i]; rg += sd[q4 + 1] * cx[i]; rb += sd[q4 + 2] * cx[i]; }
+                        r += rr * cy[j]; g += rg * cy[j]; b += rb * cy[j];
+                    }
+                    od[p4] = (byte)(Math.Clamp(r, 0, 255) + 0.5); od[p4 + 1] = (byte)(Math.Clamp(g, 0, 255) + 0.5); od[p4 + 2] = (byte)(Math.Clamp(b, 0, 255) + 0.5); od[p4 + 3] = 255;
+                    continue;
+                }
                 int i00 = (y0 * W0 + x0) * 4, i10 = (y0 * W0 + x1) * 4, i01 = (y1 * W0 + x0) * 4, i11 = (y1 * W0 + x1) * 4;
                 for (var c = 0; c < 3; c++)
                 {
@@ -400,6 +417,13 @@ public static class ScanCore
             }
         });
         return o;
+    }
+
+    // Trọng số nội suy Catmull-Rom cho 4 điểm quanh vị trí lẻ t (0–1).
+    private static void CubicW(double t, Span<double> w)
+    {
+        double t2 = t * t, t3 = t2 * t;
+        w[0] = -0.5 * t3 + t2 - 0.5 * t; w[1] = 1.5 * t3 - 2.5 * t2 + 1; w[2] = -1.5 * t3 + 2 * t2 + 0.5 * t; w[3] = 0.5 * t3 - 0.5 * t2;
     }
 
     // ================================================================== BƯỚC 2 — khử bóng, làm trắng nền
@@ -427,7 +451,22 @@ public static class ScanCore
         var n = W * H; var ink = new byte[n]; var lm = new byte[n]; var lh = sep ? new byte[n] : null; var lv = sep ? new byte[n] : null;
         for (var i = 0; i < n; i++) ink[i] = (byte)(nv[i] < thr ? 1 : 0);
         int T = Math.Max(3, (int)Math.Round(Math.Max(W, H) * 0.004)), Lh = Math.Max(60, (int)Math.Round(W * 0.12)), Lv = Math.Max(60, (int)Math.Round(H * 0.12));
-        void Run(Func<int, bool> get, int len, int lineLen, Func<int, bool> nbA, Func<int, bool> nbB, Action<int> set)
+        // 1.464: hàng chữ nhỏ bị nhòe dính thành vệt dài cũng trông như dòng kẻ → chữ bị xóa / làm nhạt. Đoạn chưa tới 60% trang mà quá nửa số
+        // điểm có nét khác kề bên (≤ ~1,5 mm) hoặc dày > ~0,75 mm thì là chữ, bỏ qua. Dòng kẻ suốt trang giữ cách nhận cũ (chữ viết đè lên dòng).
+        int M = Math.Max(W, H), D = Math.Max(6, (int)Math.Round(M * 0.005)), TK = Math.Max(5, (int)Math.Round(M * 0.0025));
+        bool TextLike(int i)   // chỉ xét đoạn NGANG: đường kẻ dọc của bảng có chữ canh lề sát bên vẫn là đường kẻ
+        {
+            int pos = i / W, len = H, step = W;
+            var thick = 1; var near = false;
+            for (var dir = -1; dir <= 1; dir += 2)
+            {
+                int k = pos + dir, q = i + dir * step;
+                while (k >= 0 && k < len && ink[q] != 0 && thick <= TK) { thick++; k += dir; q += dir * step; }
+                for (var g = 0; g < D && !near && k >= 0 && k < len; g++, k += dir, q += dir * step) if (ink[q] != 0) near = true;
+            }
+            return near || thick > TK;
+        }
+        void Run(Func<int, bool> get, Func<int, bool>? text, int len, int lineLen, Func<int, bool> nbA, Func<int, bool> nbB, Action<int> set)
         {
             var k = 0;
             while (k < len)
@@ -438,7 +477,9 @@ public static class ScanCore
                 if (en - st + 1 >= lineLen)
                 {
                     var thick = 0; for (var j = st; j <= en; j++) if (nbA(j) || nbB(j)) thick++;
-                    if (thick < (en - st + 1) * 0.4) for (var j = st; j <= en; j++) set(j);
+                    var ok = thick < (en - st + 1) * 0.4;
+                    if (ok && text is not null && en - st + 1 < len * 0.6) { int c = 0, tl = 0; for (var j = st; j <= en; j++) if (get(j)) { c++; if (text(j)) tl++; } ok = tl <= c * 0.5; }
+                    if (ok) for (var j = st; j <= en; j++) set(j);
                 }
                 k = en + 1;
             }
@@ -446,12 +487,12 @@ public static class ScanCore
         for (var y = 0; y < H; y++)
         {
             int row = y * W, ya = y - (T + 1), yb = y + (T + 1);
-            Run(k => ink[row + k] != 0, W, Lh, k => ya >= 0 && ink[ya * W + k] != 0, k => yb < H && ink[yb * W + k] != 0, k => { lm[row + k] = 1; if (lh is not null) lh[row + k] = 1; });
+            Run(k => ink[row + k] != 0, k => TextLike(row + k), W, Lh, k => ya >= 0 && ink[ya * W + k] != 0, k => yb < H && ink[yb * W + k] != 0, k => { lm[row + k] = 1; if (lh is not null) lh[row + k] = 1; });
         }
         for (var x = 0; x < W; x++)
         {
             int xx = x, xa = x - (T + 1), xb = x + (T + 1);
-            Run(k => ink[k * W + xx] != 0, H, Lv, k => xa >= 0 && ink[k * W + xa] != 0, k => xb < W && ink[k * W + xb] != 0, k => { lm[k * W + xx] = 1; if (lv is not null) lv[k * W + xx] = 1; });
+            Run(k => ink[k * W + xx] != 0, null, H, Lv, k => xa >= 0 && ink[k * W + xa] != 0, k => xb < W && ink[k * W + xb] != 0, k => { lm[k * W + xx] = 1; if (lv is not null) lv[k * W + xx] = 1; });
         }
         if (sep) return (lm, lh, lv);
         var rm = (byte[])lm.Clone();
@@ -481,7 +522,10 @@ public static class ScanCore
         return o;
     }
 
-    private static byte[] ThinLines(byte[] thin, int W, int H, bool horiz, int minLen, int rr)
+    // 1.464: hàng CHỮ NHỎ (nét mảnh, chân chữ thẳng hàng) từng bị nhận nhầm là dòng kẻ đứt đoạn → chữ thành xám. Phân biệt: sát trên / dưới
+    // dòng kẻ là giấy trống, còn nét của hàng chữ luôn có nét khác kề bên (cách ≤ ~1,5 mm) → quá nửa số điểm như vậy thì là chữ, không làm nhạt.
+    // ink = null: không xét (dòng dọc).
+    private static byte[] ThinLines(byte[] thin, byte[]? ink, int W, int H, bool horiz, int minLen, int rr)
     {
         var n = W * H; var br = horiz ? DilateBin(thin, W, H, rr, 1) : DilateBin(thin, W, H, 1, rr);
         var lab = new int[n]; var stack = new int[n]; var cur = 0; var good = new List<bool> { false }; var outp = new byte[n];
@@ -503,7 +547,21 @@ public static class ScanCore
             int len = horiz ? x1 - x0 + 1 : y1 - y0 + 1, wid = horiz ? y1 - y0 + 1 : x1 - x0 + 1;
             good.Add(len >= minLen && wid <= Math.Max(6, len * 0.12));
         }
-        for (var i = 0; i < n; i++) if (thin[i] != 0 && good[lab[i]]) outp[i] = 1;
+        int D = Math.Max(6, (int)Math.Round(Math.Max(W, H) * 0.005)); var tot = new int[cur + 1]; var near = new int[cur + 1];
+        if (ink is not null) for (var i = 0; i < n; i++)
+        {
+            if (thin[i] == 0 || !good[lab[i]]) continue;
+            tot[lab[i]]++;
+            bool Side(int dir)
+            {
+                int k = i / W + dir, q = i + dir * W;
+                while (k >= 0 && k < H && ink[q] != 0) { k += dir; q += dir * W; }   // hết bề dày của chính nét này
+                for (var g = 0; g < D && k >= 0 && k < H; g++, k += dir, q += dir * W) if (ink[q] != 0) return true;
+                return false;
+            }
+            if (Side(-1) || Side(1)) near[lab[i]]++;
+        }
+        for (var i = 0; i < n; i++) if (thin[i] != 0 && good[lab[i]] && near[lab[i]] * 2 <= tot[lab[i]]) outp[i] = 1;
         return outp;
     }
 
@@ -518,7 +576,7 @@ public static class ScanCore
         for (var x = 0; x < W; x++) { var y = 0; while (y < H) { if (ink[y * W + x] == 0) { y++; continue; } var st = y; while (y < H && ink[y * W + x] != 0) y++; if (y - st <= tmax) for (var k = st; k < y; k++) vt[k * W + x] = 1; } }
         for (var y = 0; y < H; y++) { var x = 0; while (x < W) { if (ink[y * W + x] == 0) { x++; continue; } var st = x; while (x < W && ink[y * W + x] != 0) x++; if (x - st <= tmax) for (var k = st; k < x; k++) ht[y * W + k] = 1; } }
         int rr = Math.Max(5, (int)Math.Round(M * 0.003)), Lh = Math.Max(48, (int)Math.Round(W * 0.02)), Lv = Math.Max(48, (int)Math.Round(H * 0.02));
-        var lhT = ThinLines(vt, W, H, true, Lh, rr); var lvT = ThinLines(ht, W, H, false, Lv, rr);
+        var lhT = ThinLines(vt, ink, W, H, true, Lh, rr); var lvT = ThinLines(ht, null, W, H, false, Lv, rr);
         var z0 = new byte[n]; for (var i = 0; i < n; i++) z0[i] = (byte)(lh[i] | lv[i]);
         z0 = DilateBin(z0, W, H, 1);
         var core = new byte[n];
@@ -567,9 +625,32 @@ public static class ScanCore
         return outp;
     }
 
+    /// <summary>
+    /// LÀM NÉT CHỮ (1.464) trên độ sáng đã chuẩn hóa: cộng lại phần chênh với bản làm mờ ở 2 cỡ — cỡ nhỏ (mép nét) và cỡ lớn (chữ mờ nhòe do
+    /// rung tay / lệch nét). Chênh nhỏ (nhiễu hạt, vân giấy) bỏ qua nên nền không bị lốm đốm. Cỡ lọc theo cạnh ảnh → xem trước và bản in giống nhau.
+    /// </summary>
+    private static byte[] Sharpen(byte[] nv, int W, int H, double net)
+    {
+        var n = W * H; var a = new float[n]; for (var i = 0; i < n; i++) a[i] = nv[i];
+        var M = Math.Max(W, H); int r1 = Math.Max(1, (int)Math.Round(M / 1750.0)), r2 = Math.Max(2, (int)Math.Round(M / 580.0));
+        var b1 = BoxBlur(BoxBlur(a, W, H, r1), W, H, r1); var b2 = BoxBlur(BoxBlur(a, W, H, r2), W, H, r2);
+        double k1 = 1.6 * net / 100, k2 = 1.0 * net / 100; const double core = 5; var o = new byte[n];
+        static double Cut(double d) => d > core ? d - core : d < -core ? d + core : 0;
+        Parallel.For(0, H, y =>
+        {
+            for (int i = y * W, e = i + W; i < e; i++) { var v = a[i] + k1 * Cut(a[i] - b1[i]) + k2 * Cut(a[i] - b2[i]); o[i] = (byte)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5); }
+        });
+        return o;
+    }
+
     // ================================================================== BƯỚC 3 — bản in
+    /// <summary>Kết quả trung gian của Enhance, dùng để tạo lớp chữ 1 bit cho PDF.</summary>
+    private sealed class Mid { public byte[] Nv = Array.Empty<byte>(), Lut = Array.Empty<byte>(); public byte[]? Rm, Fm; public double Th; public int Fl; }
+
     /// <summary>Làm trắng nền, chữ đen, tăng tương phản (sửa trực tiếp ảnh c).</summary>
-    public static RgbaImage Enhance(RgbaImage c, ScanParams p)
+    public static RgbaImage Enhance(RgbaImage c, ScanParams p) => Enhance(c, p, null);
+
+    private static RgbaImage Enhance(RgbaImage c, ScanParams p, Mid? mid)
     {
         int W = c.W, H = c.H, n = W * H; var d = c.Px; var lum = LumOf(d, n);
         bool mui = p.Kieu == "muc", color = p.Kieu == "mau" || mui, bw = p.Kieu == "bw";
@@ -610,13 +691,17 @@ public static class ScanCore
         var rm = p.Li ? LineMask(nv, W, H, Math.Min(250, hi + 22)) : null;
         var fm = !p.Li && p.Nhat > 0 ? FadeMask(nv, W, H, Math.Min(250, hi + 22), Math.Min(200, lo + 0.45 * (hi - lo))) : null;
         var fl = (int)Math.Round(90 + 165 * p.Nhat / 100);
+        // làm nét SAU khi dò dòng kẻ (dò trên ảnh chưa làm nét → kết quả nhận dòng kẻ như cũ)
+        var nv0 = nv; if (p.Net > 0) nv = Sharpen(nv, W, H, p.Net);
+        if (mid is not null) { mid.Nv = nv; mid.Lut = lut; mid.Rm = rm; mid.Fm = fm; mid.Th = th; mid.Fl = fl; return c; }
         double[] wbal = { 1, 1, 1 };
         if (color)
         {
-            var hst = new int[256]; for (var i = 0; i < n; i += 3) hst[nv[i]]++;
+            var hst = new int[256]; for (var i = 0; i < n; i += 3) hst[nv0[i]]++;
             var tot = 0; var cut = 255; var need = Math.Ceiling(n / 3.0) * 0.3; for (; cut > 0; cut--) { tot += hst[cut]; if (tot >= need) break; }
             double sr = 0, sg = 0, sb = 0, sl = 0;
-            for (int i = 0, p4 = 0; i < n; i += 3, p4 += 12) if (nv[i] >= cut) { sr += d[p4] * kk![i]; sg += d[p4 + 1] * kk[i]; sb += d[p4 + 2] * kk[i]; sl += nv[i]; }
+            for (int i = 0, p4 = 0; i < n; i += 3, p4 += 12) if (nv0[i] >= cut) { sr += d[p4] * kk![i]; sg += d[p4 + 1] * kk[i]; sb += d[p4 + 2] * kk[i]; sl += nv0[i]; }
+            if (p.Net > 0) for (var i = 0; i < n; i++) if (nv0[i] > 0) kk![i] *= nv[i] / (float)nv0[i];   // chế độ màu: 3 kênh cùng tỉ lệ → nét mà không đổi màu mực
             if (sl > 0) { static double Cl(double q) => q < 0.7 ? 0.7 : q > 1.3 ? 1.3 : q; wbal = new[] { Cl(sr / sl), Cl(sg / sl), Cl(sb / sl) }; }
         }
         Parallel.For(0, H, y =>
@@ -644,13 +729,62 @@ public static class ScanCore
         return c;
     }
 
-    /// <summary>Xử lý 1 trang → ảnh mới: cắt (quad) → xoay → làm sạch theo chế độ.</summary>
-    public static RgbaImage Process(RgbaImage src, IList<ScanPoint>? quad, int rot, string mode, ScanParams? p, int maxSide = MaxSide)
+    // Cắt + xoay, chưa làm sạch. print = phóng tới khổ in (≤ 2 lần) nếu ảnh nhỏ hơn.
+    private static RgbaImage Prepare(RgbaImage src, IList<ScanPoint>? quad, int rot, int maxSide, bool print)
     {
-        var c = quad is { Count: 4 } ? Warp(src, quad, maxSide) : Scale(src, maxSide);
+        RgbaImage c;
+        if (print) c = quad is { Count: 4 } || Math.Max(src.W, src.H) < PrintSide ? Warp(src, quad is { Count: 4 } ? quad : FullQuad, PrintSide, 2) : Scale(src, PrintSide);
+        else c = quad is { Count: 4 } ? Warp(src, quad, maxSide) : Scale(src, maxSide);
         c = Rotate(c, rot);
-        if (ReferenceEquals(c, src)) c = src.Copy();
-        var pp = Resolve(mode, p);
+        return ReferenceEquals(c, src) ? src.Copy() : c;
+    }
+    private static readonly ScanPoint[] FullQuad = { new(0, 0), new(1, 0), new(1, 1), new(0, 1) };
+
+    /// <summary>Xử lý 1 trang → ảnh mới: cắt (quad) → xoay → làm sạch theo chế độ. print = bản xuất / in 300 dpi (kiểu Gốc giữ nguyên cỡ ảnh).</summary>
+    public static RgbaImage Process(RgbaImage src, IList<ScanPoint>? quad, int rot, string mode, ScanParams? p, int maxSide = MaxSide, bool print = false)
+    {
+        var pp = Resolve(mode, p); var c = Prepare(src, quad, rot, maxSide, print && pp.Kieu != "goc");
         return pp.Kieu == "goc" ? c : Enhance(c, pp);
     }
+
+    /// <summary>
+    /// Trang Trắng đen để IN (1.464): chữ thành lớp 1 bit gấp đôi độ phân giải (A4 ≈ 600 dpi) — máy in in đen đặc, mép chữ sắc,
+    /// không phải rắc chấm như mép xám của ảnh JPEG; dòng kẻ làm nhạt là lớp riêng tô xám.
+    /// </summary>
+    public static BwPage ProcessBw(RgbaImage src, IList<ScanPoint>? quad, int rot, string mode, ScanParams? p)
+    {
+        var c = Prepare(src, quad, rot, MaxSide, true); int W = c.W, H = c.H, n = W * H; var m = new Mid(); Enhance(c, Resolve(mode, p), m);
+        var t = m.Nv; byte[]? line = null; var ls = (W + 7) / 8;
+        if (m.Rm is not null) for (var i = 0; i < n; i++) if (m.Rm[i] != 0) t[i] = 255;
+        if (m.Fm is not null)
+            for (var i = 0; i < n; i++)
+            {
+                if (m.Fm[i] == 0) continue;
+                if (m.Lut[t[i]] < m.Fl) { line ??= new byte[ls * H]; line[i / W * ls + (i % W >> 3)] |= (byte)(0x80 >> (i % W & 7)); }
+                t[i] = 255;
+            }
+        int W2 = W * 2, H2 = H * 2, st = (W2 + 7) / 8; var bits = new byte[st * H2]; var th = m.Th;
+        // phóng 2 lần Catmull-Rom rồi cắt ngưỡng: điểm ra nằm lệch ±1/4 điểm ảnh gốc
+        const float a0 = -0.0234375f, a1 = 0.2265625f, a2 = 0.8671875f, a3 = -0.0703125f;
+        Parallel.For(0, H2, () => new float[W + 4], (y2, _, row) =>
+        {
+            var y = y2 >> 1; var odd = (y2 & 1) != 0; int d = odd ? 1 : -1;   // điểm gần nhất y, kế tiếp y+d
+            int R(int yy) => Math.Clamp(yy, 0, H - 1) * W;
+            int p0 = R(y), p1 = R(y + d), pm = R(y - d), pp = R(y + 2 * d);
+            for (var x = 0; x < W; x++) row[x + 2] = a2 * t[p0 + x] + a1 * t[p1 + x] + a3 * t[pm + x] + a0 * t[pp + x];
+            row[0] = row[1] = row[2]; row[W + 2] = row[W + 3] = row[W + 1];
+            var o = y2 * st;
+            for (var x = 0; x < W; x++)
+            {
+                var k = x + 2;
+                if (a2 * row[k] + a1 * row[k - 1] + a3 * row[k + 1] + a0 * row[k - 2] < th) bits[o + (x >> 2)] |= (byte)(0x80 >> (2 * x & 7));
+                if (a2 * row[k] + a1 * row[k + 1] + a3 * row[k - 1] + a0 * row[k + 2] < th) bits[o + (x >> 2)] |= (byte)(0x80 >> (2 * x + 1 & 7));
+            }
+            return row;
+        }, _ => { });
+        return new BwPage(W2, H2, bits, W, H, line, m.Fl);
+    }
 }
+
+/// <summary>Trang đen trắng 1 bit cho PDF: lớp chữ (bit 1 = mực đen) + lớp dòng kẻ nhạt (bit 1 = tô xám mức LineGray), mỗi hàng tròn byte.</summary>
+public sealed record BwPage(int W, int H, byte[] Bits, int LineW, int LineH, byte[]? Line, int LineGray);

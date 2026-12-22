@@ -46,7 +46,8 @@ public static class ScanImaging
             Marshal.Copy(px, 0, g.GetPixels(), px.Length);
             using var gi = SKImage.FromBitmap(g); using var gd = gi.Encode(SKEncodedImageFormat.Jpeg, quality); return gd.ToArray();
         }
-        using var im = SKImage.FromBitmap(bmp); using var d = im.Encode(SKEncodedImageFormat.Jpeg, quality);
+        // 1.464: 4:4:4 — không gộp màu 2×2 nên nét bút / con dấu màu không bị lem mép
+        using var pm = bmp.PeekPixels(); using var d = pm.Encode(new SKJpegEncoderOptions(quality, SKJpegEncoderDownsample.Downsample444, SKJpegEncoderAlphaOption.Ignore));
         return d.ToArray();
     }
 

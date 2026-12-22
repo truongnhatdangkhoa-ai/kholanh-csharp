@@ -51,6 +51,7 @@ public sealed partial class ScanView : UserControl, IPage
     private readonly DispatcherTimer _draftT = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _prevT = new() { Interval = TimeSpan.FromMilliseconds(220) };
     private Bitmap? _curBmp;
+    private bool _hi;                                                       // đang xem bản nét (như bản in) khi phóng to
 
     private static string DefaultName() => "Scan_" + DateTime.Now.ToString("dd-MM-yyyy_HHmm", CultureInfo.InvariantCulture);
 
@@ -62,7 +63,7 @@ public sealed partial class ScanView : UserControl, IPage
         _name.Text = _doc.Name; _name.TextChanged += (_, _) => { _doc.Name = _name.Text ?? ""; Dirty(false); };
         _fmt.SelectedIndex = Store.GetSetting("format") == "fit" ? 1 : 0;
         _fmt.SelectionChanged += (_, _) => Store.SetSetting("format", _fmt.SelectedIndex == 1 ? "fit" : "a4");
-        _zoom.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty) ApplyZoom(); };
+        _zoom.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty) { ApplyZoom(); if (_zoom.Value > 1.3 && !_hi && _curBmp is not null) { _prevT.Stop(); _prevT.Start(); } } };
         // 1.260: con lăn trên khung xem = thu / phóng tài liệu (giữ điểm dưới chuột đứng yên); Shift + con lăn = cuộn ngang; Alt + con lăn vẫn là phóng to cả app
         _imgScroll.AddHandler(PointerWheelChangedEvent, OnImgWheel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
@@ -294,12 +295,12 @@ public sealed partial class ScanView : UserControl, IPage
     private async Task Preview()
     {
         var p = Cur; if (p is null || _cropMode) return;
-        var ver = ++_ver; _busy.Text = "Đang xử lý…";
+        var ver = ++_ver; _busy.Text = "Đang xử lý…"; var hi = _zoom.Value > 1.3;   // 1.464: phóng to → vẽ đúng độ nét bản xuất
         try
         {
-            var bmp = await Task.Run(() => ScanImaging.ToBitmap(ScanCore.Process(SourceOf(p), p.CropOn ? p.Quad : null, p.Rot, p.Mode, p.P, PreviewSide)));
+            var bmp = await Task.Run(() => ScanImaging.ToBitmap(ScanCore.Process(SourceOf(p), p.CropOn ? p.Quad : null, p.Rot, p.Mode, p.P, PreviewSide, hi)));
             if (ver != _ver) return;
-            _curBmp = bmp; _img.Source = bmp; ApplyZoom();
+            _hi = hi; _curBmp = bmp; _img.Source = bmp; ApplyZoom();
         }
         catch (Exception e) { _status.Text = "Không vẽ được trang: " + e.Message; }
         finally { if (ver == _ver) _busy.Text = ""; }
@@ -384,6 +385,7 @@ public sealed partial class ScanView : UserControl, IPage
         }
         void Set(Func<ScanParams, ScanParams> f) { var np = f(ScanCore.Resolve(p.Mode, p.P)); Each(p, x => { x.Mode = p.Mode; x.P = np; }); }
         SliderRow("Khử bóng", pr.Bong, 0, 100, v => Set(q => q with { Bong = v }), "Làm đều độ sáng nền giấy (bóng tay, bóng đèn, giấy ngả vàng)");
+        SliderRow("Độ nét chữ", pr.Net, 0, 100, v => Set(q => q with { Net = v }), "Làm sắc mép chữ, cứu chữ nhòe do rung tay / ảnh nhỏ. Ảnh nhiều hạt thì giảm bớt; 0 = tắt");
         SliderRow("Độ trắng nền", pr.Trang, 0, 100, v => Set(q => q with { Trang = v }));
         SliderRow("Độ đậm chữ", pr.Dam, 0, 100, v => Set(q => q with { Dam = v }));
         SliderRow("Làm nhạt dòng kẻ", pr.Nhat, 0, 100, v => Set(q => q with { Nhat = v }), "Dòng kẻ / ô li thành xám nhạt, nét chữ đè lên dòng vẫn đen đậm");
@@ -507,9 +509,10 @@ public sealed partial class ScanView : UserControl, IPage
                 var p = pages[i];
                 outp.Add(await Task.Run(() =>
                 {
-                    var img = ScanCore.Process(ScanImaging.Decode(p.Source), p.CropOn ? p.Quad : null, p.Rot, p.Mode, p.P);
-                    var kieu = ScanCore.Resolve(p.Mode, p.P).Kieu; var gray = kieu is "bw" or "xam";
-                    return new JpegPdf.Page(ScanImaging.EncodeJpeg(img, kieu == "bw" ? 80 : 85, gray), img.W, img.H, gray);
+                    var kieu = ScanCore.Resolve(p.Mode, p.P).Kieu; var src = ScanImaging.Decode(p.Source); var quad = p.CropOn ? p.Quad : null;
+                    if (kieu == "bw") return new JpegPdf.Page(ScanCore.ProcessBw(src, quad, p.Rot, p.Mode, p.P));   // 1.464: chữ 1 bit ~600 dpi, in đen đặc
+                    var img = ScanCore.Process(src, quad, p.Rot, p.Mode, p.P, print: true); var gray = kieu == "xam";
+                    return new JpegPdf.Page(ScanImaging.EncodeJpeg(img, 90, gray), img.W, img.H, gray);
                 }));
             }
             var bytes = JpegPdf.Build(outp, a4, title);
@@ -525,12 +528,12 @@ public sealed partial class ScanView : UserControl, IPage
         if (_doc.Pages.Count == 0) { await Ui.Message(this, "Chưa có trang nào."); return; }
         var choice = _doc.Pages.Count == 1 ? 0 : (await Ui.Choose(this, "Xuất ảnh JPG:", "Xuất ảnh", new[] { $"Trang đang xem (trang {_cur + 1})", $"Tất cả {_doc.Pages.Count} trang (vào 1 thư mục)" }))?.Index;
         if (choice is null) return;
-        RgbaImage Render(ScanPage p) => ScanCore.Process(ScanImaging.Decode(p.Source), p.CropOn ? p.Quad : null, p.Rot, p.Mode, p.P);
+        byte[] Jpg(ScanPage p) => ScanImaging.EncodeJpeg(ScanCore.Process(ScanImaging.Decode(p.Source), p.CropOn ? p.Quad : null, p.Rot, p.Mode, p.P, print: true), 93, ScanCore.Resolve(p.Mode, p.P).Kieu is "bw" or "xam");
         if (choice == 0)
         {
             var p = Cur!; var path = await Ui.SaveFile(this, "Lưu ảnh JPG", Clean(_doc.Name) + (_doc.Pages.Count > 1 ? $"_trang{_cur + 1}" : "") + ".jpg", "jpg", "Ảnh JPG");
             if (path is null) return;
-            if (await Ui.RunAsync(this, async () => await File.WriteAllBytesAsync(path, await Task.Run(() => ScanImaging.EncodeJpeg(Render(p), 92))))) { _status.Text = "Đã lưu " + path; CongCuFiles.Exported(this, "Scan tài liệu", path); }
+            if (await Ui.RunAsync(this, async () => await File.WriteAllBytesAsync(path, await Task.Run(() => Jpg(p))))) { _status.Text = "Đã lưu " + path; CongCuFiles.Exported(this, "Scan tài liệu", path); }
             return;
         }
         var dir = await Ui.OpenFolder(this, "Chọn thư mục lưu ảnh"); if (dir is null) return;
@@ -540,7 +543,7 @@ public sealed partial class ScanView : UserControl, IPage
             for (var i = 0; i < pages.Count; i++)
             {
                 _busy.Text = $"Đang xuất ảnh {i + 1}/{pages.Count}…"; var p = pages[i];
-                var bytes = await Task.Run(() => ScanImaging.EncodeJpeg(Render(p), 92));
+                var bytes = await Task.Run(() => Jpg(p));
                 await File.WriteAllBytesAsync(Path.Combine(dir, $"{baseName}_trang{i + 1:00}.jpg"), bytes);
             }
         });
