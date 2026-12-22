@@ -713,6 +713,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         var key = ModuleBridge.PermKey(db);
         return write
             ? (key is not null ? Perm.Has(u, key, Perm.Edit) : Roles.IsAdmin(u.Role))
+            : db == KhoLanh.Core.Entry.EntryService.GhiChuDb ? Perm.Has(u, KhoLanh.Core.Entry.EntryService.GhiChuPerm)   // 1.461: Ghi chú chỉ theo quyền Ghi chú
             : (key is not null && Perm.Has(u, key)) || Perm.Has(u, "m1") || Perm.Has(u, "m2")
               // Mã hóa sản phẩm / Ánh xạ tên hàng (tong-hop) là danh mục chung: các báo cáo đọc được
               || (db == "tong-hop" && (Perm.Has(u, "m4") || Perm.Has(u, "m5") || Perm.Has(u, "m7")))

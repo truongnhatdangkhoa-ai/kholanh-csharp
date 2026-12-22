@@ -59,6 +59,7 @@ public sealed class GridModel
         public List<(int at, string[] row)>? RemovedRows;   // xóa dòng
         public List<(int at, int count)>? InsertedRows;      // chèn dòng
         public List<GridColumn>? AddedColumns;
+        public int AddedAt;
     }
 
     public string Get(int r, int c) => r >= 0 && r < _rows.Count && c >= 0 && c < _rows[r].Length ? _rows[r][c] ?? "" : "";
@@ -264,8 +265,8 @@ public sealed class GridModel
         while (_rows.Count > e.RowsBefore) _rows.RemoveAt(_rows.Count - 1);
         if (e.AddedColumns is not null)
         {
-            Columns.RemoveRange(e.ColsBefore, Columns.Count - e.ColsBefore);
-            for (var i = 0; i < _rows.Count; i++) _rows[i] = Fit(_rows[i]);
+            Columns.RemoveRange(e.AddedAt, e.AddedColumns.Count);
+            for (var i = 0; i < _rows.Count; i++) _rows[i] = _rows[i].Where((_, c) => c < e.AddedAt || c >= e.AddedAt + e.AddedColumns.Count).ToArray();
         }
         _redo.Push(e);
         Bump();
@@ -276,11 +277,7 @@ public sealed class GridModel
     {
         if (_redo.Count == 0) return false;
         var e = _redo.Pop();
-        if (e.AddedColumns is not null)
-        {
-            Columns.AddRange(e.AddedColumns);
-            for (var i = 0; i < _rows.Count; i++) _rows[i] = Fit(_rows[i]);
-        }
+        if (e.AddedColumns is not null) AddColumns(e);
         if (e.InsertedRows is not null) foreach (var (at, n) in e.InsertedRows) for (var i = 0; i < n; i++) _rows.Insert(at, Enumerable.Repeat("", Columns.Count).ToArray());
         if (e.RemovedRows is not null) foreach (var (at, _) in e.RemovedRows) _rows.RemoveAt(at);
         while (_rows.Count < e.RowsAfter) _rows.Add(Enumerable.Repeat("", Columns.Count).ToArray());
@@ -371,15 +368,16 @@ public sealed class GridModel
         int rows = h, cols = w;
         if ((h == 1 && w == 1) || (sel.Rows % h == 0 && sel.Cols % w == 0 && !sel.Single)) { rows = Math.Max(h, sel.Rows); cols = Math.Max(w, sel.Cols); }
         var e = new Edit { RowsBefore = _rows.Count, ColsBefore = Columns.Count };
-        if (AllowAddColumns && sel.C1 + cols > Columns.Count)
+        var at = Columns.Count; while (at > 0 && Columns[at - 1].Key.StartsWith('_')) at--;   // 1.461: cột ẩn cuối bảng (màu ô) luôn ở sau cột mới
+        if (AllowAddColumns && sel.C1 < at && sel.C1 + cols > at)
         {
-            e.AddedColumns = new();
-            while (Columns.Count < sel.C1 + cols)
+            e.AddedColumns = new(); e.AddedAt = at;
+            for (var i = at; i < sel.C1 + cols; i++)
             {
-                var col = new GridColumn("c" + (Columns.Count + 1), ColumnName(Columns.Count));
-                Columns.Add(col); e.AddedColumns.Add(col);
+                var n = Columns.Count + e.AddedColumns.Count + 1; while (Columns.Concat(e.AddedColumns).Any(x => x.Key == "c" + n)) n++;   // mã cột không trùng (trang từng chèn / xóa cột)
+                e.AddedColumns.Add(new GridColumn("c" + n, ColumnName(i)));
             }
-            for (var i = 0; i < _rows.Count; i++) _rows[i] = Fit(_rows[i]);
+            AddColumns(e);
         }
         for (var dr = 0; dr < rows; dr++)
         {
@@ -402,6 +400,13 @@ public sealed class GridModel
         e.RowsAfter = _rows.Count; e.ColsAfter = Columns.Count;
         Push(e);
         return new CellRange(sel.R1, sel.C1, sel.R1 + rows - 1, Math.Min(Columns.Count - 1, sel.C1 + cols - 1));
+    }
+
+    private void AddColumns(Edit e)
+    {
+        Columns.InsertRange(e.AddedAt, e.AddedColumns!);
+        for (var i = 0; i < _rows.Count; i++)
+            _rows[i] = _rows[i].Take(e.AddedAt).Concat(Enumerable.Repeat("", e.AddedColumns!.Count)).Concat(_rows[i].Skip(e.AddedAt)).ToArray();
     }
 
     /// <summary>Ctrl+D: chép dòng đầu vùng chọn xuống các dòng dưới.</summary>

@@ -48,6 +48,9 @@ public sealed partial class EntryService
         public bool Done => DoneAt.Length > 0;
         /// <summary>1.448: thứ tự người dùng tự xếp (trường <c>thuTu</c>, dùng chung mọi máy); null = chưa xếp → theo tên tự nhiên (<see cref="TrangThuTu"/>).</summary>
         public double? Order { get; init; }
+        /// <summary>1.461 (Ghi chú): người tạo trang và mức chia sẻ (<see cref="ShareAll"/> / <see cref="ShareXem"/> / <see cref="ShareRieng"/>); trang module khác để trống.</summary>
+        public string Owner { get; init; } = "";
+        public string Share { get; init; } = "";
     }
     /// <summary>Mẫu cột. <paramref name="Edited"/> = mẫu có sẵn đã được sửa (lưu đè trong sheet "Mau", "Về mặc định" để bỏ).</summary>
     public record Template(string Id, string Name, List<GridColumn> Columns, bool BuiltIn, bool Edited = false);
@@ -207,10 +210,18 @@ public sealed partial class EntryService
         if (S(o["mau"]) == "kiem-ke") cols = UpgradeKiemKe(cols);   // 1.71
         return new(S(o["id"]), S(o["ten"]), S(o["mau"]), S(o["tao"]), S(o["sua"]), S(o["nguoi"]),
             int.TryParse(S(o["dong"]), out var n) ? n : 0, S(o["xoa"]) == "1", cols) { DoneAt = S(o["xong"]), DoneBy = S(o["xongBoi"]),
-              Order = double.TryParse(S(o["thuTu"]), NumberStyles.Float, CultureInfo.InvariantCulture, out var tt) ? tt : null };
+              Order = double.TryParse(S(o["thuTu"]), NumberStyles.Float, CultureInfo.InvariantCulture, out var tt) ? tt : null,
+              Owner = S(o["chu"]), Share = S(o["chiaSe"]) };
     }
 
-    private static JsonObject ToRow(PageInfo p) => new()
+    private static JsonObject ToRow(PageInfo p)
+    {
+        var o = BaseRow(p);
+        if (p.Owner.Length > 0) o["chu"] = p.Owner;   // 1.461: chỉ trang Ghi chú có
+        if (p.Share.Length > 0) o["chiaSe"] = p.Share;
+        return o;
+    }
+    private static JsonObject BaseRow(PageInfo p) => new()
     {
         ["id"] = p.Id, ["ten"] = p.Name, ["mau"] = p.Template, ["tao"] = p.CreatedAt, ["sua"] = p.UpdatedAt, ["nguoi"] = p.UpdatedBy,
         ["dong"] = p.Rows, ["xoa"] = p.Deleted ? "1" : "", ["cot"] = ColsJson(p.Columns),
@@ -237,7 +248,7 @@ public sealed partial class EntryService
     public List<PageInfo> Pages(bool deleted = false)
     {
         Require(Perm.View);
-        var list = ReadArr(ListSheet).OfType<JsonObject>().Select(ToInfo).Where(p => p.Id.Length > 0 && p.Deleted == deleted);
+        var list = ReadArr(ListSheet).OfType<JsonObject>().Select(ToInfo).Where(p => p.Id.Length > 0 && p.Deleted == deleted && (!CoChu || CanSee(p)));
         // 1.448: trang đang dùng theo thứ tự tự xếp / tên tự nhiên; thùng rác vẫn mới sửa (mới xóa) lên đầu
         return deleted ? list.OrderByDescending(p => p.UpdatedAt, StringComparer.Ordinal).ToList() : TrangThuTu.Sort(list);
     }
@@ -304,7 +315,7 @@ public sealed partial class EntryService
         Require(Perm.Edit);
         name = string.IsNullOrWhiteSpace(name) ? tpl.Name + " " + DateTime.Now.ToString("dd/MM/yyyy") : name.Trim();
         var id = NewPageId();
-        var p = new PageInfo(id, name, tpl.Id, Now, Now, _session.Username, 0, false, tpl.Columns.Select(Clone).ToList());
+        var p = new PageInfo(id, name, tpl.Id, Now, Now, _session.Username, 0, false, tpl.Columns.Select(Clone).ToList()) { Owner = CoChu ? _session.Username : "" };
         SaveList(l => { l.Add(p); return l; });
         _src().Write(Db, new Dictionary<string, JsonArray?> { [DataSheet(id)] = new JsonArray() });
         _audit.Log(_session.Username, _ten + ": tạo trang", name);
@@ -317,6 +328,7 @@ public sealed partial class EntryService
     {
         Require(Perm.Edit);
         if (string.IsNullOrWhiteSpace(name)) throw new BusinessException("Tên trang không được để trống.");
+        CheckPage(id, CanEditPage, "đổi tên");
         SaveList(l => l.Select(p => p.Id == id ? p with { Name = name.Trim(), UpdatedAt = Now, UpdatedBy = _session.Username } : p).ToList());
     }
 
@@ -324,10 +336,11 @@ public sealed partial class EntryService
     public void Delete(string id, bool forever = false)
     {
         Require(Perm.Edit);
+        CheckPage(id, forever ? CanPurgePage : CanDeletePage, "xóa");
         string name = "";
         SaveList(l =>
         {
-            name = l.FirstOrDefault(p => p.Id == id)?.Name ?? "";
+            name = TenNhatKy(l.FirstOrDefault(p => p.Id == id));
             return forever ? l.Where(p => p.Id != id).ToList() : l.Select(p => p.Id == id ? p with { Deleted = true, UpdatedAt = Now } : p).ToList();
         });
         if (forever) _src().Write(Db, new Dictionary<string, JsonArray?> { [DataSheet(id)] = null });
@@ -337,6 +350,7 @@ public sealed partial class EntryService
     public void Restore(string id)
     {
         Require(Perm.Edit);
+        CheckPage(id, CanDeletePage, "khôi phục");
         SaveList(l => l.Select(p => p.Id == id ? p with { Deleted = false, UpdatedAt = Now } : p).ToList());
     }
 
@@ -345,6 +359,7 @@ public sealed partial class EntryService
     public List<string[]> Load(PageInfo p)
     {
         Require(Perm.View);
+        CheckPage(p.Id, CanSee, "xem");
         var keys = p.Columns.Select(c => c.Key).ToList();
         return Fill(p, ReadArr(DataSheet(p.Id)).OfType<JsonObject>().Select(o => keys.Select(k => S(o[k])).ToArray()).ToList());
     }
@@ -361,6 +376,7 @@ public sealed partial class EntryService
     public List<string[]> LoadWithColors(PageInfo p)
     {
         Require(Perm.View);
+        CheckPage(p.Id, CanSee, "xem");
         var keys = p.Columns.Select(c => c.Key).Append(ColorKey).ToList();
         return Fill(p, ReadArr(DataSheet(p.Id)).OfType<JsonObject>().Select(o => keys.Select(k => S(o[k])).ToArray()).ToList());
     }
@@ -372,7 +388,8 @@ public sealed partial class EntryService
     public PageInfo Save(PageInfo p, IReadOnlyList<GridColumn> columns, IReadOnlyList<IReadOnlyList<string>> rows)
     {
         Require(Perm.Edit);
-        using var _perf = KhoLanh.Core.TroLy.Perf.Measure("Lưu trang Nhập liệu", p.Name); _perf.Rows = rows.Count;
+        CheckPage(p.Id, CanEditPage, "sửa");
+        using var _perf = KhoLanh.Core.TroLy.Perf.Measure(CoChu ? "Lưu trang Ghi chú" : "Lưu trang Nhập liệu", CoChu ? "" : p.Name); _perf.Rows = rows.Count;
         var fx = EntryRules.RecomputeAll(columns, rows);
         if (fx.Count > 0)
         {
@@ -397,7 +414,7 @@ public sealed partial class EntryService
         _src().Write(Db, new Dictionary<string, JsonArray?> { [DataSheet(p.Id)] = arr });
         var updated = p with { Columns = columns.Select(Clone).ToList(), Rows = n, UpdatedAt = Now, UpdatedBy = _session.Username };
         PageInfo? stored = null;
-        SaveList(l => l.Select(x => x.Id == p.Id ? (stored = updated with { Name = x.Name, DoneAt = x.DoneAt, DoneBy = x.DoneBy, Order = x.Order }) : x).ToList());   // 1.250: giữ «đã nhập» theo bản trong danh sách
+        SaveList(l => l.Select(x => x.Id == p.Id ? (stored = updated with { Name = x.Name, DoneAt = x.DoneAt, DoneBy = x.DoneBy, Order = x.Order, Owner = x.Owner, Share = x.Share }) : x).ToList());   // 1.250: giữ «đã nhập» theo bản trong danh sách
         return stored ?? updated;
     }
 
@@ -567,9 +584,9 @@ public sealed partial class EntryService
     {
         Require(Perm.Export);
         using var wb = new XLWorkbook();
-        WriteSheet(wb, title, columns, rows);
+        WriteSheet(wb, title, columns, rows, CoChu);
         wb.SaveInPlace(path);
-        _audit.Log(_session.Username, _ten + ": xuất Excel", $"{title} → {path}");
+        _audit.Log(_session.Username, _ten + ": xuất Excel", CoChu ? "1 trang" : $"{title} → {path}");
     }
 
     /// <summary>1.324: xuất nhiều bảng vào 1 file Excel — mỗi nhóm (Kho / Khu / Dãy) 1 sheet (trùng tên thêm số).</summary>
@@ -986,17 +1003,23 @@ public sealed partial class EntryService
         return outp;
     }
 
-    private static void WriteSheet(XLWorkbook wb, string title, IReadOnlyList<GridColumn> columns, IReadOnlyList<IReadOnlyList<string>> rows)
+    private static void WriteSheet(XLWorkbook wb, string title, IReadOnlyList<GridColumn> columns, IReadOnlyList<IReadOnlyList<string>> rows, bool tuDo = false)
     {
+        // 1.461 (Ghi chú, tuDo): xuất đúng như bảng đang thấy — không dòng tiêu đề A, B, C (trừ khi có cột tự đặt tên), không kẻ khung, chữ số thành số
+        var head = !tuDo || Enumerable.Range(0, columns.Count).Any(c => !GhiChuCot.TenMacDinh(columns, c));
+        var r0 = head ? 2 : 1;
         var sn = SafeSheetName(title); var k = 2;
         while (wb.Worksheets.Any(w => w.Name.Equals(sn, StringComparison.OrdinalIgnoreCase))) { var suf = $" ({k++})"; sn = SafeSheetName(title)[..Math.Min(SafeSheetName(title).Length, 31 - suf.Length)] + suf; }
         var ws = wb.Worksheets.Add(sn);
         for (var c = 0; c < columns.Count; c++)
         {
-            var h = ws.Cell(1, c + 1);
-            h.Value = columns[c].Header;
-            h.Style.Font.Bold = true;
-            h.Style.Fill.BackgroundColor = XLColor.FromHtml("#DCE6F1");
+            if (head)
+            {
+                var h = ws.Cell(1, c + 1);
+                h.Value = columns[c].Header;
+                h.Style.Font.Bold = true;
+                h.Style.Fill.BackgroundColor = XLColor.FromHtml("#DCE6F1");
+            }
             ws.Column(c + 1).Width = Math.Max(6, columns[c].Width / 7.5);
             if (columns[c].Key == GopKey) ws.Column(c + 1).Hide();   // cột ẩn nguồn gộp
         }
@@ -1007,8 +1030,8 @@ public sealed partial class EntryService
             {
                 var v = c < rows[r].Count ? rows[r][c] : "";
                 if (v.Length == 0) continue;
-                var cell = ws.Cell(r + 2, c + 1);
-                if (columns[c].Type == "number" && TryNumber(v, out var d)) cell.Value = d;
+                var cell = ws.Cell(r + r0, c + 1);
+                if ((columns[c].Type == "number" || (tuDo && LaSo(v))) && TryNumber(v, out var d)) cell.Value = d;
                 else if (columns[c].Type == "date" && DateTime.TryParseExact(v, new[] { "dd/MM/yyyy", "d/M/yyyy", "yyyy-MM-dd" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
                 { cell.Value = dt; cell.Style.DateFormat.Format = "dd/MM/yyyy"; }
                 else cell.Value = v;
@@ -1019,18 +1042,22 @@ public sealed partial class EntryService
                 {
                     var c = columns.ToList().FindIndex(x => x.Key == CellColors.BaseKey(key));
                     if (c < 0) continue;
-                    if (CellColors.IsFg(key)) ws.Cell(r + 2, c + 1).Style.Font.FontColor = XLColor.FromHtml(hex);
-                    else if (key.StartsWith(CellColors.Bold)) ws.Cell(r + 2, c + 1).Style.Font.Bold = true;
-                    else if (key.StartsWith(CellColors.Italic)) ws.Cell(r + 2, c + 1).Style.Font.Italic = true;
-                    else if (key.StartsWith(CellColors.Underline)) ws.Cell(r + 2, c + 1).Style.Font.Underline = XLFontUnderlineValues.Single;
-                    else if (key.StartsWith(CellColors.Strike)) ws.Cell(r + 2, c + 1).Style.Font.Strikethrough = true;
-                    else ws.Cell(r + 2, c + 1).Style.Fill.BackgroundColor = XLColor.FromHtml(hex);
+                    if (CellColors.IsFg(key)) ws.Cell(r + r0, c + 1).Style.Font.FontColor = XLColor.FromHtml(hex);
+                    else if (key.StartsWith(CellColors.Bold)) ws.Cell(r + r0, c + 1).Style.Font.Bold = true;
+                    else if (key.StartsWith(CellColors.Italic)) ws.Cell(r + r0, c + 1).Style.Font.Italic = true;
+                    else if (key.StartsWith(CellColors.Underline)) ws.Cell(r + r0, c + 1).Style.Font.Underline = XLFontUnderlineValues.Single;
+                    else if (key.StartsWith(CellColors.Strike)) ws.Cell(r + r0, c + 1).Style.Font.Strikethrough = true;
+                    else ws.Cell(r + r0, c + 1).Style.Fill.BackgroundColor = XLColor.FromHtml(hex);
                 }
+        if (tuDo) { if (head) ws.SheetView.FreezeRows(1); return; }
         var range = ws.Range(1, 1, Math.Max(1, n + 1), Math.Max(1, columns.Count));
         range.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
         range.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         ws.SheetView.FreezeRows(1);
     }
+
+    /// <summary>Chữ là số thuần (không có số 0 đứng đầu, không quá 15 chữ số — số điện thoại / mã lô giữ là chữ).</summary>
+    private static bool LaSo(string v) => v.Length <= 15 && System.Text.RegularExpressions.Regex.IsMatch(v, @"^-?(0|[1-9]\d*)(\.\d+)?$");
 
     private static string SafeSheetName(string s)
     {
