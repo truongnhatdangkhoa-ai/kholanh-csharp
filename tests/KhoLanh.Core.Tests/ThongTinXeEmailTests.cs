@@ -62,7 +62,7 @@ public class ThongTinXeEmailTests : IDisposable
     }
 
     [Fact]
-    public void So_seal_o_Lich_xuat_lay_tu_thu_roi_theo_phieu_466()
+    public void So_seal_o_Lich_xuat_lay_tu_thu_roi_theo_phieu_467()
     {
         var lich = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "26.09.020" });
         Assert.Equal("", Lx.BuildHome("2026-11-26").Today.Single().Seal);
