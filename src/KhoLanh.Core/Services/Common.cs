@@ -31,6 +31,9 @@ public class Session
 
     public bool Can(string key, string level = Perm.View) => Perm.Has(CurrentUser, key, level);
 
+    /// <summary>1.481: được xóa toàn bộ dữ liệu module / hủy chốt kỳ (Quản trị, hoặc được Quản trị cấp).</summary>
+    public bool CanXoaHet => Can(Perm.XoaHet, Perm.Edit);
+
     /// <summary>1.110: được tạo / sửa tài khoản = Quản trị, hoặc tài khoản được tích quyền "Tạo / sửa tài khoản" (đăng nhập ở máy nào cũng vậy).</summary>
     public bool CanManageAccounts => CurrentUser is { IsActive: true } u && (Roles.IsAdmin(u.Role) || Perm.Has(u, "taikhoan", Perm.Edit));
 

@@ -210,7 +210,7 @@ public sealed partial class LichXuatService
     /// <summary>LSX trên thư là đúng nhưng chưa có lịch: thêm lịch ngày nhận thư rồi gán thư vào đó.</summary>
     public string TaoLichXe(string id)
     {
-        if (!CanMail) throw new BusinessException("Mục Email chỉ dành cho tài khoản Quản trị.");
+        if (!CanDuyetThu) throw new BusinessException(CanDuyetLoi);
         var r = EmailRows().FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không còn thư này.");
         var codes = LichXuatEmail.CodesOf(r.Lsx);
         if (!r.ChoLich || codes.Count == 0) throw new BusinessException("Thư này đã xử lý hoặc không có số LSX.");

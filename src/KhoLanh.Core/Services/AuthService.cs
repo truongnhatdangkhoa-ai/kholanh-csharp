@@ -187,8 +187,8 @@ public class AuthService
 
     private void KiemCap(User? cu, User moi)
     {
-        if (Perm.VuotQuyen(_session.CurrentUser!, cu, moi) is { } i)
-            throw new BusinessException($"Bạn không cấp được quyền cao hơn quyền của mình: «{(i.NhayCam ? "quyền chỉ Quản trị cấp" : i.Label)}». Hạ mức mục này ở quyền riêng, hoặc nhờ Quản trị.");
+        if (Perm.VuotQuyen(_session.CurrentUser!, cu, moi, boNhayCam: true) is { } i)   // quyền nhạy cảm đã được GiuNhayCam giữ nguyên
+            throw new BusinessException($"Bạn không cấp được quyền cao hơn quyền của mình: «{i.Label}». Hạ mức mục này ở quyền riêng, hoặc nhờ Quản trị.");
     }
 
     /// <summary>1.481: <paramref name="permissions"/> khác null = lưu luôn bảng quyền riêng (chuỗi rỗng = theo vai trò) trong cùng một lần, kiểm đủ trước khi ghi.</summary>

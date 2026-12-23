@@ -446,7 +446,7 @@ public sealed class KiemKeService
     }
     public void MoChot(string lyDo)
     {
-        RequireEdit();
+        RequireEdit(); _session.Require(Perm.XoaHet);   // 1.481
         var cur = CurrentChot ?? throw new BusinessException("Kỳ chưa chốt.");
         if (lyDo.Trim().Length == 0) throw new BusinessException("Nhập lý do hủy chốt.");
         var c = new Chot { Id = "m" + cur.Ver + "-" + DateTime.UtcNow.Ticks.ToString("x", CultureInfo.InvariantCulture), Kind = "mo", Ver = cur.Ver, At = Iso(), By = UserName, LyDo = lyDo.Trim() };

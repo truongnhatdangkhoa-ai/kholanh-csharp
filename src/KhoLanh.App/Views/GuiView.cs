@@ -170,7 +170,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
             _g = new SheetGrid(_m) { SpareRows = 0, CellBackground = (r, _) => r < _cur.Count && _cur[r].PxDaXuat ? WarnBg : null };
             var bar = Bar(); bar.Children.Add(_q);
             if (v._export) bar.Children.Add(Btn("⬇ Xuất Excel", async () => { var d = D; var cur = _cur; await v.SaveXlsx(() => GuiExport.Rows(d, cur, sheet), file); }));
-            if (clearable && v._edit) bar.Children.Add(Btn("Xóa dữ liệu đã lưu", async () =>
+            if (clearable && v._edit && App.Services.Session.CanXoaHet) bar.Children.Add(Btn("Xóa dữ liệu đã lưu", async () =>
             {
                 if (!await Ui.Confirm(v, "Xóa toàn bộ dữ liệu đã nạp ở Load Data?\n\nPhiếu xuất, Đặc Tính và điều kiện lọc vẫn giữ nguyên.", "Xóa dữ liệu", "Xóa")) return;
                 await v.Act(Svc.ClearRows, "Đã xóa dữ liệu");

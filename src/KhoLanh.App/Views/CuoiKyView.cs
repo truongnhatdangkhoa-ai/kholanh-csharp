@@ -68,7 +68,7 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
         {
             bar.Children.Add(Btn("Nạp file điều chỉnh…", ImportAdj, "File Excel: Mã hàng · Điều chỉnh (kg) · Lý do · Sửa ở (Kho / Kế toán)"));
             bar.Children.Add(Btn("Thiết lập…", Settings));
-            bar.Children.Add(Btn("🗑 Xóa dữ liệu kỳ", ClearAll));
+            if (App.Services.Session.CanXoaHet) bar.Children.Add(Btn("🗑 Xóa dữ liệu kỳ", ClearAll));
         }
         var top = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 6) }; top.Children.Add(bar); top.Children.Add(_status);
 

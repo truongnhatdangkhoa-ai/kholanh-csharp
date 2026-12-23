@@ -46,7 +46,7 @@ public static class Perm
         // 1.461: trang ghi chú kiểu Excel, chia sẻ theo từng trang (mọi người sửa / chỉ xem / chỉ mình tôi).
         new("ghichu", "Ghi chú", "Công cụ", new[] { View, Export, Edit }, "Trang ghi chú kiểu Excel dùng chung; Sửa = tạo / sửa / xóa trang (mỗi trang người tạo chọn ai xem, ai sửa)"),
         new("m19", "Lưu trữ cá nhân", "Công cụ", new[] { Edit }, "Ghi chú, liên kết, ảnh, tệp riêng từng tài khoản; đăng nhập Google cá nhân để sao lưu Drive"),
-        new("backup", "Sao lưu và cài đặt", "Hệ thống", new[] { Edit }, "Sao lưu, khôi phục, chép dữ liệu app cũ"),
+        new("backup", "Sao lưu và cài đặt", "Hệ thống", new[] { Edit }, "Sao lưu dữ liệu, đặt tên kho của máy"),
         new("audit", "Nhật ký thao tác", "Hệ thống", new[] { View }, ""),
         // 1.436: file Excel gốc của mọi lần nạp (lưu chung trên máy chủ) — mỗi người chỉ thấy file của module mình được xem.
         new("napgoc", "File đã nạp", "Hệ thống", new[] { View }, "Xem / tải lại file Excel gốc đã nạp vào các module mình được xem; xóa file và đổi hạn giữ chỉ Quản trị"),
@@ -133,11 +133,11 @@ public static class Perm
     }
 
     /// <summary>1.481: mục đầu tiên mà <paramref name="sau"/> cao hơn cả mức của <paramref name="nguoiCap"/> lẫn mức <paramref name="truoc"/> (đang có sẵn); null = được cấp.</summary>
-    public static Item? VuotQuyen(User nguoiCap, User? truoc, User sau)
+    public static Item? VuotQuyen(User nguoiCap, User? truoc, User sau, bool boNhayCam = false)
     {
         if (nguoiCap.Role == Roles.Admin) return null;
         var a = Effective(nguoiCap); var c = truoc is null ? null : Effective(truoc); var m = Effective(sau);
-        return Items.FirstOrDefault(i => Rank(m[i.Key]) > Math.Max(Rank(a[i.Key]), Rank(c?[i.Key])));
+        return Items.FirstOrDefault(i => !(boNhayCam && i.NhayCam) && Rank(m[i.Key]) > Math.Max(Rank(a[i.Key]), Rank(c?[i.Key])));
     }
 
     /// <summary>

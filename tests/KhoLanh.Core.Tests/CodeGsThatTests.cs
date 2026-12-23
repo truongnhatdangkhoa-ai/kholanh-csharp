@@ -121,7 +121,7 @@ public class CodeGsThatTests : IDisposable
         Assert.False(b.Accounts.CanWrite);
         Assert.ThrowsAny<Exception>(() => b.Auth.CreateUser("khong_duoc", "x", "x1234567", Roles.Staff));
         // 9. Quyền theo TÀI KHOẢN: Quản lý được tích "Tạo / sửa tài khoản" đăng nhập máy mới G → tạo tài khoản lên Sheet được; không tạo được Quản trị.
-        m.Auth.CreateUser("ql1", "Quản lý 1", "ql123456", Roles.Manager, Perm.Serialize(new Dictionary<string, string> { ["taikhoan"] = Perm.Edit }));
+        m.Auth.CreateUser("ql1", "Quản lý 1", "ql123456", Roles.Manager, Perm.Serialize(new Dictionary<string, string>(Perm.Defaults(Roles.Manager)) { ["taikhoan"] = Perm.Edit }));
         var (g, _) = May("G", "");
         await LoginFlow.LoginAsync(g.Auth, g.Accounts, "ql1", "ql123456");
         Assert.True(g.Session.CanManageAccounts && g.Accounts.CanWrite);

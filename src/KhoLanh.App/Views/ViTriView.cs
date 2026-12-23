@@ -1187,7 +1187,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
             var p = await Ui.SaveFile(this, "Lưu file mẫu", "Mau_Ton_Theo_Vi_Tri.xlsx", "xlsx", "Excel");
             if (p is not null && await Ui.RunNen(this, () => SaveTemplate(p))) Ui.Exported(this, p);
         }));
-        if (_edit && Svc.Rows.Count > 0) btns.Children.Add(Btn("Xóa dữ liệu vị trí", async () => await ClearData(), danger: true));
+        if (_edit && App.Services.Session.CanXoaHet && Svc.Rows.Count > 0) btns.Children.Add(Btn("Xóa dữ liệu vị trí", async () => await ClearData(), danger: true));
         card.Children.Add(btns);
         _filePanel.Children.Add(new Border { Classes = { "card" }, Child = card });
         _filePanel.Children.Add(new Border { Classes = { "card" }, Child = RoCard() });

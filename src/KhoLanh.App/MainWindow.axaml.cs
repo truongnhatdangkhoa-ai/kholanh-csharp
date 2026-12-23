@@ -54,7 +54,7 @@ public partial class MainWindow : Window
     private static bool Allowed(NavItem i) => i.Key is "users" ? App.Services.Session.CanManageAccounts   // 1.110: Quản trị hoặc quyền "Tạo / sửa tài khoản"
         : i.Key is "troly" ? Roles.IsAdmin(App.Services.Session.Role)
         : i.Key is "dongbo" or "capnhat" or "julian" ? App.Services.Session.CurrentUser is not null   // 1.121 / 1.387: mọi tài khoản (nội dung theo quyền) · 1.463: julian = bảng tra ngày, không có dữ liệu kho
-        : i.Key is "ketnoi" ? Roles.IsAdmin(App.Services.Session.Role) || App.Services.Session.Can("backup") || App.Services.Session.Can("phone")
+        : i.Key is "ketnoi" ? Roles.IsAdmin(App.Services.Session.Role) || App.Services.Session.Can("backup") || App.Services.Session.Can("phone") || App.Services.Session.Can(Perm.NoiLuu)
         : App.Services.Session.Can(i.Key);
 
     // 1.274: tài khoản (trừ Quản trị) tự ẩn / mở module đã được phân quyền khỏi MENU của mình (chỉ ẩn hiển thị, không đổi quyền; mở lại bất cứ lúc nào)

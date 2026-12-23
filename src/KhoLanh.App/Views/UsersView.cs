@@ -82,7 +82,11 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         Content = root;
 
         // 1.110: tài khoản có quyền "Tạo / sửa tài khoản" (không phải Quản trị) không chọn được vai trò Quản trị.
-        if (!Roles.IsAdmin(App.Services.Session.Role)) _roleBtns[Roles.Admin].IsEnabled = false;
+        if (!Roles.IsAdmin(App.Services.Session.Role))
+        {
+            _roleBtns[Roles.Admin].IsEnabled = false;
+            _googleBox.IsReadOnly = true; ToolTip.SetTip(_googleBox, "Chỉ Quản trị gán được email Google");   // 1.481
+        }
         Load();
         Edit(_users.FirstOrDefault() ?? new User());
         if (App.Services.Accounts.Enabled) _ = Refresh();
@@ -277,12 +281,14 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         Grid.SetColumn(_defaultBtn, 3); bannerGrid.Children.Add(_defaultBtn);
         _permBanner.Child = bannerGrid;
 
-        foreach (var grp in Perm.Items.GroupBy(i => i.Group))
+        // 1.481: quyền nhạy cảm chỉ Quản trị thấy (người khác lưu thì AuthService giữ nguyên phần này)
+        var laQuanTri = Roles.IsAdmin(App.Services.Session.Role);
+        foreach (var grp in Perm.Items.Where(i => laQuanTri || !i.NhayCam).GroupBy(i => i.Group))
         {
             var rows = new StackPanel();
             var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 6) };
             head.Children.Add(new TextBlock { Text = grp.Key.ToUpper(), FontSize = 12, FontWeight = FontWeight.Bold, Foreground = AppTheme.Brush("#4A5869"), Tag = "keep" });
-            var cnt = new TextBlock { Text = $"{grp.Count()} màn hình", FontSize = 12, Foreground = AppTheme.Brush("#7A8797"), Tag = "keep" };
+            var cnt = new TextBlock { Text = grp.First().NhayCam ? $"{grp.Count()} quyền" : $"{grp.Count()} màn hình", FontSize = 12, Foreground = AppTheme.Brush("#7A8797"), Tag = "keep" };
             Grid.SetColumn(cnt, 1); head.Children.Add(cnt);
             rows.Children.Add(head);
             foreach (var item in grp)
@@ -469,19 +475,19 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         var role = _role;
         var perms = PermissionsToSave();
         var editing = _editing; var user = (_userBox.Text ?? "").Trim(); var name = _nameBox.Text ?? ""; var pass = _passBox.Text ?? ""; var gmail = _googleBox.Text ?? "";
+        var quanTri = Roles.IsAdmin(App.Services.Session.Role);   // 1.481: email Google chỉ Quản trị gán (trước: người khác lưu xong vẫn báo lỗi)
         // Chạy nền: khi dùng chung tài khoản, mỗi thay đổi được ghi lên Google Sheet (vài giây) — không làm đơ cửa sổ.
         var ok = await Ui.RunAsync(this, () => Task.Run(() =>
         {
             if (editing.Id == 0)
             {
                 var u = App.Services.Auth.CreateUser(user, name, pass, role, perms);
-                App.Services.Auth.SetGoogleEmail(u.Id, gmail);
+                if (quanTri) App.Services.Auth.SetGoogleEmail(u.Id, gmail);
             }
             else
             {
-                App.Services.Auth.UpdateUser(editing.Id, name, role, editing.IsActive);
-                App.Services.Auth.SetPermissions(editing.Id, perms);
-                App.Services.Auth.SetGoogleEmail(editing.Id, gmail);
+                App.Services.Auth.UpdateUser(editing.Id, name, role, editing.IsActive, perms);
+                if (quanTri) App.Services.Auth.SetGoogleEmail(editing.Id, gmail);
             }
         }));
         if (!ok) return;

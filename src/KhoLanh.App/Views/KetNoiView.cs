@@ -36,7 +36,7 @@ public sealed class KetNoiView : UserControl, IPage, IKeepFresh
         left.Children.Add(_banner); left.Children.Add(_cards); left.Children.Add(_msg);
         var right = new StackPanel { Spacing = 10, Width = 330 };
         // 1.387: Cài đặt máy (đã bỏ khỏi menu) chuyển vào đây — Máy này (tên kho, nơi lưu dữ liệu) + Khởi động cùng Windows
-        if (Admin || S.Session.Can("backup")) right.Children.Add(MayNayPanel.Build(this));
+        if (Admin || S.Session.Can("backup") || S.Session.Can(Perm.NoiLuu)) right.Children.Add(MayNayPanel.Build(this));
         right.Children.Add(new Border { Classes = { "card" }, Child = BootSettings.Build(this, compact: true) });
         right.Children.Add(Legend());
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,Auto") };
