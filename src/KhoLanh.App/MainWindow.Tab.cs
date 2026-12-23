@@ -41,7 +41,7 @@ public partial class MainWindow
                 if (_tabKeys.Count < TabMax && !_tabKeys.Contains(k) && ItemOf(k) is { } i && Shown(i)) _tabKeys.Add(k);
         }
         catch { /* không đọc được thì mở như lần đầu */ }
-        _tabTimer.Tick += (_, _) => { if (TabBand.IsVisible && DauCham() != _dauCham) PaintTabs(); };
+        _tabTimer.Tick += (_, _) => { if (TabBand.IsVisible && !DangKeo && DauCham() != _dauCham) PaintTabs(); NhipCuaSo(); };
         _tabTimer.Start();
         Closed += (_, _) => _tabTimer.Stop();
         // chuột lăn trên thanh tab = cuộn ngang khi nhiều tab hơn bề rộng cửa sổ
@@ -51,7 +51,7 @@ public partial class MainWindow
             // chỉ hỏi khi người dùng tự đóng cửa sổ; đăng xuất / cập nhật đã hỏi ở nút, tắt Windows thì không giữ lại
             if (e.Cancel || _daHoiDong || IsLoggingOut || ChayAn.ExitRequested || e.IsProgrammatic
                 || e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown) return;
-            if (ChuaLuu(null).Count == 0) return;
+            if (ChuaLuu(null).Count == 0 && CuaSoBan() is null) return;
             e.Cancel = true;
             _ = HoiRoiDongAsync();
         };
@@ -66,6 +66,8 @@ public partial class MainWindow
         if (_current.Length > 0 && (only is null || only == _current) && PageHost.Content is IUnsaved { HasUnsaved: true } cur) res.Add((_current, cur));
         foreach (var (k, v) in _cache)
             if ((only is null || only == k) && v.Page is IUnsaved { HasUnsaved: true } u && !res.Any(x => ReferenceEquals(x.Item2, u))) res.Add((k, u));
+        foreach (var (k, w) in _roi)
+            if ((only is null || only == k) && w.Trang is IUnsaved { HasUnsaved: true } u) res.Add((k, u));   // 1.483
         return res;
     }
 
@@ -76,10 +78,18 @@ public partial class MainWindow
         _dangHoi = true;
         try
         {
+            var chu = only is not null && _roi.TryGetValue(only, out var r) ? r : (Window)this;   // 1.483: hỏi ở đúng cửa sổ đang chứa module
+            if (only is null && CuaSoBan() is { } ban)
+            {
+                ban.HienLen();
+                Ui.Notify(ban, $"Chưa {viec.ToLower(Ui.Vi)} được", $"Cửa sổ «{TabLabel(ban.Key)}» đang mở hộp thoại hoặc đang chạy. Xong hoặc đóng hộp thoại đó rồi làm lại.", Avalonia.Controls.Notifications.NotificationType.Warning);
+                return false;
+            }
             foreach (var (_, p) in ChuaLuu(only))
                 try { await p.TuLuuAsync(); } catch (Exception ex) { Ui.Describe(ex); }   // lưu lỗi → trang vẫn «chưa lưu» → hỏi ở dưới
             var left = ChuaLuu(only).Select(x => TabLabel(x.Key)).Distinct().ToList();
-            return left.Count == 0 || await Ui.Confirm(this, $"Còn phần CHƯA LƯU ở: {string.Join(", ", left)}.\n\n{viec} bây giờ thì phần đó sẽ mất. Muốn lưu trước thì bấm «Đóng» để quay lại.",
+            if (left.Count > 0 && chu == this && _roi.Count > 0) HienMain();
+            return left.Count == 0 || await Ui.Confirm(chu, $"Còn phần CHƯA LƯU ở: {string.Join(", ", left)}.\n\n{viec} bây giờ thì phần đó sẽ mất. Muốn lưu trước thì bấm «Đóng» để quay lại.",
                 "Còn phần chưa lưu", "Bỏ phần chưa lưu");
         }
         finally { _dangHoi = false; }
@@ -113,7 +123,7 @@ public partial class MainWindow
             _tabKeys.Add(key);
             while (_tabKeys.Count > TabMax)
             {
-                var old = _tabKeys.Where(k => k != TabHome && k != key && ChuaLuu(k).Count == 0)
+                var old = _tabKeys.Where(k => k != TabHome && k != key && k != _current && ChuaLuu(k).Count == 0)
                     .OrderBy(k => _tabAt.TryGetValue(k, out var at) ? at : DateTime.MinValue).FirstOrDefault();
                 if (old is null) break;
                 _tabKeys.Remove(old);   // màn hình vẫn ở bộ giữ: mở lại từ menu còn nguyên việc đang làm
@@ -124,7 +134,7 @@ public partial class MainWindow
         PaintTabs();
     }
 
-    private void LuuTab() { try { App.Services.Settings.Set(TabSetting, string.Join(",", _tabKeys.Where(k => k != TabHome))); } catch { /* không nhớ được thì thôi */ } }
+    private void LuuTab() { try { App.Services.Settings.Set(TabSetting, string.Join(",", _tabKeys.Concat(_roi.Keys).Where(k => k != TabHome).Distinct())); } catch { /* không nhớ được thì thôi */ } }
 
     /// <summary>Bấm vào tab: như mở từ menu nhưng giữ các bước lùi (Esc) của màn hình đó.</summary>
     internal void ChonTab(string key)
@@ -186,7 +196,7 @@ public partial class MainWindow
                 head.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 7, Height = 7, Fill = AppTheme.Brush("#9A5B00"), VerticalAlignment = VerticalAlignment.Center });
             var open = new Button { Classes = { "wtab" }, Content = head, Focusable = false };
             open.Click += (_, _) => ChonTab(key);
-            ToolTip.SetTip(open, TabLabel(key) + (dirty.Contains(key) ? " · còn phần chưa lưu" : "") + "\nCtrl + Tab: đổi tab" + (key == TabHome ? "" : " · Ctrl + W: đóng tab"));
+            ToolTip.SetTip(open, TabLabel(key) + (dirty.Contains(key) ? " · còn phần chưa lưu" : "") + "\nCtrl + Tab: đổi tab" + (key == TabHome ? "" : " · Ctrl + W: đóng tab\nKéo ra ngoài (hoặc bấm chuột phải): mở cửa sổ riêng"));
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(open);
             if (key != TabHome)
@@ -203,6 +213,14 @@ public partial class MainWindow
                 if (!e.GetCurrentPoint(box).Properties.IsMiddleButtonPressed) return;
                 e.Handled = true; _ = DongTabAsync(key);   // nút giữa chuột = đóng tab, như trình duyệt
             }, RoutingStrategies.Tunnel);
+            GanKeo(box, key);
+            if (TachDuoc(key))
+            {
+                var tach = new MenuItem { Header = "Mở cửa sổ riêng" }; tach.Click += (_, _) => TachTab(key, Kieu.NhuCuaSoChinh);
+                var canh = new MenuItem { Header = "Mở cạnh nhau để so sánh" }; canh.Click += (_, _) => TachTab(key, Kieu.CanhNhau);
+                var dong = new MenuItem { Header = "Đóng tab" }; dong.Click += async (_, _) => await DongTabAsync(key);
+                box.ContextMenu = new ContextMenu { ItemsSource = new Control[] { tach, canh, new Separator(), dong } };
+            }
             TabPanel.Children.Add(box);
             if (on) Dispatcher.UIThread.Post(() => box.BringIntoView(), DispatcherPriority.Background);
         }

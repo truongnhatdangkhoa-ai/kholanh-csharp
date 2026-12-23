@@ -40,6 +40,10 @@ jobs:
         run: dotnet run -c Release --project tools/Screenshots -- tab-out
         env:
           SHOTS_ONLY: tab476
+      - name: Kiểm tra tách tab ra cửa sổ riêng (1.483)
+        run: dotnet run -c Release --project tools/Screenshots -- cuaso-out
+        env:
+          SHOTS_ONLY: cuaso483
       - name: Kiểm tra hiệu ứng chuyển cảnh (1.414)
         run: dotnet run -c Release --project tools/Screenshots -- hieuung-out
         env:
