@@ -6,7 +6,7 @@ using static KhoLanh.Core.LichXuat.LichXuatCore;
 namespace KhoLanh.Core.LichXuat;
 
 /// <summary>
-/// 1.476 — thư «Thông tin xe» có số LSX trên tiêu đề bị ĐÁNH NHẦM (vd đúng 27.01.061, ghi 26.01.061):
+/// 1.477 — thư «Thông tin xe» có số LSX trên tiêu đề bị ĐÁNH NHẦM (vd đúng 27.01.061, ghi 26.01.061):
 /// LSX không có lịch / phiếu quanh ngày nhận thư → không tự áp, chờ chọn lịch · gán lại thư (kể cả thư đã tự duyệt) cho đúng lịch,
 /// gỡ phần đã ghi nhầm, nhớ LSX đúng cho cả chuỗi thư, hoàn tác được.
 /// </summary>
@@ -139,7 +139,7 @@ public sealed partial class LichXuatService
     }
 
     /// <summary>
-    /// Gán tay thư «Thông tin xe» cho lịch người dùng chọn (1.411: thư không có LSX · 1.476: cả thư ghi nhầm LSX, kể cả thư đã tự duyệt) →
+    /// Gán tay thư «Thông tin xe» cho lịch người dùng chọn (1.411: thư không có LSX · 1.477: cả thư ghi nhầm LSX, kể cả thư đã tự duyệt) →
     /// gỡ phần đã ghi nhầm, ghi số cont vào lịch, điền tài xế / SĐT / số xe / seal / booking / nhiệt độ vào phiếu của đúng chuyến
     /// (chưa có phiếu thì tự điền khi tạo phiếu). <paramref name="nho"/> = thư sau cùng chuỗi cũng về LSX này.
     /// </summary>
@@ -169,7 +169,7 @@ public sealed partial class LichXuatService
             var khac = LichXuatEmail.CodesOf(lsxCu).Select(Sq).Where(k => !keysMoi.Contains(k)).ToList();   // LSX ghi nhầm
             if (khac.Count > 0)
             {
-                // thư tự duyệt từ bản trước 1.476 không có bản chụp: gỡ số cont đúng bằng của thư khỏi lịch LSX nhầm; phiếu thì chỉ nhắc (không biết số cũ)
+                // thư tự duyệt từ bản trước 1.477 không có bản chụp: gỡ số cont đúng bằng của thư khỏi lịch LSX nhầm; phiếu thì chỉ nhắc (không biết số cũ)
                 if (duyet && cu is null && rd.Ok) Mutate(l =>
                 {
                     foreach (var x in l.Where(x => SharesLsx(x, khac) && !ids.Contains(x.Id) && x.ContSo == rd.Cont)) { u.GhiCont(x.Id, x.ContSo, ""); x.ContSo = ""; }

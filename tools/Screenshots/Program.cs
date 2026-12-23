@@ -2011,8 +2011,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xe411")
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (xe411) — ĐẠT: " : "Xong (xe411) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.476: SHOTS_ONLY=nhamlsx476 — nút «✉ Cont»: thư ghi nhầm LSX đứng đầu, gán → cont vào lịch đúng, hoàn tác. Thoát mã 1 nếu hỏng.
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhamlsx476")
+// 1.477: SHOTS_ONLY=nhamlsx477 — nút «✉ Cont»: thư ghi nhầm LSX đứng đầu, gán → cont vào lịch đúng, hoàn tác. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhamlsx477")
 {
     var ok = true;
     void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
@@ -2030,17 +2030,17 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhamlsx476")
     var tqv = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.TongQuanView>().First();
     _ = tqv.OpenContMailForTest(new() { b.Id }); P(30);
     var ew = tqv.ContMailWindow!; var lb = ew.GetVisualDescendants().OfType<ListBox>().First();
-    Snap(ew, "476a-chon-thu-ghi-nham");
+    Snap(ew, "477a-chon-thu-ghi-nham");
     Button? Nut(string t) => ew.GetVisualDescendants().OfType<Button>().FirstOrDefault(x => x.Content?.ToString() == t && x.IsVisible);
-    if (lb.SelectedIndex != 0 || lb.ItemCount != 3) { Console.WriteLine($"[nhamlsx476] LỖI: chọn sẵn {lb.SelectedIndex} / {lb.ItemCount} thư"); ok = false; }
+    if (lb.SelectedIndex != 0 || lb.ItemCount != 3) { Console.WriteLine($"[nhamlsx477] LỖI: chọn sẵn {lb.SelectedIndex} / {lb.ItemCount} thư"); ok = false; }
     Nut("Gán thư này")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(80);
-    Snap(ew, "476b-da-gan"); lx.Load(); var cont = lx.Rows.First(r => r.Id == b.Id).ContSo;
-    Console.WriteLine($"[nhamlsx476] sau khi gán: «{cont}»"); if (cont != "OTPU6805770") ok = false;
-    if (Nut("Hoàn tác") is { } ht) { ht.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(80); lx.Load(); cont = lx.Rows.First(r => r.Id == b.Id).ContSo; Console.WriteLine($"[nhamlsx476] sau hoàn tác: «{cont}»"); if (cont != "") ok = false; }
-    else { Console.WriteLine("[nhamlsx476] LỖI: không có nút Hoàn tác"); ok = false; }
+    Snap(ew, "477b-da-gan"); lx.Load(); var cont = lx.Rows.First(r => r.Id == b.Id).ContSo;
+    Console.WriteLine($"[nhamlsx477] sau khi gán: «{cont}»"); if (cont != "OTPU6805770") ok = false;
+    if (Nut("Hoàn tác") is { } ht) { ht.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(80); lx.Load(); cont = lx.Rows.First(r => r.Id == b.Id).ContSo; Console.WriteLine($"[nhamlsx477] sau hoàn tác: «{cont}»"); if (cont != "") ok = false; }
+    else { Console.WriteLine("[nhamlsx477] LỖI: không có nút Hoàn tác"); ok = false; }
     ew.Close(); P(10);
-    _ = tqv.OpenEmailForTest(); P(30); tqv.EmailWindow!.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 0; P(30); Snap(tqv.EmailWindow!, "476c-cho-duyet"); tqv.EmailWindow!.Close(); P(10);
-    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (nhamlsx476) — ĐẠT: " : "Xong (nhamlsx476) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+    _ = tqv.OpenEmailForTest(); P(30); tqv.EmailWindow!.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 0; P(30); Snap(tqv.EmailWindow!, "477c-cho-duyet"); tqv.EmailWindow!.Close(); P(10);
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (nhamlsx477) — ĐẠT: " : "Xong (nhamlsx477) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.417: SHOTS_ONLY=loc415 — loi.log 1.408: ô lọc cột đang mở + khung «Chi tiết» mở, đổi trang (bảng gỡ khỏi cây) không văng
 // «Visual is atached to visual tree but root could not be found»; quay lại trang thì khung chi tiết vẫn vẽ đủ. Thoát mã 1 nếu hỏng.

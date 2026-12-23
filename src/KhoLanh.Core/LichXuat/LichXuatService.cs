@@ -1004,9 +1004,9 @@ public sealed partial class LichXuatService
         var notes = new List<string>(); int auto = 0, contN = 0, xeN = 0;
         var (trust, _) = TrustCfg();
 
-        // 1.476: chuỗi thư đã gán tay sang LSX đúng → thư mới của chuỗi theo LSX đó
+        // 1.477: chuỗi thư đã gán tay sang LSX đúng → thư mới của chuỗi theo LSX đó
         TheoChuoi(fresh, store);
-        // 1) Thông tin xe → số cont + phiếu. 1.476: thử lại cả thư còn chờ (lịch của LSX vừa được thêm sau khi thư đến)
+        // 1) Thông tin xe → số cont + phiếu. 1.477: thử lại cả thư còn chờ (lịch của LSX vừa được thêm sau khi thư đến)
         var choLich = 0;
         foreach (var x in fresh.Concat(store.Where(r => r.TrangThai.Length == 0 && r.NhanLuc >= now.AddDays(-14))).Where(r => r.HanhDong == "xe" && !r.CanGan).OrderBy(r => r.NhanLuc).ToList())   // 1.411: thư xe không có LSX trên tiêu đề → chờ chọn lịch (GanXe)
         {
@@ -1054,7 +1054,7 @@ public sealed partial class LichXuatService
             var pnx = _pnx(); pnx.Load(); var want = codes.Select(PhieuKhoCore.LsxNorm).ToHashSet();
             bool Mine(Phieu p) => p.Loai == "xuat_khau" && PhieuKhoCore.LsxList(p.Lsx).Any(c => want.Contains(PhieuKhoCore.LsxNorm(c)));
             var h = targetId is not null ? pnx.List.FirstOrDefault(p => p.Id == targetId && Mine(p)) : null;
-            // 1.476: chỉ phiếu quanh ngày nhận thư — thư ghi nhầm LSX / LSX xuất nhiều chuyến không đè lên phiếu cũ
+            // 1.477: chỉ phiếu quanh ngày nhận thư — thư ghi nhầm LSX / LSX xuất nhiều chuyến không đè lên phiếu cũ
             h ??= pnx.List.Where(p => Mine(p) && GanNgay(p.Ngay, at)).OrderByDescending(p => p.Ngay, StringComparer.Ordinal).ThenByDescending(p => p.CapNhat, StringComparer.Ordinal).FirstOrDefault();
             if (h is null) return ("no_phieu", "");
             var c = PhieuKhoCore.Clone(h); var r = PhieuKhoCore.ApplyXeEmail(c, text);
@@ -1208,7 +1208,7 @@ public sealed partial class LichXuatService
 
     /// <summary>
     /// 1.411: lịch có thể nhận thư «Thông tin xe» chưa gắn LSX — lịch xuất ±7 ngày quanh ngày nhận thư, gần nhất trước.
-    /// Đứng đầu (Diem cao) = lịch có số LSX ghi trong nội dung thư · LSX chỉ khác 1 ký tự với LSX trên thư (1.476) · có đúng số cont của thư · lịch chưa có cont ngày nhận thư.
+    /// Đứng đầu (Diem cao) = lịch có số LSX ghi trong nội dung thư · LSX chỉ khác 1 ký tự với LSX trên thư (1.477) · có đúng số cont của thư · lịch chưa có cont ngày nhận thư.
     /// </summary>
     public List<XeLich> XeCandidates(LichXuatEmail.Row r)
     {

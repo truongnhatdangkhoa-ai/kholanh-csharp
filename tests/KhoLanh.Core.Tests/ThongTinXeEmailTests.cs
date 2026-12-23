@@ -186,7 +186,7 @@ public class ThongTinXeEmailTests : IDisposable
         Assert.Empty(built);
     }
 
-    // ---- 1.476: tiêu đề ghi nhầm LSX (đúng 27.01.061, ghi 26.01.061) ----
+    // ---- 1.477: tiêu đề ghi nhầm LSX (đúng 27.01.061, ghi 26.01.061) ----
     private const string Nham = "Re: AN AN: LOADING CGC - LSX 26.01.061 - CONT 20FT - ETD 28/11";
     private KhoLanh.Core.PhieuKho.Phieu Pnx(string lsx, string ngay, string taiXe = "")
     {
@@ -198,9 +198,9 @@ public class ThongTinXeEmailTests : IDisposable
     private Lich L(string id) { Lx.Load(); return Lx.Rows.Single(x => x.Id == id); }
 
     [Fact]
-    public void Ghi_nham_LSX_khong_tu_ap_khong_de_phieu_cu_gan_o_nut_Cont_roi_ca_chuoi_theo_476()
+    public void Ghi_nham_LSX_khong_tu_ap_khong_de_phieu_cu_gan_o_nut_Cont_roi_ca_chuoi_theo_477()
     {
-        Lx.SaveTrust("ha@x.vn", true);   // người tin cậy: trước 1.476 tự tạo lịch hôm nay cho LSX sai
+        Lx.SaveTrust("ha@x.vn", true);   // người tin cậy: trước 1.477 tự tạo lịch hôm nay cho LSX sai
         var dung = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "27.01.061" });
         var khac = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "26.12.081" });
         var cu = Pnx("26.01.061", "2026-01-20", "Tài xế cũ"); var moi = Pnx("27.01.061", "2026-11-26");
@@ -226,7 +226,7 @@ public class ThongTinXeEmailTests : IDisposable
     }
 
     [Fact]
-    public void Thu_da_tu_duyet_nham_gan_lai_go_phan_ghi_nham_va_hoan_tac_ve_nhu_truoc_476()
+    public void Thu_da_tu_duyet_nham_gan_lai_go_phan_ghi_nham_va_hoan_tac_ve_nhu_truoc_477()
     {
         // LSX sai cũng có lịch quanh ngày → thư tự duyệt cho LSX sai
         var sai = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-28", Lsx = "26.01.061" }); Lx.SetContSo(new[] { sai.Id }, "CUUU0000001");
@@ -249,7 +249,7 @@ public class ThongTinXeEmailTests : IDisposable
     }
 
     [Fact]
-    public void Thu_cho_vi_LSX_chua_co_lich_tu_ap_khi_them_lich_hoac_them_lich_tu_thu_476()
+    public void Thu_cho_vi_LSX_chua_co_lich_tu_ap_khi_them_lich_hoac_them_lich_tu_thu_477()
     {
         var msgs = new List<LichXuatEmail.Msg> { M("x", "t1", Now, "ha <ha@x.vn>", "Re: LSX 26.09.020 - KEO DONG", XeMail), M("y", "t2", Now, "ha <ha@x.vn>", "Re: LSX 26.09.033 - KEO DONG", XeMail.Replace("IAAU8692960", "TEMU9190015")) };
         Lx.ProcessMessages(msgs, Cfg);
@@ -266,5 +266,5 @@ public class ThongTinXeEmailTests : IDisposable
     [InlineData("26.10.061", "26.01.061", 1)]
     [InlineData("26.01.061", "26.12.081", 3)]
     [InlineData("", "26.12.081", 99)]
-    public void Lech_LSX_476(string a, string b, int n) => Assert.Equal(n, LichXuatService.LechLsx(a, b));
+    public void Lech_LSX_477(string a, string b, int n) => Assert.Equal(n, LichXuatService.LechLsx(a, b));
 }

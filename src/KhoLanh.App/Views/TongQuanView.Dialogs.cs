@@ -347,7 +347,7 @@ public sealed partial class TongQuanView
         dan.Children.Add(new TextBlock { Text = $"Dán nội dung email «Thông tin xe» cho {ten} (không cần tạo List / phiếu trước{(now.Length > 0 ? " · đang ghi cont " + now : "")}).", TextWrapping = TextWrapping.Wrap });
         dan.Children.Add(text); dan.Children.Add(view);
         Window w = null!;
-        // 1.476: chọn thẳng thư đã quét (tiêu đề ghi nhầm / thiếu LSX cũng thấy) — khỏi dán tay
+        // 1.477: chọn thẳng thư đã quét (tiêu đề ghi nhầm / thiếu LSX cũng thấy) — khỏi dán tay
         var body = new StackPanel { Spacing = 8 };
         if (Svc.CanMail)
         {
@@ -382,7 +382,7 @@ public sealed partial class TongQuanView
     }
 
     /// <summary>
-    /// 1.476: danh sách thư «Thông tin xe» ±7 ngày quanh lịch (thư có thể ghi nhầm LSX đứng đầu) → «Gán thư này»: cont vào lịch, thông tin xe vào phiếu,
+    /// 1.477: danh sách thư «Thông tin xe» ±7 ngày quanh lịch (thư có thể ghi nhầm LSX đứng đầu) → «Gán thư này»: cont vào lịch, thông tin xe vào phiếu,
     /// gỡ phần ghi nhầm ở LSX cũ, tùy chọn nhớ cho cả chuỗi thư, hoàn tác ngay trong hộp.
     /// </summary>
     private StackPanel ChonThuXe(List<string> ids, string ten, string contCu, Func<Window> win)
@@ -460,7 +460,7 @@ public sealed partial class TongQuanView
         var cb = new ComboBox { MinWidth = 420, MaxWidth = 600, ItemsSource = cands.Select(x => x.Nhan).ToList(), PlaceholderText = cands.Count == 0 ? "không có lịch xuất ±7 ngày quanh ngày nhận thư" : "chọn lịch…" };
         if (cands.Count > 0 && cands[0].Diem > 0) cb.SelectedIndex = 0;
         act.Children.Add(cb);
-        var id = r.Id; var nho = r.Lsx.Length > 0;   // 1.476: LSX ghi nhầm → thư sau cùng chuỗi cũng theo LSX đúng
+        var id = r.Id; var nho = r.Lsx.Length > 0;   // 1.477: LSX ghi nhầm → thư sau cùng chuỗi cũng theo LSX đúng
         var ok = Btn("✔ Gán & duyệt", async () =>
         {
             if (cb.SelectedIndex < 0 || cb.SelectedIndex >= cands.Count) { status.Text = "Chọn lịch trước khi duyệt."; return; }

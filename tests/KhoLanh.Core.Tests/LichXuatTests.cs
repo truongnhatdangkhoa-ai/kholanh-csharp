@@ -236,7 +236,7 @@ public class LichXuatTests : IDisposable
         Lx.SaveTrust("xe@vt.vn", true);
         var xe = "Họ tên tài xế: A\nSố điện thoại: 1\nSố xe: 51C\nSố cont: tghu 1234567\nSố seal: S";
         var r = Lx.ProcessMessages(new() { M("x", "t", Now, "Xe <xe@vt.vn>", "Re: LSX 26.11.040 - loading", xe), M("x0", "t", Now.AddHours(-5), "Sale <s@x>", "LSX 26.11.040 - loading", "a") }, new MailConfig { Days = 7 });
-        // 1.476: LSX chưa có lịch (có thể ghi nhầm số) → không tự tạo lịch nữa, kể cả thư người tin cậy; chờ 1 lần bấm «LSX đúng, thêm lịch»
+        // 1.477: LSX chưa có lịch (có thể ghi nhầm số) → không tự tạo lịch nữa, kể cả thư người tin cậy; chờ 1 lần bấm «LSX đúng, thêm lịch»
         Lx.Load(); Assert.Empty(Lx.Rows); Assert.Equal(0, r.ContSet);
         Lx.TaoLichXe("x");
         Lx.Load();
