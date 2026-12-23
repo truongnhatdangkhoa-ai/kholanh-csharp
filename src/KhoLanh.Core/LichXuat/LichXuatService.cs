@@ -992,7 +992,8 @@ public sealed partial class LichXuatService
     }
 
     /// <summary>Xử lý thư đã đọc (tách khỏi IMAP để test).</summary>
-    public ScanResult ProcessMessages(List<LichXuatEmail.Msg> msgs, MailConfig cfg)
+    public ScanResult ProcessMessages(List<LichXuatEmail.Msg> msgs, MailConfig cfg) { lock (_emLock) return ProcessCore(msgs, cfg); }
+    private ScanResult ProcessCore(List<LichXuatEmail.Msg> msgs, MailConfig cfg)
     {
         var now = Now();
         // 1.90: quét nền chạy lâu — lịch trong bộ nhớ có thể cũ (sửa tay ở máy khác / điện thoại) → đọc lại trước khi khớp LSX
@@ -1003,42 +1004,16 @@ public sealed partial class LichXuatService
         var notes = new List<string>(); int auto = 0, contN = 0, xeN = 0;
         var (trust, _) = TrustCfg();
 
-        // 1) Thông tin xe → số cont + phiếu
-        foreach (var x in fresh.Where(r => r.HanhDong == "xe" && !r.CanGan))   // 1.411: thư xe không có LSX trên tiêu đề → chờ chọn lịch (GanXe)
+        // 1.476: chuỗi thư đã gán tay sang LSX đúng → thư mới của chuỗi theo LSX đó
+        TheoChuoi(fresh, store);
+        // 1) Thông tin xe → số cont + phiếu. 1.476: thử lại cả thư còn chờ (lịch của LSX vừa được thêm sau khi thư đến)
+        var choLich = 0;
+        foreach (var x in fresh.Concat(store.Where(r => r.TrangThai.Length == 0 && r.NhanLuc >= now.AddDays(-14))).Where(r => r.HanhDong == "xe" && !r.CanGan).OrderBy(r => r.NhanLuc).ToList())   // 1.411: thư xe không có LSX trên tiêu đề → chờ chọn lịch (GanXe)
         {
-            var rd = ReadXeMail(x.GhiChu); var codes = LichXuatEmail.CodesOf(x.Lsx);
-            if (rd.Ok && codes.Count > 0)
-            {
-                if (trust.Length > 0 && LichXuatEmail.Trusted(x.NguoiGui, trust) && x.NhanLuc.Date == now.Date && CanEdit)
-                {
-                    var miss = codes.Where(c => !Rows.Any(r => SharesLsx(r, new[] { Sq(c) }))).ToList();
-                    if (miss.Count > 0)
-                    {
-                        AddQuick(miss.Select(c => new QuickRow(Iso(now), WithLsx(c), "run", miss.Count > 1 ? "M" : "")));
-                        notes.Add($"Thư «Thông tin xe» của người tin cậy: lịch hôm nay chưa có {string.Join(" + ", miss)} — đã tự tạo lịch hôm nay.");
-                    }
-                }
-                if (CanEdit) contN += Mutate(l =>
-                {
-                    var n = 0;
-                    foreach (var r in l.Where(r => !r.IsNhap && Keys(r.Lsx).Any(k => codes.Any(c => Sq(c) == k))))
-                        if (r.ContSo != rd.Cont) { r.ContSo = rd.Cont; n++; }
-                    return n;
-                });
-            }
-            // 1.122 (như app cũ autoXeNow): thư xe MỚI → điền vào phiếu xuất khẩu mới nhất của LSX, thư sau cùng thắng (chỉ ô thư có ghi).
-            // Chưa có phiếu → vẫn ghi nhận thư; khi phiếu được tạo (tự / tay) sẽ tự áp lại (ReplayXe).
-            var fx = CanPnx ? XeToPhieu(codes, x.GhiChu, null) : (Status: "no_pnx", SoPhieu: "");
-            if (fx.Status == "ok") xeN++;
-            x.TrangThai = "Đã duyệt"; x.XuLyLuc = now; x.TuDong = true;
-            x.KetQua = (rd.Ok ? $"Số cont {rd.Cont} → lịch {x.Lsx}" : "Thư xe không có số cont") + fx.Status switch
-            {
-                "ok" => $" · đã điền thông tin xe vào phiếu {fx.SoPhieu}",
-                "same" => $" · phiếu {fx.SoPhieu} đã có đúng thông tin này",
-                "no_phieu" => " · chưa có phiếu xuất khẩu — tự điền khi có phiếu",
-                _ => "",
-            };
+            var (c, p, ok) = TuApXe(x, now);
+            contN += c; xeN += p; if (!ok) choLich++;
         }
+        if (choLich > 0) notes.Add($"{choLich} thư «Thông tin xe» có số LSX không khớp lịch nào quanh ngày nhận thư (có thể ghi nhầm LSX) — chọn lịch đúng ở tab «Chờ duyệt» hoặc nút «✉ Cont» của lịch.");
         // 1.122: thư người tin cậy CÒN CHỜ (lượt trước chưa qua lưới an toàn, vd LSX chưa có lịch) cũng thử lại mỗi lượt quét như app cũ (emAuto chạy trên mọi thư chờ)
         var cutoffAuto = now.AddDays(-Math.Max(cfg.Days, 1));
         var pendTrusted = store.Where(r => r.TrangThai.Length == 0 && r.NhanLuc >= cutoffAuto).ToList();
@@ -1072,19 +1047,22 @@ public sealed partial class LichXuatService
     /// Áp 1 thư «Thông tin xe» vào phiếu xuất khẩu của LSX (như app cũ autoXeNow): <paramref name="targetId"/> = đúng phiếu đó, không thì phiếu ngày muộn nhất chứa LSX.
     /// Chỉ ghi các ô thư có ghi (thư sau thắng). Status: ok · same (không có gì mới) · empty (thư không đọc được mục nào) · no_phieu · error.
     /// </summary>
-    private (string Status, string SoPhieu) XeToPhieu(List<string> codes, string text, string? targetId)
+    private (string Status, string SoPhieu) XeToPhieu(List<string> codes, string text, string? targetId, DateTime at, XeUndo undo)
     {
         try
         {
             var pnx = _pnx(); pnx.Load(); var want = codes.Select(PhieuKhoCore.LsxNorm).ToHashSet();
             bool Mine(Phieu p) => p.Loai == "xuat_khau" && PhieuKhoCore.LsxList(p.Lsx).Any(c => want.Contains(PhieuKhoCore.LsxNorm(c)));
             var h = targetId is not null ? pnx.List.FirstOrDefault(p => p.Id == targetId && Mine(p)) : null;
-            h ??= pnx.List.Where(Mine).OrderByDescending(p => p.Ngay, StringComparer.Ordinal).ThenByDescending(p => p.CapNhat, StringComparer.Ordinal).FirstOrDefault();
+            // 1.476: chỉ phiếu quanh ngày nhận thư — thư ghi nhầm LSX / LSX xuất nhiều chuyến không đè lên phiếu cũ
+            h ??= pnx.List.Where(p => Mine(p) && GanNgay(p.Ngay, at)).OrderByDescending(p => p.Ngay, StringComparer.Ordinal).ThenByDescending(p => p.CapNhat, StringComparer.Ordinal).FirstOrDefault();
             if (h is null) return ("no_phieu", "");
             var c = PhieuKhoCore.Clone(h); var r = PhieuKhoCore.ApplyXeEmail(c, text);
             if (r.Found.Count == 0) return ("empty", h.SoPhieu);
-            if (r.Xe.All(kv => h.Xe.Get(kv.Key) == kv.Value)) return ("same", h.SoPhieu);
+            var doi = r.Xe.Where(kv => h.Xe.Get(kv.Key) != kv.Value).Select(kv => (kv.Key, Truoc: h.Xe.Get(kv.Key), Sau: kv.Value)).ToList();
+            if (doi.Count == 0) return ("same", h.SoPhieu);
             pnx.Save(c, tay: false); LoadPnx();
+            foreach (var (k, t, v) in doi) undo.GhiPhieu(h.Id, k, t, v);
             return ("ok", h.SoPhieu);
         }
         catch { return ("error", ""); }
@@ -1230,7 +1208,7 @@ public sealed partial class LichXuatService
 
     /// <summary>
     /// 1.411: lịch có thể nhận thư «Thông tin xe» chưa gắn LSX — lịch xuất ±7 ngày quanh ngày nhận thư, gần nhất trước.
-    /// Đứng đầu (Diem cao) = lịch có số LSX ghi trong nội dung thư · có đúng số cont của thư · lịch chưa có cont ngày nhận thư.
+    /// Đứng đầu (Diem cao) = lịch có số LSX ghi trong nội dung thư · LSX chỉ khác 1 ký tự với LSX trên thư (1.476) · có đúng số cont của thư · lịch chưa có cont ngày nhận thư.
     /// </summary>
     public List<XeLich> XeCandidates(LichXuatEmail.Row r)
     {
@@ -1242,7 +1220,8 @@ public sealed partial class LichXuatService
             var l = g.OrderBy(x => x.Id, StringComparer.Ordinal).ToList(); var f = l[0];
             var cont = l.Select(x => x.ContSo).FirstOrDefault(c => c.Length > 0) ?? "";
             string ly = ""; var d = 0;
-            if (goiY.Count > 0 && l.Any(x => SharesLsx(x, goiY))) { ly = "LSX có trong nội dung thư"; d = 3; }
+            if (goiY.Count > 0 && l.Any(x => SharesLsx(x, goiY))) { ly = "LSX có trong nội dung thư"; d = 4; }
+            else if (r.Lsx.Length > 0 && l.Any(x => LechLsx(r.Lsx, x.Lsx) == 1)) { ly = "gần giống LSX trên thư"; d = 3; }
             else if (rd.Ok && cont.Length > 0 && Regex.Replace(cont, @"\s+", "").Equals(rd.Cont, StringComparison.OrdinalIgnoreCase)) { ly = "trùng số cont"; d = 2; }
             else if (DateOf(f.Ngay) == day && cont.Length == 0 && f.TrangThai != "ok") { ly = "chưa có cont, đúng ngày nhận thư"; d = 1; }
             o.Add(new XeLich(l.Select(x => x.Id).ToList(), f.Ngay, string.Join(" + ", l.Select(x => x.Lsx).Distinct()), string.Join(", ", l.Select(x => x.Khach).Where(k => k.Length > 0).Distinct()), cont, ly, d));
@@ -1250,44 +1229,12 @@ public sealed partial class LichXuatService
         return o.OrderByDescending(x => x.Diem).ThenBy(x => Math.Abs((DateOf(x.Ngay) - day).TotalDays)).ThenBy(x => x.Ngay, StringComparer.Ordinal).ThenBy(x => x.Lsx, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>
-    /// 1.411: duyệt tay thư «Thông tin xe» chưa gắn LSX cho lịch người dùng chọn → ghi số cont vào lịch, điền tài xế / SĐT / số xe / seal / booking / nhiệt độ
-    /// vào phiếu xuất khẩu của LSX (chưa có phiếu thì tự điền khi tạo phiếu), thư sang «Đã duyệt» và từ đó thuộc LSX này.
-    /// </summary>
-    public string GanXe(string id, IEnumerable<string> lichIds)
-    {
-        if (!CanMail) throw new BusinessException("Mục Email chỉ dành cho tài khoản Quản trị.");
-        var store = EmailRows(); var r = store.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không còn thư này.");
-        if (r.TrangThai.Length > 0) throw new BusinessException("Thư này đã xử lý (" + r.TrangThai + ").");
-        if (r.HanhDong != "xe") throw new BusinessException("Chỉ gán được thư «Thông tin xe».");
-        var ids = lichIds.ToHashSet();
-        var g = ReadAll().Where(x => ids.Contains(x.Id) && !x.IsNhap).ToList();
-        if (g.Count == 0) throw new BusinessException("Chưa chọn lịch (hoặc lịch vừa bị xóa ở máy khác).");
-        var codes = g.SelectMany(x => LichXuatEmail.CodesOf(x.Lsx)).Distinct().ToList();
-        if (codes.Count == 0) throw new BusinessException("Lịch đã chọn không có số LSX.");
-        var rd = ReadXeMail(r.GhiChu);
-        if (rd.Found.Count == 0) throw new BusinessException(rd.Error);
-        if (rd.Ok) Mutate(l => { foreach (var x in l.Where(x => ids.Contains(x.Id))) x.ContSo = rd.Cont; }, $"Email: thông tin xe → {string.Join(" + ", codes)} (gán tay)");
-        r.Lsx = string.Join(" + ", codes);
-        var fx = CanPnx ? XeToPhieu(codes, r.GhiChu, null) : (Status: "no_pnx", SoPhieu: "");
-        r.TrangThai = "Đã duyệt"; r.XuLyLuc = Now(); r.TuDong = false;
-        r.KetQua = (rd.Ok ? $"Số cont {rd.Cont} → lịch {r.Lsx}" : $"Thư xe không có số cont → lịch {r.Lsx}") + " (gán tay)" + fx.Status switch
-        {
-            "ok" => $" · đã điền thông tin xe vào phiếu {fx.SoPhieu}",
-            "same" => $" · phiếu {fx.SoPhieu} đã có đúng thông tin này",
-            "no_phieu" => " · chưa có phiếu xuất khẩu — tự điền khi có phiếu",
-            _ => "",
-        };
-        SaveEmailRows(store);
-        _xeMail = null;
-        return r.KetQua;
-    }
-
     /// <summary>Hoàn tác 1 thư đã duyệt: bỏ lịch do lần duyệt tạo mới, trả lịch đã đổi về như cũ, thêm lại lịch đã hủy; thư về "Chờ duyệt".</summary>
     public string Undo(string id)
     {
         if (!CanMail) throw new BusinessException("Mục Email chỉ dành cho tài khoản Quản trị.");
         var store = EmailRows(); var r = store.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không còn thư này.");
+        if (CoTheHoanXe(r)) return HoanGanXe(id);
         var n = 0;
         if (r.TrangThai == "Đã duyệt" && r.HanhDong != "xe" && r.Undo.Length > 0)
         {

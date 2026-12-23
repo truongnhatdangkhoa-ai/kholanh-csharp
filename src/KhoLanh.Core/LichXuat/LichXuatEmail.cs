@@ -42,6 +42,12 @@ public static class LichXuatEmail
         public string GoiY { get; set; } = "";
         /// <summary>1.411: thư «Thông tin xe» chưa biết thuộc lịch nào → chờ người dùng chọn lịch rồi duyệt.</summary>
         public bool CanGan => HanhDong == "xe" && CodesOf(Lsx).Count == 0;
+        /// <summary>1.476: số LSX ghi trên tiêu đề khi thư đã được gán tay sang LSX khác (tiêu đề đánh nhầm); "" = chưa đổi.</summary>
+        public string LsxGoc { get; set; } = "";
+        /// <summary>1.476: thư sau CÙNG CHUỖI cũng về <see cref="Lsx"/> của thư này.</summary>
+        public bool Nho { get; set; }
+        /// <summary>1.476: thư «Thông tin xe» đang chờ (không có LSX, hoặc LSX không có lịch / phiếu quanh ngày nhận thư) → chọn lịch rồi gán.</summary>
+        public bool ChoLich => HanhDong == "xe" && TrangThai.Length == 0;
         public string HanhDongTen => Act.GetValueOrDefault(HanhDong, HanhDong);
     }
 

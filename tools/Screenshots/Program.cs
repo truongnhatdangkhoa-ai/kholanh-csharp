@@ -2011,6 +2011,37 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xe411")
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (xe411) — ĐẠT: " : "Xong (xe411) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.476: SHOTS_ONLY=nhamlsx476 — nút «✉ Cont»: thư ghi nhầm LSX đứng đầu, gán → cont vào lịch đúng, hoàn tác. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhamlsx476")
+{
+    var ok = true;
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var lx = s.LichXuat; var hom = DateTime.Today.ToString("yyyy-MM-dd"); var gio = DateTime.Now;
+    var b = lx.Add(new KhoLanh.Core.LichXuat.LichXuatService.Input { Ngay = hom, Lsx = "27.01.061" });
+    lx.Add(new KhoLanh.Core.LichXuat.LichXuatService.Input { Ngay = hom, Lsx = "26.12.081" });
+    string Xe(string cont, string xe) => $"Thông tin xe:\nHọ tên tài xế: Nguyễn Văn A\nSố điện thoại: 0900000000\nSố xe: {xe}\nSố cont: {cont}\nSố seal: SL123456\nSố booking: BK0001";
+    lx.ProcessMessages(new()
+    {
+        new("n1", "c1", gio.AddMinutes(-50), "Điều độ <dd@vd.vn>", "Re: AN AN: LOADING CGC - LSX 26.01.061 - CONT 20FT - TOKYO", Xe("OTPU6805770", "50E-54241")),
+        new("n2", "c2", gio.AddMinutes(-20), "Điều độ <dd@vd.vn>", "Re: AN AN: LOADING CGC - LSX 26.12.081 - CONT 20FT", Xe("TEMU9190015", "51C-62872")),
+        new("n3", "c3", gio.AddMinutes(-10), "Điều độ <dd@vd.vn>", "Thong tin xe chieu nay", Xe("FBIU5295068", "77H-09023")),
+    }, new KhoLanh.Core.LichXuat.MailConfig { Days = 7 });
+    main.Navigate("lx"); P(60);
+    var tqv = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.TongQuanView>().First();
+    _ = tqv.OpenContMailForTest(new() { b.Id }); P(30);
+    var ew = tqv.ContMailWindow!; var lb = ew.GetVisualDescendants().OfType<ListBox>().First();
+    Snap(ew, "476a-chon-thu-ghi-nham");
+    Button? Nut(string t) => ew.GetVisualDescendants().OfType<Button>().FirstOrDefault(x => x.Content?.ToString() == t && x.IsVisible);
+    if (lb.SelectedIndex != 0 || lb.ItemCount != 3) { Console.WriteLine($"[nhamlsx476] LỖI: chọn sẵn {lb.SelectedIndex} / {lb.ItemCount} thư"); ok = false; }
+    Nut("Gán thư này")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(80);
+    Snap(ew, "476b-da-gan"); lx.Load(); var cont = lx.Rows.First(r => r.Id == b.Id).ContSo;
+    Console.WriteLine($"[nhamlsx476] sau khi gán: «{cont}»"); if (cont != "OTPU6805770") ok = false;
+    if (Nut("Hoàn tác") is { } ht) { ht.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(80); lx.Load(); cont = lx.Rows.First(r => r.Id == b.Id).ContSo; Console.WriteLine($"[nhamlsx476] sau hoàn tác: «{cont}»"); if (cont != "") ok = false; }
+    else { Console.WriteLine("[nhamlsx476] LỖI: không có nút Hoàn tác"); ok = false; }
+    ew.Close(); P(10);
+    _ = tqv.OpenEmailForTest(); P(30); tqv.EmailWindow!.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 0; P(30); Snap(tqv.EmailWindow!, "476c-cho-duyet"); tqv.EmailWindow!.Close(); P(10);
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (nhamlsx476) — ĐẠT: " : "Xong (nhamlsx476) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.417: SHOTS_ONLY=loc415 — loi.log 1.408: ô lọc cột đang mở + khung «Chi tiết» mở, đổi trang (bảng gỡ khỏi cây) không văng
 // «Visual is atached to visual tree but root could not be found»; quay lại trang thì khung chi tiết vẫn vẽ đủ. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loc415")

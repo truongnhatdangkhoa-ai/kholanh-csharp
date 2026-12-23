@@ -231,15 +231,17 @@ public class LichXuatTests : IDisposable
     }
 
     [Fact]
-    public void Email_thong_tin_xe_ghi_so_cont_va_tu_tao_lich()
+    public void Email_thong_tin_xe_chua_co_lich_thi_cho_roi_them_lich_tu_thu()
     {
         Lx.SaveTrust("xe@vt.vn", true);
         var xe = "Họ tên tài xế: A\nSố điện thoại: 1\nSố xe: 51C\nSố cont: tghu 1234567\nSố seal: S";
         var r = Lx.ProcessMessages(new() { M("x", "t", Now, "Xe <xe@vt.vn>", "Re: LSX 26.11.040 - loading", xe), M("x0", "t", Now.AddHours(-5), "Sale <s@x>", "LSX 26.11.040 - loading", "a") }, new MailConfig { Days = 7 });
+        // 1.476: LSX chưa có lịch (có thể ghi nhầm số) → không tự tạo lịch nữa, kể cả thư người tin cậy; chờ 1 lần bấm «LSX đúng, thêm lịch»
+        Lx.Load(); Assert.Empty(Lx.Rows); Assert.Equal(0, r.ContSet);
+        Lx.TaoLichXe("x");
         Lx.Load();
         var l = Lx.Rows.Single();
         Assert.Equal("LSX 26.11.040", l.Lsx); Assert.Equal("2026-11-23", l.Ngay); Assert.Equal("TGHU1234567", l.ContSo);
-        Assert.True(r.ContSet >= 1);
         Assert.Equal("Đã duyệt", Lx.EmailRows().Single(e => e.Id == "x").TrangThai);
     }
 
