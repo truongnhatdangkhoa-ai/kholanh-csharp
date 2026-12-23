@@ -73,6 +73,7 @@ public sealed partial class EntryService
                 if (have - done <= 1e-9) { skipped.Add(tag + ": đã xuất hết, không còn phần còn lại"); continue; }
                 var nxc = XuatKk.NgayCol(cols);
                 ApplyXuatTach(cols, data, ri, 0, nxc >= 0 ? row[nxc] : "");   // giữ ngày xuất cũ
+                if (LsxSauHoan(cols, row, row[^1]) is { } h) data[ri + 1][h.Col] = h.Lsx;   // 1.484: phần còn lại chưa xuất → không mang LSX của lần xuất
                 splits.Add(ri); n++;
                 detail.Add($"{tag} {(vt >= 0 ? row[vt] : "")} {row[ma]}: giữ {FmtQ(done)} đã xuất, còn lại {FmtQ(have - done)}");
             }

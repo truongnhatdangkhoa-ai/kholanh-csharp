@@ -87,6 +87,36 @@ public class GiaCongNxt423Tests : IDisposable
     }
 
     [Fact]
+    public void Hoan_xuat_tra_LSX_ve_nhu_truoc_khi_xuat_484()
+    {
+        var gc = _s.GiaCongNhap; var tpl = EntryService.GiaCongTpl;
+        int C(string h) => tpl.Columns.FindIndex(c => c.Header == h);
+        var p = gc.Create("Gia công 1", tpl);
+        string[] Nl(string vt, string lsx, string xuat = "") => Row(tpl, ("Loại", "Nguyên liệu"), ("Vị trí", vt), ("Mã hàng", "HLSO"), ("Số lượng", "60"), ("Trọng lượng", "10.8"), ("LSX", lsx),
+            ("Số lượng xuất", xuat), ("Ngày xuất", xuat.Length > 0 ? "01/12/2026" : ""));
+        gc.Save(p, tpl.Columns, new List<string[]>
+        {
+            Nl("A1", ""), Nl("A2", "KH: 1, 2"), Nl("A3", "26.12.097", "60"),   // A3: xuất từ bản cũ, không có ghi nhớ
+            Row(tpl, ("Loại", "Thành phẩm"), ("Vị trí", "B1"), ("Mã hàng", "PD"), ("Số lượng", "30"), ("LSX", "26.12.001-20/12"), ("Số lượng xuất", "30"), ("Ngày xuất", "01/12/2026")),
+            Nl("A4", "", "20"),
+        });
+        var lsx = new Dictionary<string, string> { ["lsx"] = "26.12.097" };
+        Assert.Equal(2, gc.XuatDong(new[] { new EntryService.XuatItem(p.Id, 0, "", lsx), new EntryService.XuatItem(p.Id, 1, "", lsx) }, "03/12/2026").Rows);
+        List<string[]> D() => gc.LoadWithColors(gc.Pages().Single());
+        Assert.Equal(new[] { "26.12.097", "26.12.097" }, D().Take(2).Select(r => r[C("LSX")]));
+        Assert.Equal(4, gc.HoanXuat(new[] { (p.Id, 0), (p.Id, 1), (p.Id, 2), (p.Id, 3) }, "nhầm"));
+        var d = D();
+        Assert.Equal(new[] { "", "KH: 1, 2", "", "26.12.001-20/12" }, d.Take(4).Select(r => r[C("LSX")]));
+        Assert.All(d.Take(4), r => { Assert.Equal("", r[C("Số lượng xuất")]); Assert.DoesNotContain(CellColors.LsxKey, r[^1]); });
+        // xuất lại sau khi hoàn vẫn nhớ đúng; phần còn lại tách ra không mang LSX của lần xuất
+        gc.XuatDong(new[] { new EntryService.XuatItem(p.Id, 1, "", lsx) }, "04/12/2026"); gc.HoanXuat(new[] { (p.Id, 1) }, "nhầm");
+        Assert.Equal("KH: 1, 2", D()[1][C("LSX")]);
+        var moi = D(); moi[4][C("LSX")] = "26.12.097"; gc.Save(gc.Pages().Single(), tpl.Columns, moi);
+        Assert.Equal(1, gc.TachConLai(new[] { (p.Id, 4) }).Rows);
+        Assert.Equal(new[] { "26.12.097", "" }, D().Skip(4).Take(2).Select(r => r[C("LSX")]));
+    }
+
+    [Fact]
     public void Loai_and_rows_from_ton_an_an()
     {
         Assert.Equal(GiaCongCore.Tp, GcNxt.LoaiOf("Thành phẩm"));
