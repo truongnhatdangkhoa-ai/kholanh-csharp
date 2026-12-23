@@ -100,13 +100,17 @@ public sealed class ToolRow : Panel
         if (_wrap)
         {
             double x = _inset, y = 0, lineH = 0;
+            var line = new List<(Control C, double X)>();
+            // 1.474: căn giữa theo chiều cao từng dòng (trước đây nhãn thấp dính mép trên, lệch với ô nhập bên cạnh)
+            void Flush() { foreach (var (c, cx) in line) c.Arrange(new Rect(cx, y + (lineH - c.DesiredSize.Height) / 2, c.DesiredSize.Width, c.DesiredSize.Height)); line.Clear(); }
             foreach (var c in Visible().Append(_hidden.Count > 0 ? _more : null).OfType<Control>())
             {
                 var s = c.DesiredSize;
-                if (x > _inset && x + s.Width > final.Width) { y += lineH + 4; x = 0; lineH = 0; }
-                c.Arrange(new Rect(x, y, s.Width, s.Height));
+                if (x > _inset && x + s.Width > final.Width) { Flush(); y += lineH + 4; x = 0; lineH = 0; }
+                line.Add((c, x));
                 x += s.Width + Spacing; lineH = Math.Max(lineH, s.Height);
             }
+            Flush();
             return final;
         }
         var all = Items.ToList();
@@ -179,7 +183,7 @@ public sealed class ToolRow : Panel
     private int _mode, _retry;
     private ContentPresenter? _liftHost;
     private Control? _liftStrip;
-    private double _liftShift;
+    private double _liftShift, _stripDown;
     private void QueueLift() => Dispatcher().Post(Lift, Avalonia.Threading.DispatcherPriority.Background);
 
     /// <summary>Dải tab con (kiểu nút gạt) nằm đầu thanh này, không còn hàng tab riêng. 2 trường hợp:
@@ -226,7 +230,12 @@ public sealed class ToolRow : Panel
         Inset = sw + 12;
         var sp = strip.TranslatePoint(new Point(0, 0), tc) ?? default;
         var hp = host.TranslatePoint(new Point(0, 0), tc) ?? default;
-        var delta = hp.Y + pt.Y - (sp.Y + (strip.Bounds.Height - Bounds.Height) / 2);
+        // 1.474: thanh cao hơn dải tab (ô ngày 28, ô tìm 29, ô tích 32 so với tab 26) mà căn giữa theo dải tab thì chui lên trên mép TabControl
+        // → bị cắt mép trên. Thanh không bao giờ lên quá mép trên của TabControl; phần còn lệch thì hạ dải tab xuống cho thẳng hàng.
+        var stripY = sp.Y - _stripDown;
+        var rowY = Math.Max(Math.Min(0, stripY), stripY + (strip.Bounds.Height - Bounds.Height) / 2);
+        DropStrip(strip, rowY + (Bounds.Height - strip.Bounds.Height) / 2 - stripY);
+        var delta = hp.Y + pt.Y - rowY;
         if (Math.Abs(delta) > 0.5)
         {
             _liftShift += delta;
@@ -259,8 +268,18 @@ public sealed class ToolRow : Panel
         return true;
     }
 
+    /// <summary>Hạ dải tab con (chỉ khi vẽ, không đổi bố cục) để thẳng hàng với thanh cao hơn nó.</summary>
+    private void DropStrip(Control strip, double down)
+    {
+        down = Math.Max(0, down);
+        if (Math.Abs(down - _stripDown) < 0.25) return;
+        _stripDown = down;
+        strip.RenderTransform = down > 0 ? new TranslateTransform(0, down) : null;
+    }
+
     private void Unlift()
     {
+        if (_liftStrip is { } st) DropStrip(st, 0);
         if (_liftHost is { } h && Math.Abs(_liftShift) > 0) h.Margin = new Thickness(h.Margin.Left, 0, h.Margin.Right, h.Margin.Bottom);
         if (_liftNext is { } n && Math.Abs(_liftShift) > 0) n.Margin = new Thickness(n.Margin.Left, 0, n.Margin.Right, n.Margin.Bottom);
         if (_liftStrip is { } s) s.ZIndex = 0;
