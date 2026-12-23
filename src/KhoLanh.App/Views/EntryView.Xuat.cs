@@ -46,6 +46,10 @@ public partial class EntryView
         var vtc = EntryRules.VtCol(PageCols);
         var uu = vtc < 0 ? new List<(string PageId, string Vt, string Ma, string Ngay)>() : rows.Select(r => (_page.Id, _model.Get(r, vtc), _model.Get(r, _xM), _xN >= 0 ? _model.Get(r, _xN) : "")).ToList();   // 1.349: hoàn đúng ngày xuất của dòng
         var cells = rows.SelectMany(r => _xN >= 0 ? new[] { (r, _xX, ""), (r, _xN, "") } : new[] { (r, _xX, "") }).ToList();
+        var pc = PageCols; var cc = ColorCol;
+        foreach (var r in rows)   // 1.484 (Gia công): LSX do bước xuất điền → trả về như trước khi xuất
+            if (Svc.LsxSauHoan(pc, Enumerable.Range(0, pc.Count).Select(c => _model.Get(r, c)).ToList(), cc >= 0 ? _model.Get(r, cc) : "") is { } h)
+            { cells.Add((r, h.Col, h.Lsx)); if (cc >= 0) cells.Add((r, cc, h.Bg)); }
         _model.SetCells(cells, force: true);
         _grid.Refresh();
         if (!await SaveAsync(quiet: true)) return;

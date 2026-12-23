@@ -53,9 +53,10 @@ public static class GcBaoCaoXlsx
     public static byte[] Build(IReadOnlyList<GcRow> rows, DateTime day)
     {
         using var wb = new XLWorkbook();
-        var sum = wb.AddWorksheet("Tổng"); var det = wb.AddWorksheet("Chi tiết"); var xu = wb.AddWorksheet("Xuất"); var tpWs = wb.AddWorksheet("Thành phẩm");
+        var sum = wb.AddWorksheet("Tổng"); var det = wb.AddWorksheet("Chi tiết"); var xu = wb.AddWorksheet("Xuất");
         var nl = rows.Where(r => r.Loai != GiaCongCore.Tp).ToList(); var tp = rows.Where(r => r.Loai == GiaCongCore.Tp).ToList();
-        TongSheet(sum, Tong(nl), TongTp(tp), day); ChiTietSheet(det, Sap(nl)); XuatSheet(xu, SapXuat(nl)); ThanhPhamSheet(tpWs, Sap(tp));
+        TongSheet(sum, Tong(nl), TongTp(tp), day); ChiTietSheet(det, Sap(nl)); XuatSheet(xu, SapXuat(nl));
+        if (tp.Count > 0) ThanhPhamSheet(wb.AddWorksheet("Thành phẩm"), Sap(tp));   // 1.484: chưa có thành phẩm thì không tạo bảng / sheet
         using var ms = new MemoryStream();
         wb.SaveAs(ms, new SaveOptions { EvaluateFormulasBeforeSaving = true });   // có sẵn kết quả công thức: xem trước trên điện thoại / Zalo không bị trống
         return ms.ToArray();
@@ -102,13 +103,17 @@ public static class GcBaoCaoXlsx
         const int H = 4; int t = H + nl.Count + 1, hTp = t + 3, tTp = hTp + tp.Count + 1;
         string[] Heads(string c1, string c2) => new[] { c1, c2, "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" };
         Khung(ws, H, t, 8, Heads("Ngày nhập", CotHd), new[] { 15.7, 27.7, 13.3, 17.3, 15, 14.3, 18.7, 18.9 });
-        var duoi = ws.Range(t + 1, 1, tTp, 8).Style; duoi.Font.FontName = "Times New Roman"; duoi.Font.FontSize = 16;
-        KeBang(ws, hTp, tTp, 8, Heads("LSX", ""));
+        if (tp.Count > 0)
+        {
+            var duoi = ws.Range(t + 1, 1, tTp, 8).Style; duoi.Font.FontName = "Times New Roman"; duoi.Font.FontSize = 16;
+            KeBang(ws, hTp, tTp, 8, Heads("LSX", ""));
+            ws.Cell(hTp - 1, 1).Value = TieuDeTp; ws.Cell(hTp - 1, 1).Style.Font.Bold = true;
+            BangTong(ws, hTp, tp, true);
+        }
         ws.Cell(1, 1).Value = "BÁO CÁO TỒN KHO TÔM GIA CÔNG NHẬP KHẨU";
         ws.Cell(2, 1).Value = "Cập nhật ngày : " + day.ToString(Dmy, System.Globalization.CultureInfo.InvariantCulture);
         ws.Range(1, 1, 2, 1).Style.Font.Bold = true;
-        ws.Cell(hTp - 1, 1).Value = TieuDeTp; ws.Cell(hTp - 1, 1).Style.Font.Bold = true;
-        BangTong(ws, H, nl, false); BangTong(ws, hTp, tp, true);
+        BangTong(ws, H, nl, false);
     }
     /// <summary><paramref name="tp"/> = bảng thành phẩm: không có Ngày nhập, LSX chiếm 2 cột đầu để các cột số thẳng hàng với bảng trên.</summary>
     private static void BangTong(IXLWorksheet ws, int head, List<Nhom> ds, bool tp)

@@ -51,7 +51,7 @@ public class GiaCongBaoCao475Tests
         };
         using var ms = new MemoryStream(GcBaoCaoXlsx.Build(rows, new DateTime(2026, 12, 23)));
         using var wb = new XLWorkbook(ms);
-        Assert.Equal(new[] { "Tổng", "Chi tiết", "Xuất", "Thành phẩm" }, wb.Worksheets.Select(w => w.Name));
+        Assert.Equal(new[] { "Tổng", "Chi tiết", "Xuất" }, wb.Worksheets.Select(w => w.Name));
         var t = wb.Worksheet(1); var d = wb.Worksheet(2);
         Assert.Equal("BÁO CÁO TỒN KHO TÔM GIA CÔNG NHẬP KHẨU", t.Cell("A1").GetString());
         Assert.Equal("Cập nhật ngày : 23/12/2026", t.Cell("A2").GetString());
@@ -145,10 +145,12 @@ public class GiaCongBaoCao475Tests
     }
 
     [Fact]
-    public void Chua_co_thanh_pham_hoac_nguyen_lieu_thi_tong_0_481()
+    public void Chua_co_thanh_pham_thi_khong_tao_bang_va_sheet_484()
     {
         using var ms = new MemoryStream(GcBaoCaoXlsx.Build(new[] { R(0, "A", "31/40", 5, 0, "05/12/2026", "HD1") }, new DateTime(2026, 12, 23))); using var wb = new XLWorkbook(ms);
-        foreach (var c in new[] { wb.Worksheet("Tổng").Cell("E10"), wb.Worksheet("Thành phẩm").Cell("H3") }) { Assert.Equal(0, c.GetDouble()); Assert.False(c.HasFormula); }
+        Assert.Equal(new[] { "Tổng", "Chi tiết", "Xuất" }, wb.Worksheets.Select(w => w.Name));
+        Assert.Equal(6, wb.Worksheet("Tổng").LastRowUsed(XLCellsUsedOptions.All)!.RowNumber());   // hết ở dòng TỔNG nguyên liệu
+        // chỉ có thành phẩm: vẫn đủ bảng nguyên liệu (0) + bảng / sheet thành phẩm
         using var ms2 = new MemoryStream(GcBaoCaoXlsx.Build(new[] { R(0, "A", "31/40", 5, 0, "05/12/2026", "HD1") with { Loai = GiaCongCore.Tp } }, new DateTime(2026, 12, 23))); using var w2 = new XLWorkbook(ms2);
         Assert.Equal(0, w2.Worksheet("Tổng").Cell("E5").GetDouble()); Assert.False(w2.Worksheet("Chi tiết").Cell("F3").HasFormula);
         Assert.Equal("HD1", w2.Worksheet("Tổng").Cell("A9").GetString());   // chưa ghi LSX → lấy INV như định mức

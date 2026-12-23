@@ -694,7 +694,8 @@ public sealed partial class EntryService
                     var codes = CellColors.Codes(bg).Where(kv => !(p.Columns.FindIndex(x => x.Key == CellColors.BaseKey(kv.Key)) is var c0 && c0 >= 0 && map[c0] < 0))
                         .Select(kv => (key: (p.Columns.FindIndex(x => x.Key == CellColors.BaseKey(kv.Key)) is var ci && ci >= 0 ? CellColors.Rekey(kv.Key, cols[map[ci]].Key) : kv.Key), code: kv.Value)).ToList();
                     foreach (var g in codes.GroupBy(x => x.code)) s2 = CellColors.Set(s2, g.Select(x => x.key).ToList(), g.Key);
-                    if (CellColors.Codes(bg).TryGetValue(CellColors.RoKey, out var ro)) s2 = CellColors.Join(new(CellColors.Codes(s2)) { [CellColors.RoKey] = ro });   // 1.472
+                    var ngam = CellColors.Codes(bg).Where(kv => CellColors.IsNgam(kv.Key)).ToList();   // 1.472 số RO · 1.484 LSX trước khi xuất
+                    if (ngam.Count > 0) { var d2 = CellColors.Codes(s2); foreach (var kv in ngam) d2[kv.Key] = kv.Value; s2 = CellColors.Join(d2); }
                 }
                 rows.Add((cells, s2, gopIdx >= 0 && gopIdx < r.Length && r[gopIdx].Length > 0 ? r[gopIdx] : p.Id));
             }
@@ -871,6 +872,11 @@ public sealed partial class EntryService
                 detail.Add($"{p.Name} #{ri + 1} {(vt >= 0 ? data[ri][vt] : "")} {(ma >= 0 ? data[ri][ma] : "")} SL xuất {data[ri][x]}".Replace("  ", " ").Trim());
                 if (vt >= 0 && ma >= 0) uu.Add((p.Id, data[ri][vt], data[ri][ma], nx >= 0 ? data[ri][nx] : ""));
                 data[ri][x] = ""; if (nx >= 0) data[ri][nx] = "";
+                if (LsxSauHoan(cols, data[ri], data[ri][^1]) is { } h)   // 1.484: LSX do bước xuất điền → trả về như trước khi xuất
+                {
+                    if (data[ri][h.Col] != h.Lsx) detail[^1] += $" (LSX {data[ri][h.Col]} → {(h.Lsx.Length > 0 ? h.Lsx : "trống")})";
+                    data[ri][h.Col] = h.Lsx; data[ri][^1] = h.Bg;
+                }
                 n++; any = true;
             }
             if (!any) continue;
@@ -880,6 +886,19 @@ public sealed partial class EntryService
         if (n > 0) { try { SoDongBo(rows.Select(r => r.PageId).Distinct().ToList(), NguonHoan, uu); } catch (BusinessException) { } }   // 1.342: sổ xuất triệt tiêu lần xuất gốc
         if (n > 0) _audit.Log(_session.Username, _ten + ": hoàn xuất", $"{n} dòng ({string.Join(", ", names)}) — lý do: {lyDo.Trim()} — " + string.Join("; ", detail.Take(20)) + (detail.Count > 20 ? "…" : ""));
         return n;
+    }
+
+    /// <summary>
+    /// 1.484 (Gia công): ô LSX của dòng đã xuất sau khi «Hoàn xuất» — cột, giá trị trả lại, chuỗi màu mới. Có ghi nhớ lúc xuất → đúng LSX trước đó;
+    /// dòng xuất từ bản cũ (chưa ghi nhớ): nguyên liệu → xóa trống (LSX nguyên liệu là LSX của lần xuất), thành phẩm → giữ (LSX là của chính lô hàng). null = không đụng.
+    /// </summary>
+    public (int Col, string Lsx, string Bg)? LsxSauHoan(IReadOnlyList<GridColumn> cols, IReadOnlyList<string> row, string bg)
+    {
+        if (Db != GiaCong.GiaCongCore.DbNxt) return null;
+        var ci = HdrCol(cols, "lsx"); if (ci < 0 || cols[ci].Formula.Length > 0) return null;
+        if (CellColors.LsxTruoc(bg) is { } cu) return (ci, cu, CellColors.SetLsxTruoc(bg, null));
+        var lo = HdrCol(cols, "loai");
+        return GiaCong.GcNxt.LoaiOf(lo >= 0 ? row[lo] : "") == GiaCong.GiaCongCore.Tp ? null : (ci, "", bg);
     }
 
     /// <summary>1.331: một dòng chọn xuất — mã trang, dòng (từ 0) trong trang, SL xuất ("" = xuất hết Số lượng của dòng).</summary>
@@ -919,7 +938,12 @@ public sealed partial class EntryService
                 if (sc >= 0) { tach = ApplyXuatTach(cols, data, ri, q, ngay); if (tach) splitAt.Add(ri); }   // 1.349: xuất một phần → tách dòng còn lại
                 else { row[x] = sl; if (nx >= 0) row[nx] = ngay.Trim(); }
                 if (it.Set is { Count: > 0 })   // 1.423: dòng ri luôn là phần đã xuất (phần còn lại chèn bên dưới)
-                    foreach (var (k, v) in it.Set) { var ci = HdrCol(cols, k); if (ci >= 0 && cols[ci].Formula.Length == 0) row[ci] = (v ?? "").Trim(); }
+                    foreach (var (k, v) in it.Set)
+                    {
+                        var ci = HdrCol(cols, k); if (ci < 0 || cols[ci].Formula.Length > 0) continue;
+                        if (k == "lsx") row[^1] = CellColors.SetLsxTruoc(row[^1], row[ci].Trim());   // 1.484: nhớ LSX cũ để «Hoàn xuất» trả lại
+                        row[ci] = (v ?? "").Trim();
+                    }
                 detail.Add($"{p.Name} #{ri + 1} {(vt >= 0 ? row[vt] : "")} {row[ma]} SL xuất {sl}{(tach ? " — tách dòng còn lại" : "")}".Replace("  ", " ").Trim());
                 n++; any = true;
             }
@@ -1017,7 +1041,7 @@ public sealed partial class EntryService
                 var nr = keep.Select(c => c < r.Length ? r[c] : "").ToList();
                 var bg = r.Length > nc ? r[nc] : "";
                 var ks = cols.Select(c => c.Key).ToHashSet();
-                nr.Add(CellColors.Join(CellColors.Codes(bg).Where(kv => kv.Key == CellColors.RoKey || ks.Contains(CellColors.BaseKey(kv.Key))).ToDictionary(kv => kv.Key, kv => kv.Value)));
+                nr.Add(CellColors.Join(CellColors.Codes(bg).Where(kv => CellColors.IsNgam(kv.Key) || ks.Contains(CellColors.BaseKey(kv.Key))).ToDictionary(kv => kv.Key, kv => kv.Value)));
                 return (IReadOnlyList<string>)nr;
             }).ToList();
             outp.Add(Save(np, cols, data));

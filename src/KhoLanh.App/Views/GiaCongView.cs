@@ -19,7 +19,7 @@ namespace KhoLanh.App.Views;
 /// GIA CÔNG LÀM THEO KIỂM KÊ (1.423, người dùng duyệt đề xuất 13/12/2026) — 3 tab Nhập · Xuất · Tồn, tồn riêng của Gia công nhập trên trang kiểu Excel
 /// (database «gia-cong-nxt», mẫu Gia công: cột Kiểm kê + Loại + LSX + Hợp đồng), không đọc sống Tồn kho An An nữa:
 /// Nhập = bảng nhập như «Nhập kiểm kê» (+ nút «Lấy từ Tồn kho An An…» điền sẵn dòng); Xuất = chỉ các dòng đã xuất, «Chọn dòng xuất…» ghi SL + Ngày + LSX vào trang
-/// và sổ xuất, «Hoàn xuất», «Cho phép sửa»; Tồn = tồn theo ngày (số nhập − sổ xuất đến ngày đó), Sổ xuất, Định mức theo LSX. Dữ liệu 1.403 (database «gia-cong») giữ nguyên, không hiện.
+/// và sổ xuất, «Hoàn xuất», «Cho phép sửa»; Tồn = tồn theo ngày (số nhập − sổ xuất đến ngày đó), Định mức theo LSX. Dữ liệu 1.403 (database «gia-cong») giữ nguyên, không hiện.
 /// </summary>
 public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
 {
@@ -54,7 +54,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                 Snap? s = null;
                 if (!await Ui.RunAsync(this, () => Task.Run(() => { s = ReadSnap(true); })) || s is null) return;
                 await XuatBaoCao(this, GcNxt.TonAsOf(s.Pages, s.So, DateTime.Today), DateTime.Today);
-            }, "Báo cáo tồn kho gia công theo mẫu (sheet Tổng + Chi tiết + Xuất + Thành phẩm): nguyên liệu và thành phẩm của MỌI trang Gia công, tồn đến hôm nay. Chọn ngày khác / lọc: tab Tồn"));
+            }, "Báo cáo tồn kho gia công theo mẫu (sheet Tổng + Chi tiết + Xuất, thêm Thành phẩm khi có): nguyên liệu và thành phẩm của MỌI trang Gia công, tồn đến hôm nay. Chọn ngày khác / lọc: tab Tồn"));
         if (Gc.CanEdit) _entry.AddBarButton(ToolRow.More(Btn("Điền INV còn trống", _entry.DienHopDong,
             "Điền ô INV còn trống của trang đang mở theo cột Hợp đồng ở Tồn theo vị trí (cùng Vị trí + Mã hàng). Không sửa ô đã có chữ, không đụng dòng đã xuất")));
         _xuat = new XuatPanel(this); _ton = new TonPanel();
@@ -350,7 +350,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             if (Gc.CanEdit)
             {
                 bar.Children.Add(_edit); bar.Children.Add(_luu);
-                bar.Children.Add(ToolRow.More(Btn("↩ Hoàn xuất…", Hoan, "Chọn (tích hoặc bôi đen) các dòng rồi bấm — xóa SL xuất + Ngày xuất trên trang, bắt buộc nhập lý do")));
+                bar.Children.Add(ToolRow.More(Btn("↩ Hoàn xuất…", Hoan, "Chọn (tích hoặc bôi đen) các dòng rồi bấm — xóa SL xuất + Ngày xuất trên trang, LSX trở về như trước khi xuất, bắt buộc nhập lý do")));
             }
             if (Gc.CanExport) bar.Children.Add(ToolRow.More(Btn("Xuất Excel", () => Export(this, _m, "Xuat_GiaCong"))));
             if (Gc.CanEdit) bar.Children.Add(Btn("➕ Chọn dòng xuất…", Pick, "Tích dòng đang tồn, gõ SL xuất, chọn Ngày xuất và LSX → ghi vào trang Gia công và sổ xuất", primary: true));
@@ -437,7 +437,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         {
             var p = _g.PickedRows.Where(r => r >= 0 && r < _shown.Count).Select(r => _shown[r]).ToList();
             if (p.Count == 0) { await Ui.Message(this, "Chọn (tích hoặc bôi đen) các dòng đã xuất rồi bấm «Hoàn xuất».", "Hoàn xuất"); return; }
-            var why = await Ui.Prompt(this, $"Hoàn xuất {p.Count} dòng: xóa Số lượng xuất và Ngày xuất trên trang Gia công, sổ xuất ghi dòng trừ lại.\nNhập lý do (ghi vào nhật ký):", "Hoàn xuất");
+            var why = await Ui.Prompt(this, $"Hoàn xuất {p.Count} dòng: xóa Số lượng xuất và Ngày xuất trên trang Gia công, LSX trở về như trước khi xuất.\nNhập lý do (ghi vào nhật ký):", "Hoàn xuất");
             if (why is null) return;
             if (why.Trim().Length == 0) { await Ui.Message(this, "Cần nhập lý do hoàn xuất.", "Hoàn xuất"); return; }
             if (_host._entry.IsDirty) await _host._entry.FlushAsync();
@@ -547,7 +547,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         }
     }
 
-    // ================================================================== TỒN: tồn theo ngày · sổ xuất · định mức theo LSX
+    // ================================================================== TỒN: tồn theo ngày · định mức theo LSX (1.484: bỏ tab «Sổ xuất» theo ý người dùng; sổ vẫn ghi để tính tồn theo ngày)
 
     private sealed class TonPanel : UserControl
     {
@@ -559,12 +559,6 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         private readonly TextBox _q = new() { Width = 200, Watermark = "Tìm mã / vị trí / INV / LSX…" };
         private readonly GridModel _tm = new() { ReadOnly = true }; private readonly SheetGrid _tg;
         private readonly TextBlock _tsum = SumText();
-        // sổ xuất
-        private readonly CalendarDatePicker _sFrom = Date(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-2)), _sTo = Date();
-        private readonly ComboBox _sLoai = LoaiBox();
-        private readonly TextBox _sq = new() { Width = 200, Watermark = "Tìm mã / vị trí / LSX / trang…" };
-        private readonly GridModel _sm = new() { ReadOnly = true }; private readonly SheetGrid _sg;
-        private readonly TextBlock _ssum = SumText();
         // định mức
         private readonly GridModel _dm = new() { ReadOnly = true }; private readonly SheetGrid _dg;
         private readonly TextBlock _dsum = SumText();
@@ -572,31 +566,24 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         public TonPanel()
         {
             _tg = new SheetGrid(_tm) { SpareRows = 0, MinRows = 8, EmptyText = "Không còn tồn ở ngày này." };
-            _sg = new SheetGrid(_sm) { SpareRows = 0, MinRows = 8, EmptyText = "Sổ xuất chưa có dòng nào trong khoảng ngày này." };
             _dg = new SheetGrid(_dm) { SpareRows = 0, MinRows = 6, EmptyText = "Chưa có LSX nào: xuất nguyên liệu có LSX ở tab Xuất, thành phẩm ghi LSX (hoặc INV) ở trang nhập." };
             _day.SelectedDateChanged += (_, _) => PaintTon(); _gop.IsCheckedChanged += (_, _) => PaintTon(); _q.TextChanged += (_, _) => PaintTon();
             _loai.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _loai)) PaintTon(); };
-            _sFrom.SelectedDateChanged += (_, _) => PaintSo(); _sTo.SelectedDateChanged += (_, _) => PaintSo(); _sq.TextChanged += (_, _) => PaintSo();
-            _sLoai.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _sLoai)) PaintSo(); };
 
             var tb = new ToolRow(); tb.Children.Add(Lb("Tồn đến hết ngày")); tb.Children.Add(_day); tb.Children.Add(_loai); tb.Children.Add(_gop); tb.Children.Add(_q); tb.Children.Add(_tsum); tb.Children.Add(ToolRow.Gap());
             if (Gc.CanExport) tb.Children.Add(ToolRow.More(Btn("Xuất bảng đang xem", () => Export(this, _tm, "Ton_GiaCong_" + (_day.SelectedDate ?? DateTime.Today).ToString("yyyyMMdd", Ic)))));
             if (Gc.CanExport) tb.Children.Add(Btn("Xuất báo cáo", () => XuatBaoCao(this, Loc(moiLoai: true), _day.SelectedDate ?? DateTime.Today),
-                "Báo cáo tồn kho gia công theo mẫu (sheet Tổng + Chi tiết + Xuất + Thành phẩm), đến hết ngày đang chọn, theo ô tìm đang gõ. Luôn có cả nguyên liệu và thành phẩm, không theo ô Loại", primary: true));
+                "Báo cáo tồn kho gia công theo mẫu (sheet Tổng + Chi tiết + Xuất, thêm Thành phẩm khi có), đến hết ngày đang chọn, theo ô tìm đang gõ. Luôn có cả nguyên liệu và thành phẩm, không theo ô Loại", primary: true));
             var ton = Page(tb, Muted("Tồn theo ngày = Số lượng các dòng nhập đến ngày đó − số đã xuất theo sổ xuất đến hết ngày đó. Dòng nhập sau ngày chọn không tính."), Framed(_tg));
-
-            var sb = new ToolRow(); sb.Children.Add(Lb("Từ")); sb.Children.Add(_sFrom); sb.Children.Add(Lb("đến")); sb.Children.Add(_sTo); sb.Children.Add(_sLoai); sb.Children.Add(_sq); sb.Children.Add(_ssum); sb.Children.Add(ToolRow.Gap());
-            if (Gc.CanExport) sb.Children.Add(Btn("Xuất Excel", () => Export(this, _sm, "SoXuat_GiaCong")));
-            var so = Page(sb, Muted("Mỗi lần xuất / hoàn xuất / sửa số xuất ghi 1 dòng (số âm = trừ lại). Tồn theo ngày tính từ sổ này."), Framed(_sg));
 
             var db = new ToolRow(); db.Children.Add(_dsum); db.Children.Add(ToolRow.Gap());
             if (Gc.CanExport) db.Children.Add(Btn("Xuất Excel", () => Export(this, _dm, "DinhMuc_GiaCong")));
             var dm = Page(db, Muted("Định mức = kg nguyên liệu đã xuất cho LSX ÷ kg thành phẩm nhập có LSX đó (thành phẩm chưa ghi LSX thì lấy INV). LSX ghi kèm date sản phẩm (26.12.097-03/12) tính chung vào LSX gốc 26.12.097. Thu hồi = TP ÷ NL, hao hụt = 1 − TP ÷ NL. Chỉ để theo dõi."), Framed(_dg));
 
-            Content = Ui.SubTabs(("Tồn theo ngày", ton), ("Sổ xuất", so), ("Định mức theo LSX", dm));
+            Content = Ui.SubTabs(("Tồn theo ngày", ton), ("Định mức theo LSX", dm));
         }
 
-        public void Paint(Snap s) { _s = s; PaintTon(); PaintSo(); PaintDm(); }
+        public void Paint(Snap s) { _s = s; PaintTon(); PaintDm(); }
 
         /// <summary>Dòng tồn đến ngày đang chọn theo Loại + ô tìm (gồm cả dòng đã xuất hết — báo cáo cần Tổng nhập / Tổng xuất).</summary>
         private List<GcRow> Loc(bool moiLoai = false)
@@ -632,27 +619,6 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             _tg.Refresh();
             string Part(string l) { var x = rows.Where(r => r.Loai == l).ToList(); return $"{GcNxt.LoaiText(l)} {F(x.Sum(r => r.ConLai), 2)} kiện / {N(x.Sum(r => r.KgConLai))} kg"; }
             _tsum.Text = $"  {rows.Count} dòng · " + (loai is null ? Part(Nl) + " · " + Part(Tp) : Part(loai));
-        }
-
-        private void PaintSo()
-        {
-            var loai = LoaiOf(_sLoai); var q = Q(_sq);
-            var names = _s.Pages.ToDictionary(p => p.Id, p => p.Name);
-            GcRow? Of(EntryService.SoItem x) =>
-                _s.Rows.Where(r => r.PageId == x.PageId && string.Equals(r.Ma, x.Ma, StringComparison.OrdinalIgnoreCase) && string.Equals(r.Vt, x.Vt, StringComparison.OrdinalIgnoreCase))
-                    .OrderByDescending(r => r.DaXuat && r.NgayXuat == x.Ngay).ThenByDescending(r => r.DaXuat).FirstOrDefault();
-            var rows = _s.So.Select(x => (S: x, R: Of(x))).Where(t => InDay(t.S.Ngay, _sFrom, _sTo) && (loai is null || (t.R?.Loai ?? Nl) == loai)
-                    && Hit(q, t.S.Ma, t.S.Vt, t.R?.Lsx ?? "", t.R?.Hd ?? "", names.GetValueOrDefault(t.S.PageId, "")))
-                .OrderByDescending(t => GcNxt.ParseDay(t.S.Ngay, out var d) ? d : DateTime.MinValue).ThenByDescending(t => t.S.At, StringComparer.Ordinal).ToList();
-            _sm.Load(new[]
-            {
-                new GridColumn("d", "Ngày xuất", 90), new GridColumn("loai", "Loại", 95), new GridColumn("lsx", "LSX", 100), new GridColumn("vt", "Vị trí", 85), new GridColumn("ma", "Mã hàng", 150),
-                new GridColumn("sl", "SL", 70, "number"), new GridColumn("kg", "Net (kg)", 95, "number"), new GridColumn("ng", "Nguồn", 120), new GridColumn("by", "Người ghi", 95),
-                new GridColumn("at", "Lúc ghi", 130), new GridColumn("gc", "Ghi chú", 200), new GridColumn("tr", "Trang", 160),
-            }, rows.Select(t => new[] { t.S.Ngay, t.R is null ? "" : GcNxt.LoaiText(t.R.Loai), t.R?.LsxDm ?? "", t.S.Vt, t.S.Ma, GcNxt.F(t.S.Sl), t.R is null ? "" : N(t.S.Sl * t.R.Tl),
-                EntryService.SoNguonText(t.S.Nguon), t.S.By, t.S.At, t.S.Ghi, names.GetValueOrDefault(t.S.PageId, "(trang đã xóa)") }));
-            _sg.Refresh();
-            _ssum.Text = $"  {rows.Count} dòng · tổng {F(rows.Sum(t => t.S.Sl), 2)} kiện · {N(rows.Sum(t => t.S.Sl * (t.R?.Tl ?? 0)))} kg";
         }
 
         private void PaintDm()

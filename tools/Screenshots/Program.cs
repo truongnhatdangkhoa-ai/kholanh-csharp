@@ -5332,13 +5332,17 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong423")
     Check(Math.Abs(SumCol(g, "Còn lại (kiện)", "Nguyên liệu") - conNl) < 1e-6, $"Tồn hôm nay: nguyên liệu còn {conNl} kiện");
     Snap(main, "423d-ton-theo-ngay");
     var sub = tc.GetVisualDescendants().OfType<TabControl>().First(x => !ReferenceEquals(x, tc) && x.IsEffectivelyVisible);
+    Check(sub.Items.OfType<TabItem>().Select(t => t.Header?.ToString()).SequenceEqual(new[] { "Tồn theo ngày", "Định mức theo LSX" }), "Tồn có 2 tab con, không còn «Sổ xuất» (1.484)");
     sub.SelectedIndex = 1; W(500); g = Vis();
-    Check(g.Model.RowCount == 3, $"Sổ xuất: 3 dòng ({g.Model.RowCount})");
-    Snap(main, "423e-so-xuat");
-    sub.SelectedIndex = 2; W(500); g = Vis();
     Check(g.Model.RowCount == 2 && Enumerable.Range(0, 2).All(r => g.Model.Get(r, 5).Length > 0), "Định mức theo LSX: 2 LSX có định mức");
     Snap(main, "423f-dinh-muc");
     sub.SelectedIndex = 0;
+    // 1.484: «Hoàn xuất» → LSX do bước xuất điền không còn ở Tồn theo ngày
+    var daXuat = GiaCongView.ReadSnap(true).Rows.Where(r => r.Loai == "nl" && r.DaXuat).ToList();
+    gc.HoanXuat(daXuat.Select(r => (r.PageId, r.Row)), "thử"); GiaCongView.RaiseChanged(); W(1200); g = Vis();
+    var cL = g.Model.Columns.ToList().FindIndex(c => c.Header == "LSX");
+    Check(daXuat.Count == 3 && Enumerable.Range(0, g.Model.RowCount).Where(r => g.Model.Get(r, 0) == "Nguyên liệu").All(r => g.Model.Get(r, cL) == ""), "hoàn xuất: nguyên liệu không còn LSX của lần xuất (1.484)");
+    Snap(main, "484-hoan-xuat");
     s.Lan.Dispose(); Console.WriteLine("Xong (giacong423): " + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.474: SHOTS_ONLY=khuat474 — rà phần đầu trang bị khuất (thanh công cụ / nút / ô nhập bị cắt mép trên) ở mọi module × mọi tab, nhiều cỡ cửa sổ (WINS=1366x768,1100x700),

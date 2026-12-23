@@ -92,13 +92,13 @@ public static class CellColors
             var i = part.LastIndexOf(':');
             if (i <= 0) continue;
             var k = part[..i]; var v = part[(i + 1)..];
-            if (Hex(v) is not null || k == RoKey || (IsStyle(k) && v == "1")) d[k] = v;
+            if (Hex(v) is not null || IsNgam(k) || (IsStyle(k) && v == "1")) d[k] = v;
         }
         return d;
     }
 
     /// <summary>(mã cột, mã màu HTML) để vẽ / xuất Excel.</summary>
-    public static IEnumerable<(string Key, string Hex)> Parse(string? s) => Codes(s).Where(kv => kv.Key != RoKey).Select(kv => (kv.Key, Hex(kv.Value) ?? ""));
+    public static IEnumerable<(string Key, string Hex)> Parse(string? s) => Codes(s).Where(kv => !IsNgam(kv.Key)).Select(kv => (kv.Key, Hex(kv.Value) ?? ""));
 
     public static string Join(Dictionary<string, string> d) => string.Join(",", d.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + ":" + kv.Value));
 
@@ -164,11 +164,23 @@ public static class CellColors
         return Join(d);
     }
 
+    /// <summary>1.484: ô LSX của dòng Gia công TRƯỚC khi «Chọn dòng xuất» ghi LSX xuất vào — để «Hoàn xuất» trả lại đúng (mã hóa %XX vì LSX có thể có dấu phẩy / hai chấm).</summary>
+    public const string LsxKey = "@lsx";
+    /// <summary>Khóa lưu ngầm (không phải màu / kiểu chữ của cột nào) — chỗ lọc / chép chuỗi phải giữ.</summary>
+    public static bool IsNgam(string key) => key is RoKey or LsxKey;
+    /// <summary>LSX trước khi xuất (null = dòng không ghi nhớ).</summary>
+    public static string? LsxTruoc(string? s) => Codes(s).TryGetValue(LsxKey, out var v) ? Uri.UnescapeDataString(v) : null;
+    public static string SetLsxTruoc(string? s, string? lsx)
+    {
+        var d = Codes(s); if (lsx is null) d.Remove(LsxKey); else d[LsxKey] = Uri.EscapeDataString(lsx);
+        return Join(d);
+    }
+
     /// <summary>Bỏ màu của cột không còn trong trang.</summary>
     public static string Clean(string? s, IReadOnlyList<GridColumn> cols)
     {
         var d = Codes(s);
-        foreach (var k in d.Keys.Where(k => k != RoKey && cols.All(c => c.Key != BaseKey(k))).ToList()) d.Remove(k);
+        foreach (var k in d.Keys.Where(k => !IsNgam(k) && cols.All(c => c.Key != BaseKey(k))).ToList()) d.Remove(k);
         return Join(d);
     }
 }
