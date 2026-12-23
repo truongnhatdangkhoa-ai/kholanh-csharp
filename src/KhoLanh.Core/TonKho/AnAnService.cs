@@ -603,7 +603,7 @@ public sealed partial class AnAnService
     /// <summary>Xóa sạch dữ liệu Load Data (giữ Đặc Tính, Báo cáo ngoài sổ sách) — như nút "Xóa dữ liệu" của app cũ.</summary>
     public void ClearLoadData()
     {
-        RequireEdit();
+        RequireEdit(); _session.Require(Perm.XoaHet);   // 1.482
         D.Headers = new(); D.Rows = new(); D.Sheets = new(); D.CurrentSheet = null; D.FileName = ""; D.ImportedAt = null; D.DataDate = ""; D.NumCells.Clear(); D.ManualAssign.Clear(); D.HeaderRowInfo = null;
         D.Invalidate(); Workbook = null;
         SaveLoadData();

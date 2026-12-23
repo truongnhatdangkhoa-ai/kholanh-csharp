@@ -5714,6 +5714,54 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "bt")
 {
     BtScene(); s.Lan.Dispose(); Console.WriteLine("Xong (bt): " + outDir); return;
 }
+// 1.482: SHOTS_ONLY=quyen482 — quyền nhạy cảm: Quản trị thấy khung riêng; Quản lý được quyền tạo tài khoản không thấy, không tự nâng quyền; nút xóa / hủy chốt ẩn.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "quyen482")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true;
+    void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    var nhay = Perm.Items.Where(i => i.NhayCam).Select(i => i.Key).ToList();
+    s.Auth.CreateUser("khoa", "Trương Nhật Khoa", "khoa1234", Roles.Manager, Perm.Serialize(new Dictionary<string, string>(Perm.Defaults(Roles.Manager)) { ["taikhoan"] = Perm.Edit }));
+    s.Auth.CreateUser("thang", "Nguyễn Văn Thắng", "thang123", Roles.Manager, Perm.Serialize(new Dictionary<string, string>(Perm.Defaults(Roles.Manager)) { [Perm.XoaHet] = Perm.Edit }));
+    UsersView Mo(string user)
+    {
+        main.Navigate("users"); W(40);
+        var v = main.PageHost.GetVisualDescendants().OfType<UsersView>().First();
+        v.ListButtons[user].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(15);
+        v.DetailTabs.SelectedIndex = 1; W(25);
+        return v;
+    }
+    var uv = Mo("thang");
+    Check(nhay.All(uv.Pickers.ContainsKey), "Quản trị thấy đủ quyền nhạy cảm");
+    uv.Pickers[Perm.XoaHet].BringIntoView(); W(15);
+    Snap(main, "v482a-quan-tri-thay");
+
+    s.Auth.Login("khoa", "khoa1234"); main.ClearPageCache(); main.Navigate("lx"); W(20);
+    uv = Mo("thang");
+    Check(!nhay.Any(uv.Pickers.ContainsKey) && uv.Pickers.Count == Perm.Items.Length - nhay.Count, "Quản lý không thấy quyền nhạy cảm");
+    uv.Pickers["phone"].BringIntoView(); W(15);
+    Snap(main, "v482b-quan-ly-khong-thay");
+    var tb = uv.Pickers["m2"].GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => t.Classes.Contains("xem"));
+    tb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(5);
+    uv.SaveButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(40);
+    var th = s.Auth.ListUsers().First(u => u.Username == "thang");
+    Check(Perm.Level(th, "m2") == Perm.View && !uv.HasUnsaved, "Quản lý sửa quyền người khác: lưu được, không báo lỗi email Google");
+    Check(Perm.Has(th, Perm.XoaHet, Perm.Edit), "quyền nhạy cảm Quản trị đã cấp vẫn còn");
+    bool CoNut(string key, string chu)
+    {
+        main.Navigate(key); W(40);
+        string Chu(object? o) => o switch { string t => t, TextBlock t => t.Text ?? "", Panel p => string.Concat(p.Children.Select(Chu)), ContentControl c => Chu(c.Content), _ => "" };
+        // nút có thể đang nằm trong «⋯ Thêm» (không có trên cây hiển thị) → đọc thẳng Children của ToolRow
+        return main.GetVisualDescendants().OfType<Panel>().SelectMany(p => p.Children).OfType<Button>().Any(b => b.IsVisible && Chu(b).Contains(chu))
+            || main.GetVisualDescendants().OfType<KhoLanh.App.Controls.ToolRow>().SelectMany(p => p.Children).OfType<Button>().Any(b => Chu(b).Contains(chu));
+    }
+    Check(!CoNut("m7ck", "Xóa dữ liệu kỳ"), "Quản lý: Cuối kỳ không có nút xóa dữ liệu kỳ");
+    Check(!CoNut("ketnoi", "Đổi nơi lưu dữ liệu"), "Quản lý: Kết nối không có nút đổi nơi lưu");
+    s.Auth.Login("admin", "matkhau1"); main.ClearPageCache(); main.Navigate("lx"); W(20);
+    Check(CoNut("m7ck", "Xóa dữ liệu kỳ"), "Quản trị: Cuối kỳ có nút xóa dữ liệu kỳ");
+    Check(CoNut("ketnoi", "Đổi nơi lưu dữ liệu"), "Quản trị: Kết nối có nút đổi nơi lưu");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (quyen482): " : "HỎNG (quyen482): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.437: SHOTS_ONLY=taikhoan437 — Hệ thống › Tài khoản một màn hình (danh sách trái, chi tiết phải, 3 tab con). Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "taikhoan437")
 {

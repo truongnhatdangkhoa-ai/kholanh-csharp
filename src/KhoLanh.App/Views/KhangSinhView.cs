@@ -219,7 +219,7 @@ public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved, IReloa
             acts.Children.Add(ToolRow.More(Btn("Xóa theo phiếu…", async () => await DeletePhieu(), tip: "Xóa đúng phần dữ liệu đã nhập từ 1 phiếu PDF (lần 1 hoặc lần 2)")));
             acts.Children.Add(ToolRow.More(Btn("Xóa theo tháng…", async () => await DeleteMonth())));
             acts.Children.Add(ToolRow.More(Btn("Xóa dòng lỗi ngày", async () => await DeleteBad(), tip: "Xóa các bản ghi có Ngày không hợp lệ")));
-            acts.Children.Add(ToolRow.More(Btn("Xóa toàn bộ dữ liệu…", async () => await ClearAll(), danger: true)));
+            if (App.Services.Session.CanXoaHet) acts.Children.Add(ToolRow.More(Btn("Xóa toàn bộ dữ liệu…", async () => await ClearAll(), danger: true)));
         }
         var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 6, 0, 6) };
         head.Children.Add(nav); head.Children.Add(search); head.Children.Add(cols); head.Children.Add(acts);

@@ -66,7 +66,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
     public TongQuanView()
     {
         _email = Btn("✉ Email", async () => await EmailDialog(), "Thư Gmail cập nhật lịch: chờ duyệt / đã xử lý / cài đặt");
-        _email.IsVisible = Svc.CanMail;
+        _email.IsVisible = Svc.CanDuyetThu;
         _pick.SelectedDateChanged += (_, _) => { if (_picking || _pick.SelectedDate is not { } d) return; _dayOff = (int)Math.Round((d.Date - DateTime.Today).TotalDays); PaintDay(); };
         var deb = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         deb.Tick += (_, _) => { deb.Stop(); _rPage = 0; PaintRecent(); };
@@ -691,7 +691,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
 
     private void PaintEmailBadge()
     {
-        if (!Svc.CanMail) return;
+        if (!Svc.CanDuyetThu) return;
         int n = 0; try { n = Svc.EmailRows().Count(r => r.TrangThai.Length == 0); } catch { }
         _email.Content = n > 0 ? $"✉ Email ({n})" : "✉ Email";
     }

@@ -489,7 +489,7 @@ public sealed partial class TongQuanView
         void PaintConn()
         {
             var st = Svc.MailStatus;
-            conn.Text = "Kết nối Gmail: " + (!Svc.MailCfg().Ready ? "chưa khai báo (tab Cài đặt Gmail)" : st.Length > 0 ? st : "chưa kiểm tra — bấm «Lưu & kiểm tra kết nối» ở tab Cài đặt Gmail");
+            conn.Text = "Kết nối Gmail: " + (!Svc.MailCfg().Ready ? (Svc.CanMail ? "chưa khai báo (tab Cài đặt Gmail)" : "máy này chưa khai báo, nhờ Quản trị khai báo") : st.Length > 0 ? st : !Svc.CanMail ? "chưa kiểm tra" : "chưa kiểm tra — bấm «Lưu & kiểm tra kết nối» ở tab Cài đặt Gmail");
             conn.Foreground = st.StartsWith("✓") ? B("#1E7B4A") : st.StartsWith("✖") || !Svc.MailCfg().Ready ? B("#B42318") : Muted;
         }
         void Prog(string m) => Avalonia.Threading.Dispatcher.UIThread.Post(() => status.Text = m);
@@ -632,7 +632,7 @@ public sealed partial class TongQuanView
         var tabs = new TabControl();
         tabs.Items.Add(new TabItem { Header = "Chờ duyệt", Content = new ScrollViewer { Content = waitBox } });
         tabs.Items.Add(new TabItem { Header = "Đã xử lý", Content = new ScrollViewer { Content = histBox } });
-        tabs.Items.Add(new TabItem { Header = "Cài đặt Gmail", Content = new ScrollViewer { Content = set } });
+        if (Svc.CanMail) tabs.Items.Add(new TabItem { Header = "Cài đặt Gmail", Content = new ScrollViewer { Content = set } });
         tabs.Items.Add(new TabItem { Header = "Thử đọc thư", Content = tryBox });
         var root = new DockPanel();
         var top = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };

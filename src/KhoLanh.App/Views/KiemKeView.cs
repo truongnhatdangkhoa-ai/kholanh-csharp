@@ -243,7 +243,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
         {
             var p = new WrapPanel { ItemSpacing = 8 };
             p.Children.Add(Label($"🔒 Kỳ kiểm kê đã chốt — bản v{cur.Ver} lúc {KiemKeService.AtText(cur.At)} ({cur.By}). Lý do: {cur.LyDo}. Không đổi được ngày tồn, số kế toán, nguồn tồn cho tới khi hủy chốt.", fg: AppTheme.Brush("#7A5200")));
-            if (_edit) p.Children.Add(Btn("Hủy chốt…", async () => await MoChot()));
+            if (_edit && App.Services.Session.CanXoaHet) p.Children.Add(Btn("Hủy chốt…", async () => await MoChot()));
             _lockBar.Child = p;
         }
         RenderTab();
@@ -645,7 +645,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
         left.Children.Add(TonNgayBox());
         left.Children.Add(_ready);
         var b = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
-        if (_edit) { b.Children.Add(_bChot); b.Children.Add(_bMo); }
+        if (_edit) { b.Children.Add(_bChot); if (App.Services.Session.CanXoaHet) b.Children.Add(_bMo); }
         left.Children.Add(b);
         left.Children.Add(Muted("Chốt lưu lại bảng đối chiếu hiện tại (số kiểm kê, tồn, kế toán theo mã) thành một bản có số phiên bản, kèm lý do. Chốt lấy số theo «Tồn đến ngày» đang chọn (ghi trong lịch sử). Khi đã chốt, không đổi được ngày tồn, số kế toán và nguồn tồn cho tới khi hủy chốt (cũng phải ghi lý do)."));
         var right = new DockPanel();

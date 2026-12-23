@@ -222,7 +222,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         bar.Children.Add(Btn("⟲ Lịch sử nạp", async () => await ShowHistory(), tip: "Các đợt nạp (ai · máy nào · file nào); hoàn tác đợt mới nhất."));
         bar.Children.Add(ToolRow.More(Btn("⇄ So sánh 2 lần nạp", async () => await ShowCompare(), tip: "So dữ liệu hiện tại với lần nạp trước: mã mới / đã hết / tăng / giảm.")));
         if (_export) bar.Children.Add(Btn("⬇ Xuất Excel", async () => { var d = D; var rows = LdRows(); await SaveXlsx(() => AnAnExport.DuLieu(d, rows), $"DuLieu_{AnAnExport.Stamp(DateTime.Now)}.xlsx"); }));
-        if (_edit) bar.Children.Add(ToolRow.More(Btn("Xóa dữ liệu", async () =>
+        if (_edit && App.Services.Session.CanXoaHet) bar.Children.Add(ToolRow.More(Btn("Xóa dữ liệu", async () =>
         {
             if (!await Ui.Confirm(this, "Xóa toàn bộ dữ liệu Load Data đang lưu?\n\nĐặc Tính và Báo cáo ngoài sổ sách vẫn giữ nguyên.", "Xóa dữ liệu", "Xóa")) return;
             await Act(Svc.ClearLoadData, "Đã xóa dữ liệu Load Data");

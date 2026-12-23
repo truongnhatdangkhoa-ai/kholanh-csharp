@@ -41,9 +41,13 @@ public sealed partial class LichXuatService
     /// CHỈ tài khoản Quản trị (1.75 — trước đây theo quyền "lxmail", Quản lý mặc định có). Quản lý / Nhân viên không thấy nút Email.
     /// </summary>
     public bool CanMail => Roles.IsAdmin(_session.Role) && CanEdit;
+    /// <summary>1.482 (người dùng chốt 23/12/2026): mở hộp Email, quét tay, duyệt / bỏ qua / hoàn tác thư — Quản trị, hoặc người được Quản trị cấp
+    /// quyền nhạy cảm «Duyệt thư lịch xuất». Cài đặt Gmail + người gửi tin cậy vẫn theo <see cref="CanMail"/>.</summary>
+    public bool CanDuyetThu => CanEdit && _session.Can(Perm.DuyetThu, Perm.Edit);
+    private const string CanDuyetLoi = "Hộp Email chỉ dành cho Quản trị, hoặc tài khoản được Quản trị cấp quyền duyệt thư lịch xuất.";
     /// <summary>1.480 (người dùng chốt 23/12/2026): Quản lý trở lên được chọn / gán / hoàn tác thư «Thông tin xe» ở nút «✉ Cont»;
     /// hộp Email (duyệt đổi / hủy lịch, quét tay, cài đặt Gmail) vẫn theo <see cref="CanMail"/>.</summary>
-    public bool CanGanXe => Roles.CanManage(_session.Role) && CanEdit;
+    public bool CanGanXe => (Roles.CanManage(_session.Role) || CanDuyetThu) && CanEdit;
     /// <summary>
     /// Tự quét nền trên máy đã được Quản trị khai báo Gmail: chạy với mọi tài khoản đang đăng nhập có quyền sửa Lịch xuất
     /// (thư của người tin cậy vẫn tự lên lịch dù người ngồi máy không phải Quản trị); không mở được cài đặt / duyệt thư.
@@ -913,7 +917,7 @@ public sealed partial class LichXuatService
     /// </summary>
     public async Task<ScanResult> ScanEmailAsync(CancellationToken ct = default, Action<string>? progress = null)
     {
-        if (!CanMail) throw new BusinessException("Mục Email chỉ dành cho tài khoản Quản trị.");
+        if (!CanDuyetThu) throw new BusinessException(CanDuyetLoi);
         // 1.77: giới hạn 3 phút — trước đây hộp thư lớn khiến nút quét đứng ở "Đang đọc hộp thư…" không báo gì
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(ScanTimeout);
@@ -1192,7 +1196,7 @@ public sealed partial class LichXuatService
     /// <summary>Duyệt (áp vào lịch) hoặc bỏ qua 1 thư chờ duyệt. <paramref name="choice"/>: xem <see cref="ApplyEmail"/>.</summary>
     public string Decide(string id, bool approve, string? ngay = null, string? gio = null, string? choice = null)
     {
-        if (!CanMail) throw new BusinessException("Mục Email chỉ dành cho tài khoản Quản trị.");
+        if (!CanDuyetThu) throw new BusinessException(CanDuyetLoi);
         var store = EmailRows(); var r = store.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không còn thư này.");
         if (r.TrangThai.Length > 0) throw new BusinessException("Thư này đã xử lý (" + r.TrangThai + ").");
         string msg;
@@ -1235,7 +1239,7 @@ public sealed partial class LichXuatService
     /// <summary>Hoàn tác 1 thư đã duyệt: bỏ lịch do lần duyệt tạo mới, trả lịch đã đổi về như cũ, thêm lại lịch đã hủy; thư về "Chờ duyệt".</summary>
     public string Undo(string id)
     {
-        if (!CanMail) throw new BusinessException("Mục Email chỉ dành cho tài khoản Quản trị.");
+        if (!CanDuyetThu) throw new BusinessException(CanDuyetLoi);
         var store = EmailRows(); var r = store.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không còn thư này.");
         if (CoTheHoanXe(r)) return HoanGanXe(id);
         var n = 0;

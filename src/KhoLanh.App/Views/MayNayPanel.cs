@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using KhoLanh.Core.Models;
 using KhoLanh.Core.Services;
 
 namespace KhoLanh.App.Views;
@@ -17,7 +18,7 @@ public static class MayNayPanel
         var s = App.Services;
         var name = new TextBox { Text = s.Settings.Get(SettingsService.WarehouseName), Watermark = "VD: Kho lạnh số 1" };
         ToolTip.SetTip(name, "Hiện dưới chữ KHO LẠNH trên thanh menu");
-        var save = new Button { Content = "Lưu" };
+        var save = new Button { Content = "Lưu", IsVisible = s.Session.Can("backup") };
         save.Click += async (_, _) =>
         {
             var v = (name.Text ?? "").Trim();
@@ -38,6 +39,7 @@ public static class MayNayPanel
         r2.Children.Add(new TextBlock { Text = "Dữ liệu", VerticalAlignment = VerticalAlignment.Center, Width = 60 });
         Grid.SetColumn(path, 1); r2.Children.Add(path);
         var r3 = new WrapPanel { Orientation = Orientation.Horizontal, Children = { open, change } };
+        change.IsVisible = s.Session.Can(Perm.NoiLuu);   // 1.482
         open.Margin = new Thickness(0, 0, 8, 6); change.Margin = new Thickness(0, 0, 0, 6);
         return new Border { Classes = { "card" }, Child = new StackPanel { Spacing = 8, Children =
         {
@@ -54,7 +56,7 @@ public static class MayNayPanel
             await Ui.Message(owner, "Máy này đang đặt thư mục dữ liệu bằng biến môi trường KHOLANH_DATA — đổi ở đó.");
             return;
         }
-        if (!await Ui.Run(owner, () => s.Session.Require("backup"))) return;
+        if (!await Ui.Run(owner, () => s.Session.Require(Perm.NoiLuu))) return;
         var target = await Ui.OpenFolder(owner, "Chọn thư mục lưu dữ liệu mới");
         if (target is null) return;
         if (KhoLanh.Core.Data.DataLocation.Same(target, App.DataFolder)) { await Ui.Message(owner, "Đây là thư mục đang dùng."); return; }
@@ -67,7 +69,7 @@ public static class MayNayPanel
         if (!await Ui.Confirm(owner, text, "Đổi nơi lưu dữ liệu", has ? "Dùng dữ liệu đó" : "Chép và đổi") || !await MainWindow.ChoThoat(owner, "Đổi nơi lưu dữ liệu")) return;
         if (!await Ui.Run(owner, () =>
             {
-                if (!has) s.Backup.ManualBackup(Path.Combine(full, KhoLanh.Core.Data.DataLocation.DbFileName));
+                if (!has) s.Backup.BackupTo(Path.Combine(full, KhoLanh.Core.Data.DataLocation.DbFileName));
                 new KhoLanh.Core.Data.DataLocation().Save(full);
                 s.Audit.Log(s.Session.Username, "Đổi nơi lưu dữ liệu", $"{App.DataFolder} → {full}");
             })) return;

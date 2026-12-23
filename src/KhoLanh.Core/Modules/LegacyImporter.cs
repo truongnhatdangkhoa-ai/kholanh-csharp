@@ -64,7 +64,7 @@ public class LegacyImporter
     /// <summary>Xem trước: các module có trong database cũ (số bảng, số dòng) để chọn chép.</summary>
     public List<Group> Scan(string oldDbPath)
     {
-        _session.Require("backup");
+        _session.Require(KhoLanh.Core.Models.Perm.NoiLuu);
         using var c = Open(oldDbPath);
         var counts = c.Query<(string Tab, long N)>("SELECT s.tab, (SELECT COUNT(*) FROM rows r WHERE r.tab = s.tab AND r.del = 0) FROM sheets s").ToList();
         return counts.Select(x => (T: MapTab(x.Tab), x.N)).Where(x => x.T is not null).GroupBy(x => x.T!.Value.Db)
@@ -75,7 +75,7 @@ public class LegacyImporter
     /// <summary>Chép các module đã chọn (<paramref name="only"/> = khóa database app mới; null = tất cả). Bảng của module đó ở app mới được thay bằng bản chép.</summary>
     public Result Import(string oldDbPath, IEnumerable<string>? only = null)
     {
-        _session.Require("backup");
+        _session.Require(KhoLanh.Core.Models.Perm.NoiLuu);
         var pick = only?.ToHashSet();
         var byKey = new Dictionary<string, Dictionary<string, JsonArray?>>();
         int total = 0;

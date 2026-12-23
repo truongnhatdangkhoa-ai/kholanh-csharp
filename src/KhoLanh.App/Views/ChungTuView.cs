@@ -264,7 +264,7 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
             tools.Children.Add(ToolRow.More(Btn("Xuất Excel tất cả", async () => await ExcelSel(true))));
             tools.Children.Add(ToolRow.More(Btn("🖨 In tất cả các ngày…", async () => await PrintSel(true))));
         }
-        if (_edit) tools.Children.Add(ToolRow.More(Btn("Xóa dữ liệu", async () => await ClearData(), danger: true)));
+        if (_edit && App.Services.Session.CanXoaHet) tools.Children.Add(ToolRow.More(Btn("Xóa dữ liệu", async () => await ClearData(), danger: true)));
         if (_export)
             tools.Children.Add(Btn("🖨 In phiếu chọn…", async () => await PrintSel(false), primary: true, tip: "Mở trang in trong trình duyệt: In hoặc chọn \"Lưu dưới dạng PDF\""));
         // 1.84: danh sách phiếu và dòng của phiếu cạnh nhau (bỏ tầng tab thứ 3), cùng cao hết trang

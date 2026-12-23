@@ -193,7 +193,7 @@ public sealed class GuiService
     /// <summary>Nút "Xóa" của tab Dữ Liệu: làm rỗng "Dữ Liệu" (phiếu xuất vẫn giữ).</summary>
     public void ClearRows()
     {
-        RequireEdit();
+        RequireEdit(); _session.Require(Perm.XoaHet);   // 1.482
         Write(new() { [GuiStore.SRows] = new JsonArray() }); D.Rows = new(); Log("Xóa dữ liệu đã lưu", "");
     }
 

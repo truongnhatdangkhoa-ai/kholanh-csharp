@@ -16,7 +16,7 @@ global.CacheService={getScriptCache:()=>({get:k=>C[k]??null,put:(k,v)=>{C[k]=Str
 global.LockService={getScriptLock:()=>({waitLock(){},tryLock(){return true},releaseLock(){}})};
 global.SpreadsheetApp={getActiveSpreadsheet:()=>ss,openById:()=>ss,flush(){}};
 global.ContentService={createTextOutput:t=>({_t:t,setMimeType(){return this}}),MimeType:{JSON:1}};
-global.Utilities={computeDigest:(a,s)=>Array.from(require('crypto').createHash('sha256').update(Buffer.from(String(s),'utf8')).digest()).map(b=>b>127?b-256:b),DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},sleep(){}};
+global.Utilities={computeDigest:(a,s)=>Array.from(require('crypto').createHash('sha256').update(Buffer.from(String(s),'utf8')).digest()).map(b=>b>127?b-256:b),DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},sleep(){},formatDate:(d)=>d.toISOString().replace('T',' ').slice(0,19)};
 global.Logger={log(){}};
 eval(fs.readFileSync(process.argv[2],'utf8')+';global.__doPost=doPost;');
 const srv=http.createServer((req,res)=>{let b='';req.on('data',d=>b+=d);req.on('end',()=>{
