@@ -5192,7 +5192,9 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "gcbaocao475")
     Check(view.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Content is not null && (KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").Contains("Xuất báo cáo")), "tab Tồn có nút «Xuất báo cáo»");
     Snap(main, "475c-ton-xuat-bao-cao");
     var snap = GiaCongView.ReadSnap(true); var f = System.IO.Path.Combine(outDir, "475-bao-cao.xlsx");
-    KhoLanh.Core.GiaCong.GcBaoCaoXlsx.Save(f, KhoLanh.Core.GiaCong.GcNxt.TonAsOf(snap.Pages, snap.So, DateTime.Today), "nl", DateTime.Today);
+    var bc = KhoLanh.Core.GiaCong.GcNxt.TonAsOf(snap.Pages, snap.So, DateTime.Today);
+    bc.AddRange(bc.Take(3).Select((r, i) => r with { Loai = "tp", Lsx = i < 2 ? "26.12.001-20/12" : "26.12.002-22/12", Hd = "" }).ToList());   // 1.481: có cả thành phẩm
+    KhoLanh.Core.GiaCong.GcBaoCaoXlsx.Save(f, bc, DateTime.Today);
     Check(System.IO.File.Exists(f), "ghi được file báo cáo");
     s.Lan.Dispose(); Console.WriteLine("Xong (gcbaocao475): " + outDir); if (!ok) Environment.Exit(1); return;
 }

@@ -96,11 +96,13 @@ public static class GcNxt
     /// 1.478 (người dùng 23/12/2026): LSX ghi kèm date sản phẩm «26.12.097-03/12» → LSX gốc «26.12.097» (chỉ dùng khi so / gộp, chữ đã nhập giữ nguyên); chữ «LSX» ghi trước mã cũng bỏ.
     /// Mã không đúng dạng nn.nn.nnn + ngày/tháng thì giữ nguyên, không đoán.
     /// </summary>
-    public static string LsxGoc(string? lsx)
+    public static string LsxGoc(string? lsx) => LsxTach(lsx).Goc;
+    /// <summary>1.481: tách «26.12.097-03/12» → («26.12.097», «03/12»); không có date → Date trống.</summary>
+    public static (string Goc, string Date) LsxTach(string? lsx)
     {
         var t = (lsx ?? "").Trim();
-        var m = System.Text.RegularExpressions.Regex.Match(t, @"^(?:LSX\s*[:\-]?\s*)?(\d{2}\.\d{1,2}\.\d{2,3}[A-Za-z]{0,2})(?:\s*[-–—\s]\s*\d{1,2}\s*[/.]\s*\d{1,2}(?!\d).*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        return m.Success ? m.Groups[1].Value : t;
+        var m = System.Text.RegularExpressions.Regex.Match(t, @"^(?:LSX\s*[:\-]?\s*)?(\d{2}\.\d{1,2}\.\d{2,3}[A-Za-z]{0,2})(?:\s*[-–—\s]\s*(\d{1,2}\s*[/.]\s*\d{1,2}(?!\d).*))?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return m.Success ? (m.Groups[1].Value, m.Groups[2].Value.Trim()) : (t, "");
     }
 
     /// <summary>

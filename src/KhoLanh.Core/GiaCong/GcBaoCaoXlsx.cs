@@ -8,10 +8,11 @@ namespace KhoLanh.Core.GiaCong;
 /// sheet «Tổng» — mỗi dòng 1 (Ngày nhập · Hợp đồng · Size · Trọng lượng) với Tổng nhập / Tổng xuất / Tồn (kiện) / Tồn (NET) + dòng TỔNG;
 /// sheet «Chi tiết» — từng dòng vị trí (gồm cả dòng đã xuất hết, để Tổng nhập − Tổng xuất = Tồn) + dòng TỔNG;
 /// sheet «Xuất» (người dùng duyệt mẫu 23/12/2026) — các dòng đã xuất: Ngày xuất · LSX · … + dòng TỔNG, khớp «Tổng xuất» của sheet Tổng. Ô tính được giữ công thức như mẫu.
+/// 1.481 (mẫu 4 sheet 23/12/2026): sheet «Tổng» thêm bảng «Tồn Thành Phẩm» riêng (theo LSX, không cộng chung) + sheet «Thành phẩm» từng dòng; 3 sheet kia chỉ nguyên liệu.
 /// </summary>
 public static class GcBaoCaoXlsx
 {
-    /// <summary>1 dòng sheet «Tổng».</summary>
+    /// <summary>1 dòng sheet «Tổng» (<paramref name="Hd"/> = INV ở bảng nguyên liệu, LSX ở bảng thành phẩm).</summary>
     public sealed record Nhom(DateTime? Ngay, string NgayText, string Hd, string Size, double Tl, double Nhap, double Xuat)
     {
         public double Ton => Math.Round(Nhap - Xuat, 4);
@@ -25,9 +26,11 @@ public static class GcBaoCaoXlsx
 
     /// <summary>Thứ tự như mẫu: Ngày nhập (chưa có ngày để cuối) › Hợp đồng › Vị trí; phần đã xuất và phần còn lại của 1 dòng tách nằm liền nhau.</summary>
     public static List<GcRow> Sap(IEnumerable<GcRow> rows) =>
-        rows.OrderBy(r => Day(r.NgayNhap) ?? DateTime.MaxValue).ThenBy(r => K(r.Hd), StringComparer.Ordinal).ThenBy(r => K(r.Vt), StringComparer.Ordinal)
+        rows.OrderBy(r => Day(r.NgayNhap) ?? DateTime.MaxValue).ThenBy(r => K(Khoa(r)), StringComparer.Ordinal).ThenBy(r => K(r.Vt), StringComparer.Ordinal)
             .ThenBy(r => r.PageName, StringComparer.Ordinal).ThenBy(r => r.Row).ToList();
 
+    /// <summary>Nguyên liệu theo dõi theo INV, thành phẩm theo LSX (chưa ghi LSX thì INV, như định mức).</summary>
+    private static string Khoa(GcRow r) => r.Loai == GiaCongCore.Tp ? GcNxt.LsxGoc(r.LsxDm) : r.Hd;
     private static double SlXuat(GcRow r) => Math.Round(r.Sl - r.ConLai, 4);
     /// <summary>Dòng đã xuất, xếp Ngày xuất › LSX › Vị trí.</summary>
     public static List<GcRow> SapXuat(IEnumerable<GcRow> rows) =>
@@ -35,17 +38,24 @@ public static class GcBaoCaoXlsx
             .ThenBy(r => r.PageName, StringComparer.Ordinal).ThenBy(r => r.Row).ToList();
 
     public static List<Nhom> Tong(IEnumerable<GcRow> rows) =>
-        Sap(rows).GroupBy(r => (Ngay: Day(r.NgayNhap)?.ToString("yyyyMMdd") ?? K(r.NgayNhap), Hd: K(r.Hd), Size: K(r.Size), r.Tl))
-            .Select(g => new Nhom(Day(g.First().NgayNhap), g.First().NgayNhap, g.First().Hd.Trim(), g.First().Size.Trim(), g.Key.Tl,
+        Sap(rows).GroupBy(r => (Ngay: Day(r.NgayNhap)?.ToString("yyyyMMdd") ?? K(r.NgayNhap), Hd: K(Khoa(r)), Size: K(r.Size), r.Tl))
+            .Select(g => new Nhom(Day(g.First().NgayNhap), g.First().NgayNhap, Khoa(g.First()).Trim(), g.First().Size.Trim(), g.Key.Tl,
                 Math.Round(g.Sum(r => r.Sl), 4), Math.Round(g.Sum(r => r.Sl - r.ConLai), 4))).ToList();
 
-    public static void Save(string path, IReadOnlyList<GcRow> rows, string loai, DateTime day) => GhiDe.Write(path, Build(rows, loai, day));
+    /// <summary>Bảng «Tồn Thành Phẩm»: 1 dòng / LSX gốc · Size · Trọng lượng (người dùng 23/12/2026: không tách ngày nhập, không ghi date).</summary>
+    public static List<Nhom> TongTp(IEnumerable<GcRow> rows) =>
+        rows.GroupBy(r => (Lsx: K(Khoa(r)), Size: K(r.Size), r.Tl))
+            .Select(g => new Nhom(null, "", Khoa(g.First()).Trim(), g.First().Size.Trim(), g.Key.Tl, Math.Round(g.Sum(r => r.Sl), 4), Math.Round(g.Sum(r => r.Sl - r.ConLai), 4)))
+            .OrderBy(x => K(x.Hd), StringComparer.Ordinal).ThenBy(x => K(x.Size), StringComparer.Ordinal).ThenBy(x => x.Tl).ToList();
 
-    public static byte[] Build(IReadOnlyList<GcRow> rows, string loai, DateTime day)
+    public static void Save(string path, IReadOnlyList<GcRow> rows, DateTime day) => GhiDe.Write(path, Build(rows, day));
+
+    public static byte[] Build(IReadOnlyList<GcRow> rows, DateTime day)
     {
         using var wb = new XLWorkbook();
-        var sum = wb.AddWorksheet("Tổng"); var det = wb.AddWorksheet("Chi tiết"); var xu = wb.AddWorksheet("Xuất");
-        TongSheet(sum, Tong(rows), loai, day); ChiTietSheet(det, Sap(rows)); XuatSheet(xu, SapXuat(rows));
+        var sum = wb.AddWorksheet("Tổng"); var det = wb.AddWorksheet("Chi tiết"); var xu = wb.AddWorksheet("Xuất"); var tpWs = wb.AddWorksheet("Thành phẩm");
+        var nl = rows.Where(r => r.Loai != GiaCongCore.Tp).ToList(); var tp = rows.Where(r => r.Loai == GiaCongCore.Tp).ToList();
+        TongSheet(sum, Tong(nl), TongTp(tp), day); ChiTietSheet(det, Sap(nl)); XuatSheet(xu, SapXuat(nl)); ThanhPhamSheet(tpWs, Sap(tp));
         using var ms = new MemoryStream();
         wb.SaveAs(ms, new SaveOptions { EvaluateFormulasBeforeSaving = true });   // có sẵn kết quả công thức: xem trước trên điện thoại / Zalo không bị trống
         return ms.ToArray();
@@ -56,6 +66,11 @@ public static class GcBaoCaoXlsx
     private static string Kien(double v) => Math.Abs(v - Math.Round(v)) < 1e-9 ? "#,##0" : Net;
     private static void Num(IXLCell c, double v, string fmt) { c.Value = v; c.Style.NumberFormat.Format = fmt; }
     private static void Fx(IXLCell c, string f, string fmt) { c.FormulaA1 = f; c.Style.NumberFormat.Format = fmt; }
+    /// <summary>Dòng TỔNG. Bảng không có dòng nào thì ghi 0 (SUM vùng rỗng sẽ tự cộng chính nó).</summary>
+    private static void Cong(IXLWorksheet ws, int t, int a, int b, params (int C, string F)[] cols)
+    {
+        foreach (var (c, f) in cols) { var l = ws.Column(c).ColumnLetter(); if (b < a) Num(ws.Cell(t, c), 0, f); else Fx(ws.Cell(t, c), $"SUM({l}{a}:{l}{b})", f); }
+    }
     private static void Ngay(IXLCell c, DateTime? d, string text)
     {
         if (d is { } x) { c.Value = x; c.Style.NumberFormat.Format = Dmy; } else c.Value = text;
@@ -63,34 +78,55 @@ public static class GcBaoCaoXlsx
     }
     private static void Khung(IXLWorksheet ws, int head, int last, int cols, string[] heads, double[] widths)
     {
-        for (var i = 0; i < heads.Length; i++) ws.Cell(head, i + 1).Value = heads[i];
         var all = ws.Range(1, 1, last, cols).Style; all.Font.FontName = "Times New Roman"; all.Font.FontSize = 16;
+        KeBang(ws, head, last, cols, heads);
+        for (var i = 0; i < widths.Length; i++) ws.Column(i + 1).Width = widths[i];
+        ws.SheetView.FreezeRows(head);
+        ws.PageSetup.PageOrientation = XLPageOrientation.Landscape; ws.PageSetup.PaperSize = XLPaperSize.A4Paper; ws.PageSetup.FitToPages(1, 0);
+    }
+    /// <summary>Kẻ 1 bảng: dòng tiêu đề <paramref name="head"/> … dòng TỔNG <paramref name="last"/>.</summary>
+    private static void KeBang(IXLWorksheet ws, int head, int last, int cols, string[] heads)
+    {
+        for (var i = 0; i < heads.Length; i++) ws.Cell(head, i + 1).Value = heads[i];
         var tb = ws.Range(head, 1, last, cols).Style; tb.Border.OutsideBorder = XLBorderStyleValues.Thin; tb.Border.InsideBorder = XLBorderStyleValues.Thin;
         var hr = ws.Range(head, 1, head, cols).Style; hr.Font.Bold = true; hr.Fill.BackgroundColor = XLColor.FromHtml("#DCE6F1");
         ws.Range(last, 1, last, cols).Style.Font.Bold = true;
-        for (var i = 0; i < widths.Length; i++) ws.Column(i + 1).Width = widths[i];
-        ws.SheetView.FreezeRows(head);
-        ws.PageSetup.PageOrientation = XLPageOrientation.Landscape; ws.PageSetup.PaperSize = XLPaperSize.A4Paper; ws.PageSetup.FitToPages(1, 0); ws.PageSetup.SetRowsToRepeatAtTop(head, head);
     }
 
-    private static void TongSheet(IXLWorksheet ws, List<Nhom> ds, string loai, DateTime day)
+    /// <summary>Tiêu đề bảng thành phẩm ở sheet «Tổng» (người dùng chọn chữ gọn 23/12/2026).</summary>
+    public const string TieuDeTp = "Tồn Thành Phẩm";
+
+    private static void TongSheet(IXLWorksheet ws, List<Nhom> nl, List<Nhom> tp, DateTime day)
     {
-        const int H = 4; int a = H + 1, b = H + ds.Count, t = b + 1;
-        Khung(ws, H, t, 8, new[] { "Ngày nhập", CotHd, "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" }, new[] { 15.7, 27.7, 13.3, 17.3, 15, 14.3, 18.7, 18.9 });
-        ws.Cell(1, 1).Value = loai == GiaCongCore.Tp ? "BÁO CÁO TỒN KHO THÀNH PHẨM GIA CÔNG" : "BÁO CÁO TỒN KHO TÔM GIA CÔNG NHẬP KHẨU";
+        // dòng 1–2 tiêu đề, bảng nguyên liệu từ dòng 4; cách 1 dòng tới tiêu đề + bảng thành phẩm (2 bảng nên không lặp dòng tiêu đề khi in nhiều trang)
+        const int H = 4; int t = H + nl.Count + 1, hTp = t + 3, tTp = hTp + tp.Count + 1;
+        string[] Heads(string c1, string c2) => new[] { c1, c2, "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" };
+        Khung(ws, H, t, 8, Heads("Ngày nhập", CotHd), new[] { 15.7, 27.7, 13.3, 17.3, 15, 14.3, 18.7, 18.9 });
+        var duoi = ws.Range(t + 1, 1, tTp, 8).Style; duoi.Font.FontName = "Times New Roman"; duoi.Font.FontSize = 16;
+        KeBang(ws, hTp, tTp, 8, Heads("LSX", ""));
+        ws.Cell(1, 1).Value = "BÁO CÁO TỒN KHO TÔM GIA CÔNG NHẬP KHẨU";
         ws.Cell(2, 1).Value = "Cập nhật ngày : " + day.ToString(Dmy, System.Globalization.CultureInfo.InvariantCulture);
         ws.Range(1, 1, 2, 1).Style.Font.Bold = true;
+        ws.Cell(hTp - 1, 1).Value = TieuDeTp; ws.Cell(hTp - 1, 1).Style.Font.Bold = true;
+        BangTong(ws, H, nl, false); BangTong(ws, hTp, tp, true);
+    }
+    /// <summary><paramref name="tp"/> = bảng thành phẩm: không có Ngày nhập, LSX chiếm 2 cột đầu để các cột số thẳng hàng với bảng trên.</summary>
+    private static void BangTong(IXLWorksheet ws, int head, List<Nhom> ds, bool tp)
+    {
+        int a = head + 1, b = head + ds.Count, t = b + 1;
         for (var i = 0; i < ds.Count; i++)
         {
             var r = a + i; var x = ds[i];
-            Ngay(ws.Cell(r, 1), x.Ngay, x.NgayText); ws.Cell(r, 2).Value = x.Hd; ws.Cell(r, 3).Value = x.Size; ws.Cell(r, 4).Value = x.Tl;
+            if (tp) ws.Cell(r, 1).Value = x.Hd; else { Ngay(ws.Cell(r, 1), x.Ngay, x.NgayText); ws.Cell(r, 2).Value = x.Hd; }
+            ws.Cell(r, 3).Value = x.Size; ws.Cell(r, 4).Value = x.Tl;
             Num(ws.Cell(r, 5), x.Nhap, Kien(x.Nhap)); Num(ws.Cell(r, 6), x.Xuat, Kien(x.Xuat));
             Fx(ws.Cell(r, 7), $"E{r}-F{r}", Kien(x.Ton)); Fx(ws.Cell(r, 8), $"G{r}*D{r}", Net);
         }
+        if (tp) for (var r = head; r < t; r++) ws.Range(r, 1, r, 2).Merge();
         ws.Cell(t, 1).Value = "TỔNG"; ws.Range(t, 1, t, 4).Merge(); ws.Cell(t, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         double n = ds.Sum(x => x.Nhap), xu = ds.Sum(x => x.Xuat);
-        foreach (var (c, f) in new[] { (5, Kien(n)), (6, Kien(xu)), (7, Kien(n - xu)), (8, Net) }) { var l = ws.Column(c).ColumnLetter(); Fx(ws.Cell(t, c), $"SUM({l}{a}:{l}{b})", f); }
-        ws.Rows(H, t).Height = 34.5; ws.Range(H, 1, t, 8).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        Cong(ws, t, a, b, (5, Kien(n)), (6, Kien(xu)), (7, Kien(n - xu)), (8, Net));
+        ws.Rows(head, t).Height = 34.5; ws.Range(head, 1, t, 8).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
     }
 
     private static void ChiTietSheet(IXLWorksheet ws, List<GcRow> ds)
@@ -98,6 +134,7 @@ public static class GcBaoCaoXlsx
         const int H = 2; int a = H + 1, b = H + ds.Count, t = b + 1;
         Khung(ws, H, t, 12, new[] { "Ngày nhập", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Đã xuất (kiện)", "Còn lại (kiện)", "Net còn lại (kg)", CotHd, "Đặc tính", "Ngày xuất" },
             new[] { 15.7, 18.3, 40.7, 8.4, 18.1, 13, 20.6, 19.7, 22.4, 23.4, 12.4, 14.6 });
+        ws.PageSetup.SetRowsToRepeatAtTop(H, H);
         for (var i = 0; i < ds.Count; i++)
         {
             var r = a + i; var x = ds[i]; var xuat = SlXuat(x);
@@ -108,7 +145,7 @@ public static class GcBaoCaoXlsx
         }
         ws.Cell(t, 2).Value = "TỔNG";
         double n = ds.Sum(x => x.Sl), c0 = ds.Sum(x => x.ConLai);
-        foreach (var (c, f) in new[] { (6, Kien(n)), (7, Kien(n - c0)), (8, Kien(c0)), (9, Net) }) { var l = ws.Column(c).ColumnLetter(); Fx(ws.Cell(t, c), $"SUM({l}{a}:{l}{b})", f); }
+        Cong(ws, t, a, b, (6, Kien(n)), (7, Kien(n - c0)), (8, Kien(c0)), (9, Net));
     }
 
     private static void XuatSheet(IXLWorksheet ws, List<GcRow> ds)
@@ -116,6 +153,7 @@ public static class GcBaoCaoXlsx
         const int H = 2; int a = H + 1, b = H + ds.Count, t = b + 1;
         Khung(ws, H, t, 12, new[] { "Ngày xuất", "LSX", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "SL xuất (kiện)", "Net xuất (kg)", CotHd, "Đặc tính", "Ngày nhập", "Ghi chú" },
             new[] { 15.7, 20, 18.3, 40.7, 8.4, 18.1, 20.6, 19.7, 23.4, 12.4, 15.7, 24 });
+        ws.PageSetup.SetRowsToRepeatAtTop(H, H);
         for (var i = 0; i < ds.Count; i++)
         {
             var r = a + i; var x = ds[i]; var xuat = SlXuat(x);
@@ -124,7 +162,25 @@ public static class GcBaoCaoXlsx
             ws.Cell(r, 9).Value = x.Hd; ws.Cell(r, 10).Value = x.Dt; Ngay(ws.Cell(r, 11), Day(x.NgayNhap), x.NgayNhap); ws.Cell(r, 12).Value = x.Ghi;
         }
         ws.Cell(t, 2).Value = "TỔNG"; var n = ds.Sum(SlXuat);
-        if (ds.Count == 0) { Num(ws.Cell(t, 7), 0, "#,##0"); Num(ws.Cell(t, 8), 0, Net); return; }   // chưa xuất gì: SUM rỗng sẽ tự cộng chính nó
-        Fx(ws.Cell(t, 7), $"SUM(G{a}:G{b})", Kien(n)); Fx(ws.Cell(t, 8), $"SUM(H{a}:H{b})", Net);
+        Cong(ws, t, a, b, (7, Kien(n)), (8, Net));
+    }
+
+    /// <summary>Sheet «Thành phẩm»: từng dòng thành phẩm (gồm cả dòng đã xuất hết), xếp Ngày nhập › LSX › Vị trí; tổng khớp bảng «Tồn Thành Phẩm» của sheet Tổng.</summary>
+    private static void ThanhPhamSheet(IXLWorksheet ws, List<GcRow> ds)
+    {
+        const int H = 2; int a = H + 1, b = H + ds.Count, t = b + 1;
+        Khung(ws, H, t, 15, new[] { "Ngày nhập", "LSX", "Date", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng (kiện)", "Net nhập (kg)", "Đã xuất (kiện)", "Còn lại (kiện)", "Net còn lại (kg)", CotHd, "Đặc tính", "Ghi chú" },
+            new[] { 15.7, 18, 12, 18.3, 40.7, 10, 18.1, 21, 19.7, 20.6, 19.7, 22.4, 23.4, 12.4, 24 });
+        ws.PageSetup.SetRowsToRepeatAtTop(H, H);
+        for (var i = 0; i < ds.Count; i++)
+        {
+            var r = a + i; var x = ds[i]; var xuat = SlXuat(x); var (lsx, date) = GcNxt.LsxTach(x.LsxDm);
+            Ngay(ws.Cell(r, 1), Day(x.NgayNhap), x.NgayNhap); ws.Cell(r, 2).Value = lsx; ws.Cell(r, 3).Value = date; ws.Cell(r, 4).Value = x.Vt; ws.Cell(r, 5).Value = x.Ma; ws.Cell(r, 6).Value = x.Size; ws.Cell(r, 7).Value = x.Tl;
+            Num(ws.Cell(r, 8), x.Sl, Kien(x.Sl)); Fx(ws.Cell(r, 9), $"H{r}*G{r}", Net); if (Math.Abs(xuat) > 1e-9) Num(ws.Cell(r, 10), xuat, Kien(xuat));
+            Fx(ws.Cell(r, 11), $"H{r}-J{r}", Kien(x.ConLai)); Fx(ws.Cell(r, 12), $"K{r}*G{r}", Net);
+            ws.Cell(r, 13).Value = x.Hd; ws.Cell(r, 14).Value = x.Dt; ws.Cell(r, 15).Value = x.Ghi;
+        }
+        ws.Cell(t, 2).Value = "TỔNG"; double n = ds.Sum(x => x.Sl), c0 = ds.Sum(x => x.ConLai);
+        Cong(ws, t, a, b, (8, Kien(n)), (9, Net), (10, Kien(n - c0)), (11, Kien(c0)), (12, Net));
     }
 }
