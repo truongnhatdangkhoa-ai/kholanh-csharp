@@ -448,6 +448,12 @@ public partial class EntryView : UserControl, IPage
     {
         if (OpenButton.Parent is Panel wp) wp.Children.Insert(Math.Max(0, wp.Children.IndexOf(OpenButton) - 1), b);
     }
+    /// <summary>1.475: thêm nút vào thanh Bảng nhập liệu, ngay sau <paramref name="sau"/> (mặc định «Xuất Excel…»).</summary>
+    internal void AddBarButton(Button b, Button? sau = null)
+    {
+        var at = sau ?? ExportButton;
+        if (at.Parent is Panel p) p.Children.Insert(p.Children.IndexOf(at) + 1, b);
+    }
     /// <summary>1.423: đọc lại danh sách trang rồi mở trang <paramref name="id"/> ở tab bảng nhập (trang vừa tạo từ nơi khác).</summary>
     public async Task OpenPageById(string id)
     {

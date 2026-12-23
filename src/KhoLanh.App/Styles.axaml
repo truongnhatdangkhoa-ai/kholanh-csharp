@@ -251,7 +251,7 @@
     <Setter Property="Background" Value="{DynamicResource Accent}"/>
   </Style>
 
-  <!-- 1.475: thanh tab module -->
+  <!-- 1.476: thanh tab module -->
   <Style Selector="Border.wtab">
     <Setter Property="CornerRadius" Value="7,7,0,0"/>
     <Setter Property="BorderThickness" Value="1,1,1,0"/>

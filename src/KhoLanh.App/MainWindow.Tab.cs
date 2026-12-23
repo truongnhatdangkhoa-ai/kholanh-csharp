@@ -9,7 +9,7 @@ using Avalonia.Threading;
 namespace KhoLanh.App;
 
 /// <summary>
-/// 1.475: thanh tab module (người dùng chốt 23/12/2026: «Thanh tab trong app»). Mỗi module 1 tab, tối đa <see cref="TabMax"/>; Tổng quan luôn có, không đóng.
+/// 1.476: thanh tab module (người dùng chốt 23/12/2026: «Thanh tab trong app»). Mỗi module 1 tab, tối đa <see cref="TabMax"/>; Tổng quan luôn có, không đóng.
 /// Tab chỉ là danh sách khóa module — màn hình vẫn nằm ở bộ giữ <c>_cache</c> (không bỏ trang của tab đang mở). Chỉ có 1 tab thì ẩn thanh.
 /// Danh sách tab nhớ theo tài khoản trên máy này; mở lại app chỉ dựng màn hình khi bấm vào tab.
 /// </summary>

@@ -322,6 +322,7 @@ public static class NhapSauKk
         Put(c.Sl, Math.Round(d.Sl, 4).ToString("R", Inv));
         if (d.Tl != 0) Put(c.Tl, d.Tl.ToString("R", Inv));
         if (SoDoChon.DacTinh(d.Ten) is { Length: > 0 } dt) Put(c.Dt, dt);
+        if (SoDoChon.HopDong(d.Ten) is { Length: > 0 } hd) Put(c.Hd, hd);
         if (PhatSinh.IsoOk(d.Ngay)) Put(ngayCol, $"{d.Ngay[8..10]}/{d.Ngay[5..7]}/{d.Ngay[..4]}");
         Put(c.Ghi, $"{GhiTag} {d.So}" + (d.Loai.Length > 0 ? " · " + d.Loai : ""));
         return o;

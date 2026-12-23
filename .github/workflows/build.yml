@@ -36,10 +36,10 @@ jobs:
         run: dotnet run -c Release --project tools/Screenshots -- keodien-out
         env:
           SHOTS_ONLY: keodien307
-      - name: Kiểm tra thanh tab module (1.475)
+      - name: Kiểm tra thanh tab module (1.476)
         run: dotnet run -c Release --project tools/Screenshots -- tab-out
         env:
-          SHOTS_ONLY: tab475
+          SHOTS_ONLY: tab476
       - name: Kiểm tra hiệu ứng chuyển cảnh (1.414)
         run: dotnet run -c Release --project tools/Screenshots -- hieuung-out
         env:

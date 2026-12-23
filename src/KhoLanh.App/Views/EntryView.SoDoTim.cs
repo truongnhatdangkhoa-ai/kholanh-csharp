@@ -38,7 +38,7 @@ public partial class EntryView
         private readonly GridModel _lm = new() { ReadOnly = true };
         private SheetGrid? _lg;
         private readonly ComboBox _lKho = new() { MinWidth = 110 }, _lKhu = new() { MinWidth = 120 };
-        private readonly TextBox _lQ = new() { Watermark = "Tìm tổng hợp: vị trí, mã, size, đặc tính, lô, ngày nhập…", Width = 380, Name = "SdLQ" };
+        private readonly TextBox _lQ = new() { Watermark = "Tìm tổng hợp: vị trí, mã, size, đặc tính, hợp đồng, lô, ngày nhập…", Width = 380, Name = "SdLQ" };
         private readonly CheckBox _lHide = new() { Content = "Ẩn dòng đã thêm", Name = "SdLHide", VerticalAlignment = VerticalAlignment.Center, IsChecked = true };
         private readonly Button _lAll = new() { Content = "Chọn tất cả", Name = "SdLAll" }, _lNone = new() { Content = "Bỏ chọn", Name = "SdLNone", Classes = { "ghost" } };
         private readonly Button _lAdd = new() { Classes = { "primary" }, Name = "SdLAdd" };
@@ -167,7 +167,7 @@ public partial class EntryView
             string OnTxt(SoLenhChon.Line l) => Tt(l).Text is { Length: > 0 } t ? t : on.TryGetValue(l.P.Code, out var rs) ? $"vị trí có hàng khác (dòng {string.Join(", ", rs.Take(3).Select(r => r + 1))}{(rs.Count > 3 ? "…" : "")})" : "";
             string[] Cells(SoLenhChon.Line l) => new[]
             {
-                l.P.Code, l.It.Ma, OnTxt(l), _sd.SizeOf(l.It.Ma, l.It.Ten), SoDoChon.DacTinh(l.It.Ten), l.It.Lo, _sd.NgayNhap(l.It.Lo),
+                l.P.Code, l.It.Ma, OnTxt(l), _sd.SizeOf(l.It.Ma, l.It.Ten), SoDoChon.DacTinh(l.It.Ten), SoDoChon.HopDong(l.It.Ten), l.It.Lo, _sd.NgayNhap(l.It.Lo),
                 l.It.Sl.ToString("0.####", Inv), (l.It.Net != 0 ? l.It.Net : l.It.Sl * l.It.Tl).ToString("0.##", Inv),
             };
             var rows = new List<string[]>(); _lines = new();
@@ -181,7 +181,7 @@ public partial class EntryView
             // 1.471: tìm lại thì giữ bề rộng cột đang có (kể cả cột người dùng tự kéo)
             _lm.Load(_lm.ColCount > 0 ? _lm.Columns.ToArray() : new[]
             {
-                new GridColumn("vt", "Vị trí", 92), new GridColumn("ma", "Mã hàng", 180), new GridColumn("on", "Đã thêm", 150), new GridColumn("size", "Size", 62), new GridColumn("dt", "Đặc tính", 80),
+                new GridColumn("vt", "Vị trí", 92), new GridColumn("ma", "Mã hàng", 180), new GridColumn("on", "Đã thêm", 150), new GridColumn("size", "Size", 62), new GridColumn("dt", "Đặc tính", 80), new GridColumn("hd", "Hợp đồng", 110),
                 new GridColumn("lo", "Lô", 160), new GridColumn("nn", "Ngày nhập", 82, "date"), new GridColumn("sl", "SL tồn", 64, "number"), new GridColumn("net", "Net", 82, "number"),
             }, rows);
             _lg.Refresh();

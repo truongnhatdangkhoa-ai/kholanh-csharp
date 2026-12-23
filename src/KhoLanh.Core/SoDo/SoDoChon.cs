@@ -11,14 +11,14 @@ namespace KhoLanh.Core.SoDo;
 public static class SoDoChon
 {
     /// <summary>Chỉ số các cột cần điền, nhận theo TÊN cột (mẫu Kiểm kê mới + mẫu cũ: Tên hàng, Số thùng, Kg). -1 = trang không có cột đó.</summary>
-    public sealed record Cot(int Vt, int Ma, int Ten, int Size, int Sl, int Tl, int Lo, int Ghi, int Dt = -1)
+    public sealed record Cot(int Vt, int Ma, int Ten, int Size, int Sl, int Tl, int Lo, int Ghi, int Dt = -1, int Hd = -1)
     {
         public static Cot Of(IEnumerable<string> headers)
         {
             var hs = headers.Select(h => GridFilter.Fold(h ?? "").Trim()).ToList();
             int H(params string[] names) => hs.FindIndex(h => names.Contains(h));
             return new Cot(H("vi tri", "vt", "vitri"), H("ma hang"), H("ten hang"), H("size"), H("so luong", "so thung"), H("trong luong", "kg"),
-                H("lo", "so lo", "lo batch", "lo hang"), H("ghi chu"), hs.FindIndex(h => h.StartsWith("dac tinh", StringComparison.Ordinal)));
+                H("lo", "so lo", "lo batch", "lo hang"), H("ghi chu"), hs.FindIndex(h => h.StartsWith("dac tinh", StringComparison.Ordinal)), H("hop dong", "so hop dong"));
         }
     }
 
@@ -94,12 +94,27 @@ public static class SoDoChon
         Put(c.Sl, r.Sl0.ToString("R", CultureInfo.InvariantCulture));
         if (r.Tl != 0) Put(c.Tl, r.Tl.ToString("R", CultureInfo.InvariantCulture));
         if (DacTinh(r.Ten) is { Length: > 0 } dt) Put(c.Dt, dt);
+        if (HopDong(r.Ten) is { Length: > 0 } hd) Put(c.Hd, hd);   // 1.475: trang có cột Hợp đồng (Gia công)
         if (r.From.Length > 0) Put(c.Ghi, "chuyển từ " + r.From);   // 1.386: như dòng đã chuyển trên Phiếu In vị trí
         return o;
     }
 
     /// <summary>Đặc tính của hàng theo Tồn theo vị trí (tên «… - Đặc tính - Hợp đồng»; không có → "").</summary>
     public static string DacTinh(string? ten) => KhoLanh.Core.ViTri.ViTriService.SplitName(ten).Dt;
+
+    /// <summary>1.475: Hợp đồng của hàng theo Tồn theo vị trí (phần cuối của tên «… - Đặc tính - Hợp đồng»; không có → "").</summary>
+    public static string HopDong(string? ten) => KhoLanh.Core.ViTri.ViTriService.SplitName(ten).Hd;
+
+    /// <summary>1.475: Hợp đồng để điền cho dòng ĐÃ CÓ trên trang: hàng cùng Vị trí + Mã hàng (+ Đặc tính nếu dòng có ghi) trong Tồn theo vị trí.
+    /// Không thấy, hoặc có từ 2 hợp đồng khác nhau → "" (không đoán).</summary>
+    public static string HopDongCua(IReadOnlyDictionary<string, Pos> byCode, string? vt, string? ma, string? dt)
+    {
+        static string K(string? s) => (s ?? "").Replace(" ", "").Trim().ToUpperInvariant();
+        static string KMa(string? s) => K(KhoLanh.Core.ViTri.ViTriService.ShortCode((s ?? "").Trim()));
+        if (Parse((vt ?? "").Trim()) is not { } p || byCode.GetValueOrDefault(p.Code) is not { } pos || KMa(ma).Length == 0) return "";
+        var its = pos.It.Where(x => KMa(x.Ma) == KMa(ma) && (K(dt).Length == 0 || K(DacTinh(x.Ten)) == K(dt))).Select(x => HopDong(x.Ten)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return its.Count == 1 ? its[0] : "";
+    }
 
     /// <summary>Vị trí (mã chuẩn) đang có trên trang → các dòng (0-based) chứa nó.</summary>
     public static Dictionary<string, List<int>> OnPage(int rowCount, Func<int, string> vtOf)

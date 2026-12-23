@@ -62,6 +62,28 @@ public partial class EntryView
         new SoDoPicker(this, sd, khos, focusQ, khac).Show();
     }
 
+    /// <summary>1.475: điền ô Hợp đồng CÒN TRỐNG của trang đang mở theo Tồn theo vị trí (cùng Vị trí + Mã hàng + Đặc tính, chỉ khi có đúng 1 hợp đồng).
+    /// Không đụng ô đã có chữ và dòng đã xuất (khóa). 1 lần Ctrl+Z là hoàn tác.</summary>
+    internal async Task DienHopDong()
+    {
+        if (_page is null || _model.ReadOnly) { await Ui.Message(this, "Mở một trang sửa được rồi bấm lại.", "Điền hợp đồng"); return; }
+        var hs = PageCols.Select(c => c.Header).ToList(); var cot = SoDoChon.Cot.Of(hs);
+        if (cot.Hd < 0 || cot.Vt < 0 || cot.Ma < 0) { await Ui.Message(this, "Trang cần có đủ các cột Vị trí, Mã hàng và Hợp đồng.", "Điền hợp đồng"); return; }
+        var s = App.Services; SoDoService? sd = null;
+        if (!await Ui.RunAsync(this, () => Task.Run(() => { var x = new SoDoService(() => s.Lan, s.Session, s.Audit, s.Entry); x.ReloadForRead(); sd = x; }))) return;
+        if (sd is null) return;
+        var cells = new List<(int, int, string)>(); var thieu = new List<int>();
+        for (var r = 0; r < _model.RowCount; r++)
+        {
+            if (_model.Get(r, cot.Ma).Trim().Length == 0 || _model.Get(r, cot.Hd).Trim().Length > 0 || _model.IsLocked(r, cot.Hd)) continue;
+            var hd = SoDoChon.HopDongCua(sd.B.ByCode, _model.Get(r, cot.Vt), _model.Get(r, cot.Ma), cot.Dt >= 0 ? _model.Get(r, cot.Dt) : "");
+            if (hd.Length > 0) cells.Add((r, cot.Hd, hd)); else thieu.Add(r + 1);
+        }
+        if (cells.Count > 0) { _model.SetCells(cells); _grid.Refresh(); }
+        await Ui.Message(this, (cells.Count > 0 ? $"Đã điền Hợp đồng cho {cells.Count} dòng theo Tồn theo vị trí. Kiểm tra lại rồi bấm Lưu (Ctrl+Z để hoàn tác)." : thieu.Count > 0 ? "Chưa điền được dòng nào." : "Không có ô Hợp đồng nào còn trống.")
+            + (thieu.Count > 0 ? $"\n\n{thieu.Count} dòng không điền: vị trí không còn hàng đó, hoặc có nhiều hợp đồng cùng mã. Dòng {string.Join(", ", thieu.Take(15))}{(thieu.Count > 15 ? "…" : "")}." : ""), "Điền hợp đồng");
+    }
+
     /// <summary>Dòng trống (mọi cột của trang rỗng).</summary>
     private bool RowEmpty(int r) => r >= _model.RowCount || PageCols.Select((_, c) => c).All(c => _model.Get(r, c).Trim().Length == 0);
 
@@ -74,7 +96,7 @@ public partial class EntryView
         private readonly Grid _map = new() { HorizontalAlignment = HorizontalAlignment.Left };
         private readonly RadioButton _one = new() { Content = "Điền dòng đang chọn", GroupName = "sdmode", IsChecked = true };
         private readonly RadioButton _many = new() { Content = "Chọn nhiều → thêm dòng cuối trang", GroupName = "sdmode" };
-        private readonly CheckBox _withSo = new() { Content = "Kèm hàng theo sổ (Mã hàng, Số lượng, Đặc tính)" };
+        private readonly CheckBox _withSo = new() { Content = "Kèm hàng theo sổ (Mã hàng, Số lượng, Đặc tính, Hợp đồng)" };
         private readonly TextBlock _target = new() { FontWeight = FontWeight.SemiBold, FontSize = 12.5 };
         private readonly TextBlock _msg = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
         private readonly Border _msgBox = new() { Padding = new Thickness(10, 8), CornerRadius = new CornerRadius(6) };

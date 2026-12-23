@@ -32,7 +32,7 @@ public interface IKeepFresh { }
 public interface IUnsaved
 {
     bool HasUnsaved { get; }
-    /// <summary>1.475: trang có tự lưu → lưu ngay phần đang chờ (trước khi đóng tab / tắt app). Trang phải bấm Lưu thì để mặc định (cửa sổ chính sẽ hỏi).</summary>
+    /// <summary>1.476: trang có tự lưu → lưu ngay phần đang chờ (trước khi đóng tab / tắt app). Trang phải bấm Lưu thì để mặc định (cửa sổ chính sẽ hỏi).</summary>
     Task TuLuuAsync() => Task.CompletedTask;
 }
 
@@ -132,7 +132,7 @@ public partial class MainWindow : Window
         {
             if (e.Key == Avalonia.Input.Key.F10 && e.KeyModifiers == Avalonia.Input.KeyModifiers.None) { e.Handled = true; SetKhoMode(!_khoMode); return; }   // 1.326: F10 = Màn hình kho
             if (e.Key == Avalonia.Input.Key.H && e.KeyModifiers == Avalonia.Input.KeyModifiers.Alt) { e.Handled = true; OpenSearch(); return; }   // 1.161: Alt + H = Tìm nhanh
-            // 1.475: Ctrl + Tab / Ctrl + Shift + Tab đổi tab module, Ctrl + W đóng tab
+            // 1.476: Ctrl + Tab / Ctrl + Shift + Tab đổi tab module, Ctrl + W đóng tab
             if (e.Key == Avalonia.Input.Key.Tab && (e.KeyModifiers & ~Avalonia.Input.KeyModifiers.Shift) == Avalonia.Input.KeyModifiers.Control)
             { e.Handled = true; TabKe(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift) ? -1 : 1); return; }
             if (e.Key == Avalonia.Input.Key.W && e.KeyModifiers == Avalonia.Input.KeyModifiers.Control) { e.Handled = true; _ = DongTabAsync(_current); return; }
@@ -310,7 +310,7 @@ public partial class MainWindow : Window
             _dmTimer.Tick += (_, _) => RefreshDmBadge(onlyIfChanged: true);
             Closed += (_, _) => _dmTimer.Stop();
         }
-        InitTabs();   // 1.475: sau ChayAn.Install (máy chủ bấm ✕ = ẩn xuống khay, không hỏi)
+        InitTabs();   // 1.476: sau ChayAn.Install (máy chủ bấm ✕ = ẩn xuống khay, không hỏi)
         Navigate(_menu.SelectMany(m => m.items).FirstOrDefault(Allowed)?.Key ?? "capnhat");
     }
 
@@ -470,7 +470,7 @@ public partial class MainWindow : Window
         var v = AppUpdater.StagedVersion;
         if (v is null) { UpdateButton.IsVisible = false; return; }
         if (!await Ui.Confirm(this, $"Cập nhật lên bản {v} ngay bây giờ?\n\nTrước khi cập nhật, phần mềm kiểm tra GitHub một lần nữa: nếu đã có bản mới hơn thì tải luôn bản đó (vài chục giây) và cập nhật thẳng lên bản mới nhất; không có thì dùng bản đã tải.\n\nPhần mềm sẽ tự đóng và mở lại sau vài giây. Dữ liệu giữ nguyên. Nhớ lưu việc đang làm dở trước.", "Cập nhật phần mềm", "Cập nhật")) return;
-        if (!await HoiChuaLuuAsync(null, "Cập nhật")) return;   // 1.475
+        if (!await HoiChuaLuuAsync(null, "Cập nhật")) return;   // 1.476
         await CheckNewerThenApply();
     }
 
@@ -641,7 +641,7 @@ public partial class MainWindow : Window
         if (page is not null && !reused && !reloadHere && CacheEnabled && page is not IKeepFresh
             && !(_cache.TryGetValue(key, out var c2) && c2.Page is IUnsaved { HasUnsaved: true }))
         {
-            // 1.475: trang dựng sẵn từ nơi khác (mở đúng phiếu / đúng trang) là nội dung của tab → giữ lại, bấm sang tab khác rồi quay về vẫn còn.
+            // 1.476: trang dựng sẵn từ nơi khác (mở đúng phiếu / đúng trang) là nội dung của tab → giữ lại, bấm sang tab khác rồi quay về vẫn còn.
             // Lần đọc lúc dựng không ghi được là đọc database nào → mốc rỗng + khóa "?" để lần sau luôn đọc lại dữ liệu.
             _cache[key] = (page, -2, null, DateTime.Now);
             lock (_deps) { if (!_deps.TryGetValue(key, out var ds)) _deps[key] = ds = new HashSet<string>(StringComparer.Ordinal); ds.Add("?"); }
@@ -685,7 +685,7 @@ public partial class MainWindow : Window
         }
         if (!_goingBack && !_tuTab) _buocLui.Remove(key);       // 1.473: mở màn hình từ menu / lối tắt → không còn bước lùi của lần trước
         _current = key;
-        GhiTab(key);   // 1.475
+        GhiTab(key);   // 1.476
     }
 
     // ------------------------------------------------------------------ 1.81: ESC quay lại
@@ -902,7 +902,7 @@ public partial class MainWindow : Window
     /// <summary>Bỏ các màn hình đã giữ (đổi giao diện / cỡ chữ, đổi quyền…).</summary>
     public void ClearPageCache()
     {
-        // 1.475: trang còn phần chưa lưu (có thể ở tab khác) thì giữ — trước đây Làm mới / đổi giao diện là mất, không báo
+        // 1.476: trang còn phần chưa lưu (có thể ở tab khác) thì giữ — trước đây Làm mới / đổi giao diện là mất, không báo
         foreach (var k in _cache.Where(x => x.Value.Page is not IUnsaved { HasUnsaved: true }).Select(x => x.Key).ToList()) _cache.Remove(k);
         _preHost.Children.Clear();
         lock (_deps) foreach (var k in _deps.Keys.Where(k => !_cache.ContainsKey(k)).ToList()) _deps.Remove(k);
@@ -1185,7 +1185,7 @@ public partial class MainWindow : Window
         {
             try { App.Services.Lan.RetryNow(); } catch { }
             try { if (App.Services.Accounts.Enabled) await App.Services.Accounts.PullAsync(TimeSpan.FromSeconds(8)); } catch { }
-            if (!await HoiChuaLuuAsync(_current, "Làm mới")) return;   // 1.475
+            if (!await HoiChuaLuuAsync(_current, "Làm mới")) return;   // 1.476
             BoTrang(_current);
             ClearPageCache();
             if (_current.Length > 0) Show(_current, null);
@@ -1227,7 +1227,7 @@ public partial class MainWindow : Window
 
     private async void OnBootSettings(object? sender, RoutedEventArgs e) => await BootSettings.ShowDialog(this);
 
-    private async void OnLogout(object? sender, RoutedEventArgs e) { if (await HoiChuaLuuAsync(null, "Đăng xuất")) Logout(); }   // 1.475
+    private async void OnLogout(object? sender, RoutedEventArgs e) { if (await HoiChuaLuuAsync(null, "Đăng xuất")) Logout(); }   // 1.476
 
     public void Logout()
     {
