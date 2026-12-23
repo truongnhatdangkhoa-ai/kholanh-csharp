@@ -591,7 +591,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
 
             var db = new ToolRow(); db.Children.Add(_dsum); db.Children.Add(ToolRow.Gap());
             if (Gc.CanExport) db.Children.Add(Btn("Xuất Excel", () => Export(this, _dm, "DinhMuc_GiaCong")));
-            var dm = Page(db, Muted("Định mức = kg nguyên liệu đã xuất cho LSX ÷ kg thành phẩm nhập có LSX đó (thành phẩm chưa ghi LSX thì lấy INV). Thu hồi = TP ÷ NL, hao hụt = 1 − TP ÷ NL. Chỉ để theo dõi."), Framed(_dg));
+            var dm = Page(db, Muted("Định mức = kg nguyên liệu đã xuất cho LSX ÷ kg thành phẩm nhập có LSX đó (thành phẩm chưa ghi LSX thì lấy INV). LSX ghi kèm date sản phẩm (26.12.097-03/12) tính chung vào LSX gốc 26.12.097. Thu hồi = TP ÷ NL, hao hụt = 1 − TP ÷ NL. Chỉ để theo dõi."), Framed(_dg));
 
             Content = Ui.SubTabs(("Tồn theo ngày", ton), ("Sổ xuất", so), ("Định mức theo LSX", dm));
         }
