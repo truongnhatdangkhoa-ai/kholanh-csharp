@@ -5165,20 +5165,20 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "gcbaocao475")
     var q = Find<TextBox>("SdLQ"); q.Text = "MAT-EX";
     q.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter }); W(500);
     var lg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
-    Check(lg.Model.RowCount == n && lg.Model.Columns.Any(c => c.Header == "Hợp đồng"), $"Danh sách vị trí có cột Hợp đồng, tìm được theo hợp đồng ({lg.Model.RowCount}/{n} dòng)");
+    Check(lg.Model.RowCount == n && lg.Model.Columns.Any(c => c.Header == "INV"), $"Danh sách vị trí có cột Hợp đồng, tìm được theo hợp đồng ({lg.Model.RowCount}/{n} dòng)");
     Press(Find<Button>("SdLAll")); W(300); Press(Find<Button>("SdLAll")); W(300);   // chạy không màn hình: hẹn giờ ô tìm chỉ nổ ở lần vẽ sau → nạp lại, mất tích lần đầu
     Snap(dlg, "475a-danh-sach-vi-tri-hop-dong");
     Press(Find<Button>("SdLAdd")); W(700);
     foreach (var ask in dlg.OwnedWindows.ToList()) { Snap(ask, "475x-hoi"); ask.Close(); }
     dlg.Close(); W(300);
-    var hs = Enumerable.Range(0, n).Select(r => g.Model.Get(r, C("Hợp đồng"))).ToList();
+    var hs = Enumerable.Range(0, n).Select(r => g.Model.Get(r, C("INV"))).ToList();
     Check(hs.All(h => h.StartsWith("MAT-EX-00")), "dòng thêm từ sơ đồ có Hợp đồng: " + string.Join(", ", hs));
     // trang nhập từ trước: xóa trống Hợp đồng rồi điền lại
-    g.Model.SetCells(Enumerable.Range(0, n - 1).Select(r => (r, C("Hợp đồng"), "")).ToList()); g.Model.Set(n - 1, C("Hợp đồng"), "GIỮ NGUYÊN"); W(200);
+    g.Model.SetCells(Enumerable.Range(0, n - 1).Select(r => (r, C("INV"), "")).ToList()); g.Model.Set(n - 1, C("INV"), "GIỮ NGUYÊN"); W(200);
     var w0 = main.OwnedWindows.Count; _ = view.Entry.DienHopDong(); W(1200);
     Check(main.OwnedWindows.Count == w0 + 1, "báo kết quả điền Hợp đồng"); if (main.OwnedWindows.Count > w0) { Snap(main.OwnedWindows.Last(), "475x-dien-hop-dong"); main.OwnedWindows.Last().Close(); W(200); }
-    Check(Enumerable.Range(0, n - 1).All(r => g.Model.Get(r, C("Hợp đồng")) == hs[r]) && g.Model.Get(n - 1, C("Hợp đồng")) == "GIỮ NGUYÊN", "điền lại đúng hợp đồng, không đụng ô đã có chữ");
-    g.Model.Set(n - 1, C("Hợp đồng"), hs[n - 1]);
+    Check(Enumerable.Range(0, n - 1).All(r => g.Model.Get(r, C("INV")) == hs[r]) && g.Model.Get(n - 1, C("INV")) == "GIỮ NGUYÊN", "điền lại đúng hợp đồng, không đụng ô đã có chữ");
+    g.Model.Set(n - 1, C("INV"), hs[n - 1]);
     for (var r = 0; r < n; r++) g.Model.Set(r, C("Ngày nhập"), hs[r].Contains("001") ? "05/12/2026" : "15/12/2026");
     _ = view.Entry.FlushAsync(); W(900);
     Snap(main, "475b-trang-nhap-hop-dong");

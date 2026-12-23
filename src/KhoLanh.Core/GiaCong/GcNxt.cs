@@ -48,7 +48,7 @@ public static class GcNxt
     {
         int lo = Col(cols, "loai"), vt = Col(cols, "vi tri"), ma = Col(cols, "ma hang"), sz = Col(cols, "size"), tl = Col(cols, "trong luong"), sl = Col(cols, "so luong"),
             x = Col(cols, "so luong xuat", "sl xuat"), cl = Col(cols, "so luong con lai", "sl con lai"), nn = Col(cols, "ngay nhap"), nx = XuatKk.NgayCol(cols),
-            lsx = Col(cols, "lsx"), hd = Col(cols, "hop dong"), lot = Col(cols, "lo", "so lo"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu");
+            lsx = Col(cols, "lsx"), hd = Col(cols, "inv", "hop dong"), lot = Col(cols, "lo", "so lo"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu");
         var res = new List<GcRow>();
         if (ma < 0) return res;
         for (var i = 0; i < data.Count; i++)
@@ -93,20 +93,31 @@ public static class GcNxt
             .OrderBy(t => t.Loai, StringComparer.Ordinal).ThenBy(t => t.Ma, StringComparer.Ordinal).ThenBy(t => t.Lsx, StringComparer.Ordinal).ToList();
 
     /// <summary>
-    /// ĐỊNH MỨC THEO LSX: nguyên liệu = dòng Loại nguyên liệu đã xuất, LSX = LSX ghi lúc xuất, kg = Số lượng xuất × Trọng lượng;
+    /// 1.478 (người dùng 23/12/2026): LSX ghi kèm date sản phẩm «26.12.097-03/12» → LSX gốc «26.12.097» (chỉ dùng khi so / gộp, chữ đã nhập giữ nguyên); chữ «LSX» ghi trước mã cũng bỏ.
+    /// Mã không đúng dạng nn.nn.nnn + ngày/tháng thì giữ nguyên, không đoán.
+    /// </summary>
+    public static string LsxGoc(string? lsx)
+    {
+        var t = (lsx ?? "").Trim();
+        var m = System.Text.RegularExpressions.Regex.Match(t, @"^(?:LSX\s*[:\-]?\s*)?(\d{2}\.\d{1,2}\.\d{2,3}[A-Za-z]{0,2})(?:\s*[-–—\s]\s*\d{1,2}\s*[/.]\s*\d{1,2}(?!\d).*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return m.Success ? m.Groups[1].Value : t;
+    }
+
+    /// <summary>
+    /// ĐỊNH MỨC THEO LSX (gộp theo <see cref="LsxGoc"/>): nguyên liệu = dòng Loại nguyên liệu đã xuất, LSX = LSX ghi lúc xuất, kg = Số lượng xuất × Trọng lượng;
     /// thành phẩm = dòng Loại thành phẩm, LSX (trống thì Hợp đồng), kg = Số lượng × Trọng lượng. Ngày từ / đến = Ngày xuất nguyên liệu. Chỉ LSX có nguyên liệu hoặc thành phẩm.
     /// </summary>
     public static List<GcDm> DinhMuc(IEnumerable<GcRow> rows)
     {
         var all = rows.ToList();
-        var keys = all.Where(r => r.LsxDm.Length > 0 && (r.Loai == GiaCongCore.Tp || r.DaXuat)).Select(r => r.LsxDm.ToUpperInvariant()).Distinct().ToList();
+        var keys = all.Where(r => r.LsxDm.Length > 0 && (r.Loai == GiaCongCore.Tp || r.DaXuat)).Select(r => LsxGoc(r.LsxDm).ToUpperInvariant()).Distinct().ToList();
         var res = new List<GcDm>();
         foreach (var k in keys)
         {
-            var nl = all.Where(r => r.Loai == GiaCongCore.Nl && r.DaXuat && r.LsxDm.ToUpperInvariant() == k).ToList();
-            var tp = all.Where(r => r.Loai == GiaCongCore.Tp && r.LsxDm.ToUpperInvariant() == k).ToList();
+            var nl = all.Where(r => r.Loai == GiaCongCore.Nl && r.DaXuat && LsxGoc(r.LsxDm).ToUpperInvariant() == k).ToList();
+            var tp = all.Where(r => r.Loai == GiaCongCore.Tp && LsxGoc(r.LsxDm).ToUpperInvariant() == k).ToList();
             var days = nl.Select(r => ParseDay(r.NgayXuat, out var d) ? d : (DateTime?)null).Where(d => d is not null).Select(d => d!.Value).OrderBy(d => d).ToList();
-            var name = nl.Concat(tp).Select(r => r.LsxDm).First();
+            var name = LsxGoc(nl.Concat(tp).First().LsxDm);
             res.Add(new GcDm(name, days.Count > 0 ? days[0].ToString("yyyy-MM-dd", Ic) : "", days.Count > 0 ? days[^1].ToString("yyyy-MM-dd", Ic) : "",
                 nl.Count, Math.Round(nl.Sum(r => r.KgXuat), 4), Math.Round(tp.Sum(r => r.Kg), 4)));
         }
@@ -120,7 +131,7 @@ public static class GcNxt
     public static List<string[]> RowsFromSrc(IEnumerable<GcLive> src, string loai, IReadOnlyList<GridColumn> cols, DateTime today)
     {
         int lo = Col(cols, "loai"), vt = Col(cols, "vi tri"), ma = Col(cols, "ma hang"), sz = Col(cols, "size"), tl = Col(cols, "trong luong"), sl = Col(cols, "so luong"),
-            nn = Col(cols, "ngay nhap"), lsx = Col(cols, "lsx"), hd = Col(cols, "hop dong"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu");
+            nn = Col(cols, "ngay nhap"), lsx = Col(cols, "lsx"), hd = Col(cols, "inv", "hop dong"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu");
         var res = new List<string[]>();
         foreach (var s in src)
         {
@@ -139,8 +150,8 @@ public static class GcNxt
     /// <summary>«Theo LSX đã xuất»: dòng tồn An An có Hợp đồng trùng 1 LSX đã ghi khi xuất nguyên liệu ở trang Gia công.</summary>
     public static List<GcLive> GoiYTp(IReadOnlyDictionary<string, GcLive> live, IEnumerable<GcRow> rows)
     {
-        var lsx = rows.Where(r => r.Loai == GiaCongCore.Nl && r.DaXuat && r.Lsx.Trim().Length > 0).Select(r => r.Lsx.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
-        return live.Values.Where(l => lsx.Contains(l.Hd.Trim().ToLowerInvariant())).OrderBy(l => l.Hd, StringComparer.Ordinal).ThenBy(l => l.Ma, StringComparer.Ordinal).ToList();
+        var lsx = rows.Where(r => r.Loai == GiaCongCore.Nl && r.DaXuat && r.Lsx.Trim().Length > 0).Select(r => LsxGoc(r.Lsx).ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+        return live.Values.Where(l => lsx.Contains(LsxGoc(l.Hd).ToLowerInvariant())).OrderBy(l => l.Hd, StringComparer.Ordinal).ThenBy(l => l.Ma, StringComparer.Ordinal).ToList();
     }
     public static string F(double v) => Math.Abs(v - Math.Round(v)) < 1e-9 ? ((long)Math.Round(v)).ToString(Ic) : v.ToString("0.####", Ic);
 }

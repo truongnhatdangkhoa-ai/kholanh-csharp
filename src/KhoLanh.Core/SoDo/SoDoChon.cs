@@ -18,7 +18,7 @@ public static class SoDoChon
             var hs = headers.Select(h => GridFilter.Fold(h ?? "").Trim()).ToList();
             int H(params string[] names) => hs.FindIndex(h => names.Contains(h));
             return new Cot(H("vi tri", "vt", "vitri"), H("ma hang"), H("ten hang"), H("size"), H("so luong", "so thung"), H("trong luong", "kg"),
-                H("lo", "so lo", "lo batch", "lo hang"), H("ghi chu"), hs.FindIndex(h => h.StartsWith("dac tinh", StringComparison.Ordinal)), H("hop dong", "so hop dong"));
+                H("lo", "so lo", "lo batch", "lo hang"), H("ghi chu"), hs.FindIndex(h => h.StartsWith("dac tinh", StringComparison.Ordinal)), H("hop dong", "so hop dong", "inv"));
         }
     }
 

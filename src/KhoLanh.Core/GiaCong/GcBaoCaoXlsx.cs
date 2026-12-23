@@ -17,6 +17,9 @@ public static class GcBaoCaoXlsx
         public double Ton => Math.Round(Nhap - Xuat, 4);
     }
 
+    /// <summary>1.478: cột hợp đồng trong file báo cáo tên «INV», giống trên trang Gia công (<see cref="KhoLanh.Core.Entry.EntryService.GcInv"/>).</summary>
+    public const string CotHd = KhoLanh.Core.Entry.EntryService.GcInv;
+
     private static string K(string s) => s.Trim().ToUpperInvariant();
     private static DateTime? Day(string s) => GcNxt.ParseDay(s, out var d) ? d.Date : null;
 
@@ -73,7 +76,7 @@ public static class GcBaoCaoXlsx
     private static void TongSheet(IXLWorksheet ws, List<Nhom> ds, string loai, DateTime day)
     {
         const int H = 4; int a = H + 1, b = H + ds.Count, t = b + 1;
-        Khung(ws, H, t, 8, new[] { "Ngày nhập", "Hợp đồng", "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" }, new[] { 15.7, 27.7, 13.3, 17.3, 15, 14.3, 18.7, 18.9 });
+        Khung(ws, H, t, 8, new[] { "Ngày nhập", CotHd, "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" }, new[] { 15.7, 27.7, 13.3, 17.3, 15, 14.3, 18.7, 18.9 });
         ws.Cell(1, 1).Value = loai == GiaCongCore.Tp ? "BÁO CÁO TỒN KHO THÀNH PHẨM GIA CÔNG" : "BÁO CÁO TỒN KHO TÔM GIA CÔNG NHẬP KHẨU";
         ws.Cell(2, 1).Value = "Cập nhật ngày : " + day.ToString(Dmy, System.Globalization.CultureInfo.InvariantCulture);
         ws.Range(1, 1, 2, 1).Style.Font.Bold = true;
@@ -93,7 +96,7 @@ public static class GcBaoCaoXlsx
     private static void ChiTietSheet(IXLWorksheet ws, List<GcRow> ds)
     {
         const int H = 2; int a = H + 1, b = H + ds.Count, t = b + 1;
-        Khung(ws, H, t, 12, new[] { "Ngày nhập", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Đã xuất (kiện)", "Còn lại (kiện)", "Net còn lại (kg)", "Hợp đồng", "Đặc tính", "Ngày xuất" },
+        Khung(ws, H, t, 12, new[] { "Ngày nhập", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Đã xuất (kiện)", "Còn lại (kiện)", "Net còn lại (kg)", CotHd, "Đặc tính", "Ngày xuất" },
             new[] { 15.7, 18.3, 40.7, 8.4, 18.1, 13, 20.6, 19.7, 22.4, 23.4, 12.4, 14.6 });
         for (var i = 0; i < ds.Count; i++)
         {
@@ -111,7 +114,7 @@ public static class GcBaoCaoXlsx
     private static void XuatSheet(IXLWorksheet ws, List<GcRow> ds)
     {
         const int H = 2; int a = H + 1, b = H + ds.Count, t = b + 1;
-        Khung(ws, H, t, 12, new[] { "Ngày xuất", "LSX", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "SL xuất (kiện)", "Net xuất (kg)", "Hợp đồng", "Đặc tính", "Ngày nhập", "Ghi chú" },
+        Khung(ws, H, t, 12, new[] { "Ngày xuất", "LSX", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "SL xuất (kiện)", "Net xuất (kg)", CotHd, "Đặc tính", "Ngày nhập", "Ghi chú" },
             new[] { 15.7, 20, 18.3, 40.7, 8.4, 18.1, 20.6, 19.7, 23.4, 12.4, 15.7, 24 });
         for (var i = 0; i < ds.Count; i++)
         {

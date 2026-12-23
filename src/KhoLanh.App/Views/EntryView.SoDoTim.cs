@@ -181,7 +181,7 @@ public partial class EntryView
             // 1.471: tìm lại thì giữ bề rộng cột đang có (kể cả cột người dùng tự kéo)
             _lm.Load(_lm.ColCount > 0 ? _lm.Columns.ToArray() : new[]
             {
-                new GridColumn("vt", "Vị trí", 92), new GridColumn("ma", "Mã hàng", 180), new GridColumn("on", "Đã thêm", 150), new GridColumn("size", "Size", 62), new GridColumn("dt", "Đặc tính", 80), new GridColumn("hd", "Hợp đồng", 110),
+                new GridColumn("vt", "Vị trí", 92), new GridColumn("ma", "Mã hàng", 180), new GridColumn("on", "Đã thêm", 150), new GridColumn("size", "Size", 62), new GridColumn("dt", "Đặc tính", 80), new GridColumn("hd", _v.GcMode ? EntryService.GcInv : "Hợp đồng", 110),
                 new GridColumn("lo", "Lô", 160), new GridColumn("nn", "Ngày nhập", 82, "date"), new GridColumn("sl", "SL tồn", 64, "number"), new GridColumn("net", "Net", 82, "number"),
             }, rows);
             _lg.Refresh();

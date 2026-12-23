@@ -55,8 +55,8 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                 if (!await Ui.RunAsync(this, () => Task.Run(() => { s = ReadSnap(true); })) || s is null) return;
                 await XuatBaoCao(this, GcNxt.TonAsOf(s.Pages, s.So, DateTime.Today), Nl, DateTime.Today);
             }, "Báo cáo tồn kho tôm gia công theo mẫu (sheet Tổng + Chi tiết + Xuất): nguyên liệu của MỌI trang Gia công, tồn đến hôm nay. Chọn ngày khác / lọc: tab Tồn"));
-        if (Gc.CanEdit) _entry.AddBarButton(ToolRow.More(Btn("Điền Hợp đồng còn trống", _entry.DienHopDong,
-            "Điền ô Hợp đồng còn trống của trang đang mở theo Tồn theo vị trí (cùng Vị trí + Mã hàng). Không sửa ô đã có chữ, không đụng dòng đã xuất")));
+        if (Gc.CanEdit) _entry.AddBarButton(ToolRow.More(Btn("Điền INV còn trống", _entry.DienHopDong,
+            "Điền ô INV còn trống của trang đang mở theo cột Hợp đồng ở Tồn theo vị trí (cùng Vị trí + Mã hàng). Không sửa ô đã có chữ, không đụng dòng đã xuất")));
         _xuat = new XuatPanel(this); _ton = new TonPanel();
         _tabs.Items.Add(new TabItem { Header = "Nhập", Content = _entry });
         _tabs.Items.Add(new TabItem { Header = "Xuất", Content = _xuat });
@@ -195,7 +195,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         if (!await Ui.RunNen(top, () => GcBaoCaoXlsx.Save(p, rows, loai, day))) return;
         Ui.Exported(top, p);
         var n = rows.Count(r => r.Hd.Trim().Length == 0);
-        if (n > 0) Ui.Notify(top, "Báo cáo Gia công", $"{n} dòng chưa có Hợp đồng: tab Nhập › ⋯ Thêm › «Điền Hợp đồng còn trống».", Avalonia.Controls.Notifications.NotificationType.Warning, seconds: 8);
+        if (n > 0) Ui.Notify(top, "Báo cáo Gia công", $"{n} dòng chưa có INV: tab Nhập › ⋯ Thêm › «Điền INV còn trống».", Avalonia.Controls.Notifications.NotificationType.Warning, seconds: 8);
     }
 
     // ================================================================== NHẬP: «Lấy từ Tồn kho An An…» → trang mới điền sẵn
@@ -220,7 +220,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             var p1 = new StackPanel { Spacing = 8 }; p1.Children.Add(quickTxt); p1.Children.Add(quickCount); p1.Children.Add(Framed(qg));
 
             // 2) tích từng dòng
-            var q = new TextBox { Watermark = "Tìm mã / tên / size / đặc tính / hợp đồng / vị trí…" };
+            var q = new TextBox { Watermark = "Tìm mã / tên / size / đặc tính / INV / vị trí…" };
             var tm = new GridModel { ReadOnly = true }; var tg = new SheetGrid(tm) { SpareRows = 0, Height = 260, RowChecks = true, EmptyText = "Không có dòng nào khớp." };
             List<GcLive> tShown = new();
             void PaintT() { var s = Q(q); tShown = all.Where(l => Hit(s, l.Ma, l.Ten, l.Size, l.Dt, l.Hd, l.Vt)).Take(800).ToList(); LoadRows(tm, tShown, Have()); tg.Refresh(); }
@@ -241,7 +241,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             }
             paste.TextChanged += (_, _) => PaintP();
             var p3 = new StackPanel { Spacing = 8 };
-            p3.Children.Add(Muted("Dán cột Mã hàng chép từ Excel; thêm cột Hợp đồng (và cột Đặc tính) nếu cùng mã có nhiều dòng. Mã không có trong tồn An An báo riêng, không tự đoán."));
+            p3.Children.Add(Muted("Dán cột Mã hàng chép từ Excel; thêm cột INV = Hợp đồng (và cột Đặc tính) nếu cùng mã có nhiều dòng. Mã không có trong tồn An An báo riêng, không tự đoán."));
             p3.Children.Add(paste); p3.Children.Add(pmsg);
 
             var modes = new TabControl();
@@ -306,7 +306,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             m.Load(new[]
             {
                 new GridColumn("ma", "Mã hàng", 115), new GridColumn("ten", "Tên hàng", 190), new GridColumn("size", "Size", 65), new GridColumn("dt", "Đặc tính", 95),
-                new GridColumn("hd", "Hợp đồng", 90), new GridColumn("vt", "Vị trí", 100), new GridColumn("tk", "Tồn (kiện)", 75, "number"), new GridColumn("tg", "Tồn (kg)", 90, "number"),
+                new GridColumn("hd", EntryService.GcInv, 90), new GridColumn("vt", "Vị trí", 100), new GridColumn("tk", "Tồn (kiện)", 75, "number"), new GridColumn("tg", "Tồn (kg)", 90, "number"),
                 new GridColumn("x", "", 60),
             }, rows.Select(l => new[] { l.Ma, l.Ten, l.Size, l.Dt, l.Hd, VtShort(l.Vt), F(l.Kien, 2), F(l.Kg, 2), have.Contains(l.Key) ? "đã có" : "" }));
     }
@@ -318,7 +318,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         private readonly GiaCongView _host;
         private readonly ComboBox _loai = LoaiBox(), _lsx = new() { Width = 160, VerticalAlignment = VerticalAlignment.Center };
         private readonly CalendarDatePicker _from = Date(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-2)), _to = Date();
-        private readonly TextBox _q = new() { Width = 200, Watermark = "Tìm mã / vị trí / hợp đồng / trang…" };
+        private readonly TextBox _q = new() { Width = 200, Watermark = "Tìm mã / vị trí / INV / trang…" };
         private readonly GridModel _m = new() { ReadOnly = true }; private readonly SheetGrid _g;
         private readonly TextBlock _sum = SumText();
         private readonly TextBlock _msg = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
@@ -393,7 +393,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                 new("nx", "Ngày xuất", 95, "date") { ReadOnly = !ed }, new("lsx", "LSX", 105) { ReadOnly = !ed }, new("loai", "Loại", 95) { ReadOnly = true },
                 new("vt", "Vị trí", 90) { ReadOnly = true }, new("ma", "Mã hàng", 150) { ReadOnly = true }, new("size", "Size", 70) { ReadOnly = true },
                 new("tl", "Trọng lượng", 90, "number") { ReadOnly = true }, new("sl", "SL xuất", 85, "number") { ReadOnly = !ed }, new("kg", "Net xuất (kg)", 105, "number") { ReadOnly = true },
-                new("hd", "Hợp đồng", 95) { ReadOnly = true }, new("lo", "Lô", 80) { ReadOnly = true }, new("dt", "Đặc tính", 95) { ReadOnly = true },
+                new("hd", EntryService.GcInv, 95) { ReadOnly = true }, new("lo", "Lô", 80) { ReadOnly = true }, new("dt", "Đặc tính", 95) { ReadOnly = true },
                 new("gc", "Ghi chú", 150) { ReadOnly = true }, new("tr", "Trang", 170) { ReadOnly = true },
             };
             _busy = true;
@@ -457,7 +457,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             var ton = s.Rows.Where(r => !r.DaXuat && r.Sl > 1e-9).ToList();
             if (ton.Count == 0) { await Ui.Message(this, "Chưa có dòng nào đang tồn trên các trang Gia công. Nhập ở tab «Nhập» trước."); return; }
             var loai = LoaiBox(); loai.SelectedIndex = 1;
-            var q = new TextBox { Width = 240, Watermark = "Tìm mã / vị trí / hợp đồng / LSX / trang…" };
+            var q = new TextBox { Width = 240, Watermark = "Tìm mã / vị trí / INV / LSX / trang…" };
             var ngay = Date();
             var lsxs = s.Rows.Select(r => r.LsxDm).Concat(s.Rows.Select(r => r.Hd)).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.Ordinal).ToList();
             var lsx = new AutoCompleteBox { Width = 160, Watermark = "vd LSX 25-118", FilterMode = AutoCompleteFilterMode.Contains, MinimumPrefixLength = 0, ItemsSource = lsxs };
@@ -485,7 +485,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                     {
                         new("loai", "Loại", 95) { ReadOnly = true }, new("vt", "Vị trí", 85) { ReadOnly = true }, new("ma", "Mã hàng", 150) { ReadOnly = true },
                         new("size", "Size", 65) { ReadOnly = true }, new("tl", "Trọng lượng", 85, "number") { ReadOnly = true }, new("sl", "Số lượng", 80, "number") { ReadOnly = true },
-                        new("hd", "Hợp đồng", 90) { ReadOnly = true }, new("lsx", "LSX", 95) { ReadOnly = true }, new("tr", "Trang", 160) { ReadOnly = true },
+                        new("hd", EntryService.GcInv, 90) { ReadOnly = true }, new("lsx", "LSX", 95) { ReadOnly = true }, new("tr", "Trang", 160) { ReadOnly = true },
                         new("x", "SL xuất", 80, "number"), new("kg", "Net xuất (kg)", 100, "number") { ReadOnly = true },
                     }, shown.Select(r => new[] { GcNxt.LoaiText(r.Loai), r.Vt, r.Ma, r.Size, GcNxt.F(r.Tl), GcNxt.F(r.Sl), r.Hd, r.Lsx, r.PageName, typed.GetValueOrDefault((r.PageId, r.Row), ""), "" }));
                 }
@@ -557,7 +557,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         private readonly CalendarDatePicker _day = Date();
         private readonly ComboBox _loai = LoaiBox();
         private readonly CheckBox _gop = new() { Content = "Gộp theo mã", VerticalAlignment = VerticalAlignment.Center };
-        private readonly TextBox _q = new() { Width = 200, Watermark = "Tìm mã / vị trí / hợp đồng / LSX…" };
+        private readonly TextBox _q = new() { Width = 200, Watermark = "Tìm mã / vị trí / INV / LSX…" };
         private readonly GridModel _tm = new() { ReadOnly = true }; private readonly SheetGrid _tg;
         private readonly TextBlock _tsum = SumText();
         // sổ xuất
@@ -574,7 +574,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         {
             _tg = new SheetGrid(_tm) { SpareRows = 0, MinRows = 8, EmptyText = "Không còn tồn ở ngày này." };
             _sg = new SheetGrid(_sm) { SpareRows = 0, MinRows = 8, EmptyText = "Sổ xuất chưa có dòng nào trong khoảng ngày này." };
-            _dg = new SheetGrid(_dm) { SpareRows = 0, MinRows = 6, EmptyText = "Chưa có LSX nào: xuất nguyên liệu có LSX ở tab Xuất, thành phẩm ghi LSX (hoặc Hợp đồng) ở trang nhập." };
+            _dg = new SheetGrid(_dm) { SpareRows = 0, MinRows = 6, EmptyText = "Chưa có LSX nào: xuất nguyên liệu có LSX ở tab Xuất, thành phẩm ghi LSX (hoặc INV) ở trang nhập." };
             _day.SelectedDateChanged += (_, _) => PaintTon(); _gop.IsCheckedChanged += (_, _) => PaintTon(); _q.TextChanged += (_, _) => PaintTon();
             _loai.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _loai)) PaintTon(); };
             _sFrom.SelectedDateChanged += (_, _) => PaintSo(); _sTo.SelectedDateChanged += (_, _) => PaintSo(); _sq.TextChanged += (_, _) => PaintSo();
@@ -592,7 +592,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
 
             var db = new ToolRow(); db.Children.Add(_dsum); db.Children.Add(ToolRow.Gap());
             if (Gc.CanExport) db.Children.Add(Btn("Xuất Excel", () => Export(this, _dm, "DinhMuc_GiaCong")));
-            var dm = Page(db, Muted("Định mức = kg nguyên liệu đã xuất cho LSX ÷ kg thành phẩm nhập có LSX đó (thành phẩm chưa ghi LSX thì lấy Hợp đồng). Thu hồi = TP ÷ NL, hao hụt = 1 − TP ÷ NL. Chỉ để theo dõi."), Framed(_dg));
+            var dm = Page(db, Muted("Định mức = kg nguyên liệu đã xuất cho LSX ÷ kg thành phẩm nhập có LSX đó (thành phẩm chưa ghi LSX thì lấy INV). LSX ghi kèm date sản phẩm (26.12.097-03/12) tính chung vào LSX gốc 26.12.097. Thu hồi = TP ÷ NL, hao hụt = 1 − TP ÷ NL. Chỉ để theo dõi."), Framed(_dg));
 
             Content = Ui.SubTabs(("Tồn theo ngày", ton), ("Sổ xuất", so), ("Định mức theo LSX", dm));
         }
@@ -615,7 +615,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                 var g = GcNxt.GopTheoMa(rows);
                 _tm.Load(new[]
                 {
-                    new GridColumn("loai", "Loại", 95), new GridColumn("ma", "Mã hàng", 160), new GridColumn("size", "Size", 70), new GridColumn("lsx", "LSX", 105), new GridColumn("hd", "Hợp đồng", 95),
+                    new GridColumn("loai", "Loại", 95), new GridColumn("ma", "Mã hàng", 160), new GridColumn("size", "Size", 70), new GridColumn("lsx", "LSX", 105), new GridColumn("hd", EntryService.GcInv, 95),
                     new GridColumn("cl", "Còn lại (kiện)", 100, "number"), new GridColumn("kg", "Net còn lại (kg)", 120, "number"), new GridColumn("n", "Số dòng", 70, "number"),
                 }, g.Select(t => new[] { GcNxt.LoaiText(t.Loai), t.Ma, t.Size, t.Lsx, t.Hd, GcNxt.F(t.Sl), N(t.Kg), t.Dong.ToString(Ic) }));
             }
@@ -625,7 +625,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                 {
                     new GridColumn("loai", "Loại", 95), new GridColumn("vt", "Vị trí", 85), new GridColumn("ma", "Mã hàng", 150), new GridColumn("size", "Size", 65),
                     new GridColumn("tl", "Trọng lượng", 85, "number"), new GridColumn("sl", "Số lượng", 80, "number"), new GridColumn("x", "Đã xuất (kiện)", 100, "number"),
-                    new GridColumn("cl", "Còn lại (kiện)", 100, "number"), new GridColumn("kg", "Net còn lại (kg)", 115, "number"), new GridColumn("lsx", "LSX", 100), new GridColumn("hd", "Hợp đồng", 90),
+                    new GridColumn("cl", "Còn lại (kiện)", 100, "number"), new GridColumn("kg", "Net còn lại (kg)", 115, "number"), new GridColumn("lsx", "LSX", 100), new GridColumn("hd", EntryService.GcInv, 90),
                     new GridColumn("lo", "Lô", 75), new GridColumn("dt", "Đặc tính", 90), new GridColumn("nn", "Ngày nhập", 90), new GridColumn("tr", "Trang", 160),
                 }, rows.Select(r => new[] { GcNxt.LoaiText(r.Loai), r.Vt, r.Ma, r.Size, GcNxt.F(r.Tl), GcNxt.F(r.Sl), r.Xuat > 0 ? GcNxt.F(r.Xuat) : "", GcNxt.F(r.ConLai), N(r.KgConLai),
                     r.Lsx, r.Hd, r.Lo, r.Dt, r.NgayNhap, r.PageName }));
