@@ -35,7 +35,7 @@ public sealed partial class ViTriView
         if (!an.CanEdit) { await Ui.Message(this, "Tài khoản không có quyền sửa Tồn kho An An."); return; }
         if (!an.Loaded) an.Load();
         if (an.D.Rows.Count == 0) { await Ui.Message(this, "Tồn kho An An chưa có dữ liệu Load Data — nạp file An An trước."); return; }
-        var slips = Svc.OpenSlips();
+        var slips = Svc.OpenSlips().Concat(Svc.Slips.Where(x => x.Deducted && LuuTruSom(x))).DistinctBy(x => x.Id).ToList();   // 1.485: phiếu hôm nay đã đưa vào Lưu trữ vẫn trừ An An được
         if (slips.Count == 0) { await Ui.Message(this, "Chưa có phiếu vị trí nào để trừ."); return; }
 
         var today = DateTime.Today;

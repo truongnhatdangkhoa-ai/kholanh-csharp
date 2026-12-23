@@ -852,6 +852,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
             act.Children.Add(Btn("Hủy trừ / Trừ lại", async () => await ToggleSlip(), tip: "Hủy trừ = cộng trả lại tồn (phiếu vẫn giữ); Trừ lại = trừ tồn lần nữa."));
             act.Children.Add(Btn("Mở khóa", async () => await UnlockSlip(), tip: "Phiếu của lần nạp file trước (đã khóa) nhưng thực tế chưa xuất → gắn vào số liệu hiện tại và trừ tồn."));
             act.Children.Add(Btn("Gộp phiếu", async () => await MergeSlips(), tip: "Bôi đen từ 2 phiếu cùng loại (liền nhau) rồi bấm."));
+            act.Children.Add(Btn("Đưa vào Lưu trữ", async () => await DuaVaoLuuTru(), tip: "Chuyển các phiếu đang chọn / đã tích sang tab Lưu trữ theo ngày ngay, không chờ qua ngày. Tồn và ngày phiếu không đổi; đưa về lại được."));
             act.Children.Add(Btn("Tách phiếu gộp", async () => await SplitBack()));
             act.Children.Add(Btn("Tách mã ra phiếu mới…", async () => await SplitLines()));
             act.Children.Add(Btn("Đổi loại…", async () => await ChangeLoai()));
@@ -868,7 +869,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         _slipSplit = new DanhSachChiTiet("vt-phieu", _sg, _sd, 456);
         _slipSplit.FullChanged += () => FitList(_sm, _sg, _slipSplit.Full, SlipExtra);
         act.Children.Add(ToolRow.Gap()); act.Children.Add(ToolRow.Pin(_slipSplit.Mode));
-        return SplitPage(act, _slipSplit, "Phiếu đã qua ngày và đã chọn loại tự chuyển sang tab “Lưu trữ theo ngày”. Phiếu của lần nạp file trước bị khóa (xám) — số liệu file mới đã gồm phiếu đó.");
+        return SplitPage(act, _slipSplit, "Phiếu đã qua ngày và đã chọn loại tự chuyển sang tab “Lưu trữ theo ngày”; phiếu hôm nay muốn chuyển ngay thì bấm “Đưa vào Lưu trữ”. Phiếu của lần nạp file trước bị khóa (xám) — số liệu file mới đã gồm phiếu đó.");
     }
     private static readonly IBrush ShownBg = AppTheme.Brush("#DBE9FC", "#1D3657");
     /// <summary>Trang danh sách + chi tiết: thanh công cụ trên, 1 dòng ghi chú ở đáy (không chiếm chỗ của bảng).</summary>
@@ -996,6 +997,32 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         Slip? m = null;
         await Act(() => m = Svc.Merge(list.Select(s => s.Id).ToList()), "Đã gộp phiếu");
     }
+    /// <summary>1.485: đưa phiếu hôm nay (đã tích / đang bôi đen) sang Lưu trữ theo ngày; phiếu chưa có loại thì hỏi loại ngay.</summary>
+    private async Task DuaVaoLuuTru()
+    {
+        var list = SelSlips();
+        if (list.Count == 0) { await Ui.Message(this, "Tích (hoặc bôi đen) phiếu cần đưa vào Lưu trữ."); return; }
+        var ids = list.Select(s => s.Id).ToList(); var ten = string.Join(", ", ids);
+        var trong = list.Where(s => s.Deducted && s.Loai.Length == 0).Select(s => s.Id).ToList(); var loai = "";
+        if (trong.Count > 0 && list.All(s => s.Deducted))
+        {
+            var r = await Ui.Choose(this, $"Phiếu {string.Join(", ", trong)} chưa chọn loại. Lưu trữ gộp theo ngày + loại nên cần chọn loại:", "Đưa vào Lưu trữ", ViTriService.Loai.Select(l => l.Label).ToList(), 0);
+            if (r is null) return;
+            loai = ViTriService.Loai[r.Value.Index].Key;
+        }
+        else if (list.All(s => s.Deducted) && !await Ui.Confirm(this, $"Đưa {list.Count} phiếu ({ten}) vào Lưu trữ theo ngày?\n\nTồn và ngày phiếu không đổi. Cần sửa lại thì vào tab Lưu trữ theo ngày › «Đưa về Phiếu xuất».", "Đưa vào Lưu trữ", "Đưa vào")) return;
+        await Act(() => Svc.DuaVaoLuuTru(ids, loai), "Đã đưa vào Lưu trữ theo ngày: " + ten);
+    }
+    /// <summary>1.485: các phiếu tự đưa vào Lưu trữ của dòng ngày đang chọn → về lại Phiếu xuất.</summary>
+    private async Task DuaVePhieuXuat()
+    {
+        var gs = _ag.PickedRows.Where(r => r < _arcRows.Count).Select(r => _arcRows[r]).ToList();
+        if (gs.Count == 0) { await Ui.Message(this, "Chọn dòng ngày cần đưa về."); return; }
+        var ids = gs.SelectMany(g => g.Slips).Where(ViTriService.LuuTruSom).Select(s => s.Id).ToList(); var ten = string.Join(", ", ids);
+        if (ids.Count == 0) { await Ui.Message(this, "Phiếu của ngày đã qua luôn nằm ở Lưu trữ theo ngày — chỉ phiếu hôm nay trở đi mới đưa về Phiếu xuất được."); return; }
+        if (!await Ui.Confirm(this, $"Đưa {ids.Count} phiếu ({ten}) về tab Phiếu xuất? Tồn không đổi.", "Đưa về Phiếu xuất", "Đưa về")) return;
+        await Act(() => Svc.DuaVePhieuXuat(ids), "Đã đưa về Phiếu xuất: " + ten);
+    }
     private async Task SplitBack()
     {
         if (CurSlip() is not { } s) return;
@@ -1093,11 +1120,12 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
             act.Children.Add(Btn("Xuất Excel ngày…", async () => { if (CurArc() is { } g) await ExportItems(Svc.ArchiveItems(g), ArcTitle(g), ParseDay(g.Day), g.Loai); }, primary: true));
             act.Children.Add(Btn("Ảnh PNG…", async () => { if (CurArc() is { } g) await ShowImage(Svc.ArchiveItems(g), ArcTitle(g), ParseDay(g.Day), g.Loai); }));
         }
+        if (_edit) act.Children.Add(Btn("Đưa về Phiếu xuất", async () => await DuaVePhieuXuat(), tip: "Phiếu hôm nay đã tự đưa vào Lưu trữ → về lại tab Phiếu xuất để sửa / gộp / xóa."));
         _arcSplit = new DanhSachChiTiet("vt-luutru", _ag, _adg, 456);   // 1.465: như Phiếu xuất
         _arcSplit.FullChanged += () => FitList(_am, _ag, _arcSplit.Full, ArcExtra);
         act.Children.Add(ToolRow.Gap()); act.Children.Add(ToolRow.Pin(_arcSplit.Mode));
         var top = new StackPanel(); top.Children.Add(act); top.Children.Add(_arcWarn);
-        return SplitPage(top, _arcSplit, "Mỗi ngày + mỗi loại phiếu tự gộp thành 1 phiếu (gộp theo Size).");
+        return SplitPage(top, _arcSplit, "Mỗi ngày + mỗi loại phiếu tự gộp thành 1 phiếu (gộp theo Size). Phiếu hôm nay vào đây khi bấm “Đưa vào Lưu trữ” ở tab Phiếu xuất.");
     }
     private static DateTime ParseDay(string ymd) => DateTime.TryParseExact(ymd, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : DateTime.Today;
     private static string ArcTitle(ArcGroup g) => ViTriService.Loai.FirstOrDefault(l => l.Key == g.Loai).Title ?? TitleDefault;
@@ -1132,7 +1160,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         _adg.Refresh(); _arcShown = g is null ? -1 : _arcRows.IndexOf(g);
         _arcWarn.IsVisible = _arcMissing.Count > 0;
         _arcWarn.Text = _arcMissing.Count == 0 ? "" : "⚠ Phiếu chưa chọn loại (chưa vào lưu trữ, xem ở tab Phiếu xuất): " + string.Join(", ", _arcMissing.OrderByDescending(k => k.Key).Select(k => $"{Dmy(k.Key)}: {k.Value}"));
-        if (g is null) { _arcSplit.SetHead(_arcRows.Count == 0 ? "Chưa có ngày nào" : "Chọn một ngày để xem phiếu gộp", _arcRows.Count == 0 ? "Phiếu hôm nay vẫn ở tab Phiếu xuất." : "", ""); return; }
+        if (g is null) { _arcSplit.SetHead(_arcRows.Count == 0 ? "Chưa có ngày nào" : "Chọn một ngày để xem phiếu gộp", _arcRows.Count == 0 ? "Phiếu hôm nay vẫn ở tab Phiếu xuất — bấm «Đưa vào Lưu trữ» ở đó để chuyển ngay." : "", ""); return; }
         _arcSplit.SetHead($"{LoaiLabel(g.Loai)} {Dmy(g.Day)}", $"Gồm {g.Slips.Count} phiếu: {string.Join(", ", g.Slips.Select(x => x.Id))}", $"{items.Count} dòng · SL {Q(items.Sum(i => i.X))}");
     }
 
