@@ -145,7 +145,7 @@ public sealed partial class LichXuatService
     /// </summary>
     public string GanXe(string id, IEnumerable<string> lichIds, bool nho = false)
     {
-        if (!CanMail) throw new BusinessException("Mục Email chỉ dành cho tài khoản Quản trị.");
+        if (!CanGanXe) throw new BusinessException("Gán thư «Thông tin xe» cần tài khoản Quản lý trở lên, có quyền sửa Lịch xuất.");
         lock (_emLock)
         {
             var store = EmailRows(); var r = store.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không còn thư này.");
@@ -225,7 +225,7 @@ public sealed partial class LichXuatService
     /// <summary>Hoàn tác lần gán tay: lịch, phiếu, thư (và thư cùng chuỗi) trở lại đúng như trước khi gán.</summary>
     public string HoanGanXe(string id)
     {
-        if (!CanMail) throw new BusinessException("Mục Email chỉ dành cho tài khoản Quản trị.");
+        if (!CanGanXe) throw new BusinessException("Gán thư «Thông tin xe» cần tài khoản Quản lý trở lên, có quyền sửa Lịch xuất.");
         lock (_emLock)
         {
             var store = EmailRows(); var i = store.FindIndex(x => x.Id == id);
@@ -252,7 +252,7 @@ public sealed partial class LichXuatService
     {
         var ids = lichIds.ToHashSet(); var all = ReadAll().Where(Keep).Where(x => !x.IsNhap).ToList();
         var g = all.Where(x => ids.Contains(x.Id)).ToList();
-        if (!CanMail || g.Count == 0 || !IsIso(g[0].Ngay)) return new();
+        if (!CanGanXe || g.Count == 0 || !IsIso(g[0].Ngay)) return new();
         var cua = string.Join(" + ", g.Select(x => x.Lsx)); var keys = LichXuatEmail.CodesOf(cua).Select(Sq).ToHashSet();
         var o = new List<XeThu>();
         foreach (var r in EmailRows().Where(r => r.HanhDong == "xe" && GanNgay(g[0].Ngay, r.NhanLuc)).DistinctBy(r => r.Id))
