@@ -53,8 +53,8 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                 if (_entry.IsDirty) await _entry.FlushAsync();
                 Snap? s = null;
                 if (!await Ui.RunAsync(this, () => Task.Run(() => { s = ReadSnap(true); })) || s is null) return;
-                await XuatBaoCao(this, GcNxt.TonAsOf(s.Pages, s.So, DateTime.Today), Nl, DateTime.Today);
-            }, "Báo cáo tồn kho tôm gia công theo mẫu (sheet Tổng + Chi tiết + Xuất): nguyên liệu của MỌI trang Gia công, tồn đến hôm nay. Chọn ngày khác / lọc: tab Tồn"));
+                await XuatBaoCao(this, GcNxt.TonAsOf(s.Pages, s.So, DateTime.Today), DateTime.Today);
+            }, "Báo cáo tồn kho gia công theo mẫu (sheet Tổng + Chi tiết + Xuất + Thành phẩm): nguyên liệu và thành phẩm của MỌI trang Gia công, tồn đến hôm nay. Chọn ngày khác / lọc: tab Tồn"));
         if (Gc.CanEdit) _entry.AddBarButton(ToolRow.More(Btn("Điền INV còn trống", _entry.DienHopDong,
             "Điền ô INV còn trống của trang đang mở theo cột Hợp đồng ở Tồn theo vị trí (cùng Vị trí + Mã hàng). Không sửa ô đã có chữ, không đụng dòng đã xuất")));
         _xuat = new XuatPanel(this); _ton = new TonPanel();
@@ -187,15 +187,14 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
     }
 
     /// <summary>1.475: file «Báo cáo tồn kho tôm gia công» theo mẫu người dùng gửi (<see cref="GcBaoCaoXlsx"/>).</summary>
-    private static async Task XuatBaoCao(Control top, List<GcRow> rows, string loai, DateTime day)
+    private static async Task XuatBaoCao(Control top, List<GcRow> rows, DateTime day)
     {
-        rows = rows.Where(r => r.Loai == loai).ToList();
-        if (rows.Count == 0) { await Ui.Message(top, $"Không có dòng {GcNxt.LoaiText(loai).ToLowerInvariant()} nào đến ngày {Dm(day)} để xuất báo cáo."); return; }
+        if (rows.Count == 0) { await Ui.Message(top, $"Không có dòng nào đến ngày {Dm(day)} để xuất báo cáo."); return; }
         var p = await SaveXlsx(top, "BaoCao_TonGiaCong_" + day.ToString("yyyy-MM-dd", Ic)); if (p is null) return;
-        if (!await Ui.RunNen(top, () => GcBaoCaoXlsx.Save(p, rows, loai, day))) return;
+        if (!await Ui.RunNen(top, () => GcBaoCaoXlsx.Save(p, rows, day))) return;
         Ui.Exported(top, p);
-        var n = rows.Count(r => r.Hd.Trim().Length == 0);
-        if (n > 0) Ui.Notify(top, "Báo cáo Gia công", $"{n} dòng chưa có INV: tab Nhập › ⋯ Thêm › «Điền INV còn trống».", Avalonia.Controls.Notifications.NotificationType.Warning, seconds: 8);
+        var n = rows.Count(r => r.Loai == Nl && r.Hd.Trim().Length == 0);
+        if (n > 0) Ui.Notify(top, "Báo cáo Gia công", $"{n} dòng nguyên liệu chưa có INV: tab Nhập › ⋯ Thêm › «Điền INV còn trống».", Avalonia.Controls.Notifications.NotificationType.Warning, seconds: 8);
     }
 
     // ================================================================== NHẬP: «Lấy từ Tồn kho An An…» → trang mới điền sẵn
@@ -582,8 +581,8 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
 
             var tb = new ToolRow(); tb.Children.Add(Lb("Tồn đến hết ngày")); tb.Children.Add(_day); tb.Children.Add(_loai); tb.Children.Add(_gop); tb.Children.Add(_q); tb.Children.Add(_tsum); tb.Children.Add(ToolRow.Gap());
             if (Gc.CanExport) tb.Children.Add(ToolRow.More(Btn("Xuất bảng đang xem", () => Export(this, _tm, "Ton_GiaCong_" + (_day.SelectedDate ?? DateTime.Today).ToString("yyyyMMdd", Ic)))));
-            if (Gc.CanExport) tb.Children.Add(Btn("Xuất báo cáo", () => XuatBaoCao(this, Loc(), LoaiOf(_loai) ?? Nl, _day.SelectedDate ?? DateTime.Today),
-                "Báo cáo tồn kho tôm gia công theo mẫu (sheet Tổng + Chi tiết + Xuất), đến hết ngày đang chọn, theo ô tìm đang gõ. «Mọi loại» = nguyên liệu; muốn báo cáo thành phẩm thì chọn Loại «Thành phẩm»", primary: true));
+            if (Gc.CanExport) tb.Children.Add(Btn("Xuất báo cáo", () => XuatBaoCao(this, Loc(moiLoai: true), _day.SelectedDate ?? DateTime.Today),
+                "Báo cáo tồn kho gia công theo mẫu (sheet Tổng + Chi tiết + Xuất + Thành phẩm), đến hết ngày đang chọn, theo ô tìm đang gõ. Luôn có cả nguyên liệu và thành phẩm, không theo ô Loại", primary: true));
             var ton = Page(tb, Muted("Tồn theo ngày = Số lượng các dòng nhập đến ngày đó − số đã xuất theo sổ xuất đến hết ngày đó. Dòng nhập sau ngày chọn không tính."), Framed(_tg));
 
             var sb = new ToolRow(); sb.Children.Add(Lb("Từ")); sb.Children.Add(_sFrom); sb.Children.Add(Lb("đến")); sb.Children.Add(_sTo); sb.Children.Add(_sLoai); sb.Children.Add(_sq); sb.Children.Add(_ssum); sb.Children.Add(ToolRow.Gap());
@@ -600,9 +599,9 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         public void Paint(Snap s) { _s = s; PaintTon(); PaintSo(); PaintDm(); }
 
         /// <summary>Dòng tồn đến ngày đang chọn theo Loại + ô tìm (gồm cả dòng đã xuất hết — báo cáo cần Tổng nhập / Tổng xuất).</summary>
-        private List<GcRow> Loc()
+        private List<GcRow> Loc(bool moiLoai = false)
         {
-            var loai = LoaiOf(_loai); var q = Q(_q);
+            var loai = moiLoai ? null : LoaiOf(_loai); var q = Q(_q);
             return GcNxt.TonAsOf(_s.Pages, _s.So, _day.SelectedDate ?? DateTime.Today).Where(r => (loai is null || r.Loai == loai) && Hit(q, r.Ma, r.Vt, r.Hd, r.Lsx, r.Lo, r.Dt, r.Ghi, r.PageName)).ToList();
         }
 
