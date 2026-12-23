@@ -8,7 +8,7 @@ namespace KhoLanh.Core.GiaCong;
 /// sheet «Tổng» — mỗi dòng 1 (Ngày nhập · Hợp đồng · Size · Trọng lượng) với Tổng nhập / Tổng xuất / Tồn (kiện) / Tồn (NET) + dòng TỔNG;
 /// sheet «Chi tiết» — từng dòng vị trí (gồm cả dòng đã xuất hết, để Tổng nhập − Tổng xuất = Tồn) + dòng TỔNG;
 /// sheet «Xuất» (người dùng duyệt mẫu 23/12/2026) — các dòng đã xuất: Ngày xuất · LSX · … + dòng TỔNG, khớp «Tổng xuất» của sheet Tổng. Ô tính được giữ công thức như mẫu.
-/// 1.479 (mẫu 4 sheet 23/12/2026): sheet «Tổng» thêm bảng «Tồn Thành Phẩm» riêng (theo LSX, không cộng chung) + sheet «Thành phẩm» từng dòng; 3 sheet kia chỉ nguyên liệu.
+/// 1.481 (mẫu 4 sheet 23/12/2026): sheet «Tổng» thêm bảng «Tồn Thành Phẩm» riêng (theo LSX, không cộng chung) + sheet «Thành phẩm» từng dòng; 3 sheet kia chỉ nguyên liệu.
 /// </summary>
 public static class GcBaoCaoXlsx
 {

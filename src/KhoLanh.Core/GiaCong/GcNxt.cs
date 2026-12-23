@@ -97,7 +97,7 @@ public static class GcNxt
     /// Mã không đúng dạng nn.nn.nnn + ngày/tháng thì giữ nguyên, không đoán.
     /// </summary>
     public static string LsxGoc(string? lsx) => LsxTach(lsx).Goc;
-    /// <summary>1.479: tách «26.12.097-03/12» → («26.12.097», «03/12»); không có date → Date trống.</summary>
+    /// <summary>1.481: tách «26.12.097-03/12» → («26.12.097», «03/12»); không có date → Date trống.</summary>
     public static (string Goc, string Date) LsxTach(string? lsx)
     {
         var t = (lsx ?? "").Trim();

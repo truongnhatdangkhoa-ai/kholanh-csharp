@@ -2026,6 +2026,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhamlsx477")
         new("n2", "c2", gio.AddMinutes(-20), "Điều độ <dd@vd.vn>", "Re: AN AN: LOADING CGC - LSX 26.12.081 - CONT 20FT", Xe("TEMU9190015", "51C-62872")),
         new("n3", "c3", gio.AddMinutes(-10), "Điều độ <dd@vd.vn>", "Thong tin xe chieu nay", Xe("FBIU5295068", "77H-09023")),
     }, new KhoLanh.Core.LichXuat.MailConfig { Days = 7 });
+    var ql = Environment.GetEnvironmentVariable("SHOTS_ROLE") == "ql";   // 1.480: tài khoản Quản lý cũng gán được, không có hộp Email
+    if (ql) { s.Auth.CreateUser("ql480", "Quản lý thử", "matkhau480", KhoLanh.Core.Models.Roles.Manager); s.Auth.Login("ql480", "matkhau480"); }
     main.Navigate("lx"); P(60);
     var tqv = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.TongQuanView>().First();
     _ = tqv.OpenContMailForTest(new() { b.Id }); P(30);
@@ -2039,7 +2041,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhamlsx477")
     if (Nut("Hoàn tác") is { } ht) { ht.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(80); lx.Load(); cont = lx.Rows.First(r => r.Id == b.Id).ContSo; Console.WriteLine($"[nhamlsx477] sau hoàn tác: «{cont}»"); if (cont != "") ok = false; }
     else { Console.WriteLine("[nhamlsx477] LỖI: không có nút Hoàn tác"); ok = false; }
     ew.Close(); P(10);
-    _ = tqv.OpenEmailForTest(); P(30); tqv.EmailWindow!.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 0; P(30); Snap(tqv.EmailWindow!, "477c-cho-duyet"); tqv.EmailWindow!.Close(); P(10);
+    if (!ql) { _ = tqv.OpenEmailForTest(); P(30); tqv.EmailWindow!.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 0; P(30); Snap(tqv.EmailWindow!, "477c-cho-duyet"); tqv.EmailWindow!.Close(); P(10); }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (nhamlsx477) — ĐẠT: " : "Xong (nhamlsx477) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.417: SHOTS_ONLY=loc415 — loi.log 1.408: ô lọc cột đang mở + khung «Chi tiết» mở, đổi trang (bảng gỡ khỏi cây) không văng
@@ -5191,7 +5193,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "gcbaocao475")
     Snap(main, "475c-ton-xuat-bao-cao");
     var snap = GiaCongView.ReadSnap(true); var f = System.IO.Path.Combine(outDir, "475-bao-cao.xlsx");
     var bc = KhoLanh.Core.GiaCong.GcNxt.TonAsOf(snap.Pages, snap.So, DateTime.Today);
-    bc.AddRange(bc.Take(3).Select((r, i) => r with { Loai = "tp", Lsx = i < 2 ? "26.12.001-20/12" : "26.12.002-22/12", Hd = "" }).ToList());   // 1.479: có cả thành phẩm
+    bc.AddRange(bc.Take(3).Select((r, i) => r with { Loai = "tp", Lsx = i < 2 ? "26.12.001-20/12" : "26.12.002-22/12", Hd = "" }).ToList());   // 1.481: có cả thành phẩm
     KhoLanh.Core.GiaCong.GcBaoCaoXlsx.Save(f, bc, DateTime.Today);
     Check(System.IO.File.Exists(f), "ghi được file báo cáo");
     s.Lan.Dispose(); Console.WriteLine("Xong (gcbaocao475): " + outDir); if (!ok) Environment.Exit(1); return;

@@ -267,4 +267,23 @@ public class ThongTinXeEmailTests : IDisposable
     [InlineData("26.01.061", "26.12.081", 3)]
     [InlineData("", "26.12.081", 99)]
     public void Lech_LSX_477(string a, string b, int n) => Assert.Equal(n, LichXuatService.LechLsx(a, b));
+
+    [Fact]
+    public void Quan_ly_gan_thu_o_nut_Cont_480()
+    {
+        var dung = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "27.01.061" }); var p = Pnx("27.01.061", "2026-11-26");
+        Lx.ProcessMessages(new() { M("x", "t61", Now, "ha <ha@x.vn>", Nham, XeMail) }, Cfg);
+        _s.Auth.CreateUser("quanly", "Quản lý", "matkhau2", KhoLanh.Core.Models.Roles.Manager);
+        _s.Auth.CreateUser("nhanvien", "Nhân viên", "matkhau3", KhoLanh.Core.Models.Roles.Staff);
+        _s.Auth.Login("quanly", "matkhau2");
+        Assert.True(Lx.CanGanXe); Assert.False(Lx.CanMail);
+        Assert.Equal("x", Lx.XeMails(new[] { dung.Id }).Single().Thu.Id);
+        Lx.GanXe("x", new[] { dung.Id }, nho: true);
+        Assert.Equal("IAAU8692960", L(dung.Id).ContSo); Assert.Equal("51C-63773", XeOf(p.Id).SoXe);
+        Lx.HoanGanXe("x"); Assert.Equal("", L(dung.Id).ContSo);
+        Assert.Throws<KhoLanh.Core.Services.BusinessException>(() => Lx.Decide("x", false));   // hộp Email vẫn chỉ Quản trị
+        _s.Auth.Login("nhanvien", "matkhau3");
+        Assert.False(Lx.CanGanXe); Assert.Empty(Lx.XeMails(new[] { dung.Id }));
+        Assert.Throws<KhoLanh.Core.Services.BusinessException>(() => Lx.GanXe("x", new[] { dung.Id }));
+    }
 }

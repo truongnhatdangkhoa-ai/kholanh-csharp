@@ -118,7 +118,7 @@ public class GiaCongBaoCao475Tests
     }
 
     [Fact]
-    public void Thanh_pham_co_bang_rieng_o_Tong_va_sheet_rieng_479()
+    public void Thanh_pham_co_bang_rieng_o_Tong_va_sheet_rieng_481()
     {
         GcRow T(int row, string vt, string size, double sl, double xuat, string nhap, string lsx) => R(row, vt, size, sl, xuat, nhap, "INV9", tl: 10) with { Loai = GiaCongCore.Tp, Lsx = lsx };
         var rows = new[]
@@ -145,7 +145,7 @@ public class GiaCongBaoCao475Tests
     }
 
     [Fact]
-    public void Chua_co_thanh_pham_hoac_nguyen_lieu_thi_tong_0_479()
+    public void Chua_co_thanh_pham_hoac_nguyen_lieu_thi_tong_0_481()
     {
         using var ms = new MemoryStream(GcBaoCaoXlsx.Build(new[] { R(0, "A", "31/40", 5, 0, "05/12/2026", "HD1") }, new DateTime(2026, 12, 23))); using var wb = new XLWorkbook(ms);
         foreach (var c in new[] { wb.Worksheet("Tổng").Cell("E10"), wb.Worksheet("Thành phẩm").Cell("H3") }) { Assert.Equal(0, c.GetDouble()); Assert.False(c.HasFormula); }
