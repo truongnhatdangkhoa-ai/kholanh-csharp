@@ -52,7 +52,7 @@ public class GiaCongNxt423Tests : IDisposable
         p = gc.Save(p, tpl.Columns, new List<string[]>
         {
             Row(tpl, ("Loại", "Nguyên liệu"), ("Vị trí", "A1"), ("Mã hàng", "HLSO 16/20"), ("Số lượng", "10"), ("Trọng lượng", "20"), ("Ngày nhập", "01/12/2026")),
-            Row(tpl, ("Loại", "Thành phẩm"), ("Vị trí", "B1"), ("Mã hàng", "PD 26/30"), ("Số lượng", "30"), ("Trọng lượng", "5"), ("Hợp đồng", "HD9"), ("Ngày nhập", "05/12/2026")),
+            Row(tpl, ("Loại", "Thành phẩm"), ("Vị trí", "B1"), ("Mã hàng", "PD 26/30"), ("Số lượng", "30"), ("Trọng lượng", "5"), ("INV", "HD9"), ("Ngày nhập", "05/12/2026")),
         });
         var r = gc.XuatDong(new[] { new EntryService.XuatItem(p.Id, 0, "4", new Dictionary<string, string> { ["lsx"] = "LSX1" }) }, "03/12/2026");
         Assert.Equal(1, r.Rows);
@@ -103,7 +103,7 @@ public class GiaCongNxt423Tests : IDisposable
         var r = Assert.Single(rows);
         string C(string h) => r[tpl.Columns.FindIndex(c => c.Header == h)];
         Assert.Equal(("Thành phẩm", "C2", "PD 26/30", "12", "5", "HD9", "HD9", "13/12/2026", "IQF"),
-            (C("Loại"), C("Vị trí"), C("Mã hàng"), C("Số lượng"), C("Trọng lượng"), C("LSX"), C("Hợp đồng"), C("Ngày nhập"), C("Đặc tính")));
+            (C("Loại"), C("Vị trí"), C("Mã hàng"), C("Số lượng"), C("Trọng lượng"), C("LSX"), C("INV"), C("Ngày nhập"), C("Đặc tính")));
         var many = Assert.Single(GcNxt.RowsFromSrc(new[] { new GcLive("HLSO", "", "", "", "", "A1, A2", 4, 40) }, GiaCongCore.Nl, tpl.Columns, new DateTime(2026, 12, 13)));
         Assert.Equal(("", "Vị trí An An: A1, A2", "Nguyên liệu"), (many[tpl.Columns.FindIndex(c => c.Header == "Vị trí")], many[tpl.Columns.FindIndex(c => c.Header == "Ghi chú")], many[0]));
     }

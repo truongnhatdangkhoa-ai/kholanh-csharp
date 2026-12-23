@@ -130,6 +130,7 @@ public sealed partial class EntryService
         ["lo"] = new[] { "Số lô", "Lô (Batch)", "Lô hàng", "Lot", "Lot No", "Batch" },
         ["dactinh"] = new[] { "ĐT", "Đặc điểm" },
         ["hopdong"] = new[] { "HĐ", "Số hợp đồng", "Số HĐ", "Contract" },
+        ["inv"] = new[] { "Hợp đồng", "HĐ", "Số hợp đồng", "Số HĐ", "Contract", "Invoice" },   // 1.478: cột INV của Gia công = cột Hợp đồng của file gốc
         ["soluongxuat"] = new[] { "SL xuất", "Xuất" },
         ["ngayxuat"] = new[] { "Ngày XK" },
         ["lsx"] = new[] { "Lệnh sản xuất", "Số LSX" },

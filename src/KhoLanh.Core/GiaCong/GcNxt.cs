@@ -48,7 +48,7 @@ public static class GcNxt
     {
         int lo = Col(cols, "loai"), vt = Col(cols, "vi tri"), ma = Col(cols, "ma hang"), sz = Col(cols, "size"), tl = Col(cols, "trong luong"), sl = Col(cols, "so luong"),
             x = Col(cols, "so luong xuat", "sl xuat"), cl = Col(cols, "so luong con lai", "sl con lai"), nn = Col(cols, "ngay nhap"), nx = XuatKk.NgayCol(cols),
-            lsx = Col(cols, "lsx"), hd = Col(cols, "hop dong"), lot = Col(cols, "lo", "so lo"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu");
+            lsx = Col(cols, "lsx"), hd = Col(cols, "inv", "hop dong"), lot = Col(cols, "lo", "so lo"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu");
         var res = new List<GcRow>();
         if (ma < 0) return res;
         for (var i = 0; i < data.Count; i++)
@@ -120,7 +120,7 @@ public static class GcNxt
     public static List<string[]> RowsFromSrc(IEnumerable<GcLive> src, string loai, IReadOnlyList<GridColumn> cols, DateTime today)
     {
         int lo = Col(cols, "loai"), vt = Col(cols, "vi tri"), ma = Col(cols, "ma hang"), sz = Col(cols, "size"), tl = Col(cols, "trong luong"), sl = Col(cols, "so luong"),
-            nn = Col(cols, "ngay nhap"), lsx = Col(cols, "lsx"), hd = Col(cols, "hop dong"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu");
+            nn = Col(cols, "ngay nhap"), lsx = Col(cols, "lsx"), hd = Col(cols, "inv", "hop dong"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu");
         var res = new List<string[]>();
         foreach (var s in src)
         {

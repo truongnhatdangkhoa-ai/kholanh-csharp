@@ -78,12 +78,27 @@ public sealed partial class EntryService
     public const string KkXuat = "Số lượng xuất", KkConLai = "Số lượng còn lại", KkNetConLai = "Tổng Net(kg) còn lại";
 
     /// <summary>
+    /// 1.478 (người dùng 23/12/2026): trong module Gia công cột hợp đồng tên «INV» (trang, bảng, file báo cáo). Số liệu của nó VẪN là cột
+    /// «Hợp đồng» của file gốc phần mềm chính (Tồn kho An An / Tồn theo vị trí) — các bảng tồn đó không đổi tên.
+    /// </summary>
+    public const string GcInv = "INV";
+
+    /// <summary>1.478: trang / mẫu Gia công tạo trước bản này → cột «Hợp đồng» đổi tên thành «INV» (khóa cột giữ nguyên nên dữ liệu không đổi).</summary>
+    public static List<GridColumn> UpgradeGiaCong(List<GridColumn> cols)
+    {
+        static string F(GridColumn c) => GridFilter.Fold(c.Header).Trim();
+        if (cols.Any(c => F(c) == "inv") || !cols.Any(c => F(c) == "hop dong")) return cols;
+        var first = cols.First(c => F(c) == "hop dong").Key;
+        return RenameRefs(cols, cols.Select(c => c.Key != first ? c : new GridColumn(c.Key, GcInv, c.Width, c.Type) { Auto = c.Auto, Formula = c.Formula, ReadOnly = c.ReadOnly }).ToList());
+    }
+
+    /// <summary>
     /// 1.423: mẫu GIA CÔNG (người dùng duyệt 13/12/2026: Gia công có 3 tab Nhập · Xuất · Tồn theo cách của Kiểm kê) = các cột của mẫu Kiểm kê
-    /// + «Loại» (Nguyên liệu / Thành phẩm), «LSX», «Hợp đồng». Lưu ở database riêng của Gia công nên không lẫn vào số liệu kiểm kê.
+    /// + «Loại» (Nguyên liệu / Thành phẩm), «LSX», «INV» (= Hợp đồng). Lưu ở database riêng của Gia công nên không lẫn vào số liệu kiểm kê.
     /// </summary>
     public static readonly Template GiaCongTpl = new("gia-cong", "Gia công", KkLoDt(Cols(("Loại", "text", 100, "", ""), ("Vị trí", "text", 110, "", ""), ("Mã hàng", "text", 190, "", ""),
         ("Size", "text", 90, EntryRules.Size, ""), ("Trọng lượng", "number", 100, EntryRules.Tl, ""), ("Số lượng", "number", 90, "", ""), ("Tổng Net(kg)", "number", 110, "", "=[Số lượng]*[Trọng lượng]"),
-        ("LSX", "text", 100, "", ""), ("Hợp đồng", "text", 100, "", ""),
+        ("LSX", "text", 100, "", ""), (GcInv, "text", 100, "", ""),
         ("Ghi chú", "text", 200, "", ""), ("Ngày nhập", "date", 100, EntryRules.Today, ""),
         (KkXuat, "number", 110, "", ""), (KkConLai, "number", 120, "", "=[Số lượng]-[Số lượng xuất]"),
         (KkNetConLai, "number", 140, "", "=[Số lượng còn lại]*[Trọng lượng]"), ("Ngày xuất", "date", 100, EntryRules.NgayXuat, ""))), true);
@@ -208,6 +223,7 @@ public sealed partial class EntryService
     {
         var cols = ParseCols(S(o["cot"]));
         if (S(o["mau"]) == "kiem-ke") cols = UpgradeKiemKe(cols);   // 1.71
+        else if (S(o["mau"]) == "gia-cong") cols = UpgradeGiaCong(cols);   // 1.478
         return new(S(o["id"]), S(o["ten"]), S(o["mau"]), S(o["tao"]), S(o["sua"]), S(o["nguoi"]),
             int.TryParse(S(o["dong"]), out var n) ? n : 0, S(o["xoa"]) == "1", cols) { DoneAt = S(o["xong"]), DoneBy = S(o["xongBoi"]),
               Order = double.TryParse(S(o["thuTu"]), NumberStyles.Float, CultureInfo.InvariantCulture, out var tt) ? tt : null,
@@ -432,7 +448,7 @@ public sealed partial class EntryService
             .Select(o => new Template(S(o["id"]), S(o["ten"]), ParseCols(S(o["cot"])), false))
             .Where(t => t.Id.Length > 0 && t.Columns.Count > 0).ToList();
         var over = rows.Where(t => _builtIn.Any(b => b.Id == t.Id)).ToDictionary(t => t.Id);
-        var builtIn = _builtIn.Select(b => over.TryGetValue(b.Id, out var o) ? o with { BuiltIn = true, Edited = true, Columns = b.Id == "kiem-ke" ? UpgradeKiemKe(o.Columns) : o.Columns } : b);
+        var builtIn = _builtIn.Select(b => over.TryGetValue(b.Id, out var o) ? o with { BuiltIn = true, Edited = true, Columns = b.Id == "kiem-ke" ? UpgradeKiemKe(o.Columns) : b.Id == "gia-cong" ? UpgradeGiaCong(o.Columns) : o.Columns } : b);
         return builtIn.Concat(rows.Where(t => !over.ContainsKey(t.Id)).OrderBy(t => t.Name, StringComparer.CurrentCulture)).ToList();
     }
 

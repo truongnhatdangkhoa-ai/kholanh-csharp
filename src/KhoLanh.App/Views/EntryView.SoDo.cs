@@ -66,9 +66,9 @@ public partial class EntryView
     /// Không đụng ô đã có chữ và dòng đã xuất (khóa). 1 lần Ctrl+Z là hoàn tác.</summary>
     internal async Task DienHopDong()
     {
-        if (_page is null || _model.ReadOnly) { await Ui.Message(this, "Mở một trang sửa được rồi bấm lại.", "Điền hợp đồng"); return; }
+        if (_page is null || _model.ReadOnly) { await Ui.Message(this, "Mở một trang sửa được rồi bấm lại.", "Điền INV"); return; }
         var hs = PageCols.Select(c => c.Header).ToList(); var cot = SoDoChon.Cot.Of(hs);
-        if (cot.Hd < 0 || cot.Vt < 0 || cot.Ma < 0) { await Ui.Message(this, "Trang cần có đủ các cột Vị trí, Mã hàng và Hợp đồng.", "Điền hợp đồng"); return; }
+        if (cot.Hd < 0 || cot.Vt < 0 || cot.Ma < 0) { await Ui.Message(this, "Trang cần có đủ các cột Vị trí, Mã hàng và INV (hợp đồng).", "Điền INV"); return; }
         var s = App.Services; SoDoService? sd = null;
         if (!await Ui.RunAsync(this, () => Task.Run(() => { var x = new SoDoService(() => s.Lan, s.Session, s.Audit, s.Entry); x.ReloadForRead(); sd = x; }))) return;
         if (sd is null) return;
@@ -80,8 +80,8 @@ public partial class EntryView
             if (hd.Length > 0) cells.Add((r, cot.Hd, hd)); else thieu.Add(r + 1);
         }
         if (cells.Count > 0) { _model.SetCells(cells); _grid.Refresh(); }
-        await Ui.Message(this, (cells.Count > 0 ? $"Đã điền Hợp đồng cho {cells.Count} dòng theo Tồn theo vị trí. Kiểm tra lại rồi bấm Lưu (Ctrl+Z để hoàn tác)." : thieu.Count > 0 ? "Chưa điền được dòng nào." : "Không có ô Hợp đồng nào còn trống.")
-            + (thieu.Count > 0 ? $"\n\n{thieu.Count} dòng không điền: vị trí không còn hàng đó, hoặc có nhiều hợp đồng cùng mã. Dòng {string.Join(", ", thieu.Take(15))}{(thieu.Count > 15 ? "…" : "")}." : ""), "Điền hợp đồng");
+        await Ui.Message(this, (cells.Count > 0 ? $"Đã điền INV (hợp đồng) cho {cells.Count} dòng theo Tồn theo vị trí. Kiểm tra lại rồi bấm Lưu (Ctrl+Z để hoàn tác)." : thieu.Count > 0 ? "Chưa điền được dòng nào." : "Không có ô INV nào còn trống.")
+            + (thieu.Count > 0 ? $"\n\n{thieu.Count} dòng không điền: vị trí không còn hàng đó, hoặc có nhiều hợp đồng cùng mã. Dòng {string.Join(", ", thieu.Take(15))}{(thieu.Count > 15 ? "…" : "")}." : ""), "Điền INV");
     }
 
     /// <summary>Dòng trống (mọi cột của trang rỗng).</summary>
@@ -112,6 +112,7 @@ public partial class EntryView
         public SoDoPicker(EntryView v, SoDoService sd, List<string> khos, bool focusQ, List<KhoLanh.Core.KiemKe.ChongTrung.Row>? khac)
         {
             _khac = khac; _v = v; _sd = sd; _khos = khos; _focusQ = focusQ;
+            if (v.GcMode) _withSo.Content = "Kèm hàng theo sổ (Mã hàng, Số lượng, Đặc tính, INV)";   // 1.478
             // mở đúng dãy của dòng đang chọn (nếu có vị trí), không thì dãy lần trước
             var cur = Parse(v._model.Get(Math.Max(0, v._grid.Row), EntryRules.VtCol(v.PageCols)));
             var want = cur is { Z: false } ? (cur.Kho, cur.Khu, cur.D) : _sdLast ?? (khos[0], sd.KhuList(khos[0]).FirstOrDefault() ?? "", 1);

@@ -55,8 +55,8 @@ public class GiaCongBaoCao475Tests
         var t = wb.Worksheet(1); var d = wb.Worksheet(2);
         Assert.Equal("BÁO CÁO TỒN KHO TÔM GIA CÔNG NHẬP KHẨU", t.Cell("A1").GetString());
         Assert.Equal("Cập nhật ngày : 23/12/2026", t.Cell("A2").GetString());
-        Assert.Equal(new[] { "Ngày nhập", "Hợp đồng", "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" }, Enumerable.Range(1, 8).Select(c => t.Cell(4, c).GetString()));
-        Assert.Equal(new[] { "Ngày nhập", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Đã xuất (kiện)", "Còn lại (kiện)", "Net còn lại (kg)", "Hợp đồng", "Đặc tính", "Ngày xuất" },
+        Assert.Equal(new[] { "Ngày nhập", "INV", "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" }, Enumerable.Range(1, 8).Select(c => t.Cell(4, c).GetString()));
+        Assert.Equal(new[] { "Ngày nhập", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Đã xuất (kiện)", "Còn lại (kiện)", "Net còn lại (kg)", "INV", "Đặc tính", "Ngày xuất" },
             Enumerable.Range(1, 12).Select(c => d.Cell(2, c).GetString()));
         double V(IXLWorksheet w, string a) => w.Cell(a).CachedValue.GetNumber();
         Assert.Equal("05/12/2026", t.Cell("A5").GetFormattedString()); Assert.Equal("MAT-EX-001/26", t.Cell("B5").GetString());
@@ -69,7 +69,7 @@ public class GiaCongBaoCao475Tests
         Assert.True(d.Cell("G3").IsEmpty()); Assert.Equal(20, V(d, "G4")); Assert.Equal("20/12/2026", d.Cell("L4").GetFormattedString()); Assert.Equal(0, V(d, "H4"));
         Assert.Equal((170.0, 20.0, 150.0), (V(d, "F7"), V(d, "G7"), V(d, "H7"))); Assert.Equal(1620, V(d, "I7"), 6);
         var x = wb.Worksheet(3);
-        Assert.Equal(new[] { "Ngày xuất", "LSX", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "SL xuất (kiện)", "Net xuất (kg)", "Hợp đồng", "Đặc tính", "Ngày nhập", "Ghi chú" }, Enumerable.Range(1, 12).Select(c => x.Cell(2, c).GetString()));
+        Assert.Equal(new[] { "Ngày xuất", "LSX", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "SL xuất (kiện)", "Net xuất (kg)", "INV", "Đặc tính", "Ngày nhập", "Ghi chú" }, Enumerable.Range(1, 12).Select(c => x.Cell(2, c).GetString()));
         Assert.Equal(("20/12/2026", "TG2.F.09.4.3", "TỔNG"), (x.Cell("A3").GetFormattedString(), x.Cell("C3").GetString(), x.Cell("B4").GetString()));
         Assert.Equal((20.0, 20.0), (V(x, "G3"), V(x, "G4"))); Assert.Equal(216, V(x, "H4"), 6);
         Assert.Equal(("Times New Roman", 16.0), (d.Cell("A3").Style.Font.FontName, d.Cell("A3").Style.Font.FontSize));
@@ -102,5 +102,18 @@ public class GiaCongBaoCao475Tests
     {
         var g = GcBaoCaoXlsx.Tong(new[] { R(0, "A", "31/40", 1, 0, "", ""), R(1, "B", "31/40", 2, 0, "05/12/2026", "HD1"), R(2, "C", "31/40", 3, 0, "05/12/2026", "hd1 ", tl: 9) });
         Assert.Equal(3, g.Count); Assert.Null(g[2].Ngay); Assert.Equal("", g[2].Hd);
+    }
+
+    [Fact]
+    public void Trang_cu_cot_Hop_dong_thanh_INV_giu_nguyen_so_lieu_478()
+    {
+        var cu = Core.Entry.EntryService.GiaCongTpl.Columns.Select(c => new Core.Grid.GridColumn(c.Key, c.Header == "INV" ? "Hợp đồng" : c.Header, c.Width, c.Type) { Auto = c.Auto, Formula = c.Formula }).ToList();
+        var moi = Core.Entry.EntryService.UpgradeGiaCong(cu);
+        Assert.Equal(Core.Entry.EntryService.GiaCongTpl.Columns.Select(c => (c.Key, c.Header, c.Formula)), moi.Select(c => (c.Key, c.Header, c.Formula)));
+        // trang chưa đổi tên (bản cũ lưu) và trang đã đổi đều đọc ra cùng hợp đồng
+        var d = cu.Select(c => c.Header switch { "Mã hàng" => "PD 26/30", "Số lượng" => "10", "Hợp đồng" => "MAT-EX-001", _ => "" }).ToArray();
+        Assert.Equal("MAT-EX-001", GcNxt.Rows("p", "P", cu, new[] { d })[0].Hd);
+        Assert.Equal("MAT-EX-001", GcNxt.Rows("p", "P", moi, new[] { d })[0].Hd);
+        Assert.Equal(moi.FindIndex(c => c.Header == "INV"), SoDoChon.Cot.Of(moi.Select(c => c.Header)).Hd);
     }
 }
