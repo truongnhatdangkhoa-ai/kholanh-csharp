@@ -267,7 +267,7 @@ public sealed class KhangSinhService
     }
     public int ClearAll()
     {
-        RequireEdit(); _session.Require(Perm.XoaHet);   // 1.481
+        RequireEdit(); _session.Require(Perm.XoaHet);   // 1.482
         var n = Records.Count;
         _rows.RemoveAll(r => r.Key.StartsWith(BatchPrefix, StringComparison.Ordinal) || r.Key.StartsWith(KhangSinhNhapKhau.Prefix, StringComparison.Ordinal) || r.Key.StartsWith(KhangSinhNhapKhau.HistPrefix, StringComparison.Ordinal));
         Save();

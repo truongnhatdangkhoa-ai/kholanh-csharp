@@ -85,7 +85,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         if (!Roles.IsAdmin(App.Services.Session.Role))
         {
             _roleBtns[Roles.Admin].IsEnabled = false;
-            _googleBox.IsReadOnly = true; ToolTip.SetTip(_googleBox, "Chỉ Quản trị gán được email Google");   // 1.481
+            _googleBox.IsReadOnly = true; ToolTip.SetTip(_googleBox, "Chỉ Quản trị gán được email Google");   // 1.482
         }
         Load();
         Edit(_users.FirstOrDefault() ?? new User());
@@ -281,7 +281,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         Grid.SetColumn(_defaultBtn, 3); bannerGrid.Children.Add(_defaultBtn);
         _permBanner.Child = bannerGrid;
 
-        // 1.481: quyền nhạy cảm chỉ Quản trị thấy (người khác lưu thì AuthService giữ nguyên phần này)
+        // 1.482: quyền nhạy cảm chỉ Quản trị thấy (người khác lưu thì AuthService giữ nguyên phần này)
         var laQuanTri = Roles.IsAdmin(App.Services.Session.Role);
         foreach (var grp in Perm.Items.Where(i => laQuanTri || !i.NhayCam).GroupBy(i => i.Group))
         {
@@ -475,7 +475,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         var role = _role;
         var perms = PermissionsToSave();
         var editing = _editing; var user = (_userBox.Text ?? "").Trim(); var name = _nameBox.Text ?? ""; var pass = _passBox.Text ?? ""; var gmail = _googleBox.Text ?? "";
-        var quanTri = Roles.IsAdmin(App.Services.Session.Role);   // 1.481: email Google chỉ Quản trị gán (trước: người khác lưu xong vẫn báo lỗi)
+        var quanTri = Roles.IsAdmin(App.Services.Session.Role);   // 1.482: email Google chỉ Quản trị gán (trước: người khác lưu xong vẫn báo lỗi)
         // Chạy nền: khi dùng chung tài khoản, mỗi thay đổi được ghi lên Google Sheet (vài giây) — không làm đơ cửa sổ.
         var ok = await Ui.RunAsync(this, () => Task.Run(() =>
         {

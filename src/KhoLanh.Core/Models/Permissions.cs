@@ -10,10 +10,10 @@ public static class Perm
 {
     public const string None = "", View = "xem", Export = "xuat", Edit = "sua";
 
-    /// <summary><paramref name="NhayCam"/> (1.481) = quyền nhạy cảm: chỉ tài khoản Quản trị thấy và cấp được; người được quyền «Tạo / sửa tài khoản» không thấy.</summary>
+    /// <summary><paramref name="NhayCam"/> (1.482) = quyền nhạy cảm: chỉ tài khoản Quản trị thấy và cấp được; người được quyền «Tạo / sửa tài khoản» không thấy.</summary>
     public record Item(string Key, string Label, string Group, string[] Levels, string Hint, bool NhayCam = false);
 
-    /// <summary>1.481 — tên nhóm các quyền nhạy cảm trên màn hình Tài khoản, và 3 quyền tách ra từ bản này.</summary>
+    /// <summary>1.482 — tên nhóm các quyền nhạy cảm trên màn hình Tài khoản, và 3 quyền tách ra từ bản này.</summary>
     public const string NhomNhayCam = "Quyền nhạy cảm (chỉ Quản trị thấy và cấp)", NoiLuu = "noiluu", DuyetThu = "lxduyet", XoaHet = "xoahet";
 
     public static readonly Item[] Items =
@@ -52,7 +52,7 @@ public static class Perm
         new("napgoc", "File đã nạp", "Hệ thống", new[] { View }, "Xem / tải lại file Excel gốc đã nạp vào các module mình được xem; xóa file và đổi hạn giữ chỉ Quản trị"),
         new("phone", "Đồng bộ điện thoại", "Hệ thống", new[] { Edit }, "Kết nối Web App, đẩy tồn các module lên điện thoại, nhận phiếu xuất điện thoại tạo (mỗi bảng chỉ khi được xem module đó)"),
         new("m11", "Phiếu xuất hệ thống", "Hệ thống", new[] { View, Export }, "Chỉ xem phiếu xuất của mọi module; Xem + xuất file = xuất Excel danh sách"),
-        // 1.481 (người dùng chốt 23/12/2026): quyền nhạy cảm — ẩn với mọi người trừ Quản trị, mặc định không ai có.
+        // 1.482 (người dùng chốt 23/12/2026): quyền nhạy cảm — ẩn với mọi người trừ Quản trị, mặc định không ai có.
         // 1.406: quy tắc phân bổ người dùng tự lập ở tab «Điều kiện lọc» của Tồn kho An An + Tồn kho gửi. Mặc định chỉ Quản trị sửa.
         new("dkpl", "Điều kiện phân loại (Tồn kho An An, Tồn kho gửi)", NhomNhayCam, new[] { View, Edit }, "Sửa = thêm / sửa / bật tắt / xóa / đổi thứ tự quy tắc phân bổ ở tab Điều kiện lọc; điều kiện mặc định của phần mềm luôn khóa", true),
         // 1.139: hẹn giờ tắt máy tính — chỉ Quản trị (hoặc tài khoản Quản trị tích riêng).
@@ -91,7 +91,7 @@ public static class Perm
         d["hengio"] = None;       // 1.139: tắt máy là việc nguy hiểm với máy chủ LAN — chỉ Quản trị (hoặc tích riêng)
         d["dkpl"] = View;         // 1.406: đổi cách phân loại ảnh hưởng mọi báo cáo — chỉ Quản trị (hoặc tích riêng)
         d["taikhoan"] = None;     // 1.110: tạo / sửa tài khoản chỉ khi Quản trị tích riêng (Quản trị luôn có)
-        d[NoiLuu] = d[DuyetThu] = d[XoaHet] = None;   // 1.481
+        d[NoiLuu] = d[DuyetThu] = d[XoaHet] = None;   // 1.482
         if (role == Roles.Staff)
         {
             d["backup"] = None; d["audit"] = None; d["phone"] = None;
@@ -132,7 +132,7 @@ public static class Perm
         return d;
     }
 
-    /// <summary>1.481: mục đầu tiên mà <paramref name="sau"/> cao hơn cả mức của <paramref name="nguoiCap"/> lẫn mức <paramref name="truoc"/> (đang có sẵn); null = được cấp.</summary>
+    /// <summary>1.482: mục đầu tiên mà <paramref name="sau"/> cao hơn cả mức của <paramref name="nguoiCap"/> lẫn mức <paramref name="truoc"/> (đang có sẵn); null = được cấp.</summary>
     public static Item? VuotQuyen(User nguoiCap, User? truoc, User sau, bool boNhayCam = false)
     {
         if (nguoiCap.Role == Roles.Admin) return null;
@@ -141,7 +141,7 @@ public static class Perm
     }
 
     /// <summary>
-    /// 1.481: bảng quyền do người KHÔNG phải Quản trị lưu — quyền nhạy cảm giữ đúng như tài khoản đang có (tài khoản mới: mặc định), bỏ qua giá trị gửi lên.
+    /// 1.482: bảng quyền do người KHÔNG phải Quản trị lưu — quyền nhạy cảm giữ đúng như tài khoản đang có (tài khoản mới: mặc định), bỏ qua giá trị gửi lên.
     /// Chuyển về «theo vai trò» mà tài khoản đang được cấp quyền nhạy cảm → vẫn là bảng riêng để không mất phần Quản trị đã cấp.
     /// </summary>
     public static string GiuNhayCam(string moi, User? cu, string role)

@@ -216,7 +216,7 @@ public sealed class CkService
     /// <summary>Xóa dữ liệu kỳ khỏi database (mọi máy sẽ thấy).</summary>
     public void Clear()
     {
-        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); _session.Require(Perm.XoaHet);   // 1.481
+        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); _session.Require(Perm.XoaHet);   // 1.482
         var sh = new Dictionary<string, JsonArray?>();
         foreach (var n in new[] { SPhien, SCt, SMaKt, SDm, SPhien + "_ct", SQd, SDc, SLs, SEd }.Concat(SrcKinds.Select(SrcSheet))) sh[n] = new JsonArray();
         sh[SRev] = RevSheet(true);

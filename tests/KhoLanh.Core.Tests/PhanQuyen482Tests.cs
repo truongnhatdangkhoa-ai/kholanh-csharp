@@ -6,14 +6,14 @@ using Xunit;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.481: quyền nhạy cảm chỉ Quản trị thấy / cấp; người được quyền «Tạo / sửa tài khoản» không tự nâng quyền, không cấp cao hơn mình.</summary>
-public class PhanQuyen481Tests : IDisposable
+/// <summary>1.482: quyền nhạy cảm chỉ Quản trị thấy / cấp; người được quyền «Tạo / sửa tài khoản» không tự nâng quyền, không cấp cao hơn mình.</summary>
+public class PhanQuyen482Tests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-pq481-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-pq482-" + Guid.NewGuid().ToString("N"));
     private readonly AppServices _s;
     private static readonly string[] Nhay = { "dkpl", "hengio", "khoiphuc", "taikhoan", Perm.NoiLuu, Perm.DuyetThu, Perm.XoaHet };
 
-    public PhanQuyen481Tests()
+    public PhanQuyen482Tests()
     {
         _s = new AppServices(Path.Combine(_dir, "kho.db"));
         _s.Auth.CreateFirstAdmin("admin", "Quản trị", "matkhau1");

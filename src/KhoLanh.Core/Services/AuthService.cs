@@ -167,7 +167,7 @@ public class AuthService
     }
 
     /// <summary>
-    /// 1.481: người được quyền «Tạo / sửa tài khoản» (không phải Quản trị) — không tự đổi quyền của mình, không cấp mức cao hơn mức mình đang có,
+    /// 1.482: người được quyền «Tạo / sửa tài khoản» (không phải Quản trị) — không tự đổi quyền của mình, không cấp mức cao hơn mức mình đang có,
     /// quyền nhạy cảm giữ nguyên như Quản trị đã đặt. Trả bảng quyền được phép lưu; Quản trị: giữ nguyên <paramref name="clean"/>.
     /// </summary>
     private string QuyenDuocLuu(User cu, string role, string clean)
@@ -191,7 +191,7 @@ public class AuthService
             throw new BusinessException($"Bạn không cấp được quyền cao hơn quyền của mình: «{i.Label}». Hạ mức mục này ở quyền riêng, hoặc nhờ Quản trị.");
     }
 
-    /// <summary>1.481: <paramref name="permissions"/> khác null = lưu luôn bảng quyền riêng (chuỗi rỗng = theo vai trò) trong cùng một lần, kiểm đủ trước khi ghi.</summary>
+    /// <summary>1.482: <paramref name="permissions"/> khác null = lưu luôn bảng quyền riêng (chuỗi rỗng = theo vai trò) trong cùng một lần, kiểm đủ trước khi ghi.</summary>
     public void UpdateUser(long id, string fullName, string role, bool isActive, string? permissions = null)
     {
         _session.RequireAccountManager();
@@ -226,7 +226,7 @@ public class AuthService
         {
             var u = c.QuerySingleOrDefault<User>("SELECT * FROM users WHERE id=@id", new { id }) ?? throw new BusinessException("Không tìm thấy tài khoản.");
             if (u.Role == Roles.Admin) RequireAdminFor("đặt lại mật khẩu tài khoản Quản trị");
-            // 1.481: đặt mật khẩu người có quyền cao hơn = vào được quyền đó
+            // 1.482: đặt mật khẩu người có quyền cao hơn = vào được quyền đó
             if (u.Id != _session.CurrentUser!.Id && Perm.VuotQuyen(_session.CurrentUser, null, u) is not null)
                 throw new BusinessException($"Tài khoản {u.Username} có quyền cao hơn bạn — nhờ Quản trị đặt lại mật khẩu.");
         }

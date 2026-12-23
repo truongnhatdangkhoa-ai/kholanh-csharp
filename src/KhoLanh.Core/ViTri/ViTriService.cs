@@ -654,7 +654,7 @@ public sealed partial class ViTriService
     }
     public void Clear()
     {
-        RequireEdit(); _session.Require(Perm.XoaHet);   // 1.481
+        RequireEdit(); _session.Require(Perm.XoaHet);   // 1.482
         Rows = new(); Info = new Meta(); Persist(meta: true);
         Log("xóa dữ liệu vị trí", "");
     }

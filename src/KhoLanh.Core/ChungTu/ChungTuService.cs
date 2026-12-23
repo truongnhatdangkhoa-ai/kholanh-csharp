@@ -531,7 +531,7 @@ public sealed class ChungTuService
 
     public void Clear(string mod)
     {
-        RequireEdit(); _session.Require(Perm.XoaHet);   // 1.481
+        RequireEdit(); _session.Require(Perm.XoaHet);   // 1.482
         Rows[mod] = new(); Files[mod] = ""; Merged[mod] = new();
         Save(mod);
         Log("Xóa dữ liệu", K(mod).Label);

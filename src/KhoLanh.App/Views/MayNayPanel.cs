@@ -39,7 +39,7 @@ public static class MayNayPanel
         r2.Children.Add(new TextBlock { Text = "Dữ liệu", VerticalAlignment = VerticalAlignment.Center, Width = 60 });
         Grid.SetColumn(path, 1); r2.Children.Add(path);
         var r3 = new WrapPanel { Orientation = Orientation.Horizontal, Children = { open, change } };
-        change.IsVisible = s.Session.Can(Perm.NoiLuu);   // 1.481
+        change.IsVisible = s.Session.Can(Perm.NoiLuu);   // 1.482
         open.Margin = new Thickness(0, 0, 8, 6); change.Margin = new Thickness(0, 0, 0, 6);
         return new Border { Classes = { "card" }, Child = new StackPanel { Spacing = 8, Children =
         {

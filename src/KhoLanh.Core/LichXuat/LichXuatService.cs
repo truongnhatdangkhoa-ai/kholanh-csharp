@@ -41,7 +41,7 @@ public sealed partial class LichXuatService
     /// CHỈ tài khoản Quản trị (1.75 — trước đây theo quyền "lxmail", Quản lý mặc định có). Quản lý / Nhân viên không thấy nút Email.
     /// </summary>
     public bool CanMail => Roles.IsAdmin(_session.Role) && CanEdit;
-    /// <summary>1.481 (người dùng chốt 23/12/2026): mở hộp Email, quét tay, duyệt / bỏ qua / hoàn tác thư — Quản trị, hoặc người được Quản trị cấp
+    /// <summary>1.482 (người dùng chốt 23/12/2026): mở hộp Email, quét tay, duyệt / bỏ qua / hoàn tác thư — Quản trị, hoặc người được Quản trị cấp
     /// quyền nhạy cảm «Duyệt thư lịch xuất». Cài đặt Gmail + người gửi tin cậy vẫn theo <see cref="CanMail"/>.</summary>
     public bool CanDuyetThu => CanEdit && _session.Can(Perm.DuyetThu, Perm.Edit);
     private const string CanDuyetLoi = "Hộp Email chỉ dành cho Quản trị, hoặc tài khoản được Quản trị cấp quyền duyệt thư lịch xuất.";
