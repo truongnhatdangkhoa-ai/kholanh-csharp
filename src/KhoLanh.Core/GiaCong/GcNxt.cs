@@ -74,8 +74,13 @@ public static class GcNxt
         {
             var mine = so.Where(s => s.PageId == p.Id).ToList();
             var asOf = TonKk.AsOf(p.Cols, p.Data, p.Data.Select((_, i) => (p.Id, i)).ToList(), mine, day).Rows;
+            // 1.475: 1 vị trí xuất nhiều lần (tách dòng) → sổ chỉ cho ngày xuất CUỐI; dòng trên trang có ghi đúng SL + ngày của lần đó thì giữ ngày trên trang
+            var goc = Rows(p.Id, p.Name, p.Cols, p.Data).ToDictionary(r => r.Row);
             foreach (var r in Rows(p.Id, p.Name, p.Cols, asOf))
-                if (!ParseDay(r.NgayNhap, out var dn) || dn.Date <= day.Date) res.Add(r);
+            {
+                if (ParseDay(r.NgayNhap, out var dn) && dn.Date > day.Date) continue;
+                res.Add(r.DaXuat && goc.TryGetValue(r.Row, out var g) && Math.Abs(g.Xuat - r.Xuat) < 1e-9 && ParseDay(g.NgayXuat, out var dx) && dx.Date <= day.Date ? r with { NgayXuat = g.NgayXuat } : r);
+            }
         }
         return res;
     }
