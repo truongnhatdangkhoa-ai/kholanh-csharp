@@ -5101,6 +5101,85 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong423")
     sub.SelectedIndex = 0;
     s.Lan.Dispose(); Console.WriteLine("Xong (giacong423): " + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.474: SHOTS_ONLY=khuat474 — rà phần đầu trang bị khuất (thanh công cụ / nút / ô nhập bị cắt mép trên) ở mọi module × mọi tab, nhiều cỡ cửa sổ (WINS=1366x768,1100x700),
+// cả sau khi đổi bề rộng cửa sổ, bấm vào bảng, cuộn rồi đổi tab, quay lại trang đã giữ. SMALL_KEYS=m25gc,m9 chạy riêng module. Thoát mã 1 nếu còn chỗ bị cắt.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "khuat474")
+{
+    var bad = new List<string>(); var nCheck = 0;
+    void W(int ms) { var t0 = Environment.TickCount64; do { Dispatcher.UIThread.RunJobs(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); Thread.Sleep(8); } while (Environment.TickCount64 - t0 < ms); Dispatcher.UIThread.RunJobs(); }
+    KhoLanh.App.MainWindow.CacheEnabled = true;
+    // Gia công: 1 trang nguyên liệu nhiều dòng để dòng tổng dài như thật
+    {
+        var gc = s.GiaCongNhap; var tpl = KhoLanh.Core.Entry.EntryService.GiaCongTpl; var p1 = gc.Create("Gia công nguyên liệu", tpl);
+        var live = Enumerable.Range(0, 40).Select(i => new KhoLanh.Core.GiaCong.GcLive($"TPC-VRHLBTNXECR0{3140 + i}IME1", "Tôm sú", "16/20", "IME", "HD25", "TG1.A.01.1.1", 1234 + i, 9 * (1234 + i))).ToList();
+        gc.Save(p1, p1.Columns, KhoLanh.Core.GiaCong.GcNxt.RowsFromSrc(live, "nl", p1.Columns, DateTime.Today.AddDays(-12)).Select(r => (IReadOnlyList<string>)r).ToList());
+    }
+    main.Close();
+    foreach (var win in (Environment.GetEnvironmentVariable("WINS") ?? "1366x768,1100x700").Split(','))
+    {
+        var wh = win.Split('x'); double w0 = double.Parse(wh[0]), h0 = double.Parse(wh[1]);
+        var mw = new MainWindow { Width = w0, Height = h0, WindowState = WindowState.Normal }; mw.Show(); W(400);
+        var fs = mw.GetVisualDescendants().OfType<KhoLanh.App.Controls.FillScroll>().First();
+        // phần của control thật sự nhìn thấy theo chiều dọc (cắt theo khung cha + dải tên trang)
+        void Look(string name)
+        {
+            nCheck++; var found = new List<string>();
+            var band = mw.PageArea.TranslatePoint(new Point(0, 30), mw)!.Value.Y;
+            foreach (var c in mw.PageHost.GetVisualDescendants().OfType<Control>())
+            {
+                if (c is not (Button or TextBox or ComboBox or CheckBox or CalendarDatePicker or TabItem) || !c.IsEffectivelyVisible || c.Bounds.Height < 8 || c.Bounds.Width < 4 || c.TemplatedParent is not null and not Avalonia.Controls.Presenters.ContentPresenter) continue;
+                if (c.GetVisualAncestors().TakeWhile(a => a != fs).Any(a => a is ScrollViewer or KhoLanh.App.Controls.SheetGrid)) continue;   // khung cuộn riêng bên trong: cắt là bình thường
+                if (c.TranslatePoint(new Point(0, 0), mw) is not { } p || p.X < -500) continue;
+                double top = p.Y, bot = p.Y + c.Bounds.Height, ct = 0, cb = h0; string by = "";
+                foreach (var a in c.GetVisualAncestors().OfType<Control>())
+                {
+                    if (!a.ClipToBounds || a.TranslatePoint(new Point(0, 0), mw) is not { } ap) continue;
+                    if (ap.Y > ct) { ct = ap.Y; by = a.GetType().Name; } cb = Math.Min(cb, ap.Y + a.Bounds.Height);
+                }
+                var pageTab = c is TabItem && mw.PageTabs is { } pt && c.GetVisualAncestors().OfType<TabControl>().First() == pt;
+                if (!pageTab && band > ct) { ct = band; by = "dải tên trang"; }
+                if (pageTab && fs.Offset.Y > 0.5) continue;
+                var cut = ct - top;
+                var label = c is TextBox tb ? tb.Watermark ?? tb.Text : c is Avalonia.Controls.Primitives.HeaderedContentControl hc ? hc.Header?.ToString() : KhoLanh.App.Controls.Icon.TextOf((c as ContentControl)?.Content) ?? c.GetType().Name;
+                if (cut > 1.5) found.Add($"{c.GetType().Name} «{label}» khuất trên {cut:0.#}/{c.Bounds.Height:0} ({by})");
+                else if (bot - cb > 1.5 && top < band + 60) found.Add($"{c.GetType().Name} «{label}» khuất dưới {bot - cb:0.#}/{c.Bounds.Height:0}");
+            }
+            if (Environment.GetEnvironmentVariable("KHUAT_ANH") == "2" && !name.Contains('+')) Snap(mw, $"m-{win}-{name}");
+            if (found.Count == 0) return;
+            bad.Add(win + " " + name);
+            Console.WriteLine($"[KHUAT] {win} {name}: cuộn={fs.Offset.Y:0.#} thêm={fs.Extent.Height - fs.Viewport.Height:0.#} lềtrên={mw.PageHost.Margin.Top:0.#} · {found.Count} · " + string.Join(" ; ", found.Take(4)));
+            if (Environment.GetEnvironmentVariable("KHUAT_ANH") != "0") Snap(mw, $"k-{win}-{name}");
+        }
+        void Focus1(string name)
+        {
+            var g = mw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().FirstOrDefault(x => x.IsEffectivelyVisible && x.Bounds.Height > 20);
+            if (g is null) return;
+            g.Focus(); W(60); Look(name + "+bấm-bảng"); fs.Offset = default; W(20);
+        }
+        var seen = new HashSet<TabControl>();
+        void Walk(string name, int depth)
+        {
+            Look(name); Focus1(name);
+            mw.Width = w0 - 170; W(120); Look(name + "+hẹp"); mw.Width = w0; W(120); Look(name + "+rộng-lại");
+            if (depth > 3) return;
+            var tc = mw.PageHost.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(x => x.IsEffectivelyVisible && !seen.Contains(x)); if (tc is null) return;
+            seen.Add(tc); var start = tc.SelectedIndex;
+            for (var t = 0; t < tc.ItemCount; t++)
+            {
+                if (t == start) { Walk($"{name}.{t}", depth + 1); continue; }
+                try { tc.SelectedIndex = t; W(350); Walk($"{name}.{t}", depth + 1); } catch (Exception e) { Console.WriteLine($"  [{name}.{t}] lỗi: {e.Message}"); }
+            }
+            try { tc.SelectedIndex = start; W(200); Look(name + "+về-tab"); } catch { }
+        }
+        var keys = (Environment.GetEnvironmentVariable("SMALL_KEYS") ?? "lx,m6,m13,m1,m2,m7,m3sk,m1vtb,m8,m4,m5,m9,m9vt,m7ck,m3,m3dm,m10,m24cc,m25gc,m12,m11,m14,m15,ghichu,julian,m19,m21,m22,users,ketnoi,dongbo,capnhat,napgoc,hengio,audit,troly").Split(',');
+        foreach (var k in keys)
+            try { seen.Clear(); mw.Navigate(k); W(600); Walk(k, 0); mw.Navigate("lx"); W(150); mw.Navigate(k); W(400); Look(k + "+mở-lại"); }
+            catch (Exception e) { Console.WriteLine($"  [{k}] lỗi: {e.Message}"); }
+        mw.Close();
+    }
+    s.Lan.Dispose(); Console.WriteLine($"Xong (khuat474) — {nCheck} lượt kiểm, {(bad.Count == 0 ? "ĐẠT" : bad.Count + " chỗ bị khuất")}: {outDir}");
+    if (bad.Count > 0) Environment.Exit(1); return;
+}
 // 1.448: thứ tự trang Kiểm kê › Danh sách trang (tên tự nhiên + tự xếp): SHOTS_ONLY=thutu448 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "thutu448")
 {
