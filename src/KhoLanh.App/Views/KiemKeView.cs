@@ -78,6 +78,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
     private List<Row> _kRows = new();
     private bool _ktDirty;
     public bool HasUnsaved => _ktDirty || _entry?.IsDirty == true;
+    public Task TuLuuAsync() => _entry is { IsDirty: true } e ? e.FlushAsync() : Task.CompletedTask;
 
     // ---------- 1.302: tab Nhập kiểm kê = bảng Nhập liệu chế độ chỉ kiểm kê (từng trang để sửa)
     private readonly EntryView? _entry;

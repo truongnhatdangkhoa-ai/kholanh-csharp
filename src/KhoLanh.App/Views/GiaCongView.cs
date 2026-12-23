@@ -39,6 +39,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
     private int _seq;
     public const int TNhap = 0, TXuat = 1, TTon = 2;
     public bool HasUnsaved => _entry.IsDirty || _xuat.HasEdits;
+    public Task TuLuuAsync() => _entry.IsDirty ? _entry.FlushAsync() : Task.CompletedTask;
     /// <summary>Bảng nhập (tab Nhập) — ảnh chụp / kiểm thử.</summary>
     internal EntryView Entry => _entry;
 

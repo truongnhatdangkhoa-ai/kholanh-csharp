@@ -2126,6 +2126,69 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v181")
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v181) — ĐẠT: " : "Xong (v181) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.476: SHOTS_ONLY=tab476 — thanh tab module: mở / đổi / đóng, giữ việc đang làm, hỏi khi chưa lưu, tối đa 8 tab, nhớ tab. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tab476")
+{
+    void W(int ms = 450) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[TAB476] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    void Key(MainWindow w, Avalonia.Input.Key k, Avalonia.Input.PhysicalKey p, Avalonia.Input.RawInputModifiers m) { w.KeyPress(k, m, p, null); w.KeyRelease(k, m, p, null); W(); }
+    var ctrl = Avalonia.Input.RawInputModifiers.Control; var shift = Avalonia.Input.RawInputModifiers.Shift;
+    void Bam(Window d, string nut) { d.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).Trim() == nut).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(); }
+    s.Settings.Set("ui_tab:" + s.Session.Username.ToLowerInvariant(), "");
+    MainWindow.CacheEnabled = true; main.Close();
+    var mw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; mw.Show(); W();
+    Check(mw.OpenTabs.SequenceEqual(new[] { "lx" }) && !mw.TabBand.IsVisible, "chỉ Tổng quan → ẩn thanh tab");
+    mw.Navigate("m1"); W(900); mw.Navigate("m7"); W(900); mw.Navigate("m9"); W(900);
+    Check(mw.OpenTabs.SequenceEqual(new[] { "lx", "m1", "m7", "m9" }) && mw.TabBand.IsVisible, "mỗi module 1 tab");
+    mw.Navigate("m1"); W(); Check(mw.OpenTabs.Count == 4 && mw.CurrentKey == "m1", "mở lại từ menu → về đúng tab đang có");
+
+    // trang mở sẵn từ nơi khác + phiếu soạn dở: sang tab khác rồi quay về vẫn còn
+    var pv = new PhieuKhoView(1); mw.Show("m13", pv); W(900);
+    _ = (Task)typeof(PhieuKhoView).GetMethod("NewPhieu", BF)!.Invoke(pv, null)!; W(900);
+    Check(pv.HasUnsaved, "đang soạn phiếu mới");
+    mw.ChonTab("m7"); W(900); W(2200);
+    Border Hop(string k) => mw.TabPanel.Children.OfType<Border>().First(b => (string?)b.Tag == k);
+    Check(Hop("m13").GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Any(), "tab có dấu chưa lưu");
+    Check(!Hop("m1").GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Any(), "tab khác không có dấu");
+    Snap(mw, "476a-thanh-tab");
+    mw.ClearPageCache(); mw.ChonTab("m13"); W(900);
+    Check(ReferenceEquals(mw.PageHost.Content, pv) && pv.HasUnsaved, "quay lại tab: phiếu soạn dở còn nguyên (kể cả sau khi xóa bộ giữ trang)");
+
+    Key(mw, Avalonia.Input.Key.Tab, Avalonia.Input.PhysicalKey.Tab, ctrl); Check(mw.CurrentKey == "lx", "Ctrl + Tab ở tab cuối → về tab đầu");
+    Key(mw, Avalonia.Input.Key.Tab, Avalonia.Input.PhysicalKey.Tab, ctrl | shift); Check(mw.CurrentKey == "m13", "Ctrl + Shift + Tab lùi 1 tab");
+
+    Key(mw, Avalonia.Input.Key.W, Avalonia.Input.PhysicalKey.W, ctrl);
+    var dlg = mw.OwnedWindows.LastOrDefault(); Check(dlg is not null && mw.OpenTabs.Contains("m13"), "Ctrl + W khi chưa lưu → hỏi");
+    if (dlg is not null) { Snap(dlg, "476b-hoi-chua-luu"); Bam(dlg, "Đóng"); }
+    Check(mw.OpenTabs.Contains("m13") && mw.CurrentKey == "m13" && pv.HasUnsaved, "bấm Đóng ở hộp hỏi → giữ tab");
+    var dong = false; mw.Closed += (_, _) => dong = true;
+    _ = mw.HoiRoiDongAsync(); W(); dlg = mw.OwnedWindows.LastOrDefault(); Check(dlg is not null, "tắt app khi chưa lưu → hỏi"); if (dlg is not null) Bam(dlg, "Đóng"); Check(!dong, "chọn ở lại → app không đóng");
+    _ = mw.DongTabAsync("m13"); W(); dlg = mw.OwnedWindows.LastOrDefault(); if (dlg is not null) Bam(dlg, "Bỏ phần chưa lưu"); W();
+    Check(!mw.OpenTabs.Contains("m13") && mw.CurrentKey == "m9", "đồng ý → đóng tab, sang tab bên cạnh");
+    mw.Navigate("m13"); W(900); Check(!ReferenceEquals(mw.PageHost.Content, pv), "mở lại tab đã đóng → màn hình mới");
+
+    // Kiểm kê tự lưu: đóng tab lúc vừa gõ không hỏi, không mất
+    var kkp = s.Entry.Create("Tab tự lưu", s.Entry.Templates().First(t => t.Id == "kiem-ke"));
+    mw.ChonTab("m9"); W(600); var kv = (KiemKeView)mw.PageHost.Content!; kv.OpenEntry(kkp.Id, 0); W(900);
+    var ev = kv.GetVisualDescendants().OfType<EntryView>().First(); var g = ev.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+    g.Model.Set(0, 1, "TAB476"); Pump(); Check(ev.IsDirty, "vừa gõ ở Kiểm kê");
+    var td = mw.DongTabAsync("m9"); for (var i = 0; i < 60 && !td.IsCompleted; i++) W(60);
+    Check(td.IsCompleted && !mw.OpenTabs.Contains("m9") && mw.OwnedWindows.Count == 0, "đóng tab Kiểm kê: tự lưu, không hỏi");
+    Check(s.Entry.Load(s.Entry.Pages().First(p => p.Id == kkp.Id)).Any(r => r.Contains("TAB476")), "phần vừa gõ đã lưu");
+
+    foreach (var k in new[] { "m2", "m8", "m4", "m5", "m3", "julian", "m22" }) { mw.Navigate(k); W(500); }
+    Check(mw.OpenTabs.Count == MainWindow.TabMax && mw.OpenTabs[0] == "lx" && !mw.OpenTabs.Contains("m1") && mw.OpenTabs.Contains("m22"), "tối đa 8 tab, gỡ tab lâu không xem (" + string.Join(",", mw.OpenTabs) + ")");
+    W(6500); Snap(mw, "476c-tam-tab-1366");
+    var nho = mw.OpenTabs; mw.Close(); W();
+    var m2 = new MainWindow { Width = 1100, Height = 700, WindowState = WindowState.Normal }; m2.Show(); W(900);
+    Check(m2.OpenTabs.SequenceEqual(nho) && m2.CurrentKey == "lx", "mở lại app: nhớ các tab, đang ở Tổng quan");
+    var giu = (System.Collections.IDictionary)typeof(MainWindow).GetField("_cache", BF)!.GetValue(m2)!; Check(giu.Count == 1, "các tab khác chưa tải");
+    m2.ChonTab("m22"); W(700);
+    var cuoi = m2.TabPanel.Children[^1]; var pt = cuoi.TranslatePoint(new Point(cuoi.Bounds.Width, 0), m2); Check(pt is { } q && q.X <= 1100, "cửa sổ hẹp: tab đang xem cuộn vào khung");
+    Snap(m2, "476d-cua-so-hep");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (tab476) — ĐẠT: " : "Xong (tab476) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.473: SHOTS_ONLY=esc473 — ESC lùi từng tab đã mở chi tiết trong màn hình (Ui.MoTab), hết mới sang màn hình trước. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "esc473")
 {
