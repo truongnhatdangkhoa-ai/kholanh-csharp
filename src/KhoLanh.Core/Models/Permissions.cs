@@ -10,7 +10,11 @@ public static class Perm
 {
     public const string None = "", View = "xem", Export = "xuat", Edit = "sua";
 
-    public record Item(string Key, string Label, string Group, string[] Levels, string Hint);
+    /// <summary><paramref name="NhayCam"/> (1.481) = quyền nhạy cảm: chỉ tài khoản Quản trị thấy và cấp được; người được quyền «Tạo / sửa tài khoản» không thấy.</summary>
+    public record Item(string Key, string Label, string Group, string[] Levels, string Hint, bool NhayCam = false);
+
+    /// <summary>1.481 — tên nhóm các quyền nhạy cảm trên màn hình Tài khoản, và 3 quyền tách ra từ bản này.</summary>
+    public const string NhomNhayCam = "Quyền nhạy cảm (chỉ Quản trị thấy và cấp)", NoiLuu = "noiluu", DuyetThu = "lxduyet", XoaHet = "xoahet";
 
     public static readonly Item[] Items =
     {
@@ -18,8 +22,6 @@ public static class Perm
         new("m6", "Nhập kiểm kê (Kiểm kê › Nhập kiểm kê)", "Nhập liệu", new[] { View, Export, Edit }, "Sửa = tạo / sửa / xóa trang kiểm kê, lưu mẫu (cần thêm quyền Kiểm kê để mở)"),
         new("m1", "Tồn kho An An", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = nạp file, Đặc tính, chuyển mã"),
         new("m2", "Tồn kho gửi", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = nạp file, phiếu xuất, Đặc tính"),
-        // 1.406: quy tắc phân bổ người dùng tự lập ở tab «Điều kiện lọc» của Tồn kho An An + Tồn kho gửi. Mặc định chỉ Quản trị sửa.
-        new("dkpl", "Điều kiện phân loại (Tồn kho An An, Tồn kho gửi)", "Tồn kho gốc", new[] { View, Edit }, "Sửa = thêm / sửa / bật tắt / xóa / đổi thứ tự quy tắc phân bổ ở tab Điều kiện lọc; điều kiện mặc định của phần mềm luôn khóa"),
         new("m7", "Tồn vị trí", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = nạp file, lập / sửa / xóa phiếu xuất"),
         new("m1vtb", "Vị Trí Bột", "Tồn kho gốc", new[] { View, Edit }, "Xem tồn bột / sốt theo vị trí (đẩy từ NXT Bột/Sốt); Sửa = lập / hủy trừ / trừ lại / xóa phiếu xuất"),
         new("m3sk", "NXT Bột/Sốt (Sổ kho)", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = lập phiếu nhập / xuất / chuyển, chốt tồn, kiểm kê, định mức, nạp Excel, hoàn tác"),
@@ -44,18 +46,24 @@ public static class Perm
         // 1.461: trang ghi chú kiểu Excel, chia sẻ theo từng trang (mọi người sửa / chỉ xem / chỉ mình tôi).
         new("ghichu", "Ghi chú", "Công cụ", new[] { View, Export, Edit }, "Trang ghi chú kiểu Excel dùng chung; Sửa = tạo / sửa / xóa trang (mỗi trang người tạo chọn ai xem, ai sửa)"),
         new("m19", "Lưu trữ cá nhân", "Công cụ", new[] { Edit }, "Ghi chú, liên kết, ảnh, tệp riêng từng tài khoản; đăng nhập Google cá nhân để sao lưu Drive"),
-        // 1.139: hẹn giờ tắt máy tính — chỉ Quản trị (hoặc tài khoản Quản trị tích riêng).
-        new("hengio", "Hẹn giờ tắt máy", "Công cụ", new[] { Edit }, "Hẹn giờ tắt máy tính này theo số phút hoặc giờ đồng hồ, hủy hẹn giờ. Mặc định chỉ Quản trị"),
         new("backup", "Sao lưu và cài đặt", "Hệ thống", new[] { Edit }, "Sao lưu, khôi phục, chép dữ liệu app cũ"),
-        // 1.114 (người dùng: "máy ngoài LAN khôi phục bình thường, chỉ cần tài khoản được phân quyền"): máy đang nối máy chủ LAN thì vẫn khóa.
-        new("khoiphuc", "Khôi phục dữ liệu", "Hệ thống", new[] { Edit }, "Khôi phục bản sao lưu (trên máy / Google Drive) ở máy KHÔNG nối máy chủ LAN — máy nối mạng LAN mà đang ngoài mạng thì tách ra dùng riêng, không ảnh hưởng máy chủ / máy trong LAN"),
         new("audit", "Nhật ký thao tác", "Hệ thống", new[] { View }, ""),
         // 1.436: file Excel gốc của mọi lần nạp (lưu chung trên máy chủ) — mỗi người chỉ thấy file của module mình được xem.
         new("napgoc", "File đã nạp", "Hệ thống", new[] { View }, "Xem / tải lại file Excel gốc đã nạp vào các module mình được xem; xóa file và đổi hạn giữ chỉ Quản trị"),
-        // 1.110 (người dùng: "tài khoản được phân quyền tạo tài khoản là đồng bộ tài khoản lên Sheet được, app cũ làm được"): quyền theo tài khoản, máy nào cũng vậy.
-        new("taikhoan", "Tạo / sửa tài khoản", "Hệ thống", new[] { Edit }, "Tạo, sửa, khóa, đặt lại mật khẩu tài khoản Nhân viên / Quản lý (tự đồng bộ lên Google Sheet chung). Không tạo / sửa được tài khoản Quản trị"),
         new("phone", "Đồng bộ điện thoại", "Hệ thống", new[] { Edit }, "Kết nối Web App, đẩy tồn các module lên điện thoại, nhận phiếu xuất điện thoại tạo (mỗi bảng chỉ khi được xem module đó)"),
         new("m11", "Phiếu xuất hệ thống", "Hệ thống", new[] { View, Export }, "Chỉ xem phiếu xuất của mọi module; Xem + xuất file = xuất Excel danh sách"),
+        // 1.481 (người dùng chốt 23/12/2026): quyền nhạy cảm — ẩn với mọi người trừ Quản trị, mặc định không ai có.
+        // 1.406: quy tắc phân bổ người dùng tự lập ở tab «Điều kiện lọc» của Tồn kho An An + Tồn kho gửi. Mặc định chỉ Quản trị sửa.
+        new("dkpl", "Điều kiện phân loại (Tồn kho An An, Tồn kho gửi)", NhomNhayCam, new[] { View, Edit }, "Sửa = thêm / sửa / bật tắt / xóa / đổi thứ tự quy tắc phân bổ ở tab Điều kiện lọc; điều kiện mặc định của phần mềm luôn khóa", true),
+        // 1.139: hẹn giờ tắt máy tính — chỉ Quản trị (hoặc tài khoản Quản trị tích riêng).
+        new("hengio", "Hẹn giờ tắt máy", NhomNhayCam, new[] { Edit }, "Hẹn giờ tắt máy tính này theo số phút hoặc giờ đồng hồ, hủy hẹn giờ. Mặc định chỉ Quản trị", true),
+        // 1.114 (người dùng: "máy ngoài LAN khôi phục bình thường, chỉ cần tài khoản được phân quyền"): máy đang nối máy chủ LAN thì vẫn khóa.
+        new("khoiphuc", "Khôi phục dữ liệu", NhomNhayCam, new[] { Edit }, "Khôi phục bản sao lưu (trên máy / Google Drive) ở máy KHÔNG nối máy chủ LAN — máy nối mạng LAN mà đang ngoài mạng thì tách ra dùng riêng, không ảnh hưởng máy chủ / máy trong LAN", true),
+        // 1.110 (người dùng: "tài khoản được phân quyền tạo tài khoản là đồng bộ tài khoản lên Sheet được, app cũ làm được"): quyền theo tài khoản, máy nào cũng vậy.
+        new("taikhoan", "Tạo / sửa tài khoản", NhomNhayCam, new[] { Edit }, "Tạo, sửa, khóa, đặt lại mật khẩu tài khoản Nhân viên / Quản lý (tự đồng bộ lên Google Sheet chung). Không tạo / sửa được tài khoản Quản trị", true),
+        new(NoiLuu, "Đổi nơi lưu dữ liệu, chép dữ liệu app cũ", NhomNhayCam, new[] { Edit }, "Đổi thư mục chứa database của máy, chép dữ liệu từ app cũ đè lên module đã chọn", true),
+        new(DuyetThu, "Duyệt thư lịch xuất (hộp Email)", NhomNhayCam, new[] { Edit }, "Quét hộp thư, duyệt / bỏ qua / hoàn tác thư thêm, đổi, hủy lịch (cần thêm quyền sửa Lịch xuất). Cài đặt Gmail và người tin cậy vẫn chỉ Quản trị", true),
+        new(XoaHet, "Xóa toàn bộ dữ liệu, hủy chốt kỳ", NhomNhayCam, new[] { Edit }, "Nút xóa toàn bộ dữ liệu đã nạp của Tồn kho An An, Tồn kho gửi, Tồn vị trí, Kháng sinh, Cuối kỳ, In chứng từ; hủy chốt kỳ kiểm kê (cần thêm quyền Sửa của module)", true),
         // 1.121: bỏ "drivepush" (Gửi dữ liệu từ máy xem từ xa qua Drive) — bỏ hẳn Thư mục / Drive dùng chung; quyền đã lưu chứa khóa này bị bỏ qua.
     };
 
@@ -83,6 +91,7 @@ public static class Perm
         d["hengio"] = None;       // 1.139: tắt máy là việc nguy hiểm với máy chủ LAN — chỉ Quản trị (hoặc tích riêng)
         d["dkpl"] = View;         // 1.406: đổi cách phân loại ảnh hưởng mọi báo cáo — chỉ Quản trị (hoặc tích riêng)
         d["taikhoan"] = None;     // 1.110: tạo / sửa tài khoản chỉ khi Quản trị tích riêng (Quản trị luôn có)
+        d[NoiLuu] = d[DuyetThu] = d[XoaHet] = None;   // 1.481
         if (role == Roles.Staff)
         {
             d["backup"] = None; d["audit"] = None; d["phone"] = None;
@@ -121,6 +130,28 @@ public static class Perm
             foreach (var i in Items) d[i.Key] = custom.TryGetValue(i.Key, out var v) ? v : MissingDefault.GetValueOrDefault(i.Key, None);
         }
         return d;
+    }
+
+    /// <summary>1.481: mục đầu tiên mà <paramref name="sau"/> cao hơn cả mức của <paramref name="nguoiCap"/> lẫn mức <paramref name="truoc"/> (đang có sẵn); null = được cấp.</summary>
+    public static Item? VuotQuyen(User nguoiCap, User? truoc, User sau)
+    {
+        if (nguoiCap.Role == Roles.Admin) return null;
+        var a = Effective(nguoiCap); var c = truoc is null ? null : Effective(truoc); var m = Effective(sau);
+        return Items.FirstOrDefault(i => Rank(m[i.Key]) > Math.Max(Rank(a[i.Key]), Rank(c?[i.Key])));
+    }
+
+    /// <summary>
+    /// 1.481: bảng quyền do người KHÔNG phải Quản trị lưu — quyền nhạy cảm giữ đúng như tài khoản đang có (tài khoản mới: mặc định), bỏ qua giá trị gửi lên.
+    /// Chuyển về «theo vai trò» mà tài khoản đang được cấp quyền nhạy cảm → vẫn là bảng riêng để không mất phần Quản trị đã cấp.
+    /// </summary>
+    public static string GiuNhayCam(string moi, User? cu, string role)
+    {
+        var def = Defaults(role); var co = cu is null ? def : Effective(cu);
+        var nhay = Items.Where(i => i.NhayCam).ToList();
+        if (moi.Length == 0 && nhay.All(i => co[i.Key] == def[i.Key])) return "";
+        var d = moi.Length == 0 ? new Dictionary<string, string>(def) : Parse(moi);
+        foreach (var i in nhay) d[i.Key] = co[i.Key];
+        return Serialize(d);
     }
 
     public static string Level(User? u, string key) =>

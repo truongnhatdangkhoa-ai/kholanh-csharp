@@ -141,6 +141,7 @@ public class AuthService
         _session.RequireAccountManager();
         if (role == Roles.Admin) RequireAdminFor("tạo tài khoản Quản trị");
         var clean = string.IsNullOrWhiteSpace(permissions) || role == Roles.Admin ? "" : Perm.Serialize(Perm.Parse(permissions));
+        if (!Roles.IsAdmin(_session.Role)) { clean = Perm.GiuNhayCam(clean, null, role); KiemCap(null, new User { Role = role, Permissions = clean }); }
         var u = Insert(username, fullName, password, role, clean);
         if (role == Roles.Admin) Sync?.Reseal(u.Username, password);
         Seen(u.Username, password);
@@ -156,6 +157,7 @@ public class AuthService
         using var c = _db.Open();
         var u = c.QuerySingleOrDefault<User>("SELECT * FROM users WHERE id=@id", new { id }) ?? throw new BusinessException("Không tìm thấy tài khoản.");
         if (u.Role == Roles.Admin) RequireAdminFor("sửa tài khoản Quản trị");
+        clean = QuyenDuocLuu(u, u.Role, clean);
         if (u.Permissions == clean) return;
         u.Permissions = clean;
         Sync?.BeforeSave(u);
@@ -164,7 +166,33 @@ public class AuthService
         if (_session.CurrentUser?.Id == id) _session.CurrentUser.Permissions = clean;
     }
 
-    public void UpdateUser(long id, string fullName, string role, bool isActive)
+    /// <summary>
+    /// 1.481: người được quyền «Tạo / sửa tài khoản» (không phải Quản trị) — không tự đổi quyền của mình, không cấp mức cao hơn mức mình đang có,
+    /// quyền nhạy cảm giữ nguyên như Quản trị đã đặt. Trả bảng quyền được phép lưu; Quản trị: giữ nguyên <paramref name="clean"/>.
+    /// </summary>
+    private string QuyenDuocLuu(User cu, string role, string clean)
+    {
+        if (Roles.IsAdmin(_session.Role)) return clean;
+        clean = Perm.GiuNhayCam(clean, cu, role);
+        var moi = new User { Role = role, Permissions = clean };
+        if (cu.Id == _session.CurrentUser!.Id)
+        {
+            var a = Perm.Effective(cu); var b = Perm.Effective(moi);
+            if (Perm.Items.Any(i => a[i.Key] != b[i.Key])) throw new BusinessException("Không thể tự đổi quyền của chính mình. Nhờ Quản trị đổi giúp.");
+            return cu.Permissions;
+        }
+        KiemCap(cu, moi);
+        return clean;
+    }
+
+    private void KiemCap(User? cu, User moi)
+    {
+        if (Perm.VuotQuyen(_session.CurrentUser!, cu, moi) is { } i)
+            throw new BusinessException($"Bạn không cấp được quyền cao hơn quyền của mình: «{(i.NhayCam ? "quyền chỉ Quản trị cấp" : i.Label)}». Hạ mức mục này ở quyền riêng, hoặc nhờ Quản trị.");
+    }
+
+    /// <summary>1.481: <paramref name="permissions"/> khác null = lưu luôn bảng quyền riêng (chuỗi rỗng = theo vai trò) trong cùng một lần, kiểm đủ trước khi ghi.</summary>
+    public void UpdateUser(long id, string fullName, string role, bool isActive, string? permissions = null)
     {
         _session.RequireAccountManager();
         if (!Roles.All.Contains(role)) throw new BusinessException("Vai trò không hợp lệ.");
@@ -179,19 +207,29 @@ public class AuthService
             var admins = c.ExecuteScalar<long>("SELECT COUNT(*) FROM users WHERE role='admin' AND is_active=1 AND id<>@id", new { id });
             if (admins == 0) throw new BusinessException("Phải còn ít nhất một tài khoản Quản trị đang dùng.");
         }
-        u.FullName = fullName.Trim(); u.Role = role; u.IsActive = isActive;
-        if (role == Roles.Admin) u.Permissions = "";
+        var truoc = u.Permissions;
+        var quyen = role == Roles.Admin ? "" : permissions is null ? u.Permissions : string.IsNullOrWhiteSpace(permissions) ? "" : Perm.Serialize(Perm.Parse(permissions));
+        if (role != Roles.Admin && (permissions is not null || role != u.Role)) quyen = QuyenDuocLuu(u, role, quyen);
+        u.FullName = fullName.Trim(); u.Role = role; u.IsActive = isActive; u.Permissions = quyen;
         Sync?.BeforeSave(u);
         c.Execute("UPDATE users SET full_name=@fullName, role=@role, is_active=@isActive, permissions=@perms WHERE id=@id",
             new { id, fullName = fullName.Trim(), role, isActive, perms = u.Permissions });
         _audit.Log(_session.Username, "Sửa tài khoản", $"{u.Username}: {Roles.Label(role)}, {(isActive ? "đang dùng" : "khóa")}");
+        if (permissions is not null && quyen != truoc) _audit.Log(_session.Username, "Phân quyền", $"{u.Username}: {(quyen.Length == 0 ? "theo vai trò" : quyen)}");
+        if (_session.CurrentUser?.Id == id) _session.CurrentUser.Permissions = quyen;
     }
 
     public void ResetPassword(long id, string newPassword)
     {
         _session.RequireAccountManager();
         using (var c = _db.Open())
-            if (c.QuerySingleOrDefault<string>("SELECT role FROM users WHERE id=@id", new { id }) == Roles.Admin) RequireAdminFor("đặt lại mật khẩu tài khoản Quản trị");
+        {
+            var u = c.QuerySingleOrDefault<User>("SELECT * FROM users WHERE id=@id", new { id }) ?? throw new BusinessException("Không tìm thấy tài khoản.");
+            if (u.Role == Roles.Admin) RequireAdminFor("đặt lại mật khẩu tài khoản Quản trị");
+            // 1.481: đặt mật khẩu người có quyền cao hơn = vào được quyền đó
+            if (u.Id != _session.CurrentUser!.Id && Perm.VuotQuyen(_session.CurrentUser, null, u) is not null)
+                throw new BusinessException($"Tài khoản {u.Username} có quyền cao hơn bạn — nhờ Quản trị đặt lại mật khẩu.");
+        }
         SetPassword(id, newPassword);
         _audit.Log(_session.Username, "Đặt lại mật khẩu", $"id {id}");
     }
