@@ -24,6 +24,7 @@ public sealed class GhiChuView : UserControl, IPage, IUnsaved, IReloadOnShow
     public string Title => "Ghi chú";
     public string Subtitle => "Trang ghi chú kiểu Excel, gõ tự do, tự lưu. Mỗi trang chọn được ai xem, ai sửa.";
     public bool HasUnsaved => _dirty;
+    public Task TuLuuAsync() => FlushAsync();
 
     private static EntryService Svc => App.Services.GhiChu;
     private static readonly string[] ShareKeys = { EntryService.ShareAll, EntryService.ShareXem, EntryService.ShareRieng };

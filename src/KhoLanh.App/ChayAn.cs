@@ -109,6 +109,7 @@ public static class ChayAn
             return;
         }
         if (!await Ui.Confirm(w, "Thoát hẳn Kho Lạnh trên máy chủ?\n\nCác máy khác sẽ mất máy chủ: từng máy làm riêng trên dữ liệu trong máy và tự gửi phần sửa khi máy chủ mở lại.", "Thoát hẳn", "Thoát hẳn")) return;
+        if (!await w.HoiChuaLuuAsync(null, "Thoát hẳn")) return;   // 1.475
         ExitRequested = true;
         RemoveTray();
         // 1.210: "Thoát hẳn" không có tác dụng — Shutdown() êm có thể bị chặn / ném lỗi (cửa sổ con hủy đóng, Shutdown lồng nhau "Already shutting down" từ

@@ -251,6 +251,48 @@
     <Setter Property="Background" Value="{DynamicResource Accent}"/>
   </Style>
 
+  <!-- 1.475: thanh tab module -->
+  <Style Selector="Border.wtab">
+    <Setter Property="CornerRadius" Value="7,7,0,0"/>
+    <Setter Property="BorderThickness" Value="1,1,1,0"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <Style Selector="Border.wtab:pointerover">
+    <Setter Property="Background" Value="{DynamicResource NavHover}"/>
+  </Style>
+  <Style Selector="Border.wtab.on">
+    <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+  </Style>
+  <Style Selector="Button.wtab, Button.wtabx">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource NavFg}"/>
+    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="Height" Value="23"/>
+    <Setter Property="Padding" Value="9,0"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.wtabx">
+    <Setter Property="Padding" Value="4,0"/>
+    <Setter Property="Margin" Value="-5,0,3,0"/>
+  </Style>
+  <Style Selector="Button.wtab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+  </Style>
+  <Style Selector="Button.wtabx:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
+  </Style>
+  <Style Selector="Border.wtab.on Button.wtab">
+    <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+
   <!-- Ô nhập -->
   <Style Selector="TextBox">
     <Setter Property="MinHeight" Value="26"/>

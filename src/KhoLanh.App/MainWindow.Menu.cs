@@ -87,6 +87,7 @@ public partial class MainWindow
             }));
         }
         RelayoutNav();
+        PaintTabs();   // 1.475: tên module người dùng tự đặt
         if (_current.Length > 0 && _buttons.TryGetValue(_current, out var cur)) cur.Classes.Add("active");
         foreach (var (k, n) in _badgeN.ToList()) SetBadge(k, n);
     }

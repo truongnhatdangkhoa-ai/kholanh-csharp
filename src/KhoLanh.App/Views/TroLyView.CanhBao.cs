@@ -292,6 +292,7 @@ public sealed partial class TroLyView
     private async Task Rollback()
     {
         if (!await Ui.Confirm(this, "App sẽ đóng, đổi về bản đã dùng trước lần cập nhật gần nhất rồi tự mở lại. Dữ liệu giữ nguyên.\n\nNhớ bấm «Sao chép báo cáo» gửi Claude để sửa lỗi ở bản sau. Tiếp tục?", "Quay lại bản trước", "Quay lại")) return;
+        if (!await MainWindow.ChoThoat(this, "Quay lại bản trước")) return;
         try { if (AppUpdater.RollbackAndRestart()) AppUpdater.ExitForUpdate(); else await Ui.Message(this, "Không có bản trước trên máy này."); }
         catch (Exception e) { await Ui.Message(this, e.Message); }
     }

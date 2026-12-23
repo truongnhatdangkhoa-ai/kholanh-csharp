@@ -41,6 +41,13 @@
       </Grid>
     </Border>
 
+    <!-- 1.475: thanh tab module (ẩn khi chỉ có 1 tab) -->
+    <Border x:Name="TabBand" DockPanel.Dock="Top" IsVisible="False" Height="28" Background="{DynamicResource PageBg}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="8,3,8,0">
+      <ScrollViewer x:Name="TabScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="TabPanel" Orientation="Horizontal" Spacing="2"/>
+      </ScrollViewer>
+    </Border>
+
     <Panel x:Name="PageArea">
       <!-- nền hàng tên trang (tab đầu trang nằm đè lên dải này) -->
       <Border x:Name="PageBand" Height="30" VerticalAlignment="Top" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1"/>
