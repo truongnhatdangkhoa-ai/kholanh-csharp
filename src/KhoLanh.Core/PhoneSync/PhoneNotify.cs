@@ -26,7 +26,7 @@ public static class PhoneNotify
         foreach (var r in email.Where(r => r.HanhDong == "xe" && r.NhanLuc >= now.AddDays(-XeDays)).OrderBy(r => r.NhanLuc))
         {
             var lsx = r.Lsx.Trim().Length > 0 ? r.Lsx.Trim() : r.GoiY.Trim().Length > 0 ? "chưa rõ LSX (gợi ý " + r.GoiY.Trim() + ")" : "chưa rõ LSX";
-            var tt = r.TrangThai.Length == 0 ? (r.CanGan ? "Chờ duyệt gán lịch" : "Chờ duyệt") : r.TrangThai;
+            var tt = r.TrangThai.Length == 0 ? (r.ChoLich ? "Chờ duyệt gán lịch" : "Chờ duyệt") : r.TrangThai;
             o.Add(new JsonObject
             {
                 ["loai"] = "xe", ["tieuDe"] = Cut("Thư «Thông tin xe»: " + lsx, 130),
