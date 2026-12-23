@@ -95,6 +95,8 @@ public sealed partial class ViTriService
         public List<JsonElement>? PhoneIds { get; set; }
         public string? TieuDe { get; set; }
         public string? EditedAt { get; set; }
+        /// <summary>1.485: giờ người dùng tự bấm «Đưa vào Lưu trữ» (phiếu hôm nay / ngày mai). null = chỉ vào Lưu trữ khi qua ngày.</summary>
+        public string? LuuTru { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
         [JsonIgnore] public double TongSl => Lines.Sum(l => l.Qty);
         [JsonIgnore] public bool FromPhone => Source != "pc";
@@ -933,7 +935,7 @@ public sealed partial class ViTriService
         if (!Active(s)) throw new BusinessException("Phiếu này đã bị khóa vì số liệu vị trí đã được nạp lại — không hủy trừ / trừ lại được.");
         if (s.Deducted == deducted) return 0;
         var miss = Apply(s, deducted ? -1 : +1);
-        s.Deducted = deducted; s.DeductedAt = deducted ? Iso(DateTime.Now) : null;
+        s.Deducted = deducted; s.DeductedAt = deducted ? Iso(DateTime.Now) : null; s.LuuTru = null;
         Persist();
         Log(deducted ? "trừ lại tồn" : "hủy trừ tồn", s.Id);
         return miss;
@@ -969,6 +971,42 @@ public sealed partial class ViTriService
     {
         RequireEdit();
         var s = Find(id); s.CreatedAt = CreatedOn(day, Local(s.CreatedAt)); Persist();
+    }
+    /// <summary>
+    /// 1.485 (người dùng: "không tự chuyển vào tab lưu trữ theo ngày được"): đưa phiếu vào Lưu trữ theo ngày NGAY, không chờ qua ngày. Chỉ đổi chỗ xem:
+    /// ngày phiếu, tồn đã trừ và việc trừ lại khi nạp file trong ngày giữ nguyên. <paramref name="loai"/> = loại gán cho phiếu chưa chọn loại.
+    /// </summary>
+    public int DuaVaoLuuTru(IReadOnlyCollection<string> ids, string loai = "")
+    {
+        RequireEdit();
+        var list = ids.Distinct().Select(Find).ToList();
+        if (list.Count == 0) throw new BusinessException("Chọn phiếu cần đưa vào Lưu trữ.");
+        var chua = list.Where(s => !s.Deducted).Select(s => s.Id).ToList();
+        if (chua.Count > 0) throw new BusinessException($"Phiếu {string.Join(", ", chua)} đang hủy trừ tồn — bấm “Hủy trừ / Trừ lại” để trừ lại trước khi đưa vào Lưu trữ.");
+        var coLoai = Loai.Any(l => l.Key == loai);
+        if (!coLoai && list.Any(s => !Loai.Any(l => l.Key == s.Loai))) throw new BusinessException("Có phiếu chưa chọn loại (Phiếu thay thùng / Phiếu xuất xả) — chọn loại trước khi đưa vào Lưu trữ.");
+        var now = Iso(DateTime.Now);
+        foreach (var s in list)
+        {
+            if (!Loai.Any(l => l.Key == s.Loai)) s.Loai = loai;
+            if (!IsPast(s)) s.LuuTru = now;
+        }
+        Persist();
+        Log("đưa phiếu vào lưu trữ", string.Join(", ", list.Select(Code)));
+        return list.Count;
+    }
+    /// <summary>1.485: phiếu tự đưa vào Lưu trữ mà chưa qua ngày → còn đưa về Phiếu xuất được.</summary>
+    public static bool LuuTruSom(Slip s) => s.LuuTru is not null && !IsPast(s);
+    /// <summary>1.485: đưa phiếu <see cref="LuuTruSom"/> về lại danh sách Phiếu xuất (để sửa / gộp / xóa). Trả số phiếu đã đưa về.</summary>
+    public int DuaVePhieuXuat(IReadOnlyCollection<string> ids)
+    {
+        RequireEdit();
+        var list = ids.Distinct().Select(Find).Where(LuuTruSom).ToList();
+        if (list.Count == 0) throw new BusinessException("Phiếu của ngày đã qua luôn nằm ở Lưu trữ theo ngày — chỉ phiếu hôm nay trở đi mới đưa về Phiếu xuất được.");
+        foreach (var s in list) s.LuuTru = null;
+        Persist();
+        Log("đưa phiếu về danh sách phiếu xuất", string.Join(", ", list.Select(Code)));
+        return list.Count;
     }
     /// <summary>Gộp ≥2 phiếu cùng loại (đang trừ, chưa khóa) thành 1 phiếu; tồn không đổi; giữ bản gốc để "Tách phiếu".</summary>
     public Slip Merge(List<string> ids)
@@ -1122,13 +1160,13 @@ public sealed partial class ViTriService
         public int NLines => Slips.Sum(s => s.Lines.Count);
         public double Tong => Slips.Sum(s => s.TongSl);
     }
-    /// <summary>Phiếu đang trừ, đã qua ngày, đã chọn loại → gộp theo (ngày, loại). Kèm số phiếu chưa chọn loại theo ngày.</summary>
+    /// <summary>Phiếu đang trừ, đã qua ngày (hoặc tự đưa vào — 1.485), đã chọn loại → gộp theo (ngày, loại). Kèm số phiếu chưa chọn loại theo ngày.</summary>
     public (List<ArcGroup> Groups, Dictionary<string, int> Missing) Archive()
     {
         var map = new Dictionary<string, ArcGroup>(); var miss = new Dictionary<string, int>();
         foreach (var s in Slips)
         {
-            if (!s.Deducted || !IsPast(s)) continue;   // 1.283: chỉ phiếu ngày đã qua vào Lưu trữ (phiếu ngày mai ở lại danh sách)
+            if (!s.Deducted || !(IsPast(s) || s.LuuTru is not null)) continue;   // 1.283: phiếu ngày đã qua (phiếu ngày mai ở lại danh sách) · 1.485: hoặc người dùng tự đưa vào
             var d = DayKey(s); if (d.Length == 0) continue;
             if (s.Loai.Length == 0 || !Loai.Any(l => l.Key == s.Loai)) { miss[d] = miss.GetValueOrDefault(d) + 1; continue; }
             var k = d + "|" + s.Loai; if (!map.TryGetValue(k, out var g)) map[k] = g = new ArcGroup(d, s.Loai, new());

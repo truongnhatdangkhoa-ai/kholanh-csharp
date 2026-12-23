@@ -347,6 +347,33 @@ public class ViTriTests : IDisposable
         Assert.True(Vt.Active(Vt.Slips.Single(x => x.Id == s1.Id)));
     }
 
+    [Fact]
+    public void Tu_dua_phieu_hom_nay_vao_luu_tru_roi_dua_ve_485()
+    {
+        Vt.Load(); Vt.Import(Vt.ReadFile(F1()));
+        var i0 = Idx(A, "A.02.01", "L1");
+        var a = Vt.CreateSlip(new() { new(i0, 3) }, false, "xuatxa", DateTime.Today, "").Id;
+        var b = Vt.CreateSlip(new() { new(3, 2) }, false, "", DateTime.Today, "").Id;
+        Assert.Empty(Vt.Archive().Groups);
+        Assert.Throws<BusinessException>(() => Vt.DuaVaoLuuTru(new[] { a, b }));           // có phiếu chưa chọn loại → không đổi gì
+        Assert.Equal(2, Vt.OpenSlips().Count);
+        Vt.DuaVaoLuuTru(new[] { a, b }, "thaythung");                                      // chỉ phiếu chưa có loại nhận loại vừa chọn
+        Vt.Load();                                                                        // đọc lại từ database
+        Assert.Empty(Vt.OpenSlips());
+        Assert.Equal(new[] { "thaythung", "xuatxa" }, Vt.Archive().Groups.Select(g => g.Loai));
+        Assert.All(Vt.Archive().Groups, g => Assert.Equal(DateTime.Today.ToString("yyyy-MM-dd"), g.Day));
+        Assert.Equal(47, Vt.Rows[i0].Sl);                                                  // tồn không đổi
+        Thread.Sleep(5);
+        Vt.Import(Vt.ReadFile(F1()));
+        Assert.Equal(47, Vt.Rows[i0].Sl);                                                  // nạp file trong ngày vẫn trừ lại
+        Assert.Equal(1, Vt.DuaVePhieuXuat(new[] { a }));
+        Assert.Contains(Vt.OpenSlips(), s => s.Id == a);
+        Vt.SetDeducted(a, false);
+        Assert.Throws<BusinessException>(() => Vt.DuaVaoLuuTru(new[] { a }));              // đã hủy trừ → không lưu trữ
+        Vt.SetDay(b, DateTime.Today.AddDays(-1));
+        Assert.Throws<BusinessException>(() => Vt.DuaVePhieuXuat(new[] { b }));            // ngày đã qua → luôn ở Lưu trữ
+    }
+
     /// <summary>1.90 (Trợ lý báo ArgumentOutOfRange ở ViTriView.RenderDraft): sửa phiếu có dòng không còn trong file → dòng tạm (ghost)
     /// ở cuối Rows; lưu xong PruneGhosts dọn dòng tạm → chỉ số trong phiếu đang soạn vượt Rows. DropStale phải bỏ các chỉ số đó.</summary>
     [Fact]

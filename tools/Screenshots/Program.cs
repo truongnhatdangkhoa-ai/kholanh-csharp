@@ -6174,6 +6174,37 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tachma470")
     Check(ns is not null && Math.Abs(ns.TongSl - want) < 1e-6, $"phiếu mới SL {ns?.TongSl} (cần {want})");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (tachma470): " : "HỎNG (tachma470): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.485: Tồn vị trí — tự đưa phiếu hôm nay vào Lưu trữ theo ngày rồi đưa về: SHOTS_ONLY=luutru485 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "luutru485")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    var vt = s.ViTri; vt.Load(); var P = vt.Rows.Select((r, i) => (r, i)).Where(x => x.r.Sl >= 40 && x.r.Vt.Length > 0).Select(x => x.i).ToList();
+    string Tao(int tu, int n, int ngay) => vt.CreateSlip(Enumerable.Range(tu, n).Select(k => new KhoLanh.Core.ViTri.ViTriService.Pick(P[k % P.Count], 2)).ToList(), false, "xuatxa", DateTime.Today.AddDays(ngay), "").Id;
+    Tao(0, 5, -1); var a = Tao(5, 6, 0); var b = Tao(12, 4, 0); var gop = vt.Merge(new() { a, b }).Id;
+    main.Width = 1366; main.Height = 706; main.Navigate("m7"); W(60);
+    var v = main.PageHost.GetVisualDescendants().OfType<ViTriView>().First();
+    var tabs = v.GetVisualDescendants().OfType<TabControl>().First();
+    // bấm chuột thật vào tên tab (không gán SelectedIndex) để chắc tab mở được
+    void Tab(int i) { var t = (TabItem)tabs.Items[i]!; var q = t.TranslatePoint(new Avalonia.Point(t.Bounds.Width / 2, t.Bounds.Height / 2), main)!.Value; main.MouseDown(q, Avalonia.Input.MouseButton.Left); main.MouseUp(q, Avalonia.Input.MouseButton.Left); W(20); Check(tabs.SelectedIndex == i, $"bấm chuột mở tab «{t.Header}»"); }
+    KhoLanh.App.Controls.SheetGrid DanhSach() => v.GetVisualDescendants().OfType<KhoLanh.App.Controls.DanhSachChiTiet>().First(x => x.IsEffectivelyVisible).GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+    void Bam(string chu)
+    {
+        var n = v.GetVisualDescendants().OfType<Button>().FirstOrDefault(x => x.IsEffectivelyVisible && (x.Content as string ?? "") == chu); Check(n is not null, $"thấy nút «{chu}»"); if (n is null) return;
+        n.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(12);
+        var w = main.OwnedWindows.LastOrDefault(); Check(w is not null, "hộp hỏi lại hiện"); if (w is null) return;
+        Snap(w, "v485-hoi-" + (chu.Contains("về") ? "ve" : "vao"));
+        w.GetVisualDescendants().OfType<Button>().First(x => x.Classes.Contains("primary") || x.IsDefault).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(20);
+    }
+    Tab(2); var g = DanhSach(); g.SetChecked(new[] { 0 }, true); W(5); Snap(main, "v485-phieu");
+    Bam("Đưa vào Lưu trữ");
+    Check(vt.OpenSlips().All(x => x.Id != gop), $"phiếu {gop} rời danh sách Phiếu xuất");
+    Tab(3); Snap(main, "v485-luu-tru"); g = DanhSach();
+    Check(g.Model.RowCount >= 2 && g.Model.Get(0, 0) == DateTime.Today.ToString("dd/MM/yyyy"), $"Lưu trữ có dòng hôm nay ({g.Model.Get(0, 0)}, {g.Model.RowCount} dòng)");
+    g.Select(0, 0); W(5); Bam("Đưa về Phiếu xuất");
+    Check(vt.OpenSlips().Any(x => x.Id == gop), "đưa về lại Phiếu xuất");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (luutru485): " : "HỎNG (luutru485): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.465: Tồn vị trí › Phiếu xuất / Lưu trữ theo ngày — danh sách trái, chi tiết phải, không kéo trang: SHOTS_ONLY=chitiet465 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "chitiet465")
 {
