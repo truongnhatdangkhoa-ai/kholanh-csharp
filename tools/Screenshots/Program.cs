@@ -5041,6 +5041,65 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dt420")
     Test("m2", "Đặc Tính", "kho-gui");
     s.Lan.Dispose(); Console.WriteLine("Xong (dt420): " + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.475: Gia công — Hợp đồng lấy theo Sơ đồ kho (F4, điền ô còn trống): SHOTS_ONLY=gcbaocao475 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "gcbaocao475")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var bfk = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    void Press(Button b) => typeof(Button).GetMethod("OnClick", bfk)!.Invoke(b, null);
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[GC475] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var vdb = KhoLanh.Core.ViTri.ViTriService.Db; var vsh = KhoLanh.Core.ViTri.ViTriService.SheetRows;
+    var arr = System.Text.Json.Nodes.JsonNode.Parse(s.Lan.Read(vdb, vsh)) as System.Text.Json.Nodes.JsonArray ?? new();
+    var n = 0;
+    foreach (var o in arr.OfType<System.Text.Json.Nodes.JsonObject>())
+    {
+        if ((o["Vị trí"]?.ToString() ?? "").Contains(".Z.") || n >= 12) continue;
+        o["Tên hàng"] = $"Tôm HLSO 31/40 - CKQ - MAT-EX-00{(n++ < 7 ? 1 : 2)}/26";
+    }
+    s.Lan.Write(vdb, new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { [vsh] = arr }); s.SoDo.ReloadForRead();
+    var gc = s.GiaCongNhap; var p1 = gc.Create("Gia công 23/12/2026", KhoLanh.Core.Entry.EntryService.GiaCongTpl);
+    main.Navigate("m25gc"); W(1200);
+    var view = main.PageHost.GetVisualDescendants().OfType<GiaCongView>().First();
+    _ = view.Entry.OpenPageById(p1.Id); W(900);
+    var g = view.Entry.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+    int C(string h) => g.Model.Columns.FindIndex(c => c.Header == h);
+    Press(view.Entry.FindControl<Button>("SoDoButton")!); W(1500);
+    var dlg = main.OwnedWindows.Last();
+    T Find<T>(string name) where T : Control => dlg.GetVisualDescendants().OfType<T>().First(x => x.Name == name);
+    Press(Find<Button>("SdViewList")); W(500);
+    dlg.GetVisualDescendants().OfType<ComboBox>().First(x => x.IsEffectivelyVisible && x.ItemsSource is IEnumerable<string> it && it.FirstOrDefault() == "Tất cả kho").SelectedIndex = 0; W(400);
+    var q = Find<TextBox>("SdLQ"); q.Text = "MAT-EX";
+    q.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter }); W(500);
+    var lg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+    Check(lg.Model.RowCount == n && lg.Model.Columns.Any(c => c.Header == "Hợp đồng"), $"Danh sách vị trí có cột Hợp đồng, tìm được theo hợp đồng ({lg.Model.RowCount}/{n} dòng)");
+    Press(Find<Button>("SdLAll")); W(300); Press(Find<Button>("SdLAll")); W(300);   // chạy không màn hình: hẹn giờ ô tìm chỉ nổ ở lần vẽ sau → nạp lại, mất tích lần đầu
+    Snap(dlg, "475a-danh-sach-vi-tri-hop-dong");
+    Press(Find<Button>("SdLAdd")); W(700);
+    foreach (var ask in dlg.OwnedWindows.ToList()) { Snap(ask, "475x-hoi"); ask.Close(); }
+    dlg.Close(); W(300);
+    var hs = Enumerable.Range(0, n).Select(r => g.Model.Get(r, C("Hợp đồng"))).ToList();
+    Check(hs.All(h => h.StartsWith("MAT-EX-00")), "dòng thêm từ sơ đồ có Hợp đồng: " + string.Join(", ", hs));
+    // trang nhập từ trước: xóa trống Hợp đồng rồi điền lại
+    g.Model.SetCells(Enumerable.Range(0, n - 1).Select(r => (r, C("Hợp đồng"), "")).ToList()); g.Model.Set(n - 1, C("Hợp đồng"), "GIỮ NGUYÊN"); W(200);
+    var w0 = main.OwnedWindows.Count; _ = view.Entry.DienHopDong(); W(1200);
+    Check(main.OwnedWindows.Count == w0 + 1, "báo kết quả điền Hợp đồng"); if (main.OwnedWindows.Count > w0) { Snap(main.OwnedWindows.Last(), "475x-dien-hop-dong"); main.OwnedWindows.Last().Close(); W(200); }
+    Check(Enumerable.Range(0, n - 1).All(r => g.Model.Get(r, C("Hợp đồng")) == hs[r]) && g.Model.Get(n - 1, C("Hợp đồng")) == "GIỮ NGUYÊN", "điền lại đúng hợp đồng, không đụng ô đã có chữ");
+    g.Model.Set(n - 1, C("Hợp đồng"), hs[n - 1]);
+    for (var r = 0; r < n; r++) g.Model.Set(r, C("Ngày nhập"), hs[r].Contains("001") ? "05/12/2026" : "15/12/2026");
+    _ = view.Entry.FlushAsync(); W(900);
+    Snap(main, "475b-trang-nhap-hop-dong");
+    Check(!view.Entry.IsDirty, "trang đã lưu");
+    var pg = gc.Pages().First(x => x.Id == p1.Id); var r0 = KhoLanh.Core.GiaCong.GcNxt.Rows(pg.Id, pg.Name, pg.Columns, gc.Load(pg));
+    gc.XuatDong(new[] { new KhoLanh.Core.Entry.EntryService.XuatItem(p1.Id, r0[0].Row, "1", new Dictionary<string, string> { ["lsx"] = "LSX 25-118" }) }, DateTime.Today.ToString("dd/MM/yyyy"));
+    GiaCongView.RaiseChanged(); W(1200);
+    main.PageHost.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 2; W(1200);
+    Check(view.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Content is not null && (KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").Contains("Xuất báo cáo")), "tab Tồn có nút «Xuất báo cáo»");
+    Snap(main, "475c-ton-xuat-bao-cao");
+    var snap = GiaCongView.ReadSnap(true); var f = System.IO.Path.Combine(outDir, "475-bao-cao.xlsx");
+    KhoLanh.Core.GiaCong.GcBaoCaoXlsx.Save(f, KhoLanh.Core.GiaCong.GcNxt.TonAsOf(snap.Pages, snap.So, DateTime.Today), "nl", DateTime.Today);
+    Check(System.IO.File.Exists(f), "ghi được file báo cáo");
+    s.Lan.Dispose(); Console.WriteLine("Xong (gcbaocao475): " + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.423: Gia công làm theo Kiểm kê (3 tab Nhập · Xuất · Tồn, trang riêng ở database «gia-cong-nxt»): SHOTS_ONLY=giacong423 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giacong423")
 {
