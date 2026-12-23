@@ -230,6 +230,8 @@ public partial class MainWindow : Window
         // Menu ngang 2 tầng (1.54): tầng 2 = nhóm (nhóm 1 mục bấm mở luôn, nhóm nhiều mục thả xuống chỉ có tên module) + số việc cần xử lý.
         // Module mới: thêm NavItem vào nhóm (hoặc nhóm mới) + biểu tượng trong NavIcons, thêm mục quyền trong Perm.Items.
         LoadHidden(); HideModulesItem.IsVisible = CanHideModules;
+        // 1.483: thu / nới cửa sổ (nửa màn hình) → xếp lại dải tab + phần đầu trang; trước giữ bề rộng lúc mở trang nên đè lên nhau
+        PageArea.SizeChanged += (_, e) => { if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5 && !_alignQueued) QueueAlign(); };
         NavScroll.SizeChanged += (_, e) => { if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5) RelayoutNav(); };
         BuildNav();
         HelpButton.Content = Controls.Icon.Make("info", 17);
@@ -310,6 +312,7 @@ public partial class MainWindow : Window
             _dmTimer.Tick += (_, _) => RefreshDmBadge(onlyIfChanged: true);
             Closed += (_, _) => _dmTimer.Stop();
         }
+        InitCuaSo();   // 1.483
         InitTabs();   // 1.476: sau ChayAn.Install (máy chủ bấm ✕ = ẩn xuống khay, không hỏi)
         Navigate(_menu.SelectMany(m => m.items).FirstOrDefault(Allowed)?.Key ?? "capnhat");
     }
@@ -318,16 +321,28 @@ public partial class MainWindow : Window
     // 1.468: trang vừa hiện bằng bản cũ trên máy (đồng bộ LAN đang chậm), đồng bộ xong có thay đổi → trang đang mở tự đọc lại tại chỗ.
     // Chờ tới lúc người dùng ngừng gõ / bấm 3 giây, không có hộp thoại, không sửa dở.
     private readonly HashSet<string> _late = new(StringComparer.Ordinal);
-    private void OnDuLieuMoi(IReadOnlyCollection<string> dbs) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { _late.UnionWith(dbs); TryReloadLate(); });
-    internal bool TryReloadLate()
+    private void OnDuLieuMoi(IReadOnlyCollection<string> dbs) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        _late.UnionWith(dbs);
+        foreach (var w in _roi.Values) w.Late.UnionWith(DepsOf(w.Key).Where(dbs.Contains));   // 1.483
+        TryReloadLate();
+    });
+    private DateTime _mainReloadAt = DateTime.MinValue;
+    internal bool TryReloadLate() => TryReloadLate(false);
+    /// <param name="ngay">vừa chuyển từ cửa sổ riêng sang (1.483): đọc lại ngay, không chờ ngừng thao tác.</param>
+    private bool TryReloadLate(bool ngay)
     {
         if (_late.Count == 0) return false;
         if (_current.Length == 0 || PageHost.Content is not Control page || page is not IReloadOnShow || !DepsOf(_current).Any(_late.Contains)) { _late.Clear(); return false; }   // trang khác: tự đọc lại khi mở (so phiên bản)
-        if (page is IUnsaved { HasUnsaved: true } || OwnedWindows.Count > 0 || DateTime.UtcNow - _lastInput < TimeSpan.FromSeconds(3)) return false;   // nhịp 5 giây sau thử lại
-        if (FocusManager?.GetFocusedElement() is TextBox { IsReadOnly: false, Text.Length: > 0 }) return false;   // đang gõ dở trong một ô
-        _late.Clear();
+        if (page is IUnsaved { HasUnsaved: true } || OwnedWindows.Count > 0) return false;
+        if (!ngay && (_roi.Count > 0 && _dung != this ? DateTime.UtcNow - _lastGo < TimeSpan.FromSeconds(1.5) || DateTime.UtcNow - _mainReloadAt < TimeSpan.FromSeconds(10) : DateTime.UtcNow - _lastInput < TimeSpan.FromSeconds(3))) return false;   // nhịp 5 giây sau thử lại
+        if (DangGo(this)) return false;   // đang gõ dở trong một ô
+        _late.Clear(); _mainReloadAt = DateTime.UtcNow;
+        var f = TieuDiem(this);
         PageHost.Content = null;      // gỡ rồi gắn lại đúng trang này → trang tự đọc lại, giữ tab con / bộ lọc / vị trí cuộn
-        Show(_current, null);
+        _nenShow = true;
+        try { Show(_current, null); } finally { _nenShow = false; }
+        if (_roi.Count > 0) GiuTieuDiem(f, this);
         return true;
     }
 
@@ -620,6 +635,14 @@ public partial class MainWindow : Window
         var item = _menu.SelectMany(m => m.items).FirstOrDefault(i => i.Key == key);
         if (item is null) return;
         if (!Allowed(item)) return;
+        if (_roi.TryGetValue(key, out var rieng))   // 1.483: module đang ở cửa sổ riêng → đưa cửa sổ đó lên
+        {
+            if (page is not null && !ReferenceEquals(page, rieng.Trang)) MoTrongCuaSo(rieng, page);
+            else if (toNhap && rieng.Trang is KiemKeView kvr) kvr.ShowNhap();
+            rieng.HienLen();
+            return;
+        }
+        if (!_nenShow) DoDuLieu();
         // 1.72 (A3): giữ màn hình đã mở trong phiên — quay lại không dựng lại nếu dữ liệu chưa đổi (mốc CurrentSeq của CSDL module)
         // 1.136: không chỉ so mốc chung — trang còn dùng được nếu MỌI database nó đã đọc chưa đổi (sửa module khác không làm trang này dựng lại)
         var seq = DataSeq();
@@ -686,6 +709,9 @@ public partial class MainWindow : Window
         if (!_goingBack && !_tuTab) _buocLui.Remove(key);       // 1.473: mở màn hình từ menu / lối tắt → không còn bước lùi của lần trước
         _current = key;
         GhiTab(key);   // 1.476
+        if (_roi.Count == 0) return;
+        TenCuaSo();   // 1.483
+        if (!_nenShow && !_goingBack && _roi.Values.Any(w => w.IsActive)) HienMain();   // bấm «Mở…» trong cửa sổ riêng → module khác hiện ở cửa sổ chính
     }
 
     // ------------------------------------------------------------------ 1.81: ESC quay lại
@@ -703,21 +729,23 @@ public partial class MainWindow : Window
     /// <summary>1.473: ghi 1 bước lùi trong màn hình đang mở — gọi qua <see cref="Ui.MoTab"/>.</summary>
     internal void GhiBuocLui(TabControl tabs, int from, int to)
     {
-        if (!_buocLui.TryGetValue(_current, out var l)) _buocLui[_current] = l = new();
+        var key = (TopLevel.GetTopLevel(tabs) as CuaSoRieng)?.Key ?? _current;   // 1.483
+        if (!_buocLui.TryGetValue(key, out var l)) _buocLui[key] = l = new();
         l.Add((tabs, from, to));
         if (l.Count > BuocLuiMax) l.RemoveAt(0);
     }
 
     /// <summary>1.473: lùi về tab đã mở chi tiết. Bước không còn đúng (đã tự bấm sang tab khác, trang dựng lại) thì bỏ qua. False = không còn bước nào.</summary>
-    internal bool LuiTrongTrang()
+    internal bool LuiTrongTrang() => LuiTrongTrang(_current, RoiO);
+    private bool LuiTrongTrang(string key, Action roiO)
     {
-        if (!_buocLui.TryGetValue(_current, out var l)) return false;
+        if (!_buocLui.TryGetValue(key, out var l)) return false;
         while (l.Count > 0)
         {
             var (tabs, from, to) = l[^1]; l.RemoveAt(l.Count - 1);
             if (!tabs.IsEffectivelyVisible || Of(tabs) != this || tabs.SelectedIndex != to || from >= tabs.ItemCount) continue;
             tabs.SelectedIndex = from;
-            PageHost.Focusable = true; PageHost.Focus();   // ô đang đứng đã ẩn theo tab cũ
+            roiO();   // ô đang đứng đã ẩn theo tab cũ
             return true;
         }
         return false;
@@ -884,7 +912,7 @@ public partial class MainWindow : Window
         {
             var now = DateTime.UtcNow;
             foreach (var (k, set) in _deps)
-                if (k == _building || k == _current || k == _preloading || (_shownAt.TryGetValue(k, out var at) && now - at < DepWindow)) set.Add(db);
+                if (k == _building || k == _current || (_dung as CuaSoRieng)?.Key == k || k == _preloading || (_shownAt.TryGetValue(k, out var at) && now - at < DepWindow)) set.Add(db);
             _lastRead = now;
         }
     }
@@ -905,7 +933,7 @@ public partial class MainWindow : Window
         // 1.476: trang còn phần chưa lưu (có thể ở tab khác) thì giữ — trước đây Làm mới / đổi giao diện là mất, không báo
         foreach (var k in _cache.Where(x => x.Value.Page is not IUnsaved { HasUnsaved: true }).Select(x => x.Key).ToList()) _cache.Remove(k);
         _preHost.Children.Clear();
-        lock (_deps) foreach (var k in _deps.Keys.Where(k => !_cache.ContainsKey(k)).ToList()) _deps.Remove(k);
+        lock (_deps) foreach (var k in _deps.Keys.Where(k => !_cache.ContainsKey(k) && !_roi.ContainsKey(k)).ToList()) _deps.Remove(k);
     }
     private void TrimCache()
     {
@@ -1023,7 +1051,7 @@ public partial class MainWindow : Window
     /// <summary>Dựng 1 trang và gắn vào khung ẩn (trang tự nạp dữ liệu như khi mở). Trả null nếu bỏ qua.</summary>
     internal Control? PreloadOne(string key)
     {
-        if (!CacheEnabled || key == _current || _cache.ContainsKey(key) || !EnsurePreHost()) return null;
+        if (!CacheEnabled || key == _current || _roi.ContainsKey(key) || _cache.ContainsKey(key) || !EnsurePreHost()) return null;
         var item = _menu.SelectMany(m => m.items).FirstOrDefault(i => i.Key == key);
         if (item is null || !Allowed(item)) return null;
         var seq = DataSeq();
@@ -1130,7 +1158,11 @@ public partial class MainWindow : Window
     }
 
     private readonly LayoutTransformControl _zoom;
-    private void ApplyZoom() => _zoom.LayoutTransform = Math.Abs(AppTheme.Scale - 1) < 0.001 ? null : new Avalonia.Media.ScaleTransform(AppTheme.Scale, AppTheme.Scale);
+    private void ApplyZoom()
+    {
+        _zoom.LayoutTransform = Math.Abs(AppTheme.Scale - 1) < 0.001 ? null : new Avalonia.Media.ScaleTransform(AppTheme.Scale, AppTheme.Scale);
+        foreach (var w in _roi.Values) w.ApplyZoom();   // 1.483
+    }
 
     /// <summary>Giao diện Sáng dịu / Tối + cỡ chữ 90–130 % — lưu theo tài khoản trên máy này, áp dụng ngay.</summary>
     /// <summary>Hộp "Giao diện & cỡ chữ" đang / vừa mở (công cụ chụp màn hình kiểm tra).</summary>
@@ -1194,7 +1226,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Dựng lại màn hình đang mở (để các ô vẽ tay lấy màu mới).</summary>
-    private void ReloadPage() { ClearPageCache(); if (_current.Length > 0 && PageHost.Content is Control) Show(_current, null); }
+    private void ReloadPage()
+    {
+        ClearPageCache();
+        _nenShow = true;
+        try { if (_current.Length > 0 && PageHost.Content is Control) Show(_current, null); } finally { _nenShow = false; }
+        foreach (var w in _roi.Values.Where(w => w.Trang is not IUnsaved { HasUnsaved: true }).ToList()) DungLai(w);   // 1.483
+    }
 
     // 1.326: «Màn hình kho» — chữ lớn + bảng thoáng cho màn hình gắn tường / đứng xa; nhớ theo MÁY (không theo tài khoản).
     // Không ghi đè cỡ chữ / mật độ riêng của tài khoản: tắt chế độ thì nạp lại đúng lựa chọn đã lưu.
@@ -1236,5 +1274,6 @@ public partial class MainWindow : Window
         LoggedOut?.Invoke();
     }
 
-    public static MainWindow? Of(Control c) => TopLevel.GetTopLevel(c) as MainWindow;
+    /// <summary>Cửa sổ chính đang chứa control — kể cả khi control nằm ở cửa sổ riêng của module (1.483).</summary>
+    public static MainWindow? Of(Control c) => TopLevel.GetTopLevel(c) switch { MainWindow m => m, CuaSoRieng r => r.Main, _ => null };
 }

@@ -2222,6 +2222,89 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tab476")
     Snap(m2, "476d-cua-so-hep");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (tab476) — ĐẠT: " : "Xong (tab476) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.483: SHOTS_ONLY=cuaso483 — tách tab thành cửa sổ riêng: giữ việc đang làm, mỗi module 1 nơi, cạnh nhau, tự đọc lại, phím, hỏi chưa lưu. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cuaso483")
+{
+    void W(int ms = 450) { var het = Environment.TickCount64 + ms; var n = 0; while (n++ < 3 || Environment.TickCount64 < het) { Thread.Sleep(15); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[CS483] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    void Key(Window w, Avalonia.Input.Key k, Avalonia.Input.PhysicalKey p, Avalonia.Input.RawInputModifiers m = Avalonia.Input.RawInputModifiers.None) { w.KeyPress(k, m, p, null); if (w.IsVisible) w.KeyRelease(k, m, p, null); W(); }
+    var ctrl = Avalonia.Input.RawInputModifiers.Control;
+    void Bam(Window d, string nut) { d.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).Trim() == nut).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(); }
+    s.Settings.Set("ui_tab:" + s.Session.Username.ToLowerInvariant(), "");
+    MainWindow.CacheEnabled = true; main.Close();
+    var mw = new MainWindow { Width = 1366, Height = 728, WindowState = WindowState.Normal }; mw.Show(); W();
+    mw.Navigate("m1"); W(900); mw.Navigate("m7"); W(900); mw.Navigate("m9"); W(900);
+    Border Hop(string k) => mw.TabPanel.Children.OfType<Border>().First(b => (string?)b.Tag == k);
+
+    Check(mw.TachTab("lx", MainWindow.Kieu.TaiCho) is null, "Tổng quan không tách");
+    // tab đang xem: giữ đúng trang
+    var trang = (Control)mw.PageHost.Content!; var w9 = mw.TachTab("m9", MainWindow.Kieu.NhuCuaSoChinh)!; W(900);
+    Check(ReferenceEquals(w9.Trang, trang) && trang.IsEffectivelyVisible && !mw.OpenTabs.Contains("m9") && mw.CurrentKey != "m9", "tách tab đang xem: đúng trang cũ, cửa sổ chính sang tab bên cạnh");
+    Check(w9.Owner is null && w9.ShowInTaskbar && w9.Title!.Contains(" — Kho Lạnh") && mw.Title!.EndsWith(" — Kho Lạnh"), "có mục riêng ở Alt + Tab, tên module đứng trước (" + w9.Title + " | " + mw.Title + ")");
+    mw.Navigate("m9"); W(); Check(!mw.OpenTabs.Contains("m9") && mw.CurrentKey != "m9" && w9.IsActive, "mở lại từ menu → đưa cửa sổ riêng lên, không mở 2 nơi");
+    Check(ReferenceEquals(MainWindow.Of(trang), mw), "trang ở cửa sổ riêng vẫn gọi được cửa sổ chính");
+
+    // kéo tab ra bằng chuột
+    var hop = Hop("m1"); var tu = hop.TranslatePoint(new Point(20, 10), mw)!.Value;
+    mw.MouseDown(tu, Avalonia.Input.MouseButton.Left); mw.MouseMove(new Point(tu.X + 30, tu.Y + 10), Avalonia.Input.RawInputModifiers.LeftMouseButton); Check(!mw.TabHint.IsVisible, "kéo trong thanh tab: chưa tách");
+    mw.MouseMove(new Point(500, 400), Avalonia.Input.RawInputModifiers.LeftMouseButton); W(60); Check(mw.TabHint.IsVisible, "kéo ra ngoài: có dòng nhắc"); Snap(mw, "483a-keo-tab");
+    mw.MouseUp(new Point(500, 400), Avalonia.Input.MouseButton.Left); W(900);
+    Check(mw.CuaSo.ContainsKey("m1") && !mw.OpenTabs.Contains("m1") && !mw.TabHint.IsVisible, "thả ra ngoài → cửa sổ riêng");
+    var w1 = mw.CuaSo["m1"];
+
+    // phím
+    Key(w1, Avalonia.Input.Key.W, Avalonia.Input.PhysicalKey.W, ctrl); Check(!mw.CuaSo.ContainsKey("m1") && mw.OpenTabs.Contains("m1"), "Ctrl + W ở cửa sổ riêng → về lại thanh tab");
+    w9.Activate(); W(); Key(w9, Avalonia.Input.Key.Tab, Avalonia.Input.PhysicalKey.Tab, ctrl); Check(mw.IsActive, "Ctrl + Tab ở cửa sổ riêng → cửa sổ kế tiếp");
+    var kv = (KiemKeView)w9.Trang!; var outer = kv.GetVisualDescendants().OfType<TabControl>().First();
+    s.Entry.Create("CS 1", s.Entry.Templates().First(t => t.Id == "kiem-ke")); W();
+    outer.SelectedIndex = KiemKeView.TTon; W(); var truoc = mw.CurrentKey;
+    kv.OpenEntry(s.Entry.Pages().First(p => p.Name == "CS 1").Id, 0); W(900); w9.RoiO();
+    Key(w9, Avalonia.Input.Key.Escape, Avalonia.Input.PhysicalKey.Escape); Check(outer.SelectedIndex == KiemKeView.TTon && mw.CurrentKey == truoc, "Esc lùi trong cửa sổ riêng, cửa sổ chính đứng yên");
+    Key(w9, Avalonia.Input.Key.Escape, Avalonia.Input.PhysicalKey.Escape); Check(w9.IsVisible && mw.CurrentKey == truoc, "Esc hết bước lùi: không đóng, không đổi module");
+
+    // tự đọc lại: Kiểm kê thêm trang ở cửa sổ chính (giả lập nơi khác ghi) → cửa sổ riêng đọc lại, giữ tab con
+    mw.Navigate("m7"); W(); mw.Activate(); W(6600);
+    mw.NhipCuaSo(); w9.ReloadAt = DateTime.MinValue;   // bỏ khoảng nghỉ 10 giây của lần trước
+    var docLai = w9.ReloadAt; s.Entry.Create("CS 2", s.Entry.Templates().First(t => t.Id == "kiem-ke")); W(1700); mw.NhipCuaSo(); W();   // không màn hình: DispatcherTimer không chạy đều → gọi nhịp trực tiếp
+    Check(w9.ReloadAt > docLai && ReferenceEquals(w9.Trang, kv) && outer.SelectedIndex == KiemKeView.TTon, $"dữ liệu đổi → cửa sổ bên cạnh tự đọc lại, giữ tab con (chờ {w9.Late.Count})");
+    var l0 = w9.ReloadAt; W(1700); mw.NhipCuaSo(); W(); Check(w9.ReloadAt == l0, "không đổi thì không đọc lại");
+    Check((mw.PageHost.Content as Control)?.IsEffectivelyVisible == true, "cửa sổ chính còn trang");
+
+    // cạnh nhau
+    mw.XepCanhNhau(w9); W(900);
+    var wa = mw.Screens.Primary!.WorkingArea;
+    Check(mw.Position == wa.Position && w9.Position.X == wa.X + wa.Width / 2 && Math.Abs(mw.Width - wa.Width / 2.0) < 1 && Math.Abs(w9.Width - wa.Width / 2.0) < 1.01, $"cạnh nhau: chia đôi màn hình {wa}");
+    mw.Width = w9.Width = 683; mw.Height = w9.Height = 700; W(900);   // màn hình 1366 × 768 của người dùng
+    Snap(mw, "483b-canh-nhau-trai"); Snap(w9, "483c-canh-nhau-phai");
+    var nutPhai = w9.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).Trim() == "Về thanh tab").TranslatePoint(new Point(0, 0), w9);
+    Check(nutPhai is { X: > 150 and < 683 }, "nút của cửa sổ riêng vừa bề ngang 683");
+
+    var (pT, cT) = CuaSoRieng.NuaManHinh(new PixelRect(0, 0, 1366, 728), false, 1, 8, 31); var (pP, cP) = CuaSoRieng.NuaManHinh(new PixelRect(0, 0, 1366, 728), true, 1, 8, 31);
+    Check(pT == new PixelPoint(-8, 0) && pP == new PixelPoint(675, 0) && cT == new Size(683, 697) && cP == cT, "nửa màn hình trên Windows: bù viền vô hình 8 px, 2 cửa sổ sát nhau");
+    var (pS, cS) = CuaSoRieng.NuaManHinh(new PixelRect(1920, 0, 1920, 1040), true, 1.25, 8, 31); Check(pS == new PixelPoint(2870, 0) && cS == new Size(768, 801), "màn hình thứ 2, tỷ lệ 125%");
+
+    // chưa lưu
+    mw.Width = 1366; var pv = new PhieuKhoView(1); mw.Show("m13", pv); W(900); _ = (Task)typeof(PhieuKhoView).GetMethod("NewPhieu", BF)!.Invoke(pv, null)!; W(900);
+    var w13 = mw.TachTab("m13", MainWindow.Kieu.TaiCho)!; W(2300); Check(ReferenceEquals(w13.Trang, pv) && pv.HasUnsaved && w13.Title!.StartsWith("●"), "phiếu soạn dở sang cửa sổ riêng còn nguyên, tên có dấu chưa lưu");
+    var dong = false; mw.Closed += (_, _) => dong = true;
+    _ = mw.HoiRoiDongAsync(); W(); var dlg = mw.OwnedWindows.LastOrDefault(); Check(dlg is not null, "tắt app khi cửa sổ riêng chưa lưu → hỏi"); if (dlg is not null) { Snap(dlg, "483d-hoi"); Bam(dlg, "Đóng"); }
+    Check(!dong && mw.CuaSo.Count == 2, "chọn ở lại → còn nguyên");
+    _ = mw.LamMoiCuaSoAsync(w13); W(); dlg = w13.OwnedWindows.LastOrDefault(); Check(dlg is not null && mw.OwnedWindows.Count == 0, "Làm mới khi chưa lưu → hỏi ở đúng cửa sổ đó");
+    _ = mw.HoiRoiDongAsync(); W(); Check(!dong && mw.OwnedWindows.Count == 0, "cửa sổ riêng đang mở hộp thoại → chưa tắt app"); if (dlg is not null) Bam(dlg, "Đóng");
+    var xong = new ManualResetEventSlim(); var ban = Ui.Busy(w13, "Thử", _ => { xong.Wait(); return 1; }); W(300);
+    Check(!((Control)mw.Content!).IsEnabled && !((Control)w9.Content!).IsEnabled, "đang chạy việc nặng → khóa các cửa sổ khác"); xong.Set(); W(900);
+    Check(ban.IsCompleted && ((Control)mw.Content!).IsEnabled && ((Control)w9.Content!).IsEnabled && ((Control)w13.Content!).IsEnabled, "xong → mở lại hết");
+    w13.Close(); W(600); mw.ChonTab("m13"); W(900); Check(ReferenceEquals(mw.PageHost.Content, pv) && pv.HasUnsaved, "đóng cửa sổ riêng → về tab, phiếu soạn dở còn nguyên");
+
+    // giao diện + nhớ
+    typeof(MainWindow).GetMethod("ReloadPage", BF)!.Invoke(mw, null); W(900); Check(!ReferenceEquals(w9.Trang, kv) && w9.Trang is KiemKeView, "đổi giao diện → dựng lại cả cửa sổ riêng");
+    _ = mw.DongTabAsync("m13"); W(); dlg = mw.OwnedWindows.LastOrDefault(); if (dlg is not null) Bam(dlg, "Bỏ phần chưa lưu"); W();
+    var w9dong = false; w9.Closed += (_, _) => w9dong = true; mw.Close(); W(); Check(dong && w9dong, "đóng app → cửa sổ riêng đóng theo");
+    var m2 = new MainWindow { Width = 1100, Height = 700, WindowState = WindowState.Normal }; m2.Show(); W(900);
+    Check(m2.OpenTabs.Contains("m9") && m2.CuaSo.Count == 0, "mở lại app: module từng tách nằm ở thanh tab"); m2.Close();
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (cuaso483) — ĐẠT: " : "Xong (cuaso483) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.473: SHOTS_ONLY=esc473 — ESC lùi từng tab đã mở chi tiết trong màn hình (Ui.MoTab), hết mới sang màn hình trước. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "esc473")
 {

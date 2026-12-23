@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="KhoLanh.App.MainWindow"
-        Title="Kho Lạnh" Width="1360" Height="820" MinWidth="880" MinHeight="460"
+        Title="Kho Lạnh" Width="1360" Height="820" MinWidth="640" MinHeight="460"
         WindowStartupLocation="CenterScreen" WindowState="Maximized" Icon="/Assets/app.ico"
         Background="{DynamicResource PageBg}">
   <!-- 1.83 "header gọn" (1.390 thu nhỏ: 36px + hàng tên trang 30px): 1 thanh 44px (logo · menu · LAN / Trợ lý / cập nhật · tài khoản), rồi 1 hàng 36px tên trang + tab cấp 1 của trang
@@ -43,9 +43,12 @@
 
     <!-- 1.476: thanh tab module (ẩn khi chỉ có 1 tab) -->
     <Border x:Name="TabBand" DockPanel.Dock="Top" IsVisible="False" Height="28" Background="{DynamicResource PageBg}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="8,3,8,0">
+      <DockPanel>
+      <TextBlock x:Name="TabHint" DockPanel.Dock="Right" IsVisible="False" Text="Thả chuột để mở cửa sổ riêng · thả sát mép màn hình để xếp cạnh nhau" Foreground="{DynamicResource Accent}" FontSize="12.5" VerticalAlignment="Center" Margin="10,0,4,0"/>
       <ScrollViewer x:Name="TabScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
         <StackPanel x:Name="TabPanel" Orientation="Horizontal" Spacing="2"/>
       </ScrollViewer>
+      </DockPanel>
     </Border>
 
     <Panel x:Name="PageArea">

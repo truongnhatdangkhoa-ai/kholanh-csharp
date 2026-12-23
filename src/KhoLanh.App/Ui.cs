@@ -88,6 +88,9 @@ public static class Ui
             finally { try { th.Priority = old; } catch { } }
         }, true, op, detail);
 
+    /// <summary>1.483: hộp chờ vừa hiện (true) / vừa xong (false) — MainWindow khóa / mở các cửa sổ khác (hộp thoại chỉ chặn cửa sổ chủ của nó).</summary>
+    internal static event Action<Window?, bool>? KhoaKhiBan;
+
     public static async Task<(bool Done, T? Result)> Busy<T>(Visual v, string text, Func<CancellationToken, T> work, bool cancellable = false, string op = "", string detail = "", Func<T, int>? rows = null)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -113,13 +116,14 @@ public static class Ui
         timer.Start();
         ApplyZoom(w);
         if (Owner(v) is { } owner) _ = w.ShowDialog(owner); else w.Show();
+        KhoaKhiBan?.Invoke(Owner(v), true);
         try
         {
             var first = await Task.WhenAny(task, cancelled.Task);
             if (first != task) { try { cts.Cancel(); } catch { } _ = task.ContinueWith(t => _ = t.Exception, TaskScheduler.Default); return (false, default); }   // bỏ kết quả, báo việc nền dừng
             var r = await task; Rec(r); return (true, r);
         }
-        finally { timer.Stop(); cancelled.TrySetResult(false); try { w.Close(); } catch { } }
+        finally { timer.Stop(); cancelled.TrySetResult(false); KhoaKhiBan?.Invoke(null, false); try { w.Close(); } catch { } }
 
         void Rec(T r) { if (op.Length > 0) KhoLanh.Core.TroLy.Perf.Record(op, detail, sw.ElapsedMilliseconds, rows is null || r is null ? 0 : rows(r)); }
     }
