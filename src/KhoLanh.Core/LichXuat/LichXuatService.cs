@@ -41,6 +41,9 @@ public sealed partial class LichXuatService
     /// CHỈ tài khoản Quản trị (1.75 — trước đây theo quyền "lxmail", Quản lý mặc định có). Quản lý / Nhân viên không thấy nút Email.
     /// </summary>
     public bool CanMail => Roles.IsAdmin(_session.Role) && CanEdit;
+    /// <summary>1.480 (người dùng chốt 23/12/2026): Quản lý trở lên được chọn / gán / hoàn tác thư «Thông tin xe» ở nút «✉ Cont»;
+    /// hộp Email (duyệt đổi / hủy lịch, quét tay, cài đặt Gmail) vẫn theo <see cref="CanMail"/>.</summary>
+    public bool CanGanXe => Roles.CanManage(_session.Role) && CanEdit;
     /// <summary>
     /// Tự quét nền trên máy đã được Quản trị khai báo Gmail: chạy với mọi tài khoản đang đăng nhập có quyền sửa Lịch xuất
     /// (thư của người tin cậy vẫn tự lên lịch dù người ngồi máy không phải Quản trị); không mở được cài đặt / duyệt thư.

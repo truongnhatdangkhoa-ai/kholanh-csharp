@@ -349,7 +349,7 @@ public sealed partial class TongQuanView
         Window w = null!;
         // 1.477: chọn thẳng thư đã quét (tiêu đề ghi nhầm / thiếu LSX cũng thấy) — khỏi dán tay
         var body = new StackPanel { Spacing = 8 };
-        if (Svc.CanMail)
+        if (Svc.CanGanXe)
         {
             body.Children.Add(ChonThuXe(ids, ten, now, () => w));
             ok.Classes.Remove("primary"); dan.Children.Add(Ui.Buttons(ok));
@@ -357,7 +357,7 @@ public sealed partial class TongQuanView
             body.Children.Add(Ui.Buttons(close));
         }
         else { body.Children.Add(dan); body.Children.Add(Ui.Buttons(close, ok)); }
-        w = ContMailWindow = Ui.Dialog(Svc.CanMail ? "Thông tin cont / xe từ email" : "Số cont từ email", body, Svc.CanMail ? 780 : 560);
+        w = ContMailWindow = Ui.Dialog(Svc.CanGanXe ? "Thông tin cont / xe từ email" : "Số cont từ email", body, Svc.CanGanXe ? 780 : 560);
         close.Click += (_, _) => w.Close();
         ok.Click += async (_, _) =>
         {
@@ -366,7 +366,7 @@ public sealed partial class TongQuanView
             if (ph.Length > 0 && ph != cont) await Ui.Message(w, $"Đã ghi cont {cont} vào lịch, nhưng Phiếu xuất kho của LSX này đang ghi cont {ph} nên lịch vẫn hiện số của phiếu — sửa số cont trong phiếu để đồng bộ.");
             w.Close();
         };
-        if (!Svc.CanMail) w.Opened += (_, _) => text.Focus();
+        if (!Svc.CanGanXe) w.Opened += (_, _) => text.Focus();
         await Ui.Show(this, w);
         PaintAll();
     }
@@ -419,6 +419,7 @@ public sealed partial class TongQuanView
         {
             var x = lb.SelectedIndex >= 0 && lb.SelectedIndex < ds.Count ? ds[lb.SelectedIndex] : null;
             gan.IsEnabled = x is not null; nho.IsVisible = x is not null && x.Diem != 2 && x.Thu.Lsx.Length > 0; nho.IsChecked = x?.NenNho == true;
+            if (x is not null) { ganId = x.Thu.Id; hoan.IsVisible = LichXuatService.CoTheHoanXe(x.Thu); }   // 1.480: mở lại hộp vẫn hoàn tác được lần gán trước
         };
         gan.Click += async (_, _) =>
         {
