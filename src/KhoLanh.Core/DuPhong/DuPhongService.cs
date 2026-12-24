@@ -8,7 +8,7 @@ using KhoLanh.Core.Services;
 namespace KhoLanh.Core.DuPhong;
 
 /// <summary>
-/// 1.488 — database dự phòng trên Supabase (gói Free), BƯỚC 1: máy đang làm máy chủ chép bản sao dữ liệu module lên, chưa máy nào đọc.
+/// 1.489 — database dự phòng trên Supabase (gói Free), BƯỚC 1: máy đang làm máy chủ chép bản sao dữ liệu module lên, chưa máy nào đọc.
 /// Thiết kế: máy chủ PC luôn giữ bản chính; các bước sau mới cho máy con dùng bản này khi máy chủ tắt.
 ///  - Mặc định TẮT; Quản trị bật ở Đồng bộ &amp; sao lưu › Máy chủ › ⋯ Thêm › Database dự phòng.
 ///  - Lần đầu mỗi phiên (và mỗi ngày): so mã băm từng bảng, chỉ gửi bảng lệch, xóa bảng thừa. Sau đó mỗi 10 giây gửi bảng vừa đổi.

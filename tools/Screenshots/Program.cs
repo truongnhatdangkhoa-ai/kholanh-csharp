@@ -2088,19 +2088,19 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v176")
     Console.WriteLine($"[Điện thoại] tab: {((TabItem)tc.Items[tc.ItemCount - 1]!).Header} · {s.PhoneAccounts.List().Count(e => e.Bat)} tài khoản bật");
     s.Lan.Dispose(); Console.WriteLine("Xong (v176): " + outDir); return;
 }
-// 1.488: SHOTS_ONLY=duphong488 — Đồng bộ & sao lưu › Máy chủ: dòng trạng thái + hộp cài Database dự phòng (Supabase). Không gọi mạng (thời gian nền chưa tới lượt).
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong488")
+// 1.489: SHOTS_ONLY=duphong489 — Đồng bộ & sao lưu › Máy chủ: dòng trạng thái + hộp cài Database dự phòng (Supabase). Không gọi mạng (thời gian nền chưa tới lượt).
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong489")
 {
     void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     s.DuPhong.Luu("https://abcdefghijklmnopqrst.supabase.co", "sb_publishable_anh_chup_mau_0000", true);
     var w = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; w.Show();
     var mv = new KhoLanh.App.Views.MayChuView(); w.Show("lan", mv); P(40);
-    Snap(w, "488-may-chu-du-phong");
+    Snap(w, "489-may-chu-du-phong");
     _ = (Task)typeof(KhoLanh.App.Views.MayChuView).GetMethod("DuPhongDialog", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(mv, null)!; P(20);
     var hop = w.OwnedWindows.LastOrDefault();
     if (hop is null) { Console.WriteLine("HỎNG: không mở được hộp"); Environment.Exit(1); }
-    Snap(hop!, "488-hop-du-phong");
-    s.Lan.Dispose(); Console.WriteLine("Xong (duphong488): " + outDir); return;
+    Snap(hop!, "489-hop-du-phong");
+    s.Lan.Dispose(); Console.WriteLine("Xong (duphong489): " + outDir); return;
 }
 // 1.80: SHOTS_ONLY=v180 — Dữ liệu & sao lưu › Máy chủ LAN ở 1366×768: bảng "Trùng sửa / tự gộp" không bị cắt, cuộn được. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v180")

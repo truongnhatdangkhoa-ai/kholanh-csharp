@@ -12,11 +12,11 @@ using Xunit;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.488: máy chủ chép bản sao đã mã hóa lên Supabase (giả lập đúng luật của deploy/supabase/001_du_phong.sql).</summary>
-public class DuPhong488Tests : IDisposable
+/// <summary>1.489: máy chủ chép bản sao đã mã hóa lên Supabase (giả lập đúng luật của deploy/supabase/001_du_phong.sql).</summary>
+public class DuPhong489Tests : IDisposable
 {
     private const string Url = "https://abcdefghijklmnopqrst.supabase.co", KhoaCk = "sb_publishable_abcdefghijklmnop123456";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "kl-dp488-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "kl-dp489-" + Guid.NewGuid().ToString("N"));
     private readonly List<AppServices> _live = new();
 
     public void Dispose()

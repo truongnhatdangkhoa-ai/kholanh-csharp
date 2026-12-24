@@ -115,7 +115,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
 
     public bool Enabled => (Role is RoleServer or RoleStandby or RoleClient && _key.Length > 0) || Role == RoleRemote;
     public bool Capable => Role is RoleServer or RoleStandby;
-    /// <summary>1.488: khóa phụ suy ra từ khóa LAN cho việc khác (không lộ khóa LAN); null = máy chưa có khóa.</summary>
+    /// <summary>1.489: khóa phụ suy ra từ khóa LAN cho việc khác (không lộ khóa LAN); null = máy chưa có khóa.</summary>
     internal byte[]? KhoaPhu(string nhan) =>
         _key.Length == 0 ? null : System.Security.Cryptography.HMACSHA256.HashData(Encoding.UTF8.GetBytes(_key), Encoding.UTF8.GetBytes(nhan));
     public static string RoleLabel(string r) => r switch

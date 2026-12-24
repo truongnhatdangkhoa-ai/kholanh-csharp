@@ -5,7 +5,7 @@ using Avalonia.Media;
 
 namespace KhoLanh.App.Views;
 
-/// <summary>1.488: cài database dự phòng trên Supabase (bước 1 — máy chủ chép bản sao lên, chưa máy nào dùng).</summary>
+/// <summary>1.489: cài database dự phòng trên Supabase (bước 1 — máy chủ chép bản sao lên, chưa máy nào dùng).</summary>
 public sealed partial class MayChuView
 {
     private static Run[] DuPhongTrangThai()
