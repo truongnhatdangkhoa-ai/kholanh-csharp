@@ -654,7 +654,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
                 var res = new JsonObject
                 {
                     ["ok"] = true, ["seq"] = seq, ["epoch"] = Epoch, ["epochStart"] = _epochStart,
-                    ["items"] = new JsonArray(items.Select(r => ChangeItem(r, since, ClientPx(req))).ToArray()),
+                    ["items"] = new JsonArray(items.Select(r => since == 0 && req["have"] is JsonObject have ? DoiChieuItem(r, have, ClientPx(req)) : ChangeItem(r, since, ClientPx(req))).ToArray()),
                     ["nodes"] = NodesInfo(),
                 };
                 // Trả vai cho máy chủ chính khi nó đã chép đủ và không ai đang ghi.
@@ -1164,6 +1164,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         if (_settings.Get("lan_sync_epoch") != _serverEpoch.ToString()) since = 0; // máy chủ khác / nhiệm kỳ khác: tải lại toàn bộ
         do_.TaiDu = since == 0;
         var req = Req("changes"); req["since"] = since; req["seq"] = _store.CurrentSeq();
+        if (since == 0 && !NoPatches) { var bam = System.Diagnostics.Stopwatch.StartNew(); if (BanTrenMay() is { Count: > 0 } have) req["have"] = have; do_.Ghep += bam.ElapsedMilliseconds; }   // 1.488
         var stamp = Interlocked.Read(ref _touchSeq); var sentAt = DateTime.UtcNow.Ticks;
         JsonObject r;
         var sw = System.Diagnostics.Stopwatch.StartNew();

@@ -144,6 +144,7 @@ public sealed partial class LanService
         {
             var db = it["db"]!.ToString(); var sheet = it["sheet"]!.ToString(); var k = K(db, sheet);
             got.Add(k);
+            if (it["same"]?.GetValue<bool>() == true) { do_.Bang++; do_.Giong++; continue; }   // 1.488: máy chủ đã so mã băm, giống hệt bản trên máy
             var r = resolved.TryGetValue(k, out var rs) ? new ModuleStore.SheetRow(db, sheet, rs.V, rs.Data) : new ModuleStore.SheetRow(db, sheet, it["v"]!.GetValue<long>(), it["data"]?.ToString());
             do_.Bang++; do_.Chu += r.Data?.Length ?? 0; do_.Lon(k, r.Data?.Length ?? 0);
             if (goi.Count > 0 && chu + (r.Data?.Length ?? 0) > GoiChu) await Day().ConfigureAwait(false);
@@ -213,14 +214,14 @@ public sealed partial class LanService
 
     internal sealed class DoDongBo
     {
-        public bool Net, TaiDu, MatNoi; public long Mang, Ghep, ChoKhoa, Dia, Chu; public int Bang, Ghi;
+        public bool Net, TaiDu, MatNoi; public long Mang, Ghep, ChoKhoa, Dia, Chu; public int Bang, Ghi, Giong;
         private readonly List<(string K, long N)> _lon = new();
         public void Lon(string k, long n) { if (n < 100_000) return; _lon.Add((k, n)); if (_lon.Count > 3) _lon.Remove(_lon.MinBy(x => x.N)); }
         private static string S(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
         public override string ToString() =>
             $"{(Net ? "Internet" : "LAN")}{(TaiDu ? " · tải đủ" : "")}{(MatNoi ? " · mất nối" : "")} · mạng {S(Mang / 1000.0)} s · ghép {S(Ghep / 1000.0)} s · ghi đĩa {S(Dia / 1000.0)} s"
             + (ChoKhoa >= 100 ? $" · chờ khóa {S(ChoKhoa / 1000.0)} s" : "")
-            + $" · {Bang} bảng (ghi {Ghi}) {S(Chu / 1e6)} MB"
+            + $" · {Bang} bảng ({(Giong > 0 ? $"giống {Giong}, " : "")}ghi {Ghi}) {S(Chu / 1e6)} MB"
             + (_lon.Count > 0 ? " · lớn: " + string.Join(", ", _lon.OrderByDescending(x => x.N).Select(x => $"{x.K} {S(x.N / 1e6)}")) : "");
     }
 }

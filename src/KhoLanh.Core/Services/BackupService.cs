@@ -75,6 +75,9 @@ public class BackupService
     /// <summary>settings: máy đã tách khỏi LAN sau khi khôi phục — không tự nhận vai LAN theo tài khoản nữa cho tới khi bấm "Nối lại".</summary>
     public const string DetachedKey = "lan_rieng";
 
+    /// <summary>1.488: ghi nốt cài đặt đang chờ trước khi chép lại bảng settings.</summary>
+    public Action? BeforeRestore { get; set; }
+
     public string Restore(string sourcePath)
     {
         var remote = IsRemote?.Invoke() == true;
@@ -91,6 +94,7 @@ public class BackupService
             cmd.CommandText = "PRAGMA integrity_check";
             if (cmd.ExecuteScalar() as string != "ok") throw new BusinessException("File sao lưu bị hỏng (kiểm tra toàn vẹn không đạt).");
         }
+        BeforeRestore?.Invoke();
         var safety = Path.Combine(AutoBackupFolder, $"truoc-khoi-phuc_{DateTime.Now:yyyy-MM-dd_HHmmss}.db");
         BackupTo(safety);
         // 1.114: LUÔN giữ cài đặt của chính máy này (bản sao lưu có thể của máy khác — mang vai máy chủ / khóa LAN / token của máy đó)

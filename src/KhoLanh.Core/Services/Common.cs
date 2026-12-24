@@ -134,6 +134,7 @@ public class SettingsService
 
     private string Read(string key, string fallback)
     {
+        if (_cho.TryGetValue(key, out var cho)) return cho;
         using var c = _db.Open();
         return c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key=@key", new { key }) ?? fallback;
     }
@@ -150,9 +151,59 @@ public class SettingsService
 
     public void Set(string key, string value)
     {
-        try { Write(key, value); }
-        catch (SqliteException ex) when (NoTable(ex)) { Repair(); Write(key, value); }
-        if (Mirrored(key)) SaveMirror();
+        var quanTrong = Mirrored(key);
+        if (!quanTrong && !key.StartsWith("lan_", StringComparison.Ordinal) && KhoLanh.Core.Lan.LanService.LuongGiaoDien?.Invoke() == true) { GhiSau(key, value); return; }
+        lock (_ghi)
+        {
+            _cho.TryRemove(key, out _);   // có bản đang chờ ghi của cùng khóa: bản mới này thắng
+            try { Write(key, value); }
+            catch (SqliteException ex) when (NoTable(ex)) { Repair(); Write(key, value); }
+        }
+        if (quanTrong) SaveMirror();
+    }
+
+    // ── 1.488: luồng giao diện không chờ khóa ghi ──
+    // SQLite chỉ cho 1 bên ghi: đồng bộ đang ghi một bảng lớn thì việc nhỏ như nhớ tab đang mở cũng phải chờ hết bảng đó (đo ở 1.486: 860 ms, máy yếu lâu hơn).
+    // Nay cài đặt lặt vặt ghi từ luồng giao diện vào hàng chờ trong bộ nhớ (đọc lại thấy ngay), luồng nền ghi xuống. Khóa quan trọng (Mirrored, lan_*) vẫn ghi ngay.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _cho = new(StringComparer.Ordinal);
+    private readonly object _ghi = new();
+    private int _dangXa;
+
+    private void GhiSau(string key, string value)
+    {
+        _cho[key] = value;
+        if (Interlocked.Exchange(ref _dangXa, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            for (var lan = 0; ; lan++)
+            {
+                var xong = Xa();
+                Interlocked.Exchange(ref _dangXa, 0);
+                // có khóa mới thêm đúng lúc vừa xong / lần ghi vừa rồi lỗi (đang bận): làm tiếp, trừ khi luồng khác đã nhận việc
+                if (_cho.IsEmpty || lan > 20) return;
+                if (!xong) await Task.Delay(500).ConfigureAwait(false);
+                if (Interlocked.Exchange(ref _dangXa, 1) == 1) return;
+            }
+        });
+    }
+
+    /// <summary>Ghi hết cài đặt đang chờ xuống đĩa (gọi lúc thoát app, trước khi khôi phục dữ liệu). False = còn khóa chưa ghi được.</summary>
+    public bool Xa()
+    {
+        try
+        {
+            lock (_ghi)
+            {
+                foreach (var kv in _cho.ToArray())
+                {
+                    try { Write(kv.Key, kv.Value); }
+                    catch (SqliteException ex) when (NoTable(ex)) { Repair(); Write(kv.Key, kv.Value); }
+                    ((ICollection<KeyValuePair<string, string>>)_cho).Remove(kv);   // chỉ bỏ nếu chưa bị đổi sang giá trị mới
+                }
+            }
+            return true;
+        }
+        catch { return false; }
     }
 
     // ── 1.143: bản dự phòng cài đặt quan trọng ngoài bảng settings ──
