@@ -35,6 +35,8 @@ public class AppServices
     /// <summary>1.436: file Excel gốc của mọi lần nạp (lưu chung trên máy chủ).</summary>
     public KhoLanh.Core.NapGoc.NapGocService NapGoc { get; private set; } = null!;
     public DriveSyncService Drive { get; }
+    /// <summary>1.489: máy chủ chép bản sao lên Supabase (database dự phòng, mặc định tắt).</summary>
+    public KhoLanh.Core.DuPhong.DuPhongService DuPhong { get; }
     public EntryService Entry { get; }
     public TongHopService TongHop { get; }
     public RaDongService RaDong { get; }
@@ -131,6 +133,7 @@ public class AppServices
         NapGoc = new KhoLanh.Core.NapGoc.NapGocService(Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".", Session, () => Lan);
         Lan.GocHandler = NapGoc.Handle;
         Drive = new DriveSyncService(() => Lan, Settings);
+        DuPhong = new KhoLanh.Core.DuPhong.DuPhongService(() => Lan, Modules, Settings, Session);
         Backup.IsRemote = () => Lan.Role == LanService.RoleRemote;
         Drive.MakeBackup = p => Backup.BackupTo(p);
         Backup.BeforeRestore = () => Settings.Xa();

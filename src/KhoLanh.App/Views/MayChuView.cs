@@ -21,7 +21,7 @@ namespace KhoLanh.App.Views;
 ///  e) Máy đơn chưa bật LAN: Quản trị bật máy chủ; máy đã tách sau khôi phục → Nối lại mạng LAN.
 /// Tài khoản không phải Quản trị chỉ xem trạng thái. Cập nhật theo <see cref="LanService.Changed"/> + 5 giây / lần khi đang hiện.
 /// </summary>
-public sealed class MayChuView : UserControl
+public sealed partial class MayChuView : UserControl
 {
     private static KhoLanh.Core.AppServices S => App.Services;
     private static bool Admin => Roles.IsAdmin(S.Session.Role);
@@ -146,6 +146,7 @@ public sealed class MayChuView : UserControl
             Line(new[] { Muted("Máy ở ngoài nối được (Internet): ") }.Concat(net).ToArray()),
             Line(Muted("Máy chủ tắt: "), Plain("các máy con làm riêng trên dữ liệu trong máy, bật lại thì tự gộp")),
         };
+        if (S.DuPhong.On) subs.Add(Line(new[] { Muted("Database dự phòng (Supabase): ") }.Concat(DuPhongTrangThai()).ToArray()));
         if (Admin && App.LanPublishNote.Length > 0) subs.Add(Line(Warn("⚠ " + App.LanPublishNote)));
         Control? acts = null;
         if (Admin)
@@ -157,6 +158,7 @@ public sealed class MayChuView : UserControl
                 + "Máy này trả vai sau khi máy mới chép đủ dữ liệu rồi thành máy con — không mất dữ liệu.", "Chuyển máy chủ"));
             Item(menu, "Nhật ký nối máy", ShowLog);
             Item(menu, "Địa chỉ Internet của máy chủ…", PublicUrlDialog);
+            Item(menu, "Database dự phòng (Supabase)…", DuPhongDialog);
             Item(menu, ChayAn.Enabled ? "Tắt chạy ẩn (đóng cửa sổ = thoát hẳn)" : "Bật chạy ẩn (đóng cửa sổ = ẩn xuống khay)", ToggleChayAn);
             more.Flyout = menu;
             var off = new Button { Content = "Tắt máy chủ", Classes = { "danger" } };

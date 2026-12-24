@@ -268,6 +268,7 @@ public partial class MainWindow : Window
         ReadTrack.OnRead += OnModuleRead; Closed += (_, _) => ReadTrack.OnRead -= OnModuleRead;   // 1.136
         if (AppUpdater.StagedVersion is { } sv) OnUpdateReady(sv);
         s.Lan.Changed += OnLanChanged;
+        s.DuPhong.StartTimer();   // 1.489: máy chủ chép bản sao lên Supabase (nếu Quản trị đã bật)
         try { s.PhoneSync.StartInstantPush(); } catch { /* 1.145: đẩy ngay khi có thay đổi (nếu bật ở Điện thoại) */ }
         try { s.PhoneSync.StartInstantSlipPush(); } catch { /* 1.72 (B6): đẩy phiếu PC lên điện thoại ngay khi lưu */ }
         Closed += (_, _) => s.Lan.Changed -= OnLanChanged;

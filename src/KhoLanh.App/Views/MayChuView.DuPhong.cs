@@ -1,0 +1,88 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Media;
+
+namespace KhoLanh.App.Views;
+
+/// <summary>1.489: cài database dự phòng trên Supabase (bước 1 — máy chủ chép bản sao lên, chưa máy nào dùng).</summary>
+public sealed partial class MayChuView
+{
+    private static Run[] DuPhongTrangThai()
+    {
+        var d = S.DuPhong;
+        if (d.Loi.Length > 0) return new[] { Bad("✖ " + Short(d.Loi, 120)) };
+        if (d.LanCuoi is not { } t) return new[] { Muted("đang chờ lượt chép đầu") };
+        return new[] { Ok("✓"), Muted($" chép lần cuối {t:HH:mm:ss dd/MM} · {d.SoBang} bảng · Supabase {d.DungLuong / 1048576.0:0.#} / 500 MB") };
+    }
+
+    private async Task DuPhongDialog()
+    {
+        var d = S.DuPhong;
+        var url = new TextBox { Text = d.Url, Watermark = "https://xxxxxxxx.supabase.co", Margin = new Thickness(0, 4, 0, 10) };
+        var khoa = new TextBox { Watermark = d.CoKhoa ? "Đã lưu — để trống nếu không đổi" : "sb_publishable_…", PasswordChar = '•', Margin = new Thickness(0, 4, 0, 0) };
+        var msg = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 0), Tag = "keep" };
+        void Bao(string mau, string chu) { msg.Foreground = AppTheme.Brush(mau); msg.Text = chu; }
+        var dong = new Button { Content = "Đóng", IsCancel = true };
+        var tat = new Button { Content = "Tắt" };
+        var so = new Button { Content = "So lại từng bảng" };
+        var luu = new Button { Content = "Lưu và bật", Classes = { "primary" } };
+        void Nut(bool ranh) { luu.IsEnabled = ranh; so.IsEnabled = tat.IsEnabled = ranh && S.DuPhong.On; }
+        void HienTrangThai()
+        {
+            if (!d.On) Bao("#5D6B78", "Đang tắt.");
+            else if (d.Loi.Length > 0) Bao("#B42318", "✖ " + d.Loi);
+            else if (d.LanCuoi is { } t) Bao("#1E7B4A", $"✓ Đang bật · chép lần cuối {t:HH:mm:ss dd/MM} · {d.SoBang} bảng · Supabase {d.DungLuong / 1048576.0:0.#} / 500 MB");
+            else Bao("#5D6B78", "Đang bật, chờ lượt chép đầu.");
+        }
+        var body = new StackPanel
+        {
+            Children =
+            {
+                new TextBlock
+                {
+                    Classes = { "muted" }, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12),
+                    Text = "Máy chủ chép bản sao dữ liệu lên Supabase, đã mã hóa trước khi gửi. Hiện mới là bước chép thử: chưa máy nào đọc bản này, máy chủ tắt thì các máy con vẫn làm riêng như trước.",
+                },
+                new TextBlock { Text = "Địa chỉ dự án (Project URL)", FontWeight = FontWeight.SemiBold }, url,
+                new TextBlock { Text = "Khóa công khai (Publishable key)", FontWeight = FontWeight.SemiBold }, khoa,
+                msg, Ui.Buttons(dong, tat, so, luu),
+            },
+        };
+        var w = Ui.Dialog("Database dự phòng (Supabase)", body, 600);
+        dong.Click += (_, _) => w.Close();
+        tat.Click += async (_, _) =>
+        {
+            if (!await Ui.Run(w, d.Tat)) return;
+            S.Audit.Log(S.Session.Username, "Database dự phòng", "Tắt chép lên Supabase");
+            HienTrangThai(); Nut(true);
+        };
+        luu.Click += async (_, _) =>
+        {
+            var (u, k) = (url.Text ?? "", khoa.Text ?? "");
+            if (!await Ui.Run(w, () => d.Luu(u, k, true))) return;
+            url.Text = d.Url; khoa.Text = ""; khoa.Watermark = "Đã lưu — để trống nếu không đổi";
+            S.Audit.Log(S.Session.Username, "Database dự phòng", "Bật chép lên " + d.Url);
+            Nut(false); Bao("#5D6B78", "Đang chép bản đầu lên Supabase…");
+            try { await Task.Run(() => d.ChayAsync()); } catch { /* câu lỗi ở d.Loi */ }
+            HienTrangThai(); Nut(true);
+        };
+        so.Click += async (_, _) =>
+        {
+            Nut(false); Bao("#5D6B78", "Đang tải về và so từng bảng…");
+            try
+            {
+                var r = await Task.Run(() => d.SoLaiAsync());
+                var them = $" · tải về {r.Bytes / 1048576.0:0.#} MB" + (r.VuaDoi > 0 ? $" · {r.VuaDoi} bảng vừa đổi, chưa tới lượt chép" : "");
+                if (r.Dat) Bao("#1E7B4A", $"✓ {r.Khop} bảng giống hệt máy chủ{them}");
+                else Bao("#B42318", $"✖ {r.Khop} bảng khớp · {r.Lech.Count} lệch · {r.Thieu} thiếu · {r.Thua} thừa{them}"
+                    + (r.Lech.Count > 0 ? "\nLệch: " + string.Join("; ", r.Lech.Take(8)) + (r.Lech.Count > 8 ? "…" : "") : ""));
+            }
+            catch (Exception ex) { Bao("#B42318", "✖ " + ex.Message); }
+            Nut(true);
+        };
+        HienTrangThai(); Nut(true);
+        await Ui.Show(this, w);
+        Render();
+    }
+}
