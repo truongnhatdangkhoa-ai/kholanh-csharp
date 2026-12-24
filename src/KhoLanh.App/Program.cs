@@ -12,12 +12,14 @@ internal static class Program
     {
         Args = args;
         StartupTrace.Mark("Vào Main");
-        // 1.129: máy chủ đang chạy ẩn ở khay → mở KhoLanh.exe lần nữa chỉ hiện lại cửa sổ đó (không mở bản thứ 2 tranh cổng máy chủ)
-        if (args.Length == 0 && ChayAn.WakeExisting()) return 0;
+        // 1.129 máy chủ, 1.487 mọi máy: app đang chạy → mở KhoLanh.exe lần nữa chỉ hiện lại cửa sổ đó; đang thay file cập nhật → nhường tiến trình phụ mở
+        if (!MotCuaSo.DuocChay()) return 0;
         // Lỗi chưa bắt → logs/loi.log (Trợ lý hệ thống đọc lại để báo Quản trị).
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
-            if (e.ExceptionObject is Exception ex && App.DataFolder.Length > 0) KhoLanh.Core.TroLy.TroLyService.LogUnhandled(App.DataFolder, ex, "Lỗi chưa bắt");
+            if (e.ExceptionObject is not Exception ex || App.DataFolder.Length == 0) return;
+            KhoLanh.Core.TroLy.TroLyService.LogUnhandled(App.DataFolder, ex, "Lỗi chưa bắt");
+            if (e.IsTerminating) KhoLanh.Core.TroLy.PhienLog.LoiVang(ex);
         };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {

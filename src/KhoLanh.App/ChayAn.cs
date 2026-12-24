@@ -49,7 +49,7 @@ public static class ChayAn
             lan.Changed += Changed;
             w.Closed += (_, _) => lan.Changed -= Changed;
         }
-        w.Closed += (_, _) => { if (_main == w) { _main = null; RemoveTray(); RemoveWake(); } };
+        w.Closed += (_, _) => { if (_main == w) { _main = null; RemoveTray(); } };
         Sync();
         if (WindowsStartup.LaunchedAtBoot && IsServer && Enabled)
         {
@@ -65,9 +65,9 @@ public static class ChayAn
     public static void Sync()
     {
         if (_main is null) return;
-        if (IsServer && Enabled) { EnsureTray(); EnsureWake(); return; }
+        if (IsServer && Enabled) { EnsureTray(); return; }
         if (!_main.IsVisible) ShowMain();
-        RemoveTray(); RemoveWake();
+        RemoveTray();
     }
 
     public static async Task HideToTray(MainWindow w)
@@ -83,6 +83,8 @@ public static class ChayAn
         }
         w.Hide();
     }
+
+    internal static bool CoCuaSo => _main is not null;
 
     public static void ShowMain()
     {
@@ -117,47 +119,6 @@ public static class ChayAn
         try { (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown(); }
         catch (Exception e) { try { App.Services?.Audit.Log(s.Session.Username, "Thoát hẳn: Shutdown lỗi", e.Message); } catch { } }
         _ = Task.Delay(4000).ContinueWith(_ => { try { App.Services?.Lan.Dispose(); } catch { } Environment.Exit(0); });
-    }
-
-    // ---- mở KhoLanh.exe lần nữa trên máy chủ đang ẩn → hiện lại cửa sổ đó (không chạy bản thứ 2 tranh cổng máy chủ)
-    private const string WakeName = @"Local\KhoLanh.MayChu.HienCuaSo";
-    private static EventWaitHandle? _wake;
-
-    /// <summary>Gọi đầu <c>Program.Main</c>: có máy chủ KhoLanh đang chạy trên máy này → báo nó hiện cửa sổ, trả true (bản mới thoát luôn).</summary>
-    public static bool WakeExisting()
-    {
-        if (!OperatingSystem.IsWindows()) return false;
-        try
-        {
-            if (!EventWaitHandle.TryOpenExisting(WakeName, out var h)) return false;
-            using (h) h.Set();
-            return true;
-        }
-        catch { return false; }
-    }
-
-    private static void EnsureWake()
-    {
-        if (_wake is not null || !OperatingSystem.IsWindows()) return;
-        try
-        {
-            var h = new EventWaitHandle(false, EventResetMode.AutoReset, WakeName, out var created);
-            if (!created) { h.Dispose(); return; }
-            _wake = h;
-            new Thread(() =>
-            {
-                try { while (h.WaitOne() && ReferenceEquals(_wake, h)) Dispatcher.UIThread.Post(ShowMain); }
-                catch { /* đã đóng */ }
-            }) { IsBackground = true, Name = "KhoLanh.ChayAn" }.Start();
-        }
-        catch { _wake = null; }
-    }
-
-    private static void RemoveWake()
-    {
-        var h = _wake; _wake = null;
-        if (h is null) return;
-        try { h.Set(); h.Dispose(); } catch { }
     }
 
     private static void EnsureTray()

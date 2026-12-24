@@ -50,11 +50,15 @@ public partial class App : Application
 
     private static void Start(IClassicDesktopStyleApplicationLifetime desktop, string dataFolder)
     {
+            MotCuaSo.SanSang.Set();
             try
             {
                 if (_preInit is { } pre && _preFolder == dataFolder) { _preInit = null; pre.GetAwaiter().GetResult(); }
                 else InitServices(dataFolder);
                 StartupTrace.Mark("Mở dữ liệu");
+                KhoLanh.Core.TroLy.PhienLog.Mo(DataFolder, KhoLanh.Core.Services.UpdateService.Current.ToString(3), string.Join(" ", Program.Args));   // 1.487: logs/phien.log
+                desktop.ShutdownRequested += (_, _) => { if (AppUpdater.WindowsDangTat) KhoLanh.Core.TroLy.PhienLog.Dong("tắt Windows / đăng xuất"); };   // sự kiện này cũng đến khi đóng cửa sổ thường → hỏi Windows
+                desktop.Exit += (_, _) => AppUpdater.KhiThoat();
                 StartPerf(); StallWatch.Start();   // 1.287: ghi "Giao diện đứng" vào logs/cham.log
                 // Bản mới đã tải ngầm từ lần trước → áp dụng ngay trước khi hiện cửa sổ (không cần cài lại).
                 AppUpdater.Cleanup();
@@ -82,11 +86,41 @@ public partial class App : Application
                     }, TimeSpan.FromSeconds(10));
                     return;
                 }
-                if (OperatingSystem.IsWindows() && AppUpdater.StagedVersion is not null && Services.Updates.Auto)
+                if (OperatingSystem.IsWindows() && AppUpdater.StagedVersion is not null && Services.Updates.Auto
+                    && Array.IndexOf(Program.Args, KhoLanh.Core.Services.UpdateScript.ArgKhongApDung) < 0)
                 {
-                    try { if (AppUpdater.ApplyAndRestart()) { AppUpdater.ExitForUpdate(); return; } }
-                    catch { /* không thay được exe: chạy tiếp bản hiện tại */ }
+                    // 1.487: thường bản mới đã thay lúc ĐÓNG app; còn sót (tắt máy ngang, tải xong mới sập…) thì hiện khung «Đang cập nhật» rồi mới thoát — trước đây thoát lặng lẽ, trông như app văng
+                    ApDungLucMo(desktop, AppUpdater.StagedVersion);
+                    return;
                 }
+                VaoLam(desktop);
+            }
+            catch (Exception ex) { BaoLoiMo(desktop, ex); }
+    }
+
+    private static void ApDungLucMo(IClassicDesktopStyleApplicationLifetime desktop, Version ban)
+    {
+        var w = new Window
+        {
+            Title = "Kho Lạnh", Width = 440, Height = 130, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Content = new TextBlock { Text = $"Đang cập nhật Kho Lạnh lên bản {ban}…\n\nApp sẽ tự mở lại, không cần bấm mở. Dữ liệu giữ nguyên.", TextAlignment = Avalonia.Media.TextAlignment.Center,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Thickness(16), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+        };
+        desktop.MainWindow = w;
+        w.Show();
+        Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+        {
+            var duoc = false;
+            try { duoc = AppUpdater.ApplyAndRestart(); } catch { /* không thay được exe: chạy tiếp bản hiện tại */ }
+            if (duoc) { AppUpdater.ExitForUpdate(); return; }
+            try { VaoLam(desktop); } catch (Exception ex) { BaoLoiMo(desktop, ex); }
+            w.Close();
+        }, TimeSpan.FromMilliseconds(100));
+    }
+
+    /// <summary>Mở dữ liệu xong, không có bản chờ áp dụng → chạy việc nền rồi hiện màn hình đăng nhập.</summary>
+    private static void VaoLam(IClassicDesktopStyleApplicationLifetime desktop)
+    {
                 // Sao lưu mỗi ngày chạy NGẦM (trước 1.59 chép cả CSDL trước khi hiện màn hình đăng nhập).
                 var backup = Services.Backup;
                 _ = Task.Run(() => { try { using (KhoLanh.Core.Services.LowPriority.Scope()) using (KhoLanh.Core.TroLy.Perf.Measure("Nền: sao lưu hằng ngày")) backup.DailyAutoBackup(); } catch { /* sao lưu tự động lỗi không chặn mở app */ } });
@@ -94,9 +128,10 @@ public partial class App : Application
                 StartLan(desktop);
                 StartupTrace.Mark("Bật LAN");
                 ShowLogin(desktop);
-            }
-            catch (Exception ex)
-            {
+    }
+
+    private static void BaoLoiMo(IClassicDesktopStyleApplicationLifetime desktop, Exception ex)
+    {
                 var w = new Window
                 {
                     Title = "Kho Lạnh - lỗi khởi động", Width = 560, Height = 240,
@@ -106,7 +141,6 @@ public partial class App : Application
                 w.Closed += (_, _) => desktop.Shutdown();
                 desktop.MainWindow = w;
                 w.Show();
-            }
     }
 
     /// <summary>Mở CSDL trong thư mục dữ liệu (dùng cả cho công cụ chụp màn hình).</summary>
@@ -255,6 +289,7 @@ public partial class App : Application
     public static void ShowLogin(IClassicDesktopStyleApplicationLifetime desktop, bool afterLogout = false)
     {
         var login = new LoginWindow { AfterLogout = afterLogout };
+        AppUpdater.StartAuto();   // 1.487: hỏi bản mới từ lúc hiện đăng nhập (chạy ngầm, 1 lần / phiên)
         if (!_openMarked)
         {   // thời gian mở app = từ lúc tiến trình chạy tới khi cửa sổ đăng nhập hiện
             _openMarked = true;

@@ -8,7 +8,7 @@ namespace KhoLanh.App;
 /// <summary>
 /// Cập nhật KhoLanh.exe tại chỗ, không cần cài lại:
 ///  1. Tải ngầm bản mới về cạnh exe: KhoLanh.exe.moi (+ KhoLanh.exe.moi.json ghi số phiên bản), đã kiểm SHA-256.
-///  2. Áp dụng (bấm "Cập nhật" hoặc tự động lần mở app kế tiếp): đổi tên exe đang chạy → KhoLanh.exe.cu
+///  2. Áp dụng (bấm "Cập nhật", hoặc tự thay lúc đóng app — 1.487): đổi tên exe đang chạy → KhoLanh.exe.cu
 ///     (Windows cho đổi tên file đang chạy), đưa bản mới vào đúng tên KhoLanh.exe, mở lại app rồi thoát.
 ///  3. KhoLanh.exe.cu giữ lại (1 file, ẩn, bị thay ở lần cập nhật sau) để "Quay lại bản trước".
 /// Dữ liệu ở %LOCALAPPDATA%\KhoLanhCS không bị đụng tới.
@@ -100,7 +100,7 @@ public static class AppUpdater
                 if (pct / 5 != last / 5) { last = pct; Progress?.Invoke($"Đang tải bản {info.Version}: {pct}%"); }
             }));
             File.WriteAllText(StagedMeta, JsonSerializer.Serialize(new { version = info.Version.ToString(), tag = info.Tag, notes = info.Notes, at = DateTime.Now }));
-            Progress?.Invoke($"Đã tải xong bản {info.Version} — bấm Cập nhật để dùng ngay (hoặc tự áp dụng lần mở app sau).");
+            Progress?.Invoke($"Đã tải xong bản {info.Version} — bấm Cập nhật để dùng ngay (hoặc tự cập nhật khi đóng app).");
             Ready?.Invoke(info.Version);
             return info.Version;
         }
@@ -144,10 +144,12 @@ public static class AppUpdater
         catch (Exception) { return null; }   // lỗi mạng / GitHub: không chặn việc cập nhật bản đã tải
     }
 
+    private static bool _autoBat;
     /// <summary>Tự hỏi lúc mở app và mỗi 30 phút (nếu bật tự động). Lỗi mạng bỏ qua, không làm phiền.</summary>
     public static void StartAuto()
     {
-        if (ExePath is null || !OperatingSystem.IsWindows()) return;
+        if (ExePath is null || !OperatingSystem.IsWindows() || _autoBat) return;
+        _autoBat = true;
         async void Tick()
         {
             try { if (App.Services.Updates.Auto) await CheckAndStageAsync(quiet: true); }
@@ -171,7 +173,7 @@ public static class AppUpdater
     {
         if (StagedVersion is null || ExePath is null) return false;
         if (!CanWriteHere()) throw new BusinessException("Không ghi được vào thư mục chứa KhoLanh.exe — chép KhoLanh.exe ra thư mục thường (VD Desktop\\KhoLanh) rồi mở lại.");
-        StartHelper(rollback: false);
+        StartHelper(rollback: false, ban: StagedVersion.ToString());
         return true;
     }
 
@@ -186,11 +188,40 @@ public static class AppUpdater
     /// <summary>Thoát app để tiến trình phụ thay exe; nếu sau 5 giây còn kẹt (WebView2…) thì buộc thoát.</summary>
     public static void ExitForUpdate()
     {
-        (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Shutdown();
-        _ = Task.Delay(5000).ContinueWith(_ => Environment.Exit(0));
+        KhoLanh.Core.TroLy.PhienLog.Dong(_giaoViec ? "để cập nhật / quay lại bản trước (tự mở lại)" : "app tự đóng theo yêu cầu người dùng");
+        _ = Task.Run(async () =>
+        {
+            // 1.487: chờ tiến trình phụ hiện khung «Đang cập nhật» (≤ 6 giây) rồi mới tắt cửa sổ → người dùng không thấy app biến mất
+            try { _san?.WaitOne(6000); } catch { }
+            Dispatcher.UIThread.Post(() => (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Shutdown());
+            await Task.Delay(5000);
+            Environment.Exit(0);
+        });
     }
 
-    internal static string HelperScript(string exe, int pid, bool rollback, string log) => UpdateScript.Build(exe, pid, rollback, log);
+    /// <summary>Windows đang tắt / đăng xuất: không bắt đầu thay file (tiến trình phụ có thể bị ngắt giữa chừng).</summary>
+    public static bool WindowsDangTat { get { try { return OperatingSystem.IsWindows() && GetSystemMetrics(0x2000) != 0; } catch { return false; } } }   // SM_SHUTTINGDOWN
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetSystemMetrics(int i);
+    private static bool _giaoViec;                 // đã giao việc cho tiến trình phụ
+    private static EventWaitHandle? _san;          // tiến trình phụ đã chạy
+    private static Mutex? _khoa;                   // giữ tên khóa tới khi tiến trình phụ tự giữ
+
+    /// <summary>1.487: app đang thoát → nhả khóa «một cửa sổ»; có bản mới tải sẵn thì thay file ngay lúc này (không mở lại) để lần mở sau vào thẳng bản mới.</summary>
+    public static void KhiThoat()
+    {
+        MotCuaSo.Nha();
+        try
+        {
+            if (!_giaoViec && !WindowsDangTat && OperatingSystem.IsWindows() && StagedVersion is { } v && App.Services.Updates.Auto && CanWriteHere())
+            {
+                StartHelper(rollback: false, moLai: false, ban: v.ToString());
+                KhoLanh.Core.TroLy.PhienLog.Dong("bình thường, thay bản mới sau khi đóng");
+                _san?.WaitOne(5000);   // giữ khóa tới khi tiến trình phụ tự giữ
+            }
+        }
+        catch { /* còn cửa sổ khác / không chạy được PowerShell: để lần sau */ }
+        KhoLanh.Core.TroLy.PhienLog.Dong("bình thường");
+    }
 
     /// <summary>
     /// Gọi lúc mở app (exe còn nguyên): nạp sẵn System.Diagnostics.Process và biên dịch sẵn RunHelper. Bản một-file chỉ nạp thư viện
@@ -227,21 +258,28 @@ public static class AppUpdater
     }
 
     /// <summary>Kiểm tra cửa sổ khác rồi giao việc cho tiến trình phụ; lỗi nạp thư viện (exe vừa bị thay khi app đang mở) → báo dễ hiểu.</summary>
-    private static void StartHelper(bool rollback)
+    private static void StartHelper(bool rollback, bool moLai = true, string ban = "")
     {
         var others = OtherInstances();
         if (others > 0) throw new BusinessException($"Còn {others} cửa sổ KhoLanh khác đang mở trên máy này (có thể ở tài khoản Windows khác). Đóng hết các cửa sổ đó rồi bấm Cập nhật lại — thay file khi cửa sổ khác còn chạy sẽ làm cửa sổ đó lỗi.");
-        try { RunHelper(ExePath!, rollback); }
+        try { RunHelper(ExePath!, rollback, moLai, ban); _giaoViec = true; }
         catch (Exception e) when (e is FileNotFoundException or FileLoadException)
         {
             throw new BusinessException("File KhoLanh.exe vừa bị thay (thường do một cửa sổ KhoLanh khác đã cập nhật) trong khi cửa sổ này còn mở. Hãy đóng cửa sổ này rồi mở lại app — bản mới sẽ được dùng.");
         }
     }
 
-    private static void RunHelper(string exe, bool rollback)
+    private static void RunHelper(string exe, bool rollback, bool moLai, string ban)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            try { File.Delete(UpdateScript.FlagOf(exe)); } catch { }   // dấu cũ còn sót
+            _khoa ??= new Mutex(false, UpdateScript.LockName(exe));
+            _san ??= new EventWaitHandle(false, EventResetMode.ManualReset, UpdateScript.ReadyName(exe));
+            _san.Reset();
+        }
         var log = Path.Combine(Path.GetDirectoryName(exe)!, "loi-cap-nhat.log");
-        var script = HelperScript(exe, Environment.ProcessId, rollback, log);
+        var script = UpdateScript.Build(exe, Environment.ProcessId, rollback, log, moLai, ban);
         var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
         var ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
         var psi = new ProcessStartInfo(File.Exists(ps) ? ps : "powershell.exe",
