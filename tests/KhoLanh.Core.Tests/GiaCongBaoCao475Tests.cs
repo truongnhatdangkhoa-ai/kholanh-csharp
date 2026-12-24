@@ -55,15 +55,15 @@ public class GiaCongBaoCao475Tests
         var t = wb.Worksheet(1); var d = wb.Worksheet(2);
         Assert.Equal("BÁO CÁO TỒN KHO TÔM GIA CÔNG NHẬP KHẨU", t.Cell("A1").GetString());
         Assert.Equal("Cập nhật ngày : 23/12/2026", t.Cell("A2").GetString());
-        Assert.Equal(new[] { "Ngày nhập", "INV", "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" }, Enumerable.Range(1, 8).Select(c => t.Cell(4, c).GetString()));
+        Assert.Equal(new[] { "Loại nhập", "Ngày nhập", "INV", "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" }, Enumerable.Range(1, 9).Select(c => t.Cell(4, c).GetString()));
         Assert.Equal(new[] { "Ngày nhập", "Vị trí", "Mã hàng", "Size", "Trọng lượng", "Số lượng", "Đã xuất (kiện)", "Còn lại (kiện)", "Net còn lại (kg)", "INV", "Đặc tính", "Ngày xuất" },
             Enumerable.Range(1, 12).Select(c => d.Cell(2, c).GetString()));
         double V(IXLWorksheet w, string a) => w.Cell(a).CachedValue.GetNumber();
-        Assert.Equal("05/12/2026", t.Cell("A5").GetFormattedString()); Assert.Equal("MAT-EX-001/26", t.Cell("B5").GetString());
-        Assert.Equal((120.0, 20.0, 100.0), (V(t, "E5"), V(t, "F5"), V(t, "G5"))); Assert.Equal(1080, V(t, "H5"), 6);
-        Assert.Equal("MAT-EX-002/26", t.Cell("B6").GetString());
-        Assert.Equal("TỔNG", t.Cell("A7").GetString()); Assert.True(t.Range("A7:D7").IsMerged());
-        Assert.Equal((170.0, 20.0, 150.0), (V(t, "E7"), V(t, "F7"), V(t, "G7"))); Assert.Equal(1620, V(t, "H7"), 6);
+        Assert.Equal("05/12/2026", t.Cell("B5").GetFormattedString()); Assert.Equal("MAT-EX-001/26", t.Cell("C5").GetString());
+        Assert.Equal((120.0, 20.0, 100.0), (V(t, "F5"), V(t, "G5"), V(t, "H5"))); Assert.Equal(1080, V(t, "I5"), 6);
+        Assert.Equal("MAT-EX-002/26", t.Cell("C6").GetString());
+        Assert.Equal("TỔNG", t.Cell("A7").GetString()); Assert.True(t.Range("A7:E7").IsMerged());
+        Assert.Equal((170.0, 20.0, 150.0), (V(t, "F7"), V(t, "G7"), V(t, "H7"))); Assert.Equal(1620, V(t, "I7"), 6);
         // Chi tiết: xếp theo ngày › hợp đồng › vị trí; tổng khớp sheet Tổng
         Assert.Equal(new[] { "TG2.F.09.4.2", "TG2.F.09.4.3", "TG2.F.09.4.3", "TG4.K.03.6.1", "TỔNG" }, Enumerable.Range(3, 5).Select(r => d.Cell(r, 2).GetString()));
         Assert.True(d.Cell("G3").IsEmpty()); Assert.Equal(20, V(d, "G4")); Assert.Equal("20/12/2026", d.Cell("L4").GetFormattedString()); Assert.Equal(0, V(d, "H4"));
@@ -130,13 +130,14 @@ public class GiaCongBaoCao475Tests
         var t = wb.Worksheet("Tổng"); var p = wb.Worksheet("Thành phẩm");
         double V(IXLWorksheet w, string a) => w.Cell(a).CachedValue.GetNumber();
         // bảng nguyên liệu: 1 dòng + TỔNG, không cộng thành phẩm
-        Assert.Equal((60.0, 60.0), (V(t, "E6"), V(t, "G6")));
+        Assert.Equal((60.0, 60.0), (V(t, "F6"), V(t, "H6")));
         Assert.Equal(("Tồn Thành Phẩm", "LSX", "TỔNG"), (t.Cell("A8").GetString(), t.Cell("A9").GetString(), t.Cell("A13").GetString()));
-        Assert.True(t.Range("A13:D13").IsMerged());
+        Assert.True(t.Range("A13:E13").IsMerged());
         Assert.Equal(new[] { ("26.12.001", "26/30", 45.0), ("26.12.001", "31/40", 43.0), ("26.12.002", "31/40", 55.0) },   // khác date / ngày nhập vẫn gộp 1 dòng
-            Enumerable.Range(10, 3).Select(r => (t.Cell(r, 1).GetString(), t.Cell(r, 3).GetString(), t.Cell(r, 5).GetDouble())));
+            Enumerable.Range(10, 3).Select(r => (t.Cell(r, 1).GetString(), t.Cell(r, 4).GetString(), t.Cell(r, 6).GetDouble())));
+        Assert.DoesNotContain("Loại nhập", t.Row(9).CellsUsed().Select(c => c.GetString()));
         Assert.DoesNotContain("Ngày nhập", t.Row(9).CellsUsed().Select(c => c.GetString()));
-        Assert.Equal((143.0, 10.0, 133.0, 1330.0), (V(t, "E13"), V(t, "F13"), V(t, "G13"), V(t, "H13")));
+        Assert.Equal((143.0, 10.0, 133.0, 1330.0), (V(t, "F13"), V(t, "G13"), V(t, "H13"), V(t, "I13")));
         // sheet Thành phẩm khớp bảng trên; Chi tiết không có thành phẩm
         Assert.Equal(new[] { ("26.12.001", "20/12", "TG1.B.02.1.1"), ("26.12.001", "20/12", "TG1.B.02.1.2"), ("26.12.001", "21/12", "TG1.B.03.2.2"), ("26.12.002", "22/12", "TG1.B.03.2.1") },
             Enumerable.Range(3, 4).Select(r => (p.Cell(r, 2).GetString(), p.Cell(r, 3).GetString(), p.Cell(r, 4).GetString())));
@@ -152,7 +153,7 @@ public class GiaCongBaoCao475Tests
         Assert.Equal(6, wb.Worksheet("Tổng").LastRowUsed(XLCellsUsedOptions.All)!.RowNumber());   // hết ở dòng TỔNG nguyên liệu
         // chỉ có thành phẩm: vẫn đủ bảng nguyên liệu (0) + bảng / sheet thành phẩm
         using var ms2 = new MemoryStream(GcBaoCaoXlsx.Build(new[] { R(0, "A", "31/40", 5, 0, "05/12/2026", "HD1") with { Loai = GiaCongCore.Tp } }, new DateTime(2026, 12, 23))); using var w2 = new XLWorkbook(ms2);
-        Assert.Equal(0, w2.Worksheet("Tổng").Cell("E5").GetDouble()); Assert.False(w2.Worksheet("Chi tiết").Cell("F3").HasFormula);
+        Assert.Equal(0, w2.Worksheet("Tổng").Cell("F5").GetDouble()); Assert.False(w2.Worksheet("Chi tiết").Cell("F3").HasFormula);
         Assert.Equal("HD1", w2.Worksheet("Tổng").Cell("A9").GetString());   // chưa ghi LSX → lấy INV như định mức
     }
 }

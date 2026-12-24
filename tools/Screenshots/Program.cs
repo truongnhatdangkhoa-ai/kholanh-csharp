@@ -5233,9 +5233,10 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "gcbaocao475")
     foreach (var o in arr.OfType<System.Text.Json.Nodes.JsonObject>())
     {
         if ((o["Vị trí"]?.ToString() ?? "").Contains(".Z.") || n >= 12) continue;
-        o["Tên hàng"] = $"Tôm HLSO 31/40 - CKQ - MAT-EX-00{(n++ < 7 ? 1 : 2)}/26";
+        o["Tên hàng"] = $"Tôm HLSO 31/40 - CKQ - MAT-EX-00{(n++ < 7 ? 1 : 2)}/26"; o["Lô (Batch)"] = $"5RO-0200{n:00} NSX/14";   // 1.486: có số RO để ra Loại nhập
     }
-    s.Lan.Write(vdb, new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { [vsh] = arr }); s.SoDo.ReloadForRead();
+    var roArr = new System.Text.Json.Nodes.JsonArray(Enumerable.Range(1, n).Select(i => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject { ["Số lệnh"] = $"5RO-0200{i:00}", ["Ngày nhập"] = "2026-12-05", ["Loại nhập"] = i <= 7 ? "Nhập khẩu" : "Nhập sản xuất" }).ToArray());
+    s.Lan.Write(vdb, new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { [vsh] = arr, [KhoLanh.Core.ViTri.NgayNhapRo.Sheet] = roArr }); s.SoDo.ReloadForRead();
     var gc = s.GiaCongNhap; var p1 = gc.Create("Gia công 23/12/2026", KhoLanh.Core.Entry.EntryService.GiaCongTpl);
     main.Navigate("m25gc"); W(1200);
     var view = main.PageHost.GetVisualDescendants().OfType<GiaCongView>().First();
@@ -5258,15 +5259,22 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "gcbaocao475")
     dlg.Close(); W(300);
     var hs = Enumerable.Range(0, n).Select(r => g.Model.Get(r, C("INV"))).ToList();
     Check(hs.All(h => h.StartsWith("MAT-EX-00")), "dòng thêm từ sơ đồ có Hợp đồng: " + string.Join(", ", hs));
+    var ls = Enumerable.Range(0, n).Select(r => g.Model.Get(r, C("Loại nhập"))).ToList();
+    Check(ls.Count(l => l == "Nhập khẩu") == 7 && ls.Count(l => l == "Nhập sản xuất") == n - 7, "dòng thêm từ sơ đồ có Loại nhập (1.486): " + string.Join(", ", ls));
+    // trang nhập từ trước: chưa có Loại nhập, cũng không lưu số RO → tìm theo Vị trí + Mã hàng
+    var cBg = g.Model.Columns.FindIndex(c => c.Key == "_bg");
+    g.Model.SetCells(Enumerable.Range(0, n).SelectMany(r => new[] { (r, C("Loại nhập"), ""), (r, cBg, "") }).ToList(), force: true);
     // trang nhập từ trước: xóa trống Hợp đồng rồi điền lại
     g.Model.SetCells(Enumerable.Range(0, n - 1).Select(r => (r, C("INV"), "")).ToList()); g.Model.Set(n - 1, C("INV"), "GIỮ NGUYÊN"); W(200);
-    var w0 = main.OwnedWindows.Count; _ = view.Entry.DienHopDong(); W(1200);
+    var w0 = main.OwnedWindows.Count; _ = view.Entry.DienTheoTon(); W(1200);
     Check(main.OwnedWindows.Count == w0 + 1, "báo kết quả điền Hợp đồng"); if (main.OwnedWindows.Count > w0) { Snap(main.OwnedWindows.Last(), "475x-dien-hop-dong"); main.OwnedWindows.Last().Close(); W(200); }
     Check(Enumerable.Range(0, n - 1).All(r => g.Model.Get(r, C("INV")) == hs[r]) && g.Model.Get(n - 1, C("INV")) == "GIỮ NGUYÊN", "điền lại đúng hợp đồng, không đụng ô đã có chữ");
-    g.Model.Set(n - 1, C("INV"), hs[n - 1]);
+    Check(Enumerable.Range(0, n - 1).All(r => g.Model.Get(r, C("Loại nhập")) == ls[r]) && g.Model.Get(n - 1, C("Loại nhập")) == "", "điền lại đúng Loại nhập; dòng INV khác tồn thì để trống (1.486)");
+    g.Model.Set(n - 1, C("INV"), hs[n - 1]); g.Model.Set(n - 1, C("Loại nhập"), ls[n - 1]);
     for (var r = 0; r < n; r++) g.Model.Set(r, C("Ngày nhập"), hs[r].Contains("001") ? "05/12/2026" : "15/12/2026");
     _ = view.Entry.FlushAsync(); W(900);
     Snap(main, "475b-trang-nhap-hop-dong");
+    g.Select(0, C("Loại nhập")); g.Refresh(); W(300); Snap(main, "486a-nhap-loai-nhap");
     Check(!view.Entry.IsDirty, "trang đã lưu");
     var pg = gc.Pages().First(x => x.Id == p1.Id); var r0 = KhoLanh.Core.GiaCong.GcNxt.Rows(pg.Id, pg.Name, pg.Columns, gc.Load(pg));
     gc.XuatDong(new[] { new KhoLanh.Core.Entry.EntryService.XuatItem(p1.Id, r0[0].Row, "1", new Dictionary<string, string> { ["lsx"] = "LSX 25-118" }) }, DateTime.Today.ToString("dd/MM/yyyy"));

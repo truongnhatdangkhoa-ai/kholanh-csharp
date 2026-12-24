@@ -6,7 +6,7 @@ namespace KhoLanh.Core.GiaCong;
 
 /// <summary>1 dòng trang Gia công (1.423) đã đọc theo tên cột. Loai = <see cref="GiaCongCore.Nl"/> / <see cref="GiaCongCore.Tp"/>; Row = dòng (từ 0) trong trang.</summary>
 public sealed record GcRow(string PageId, string PageName, int Row, string Loai, string Vt, string Ma, string Size, double Tl, double Sl, double Xuat, double ConLai,
-    string NgayNhap, string NgayXuat, string Lsx, string Hd, string Lo, string Dt, string Ghi)
+    string NgayNhap, string NgayXuat, string Lsx, string Hd, string Lo, string Dt, string Ghi, string LoaiNhap = "")
 {
     public bool DaXuat => Xuat > 1e-9;
     public bool Het => DaXuat && ConLai <= 1e-9;
@@ -48,7 +48,7 @@ public static class GcNxt
     {
         int lo = Col(cols, "loai"), vt = Col(cols, "vi tri"), ma = Col(cols, "ma hang"), sz = Col(cols, "size"), tl = Col(cols, "trong luong"), sl = Col(cols, "so luong"),
             x = Col(cols, "so luong xuat", "sl xuat"), cl = Col(cols, "so luong con lai", "sl con lai"), nn = Col(cols, "ngay nhap"), nx = XuatKk.NgayCol(cols),
-            lsx = Col(cols, "lsx"), hd = Col(cols, "inv", "hop dong"), lot = Col(cols, "lo", "so lo"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu");
+            lsx = Col(cols, "lsx"), hd = Col(cols, "inv", "hop dong"), lot = Col(cols, "lo", "so lo"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu"), ln = Col(cols, "loai nhap");
         var res = new List<GcRow>();
         if (ma < 0) return res;
         for (var i = 0; i < data.Count; i++)
@@ -58,7 +58,7 @@ public static class GcNxt
             if (G(ma).Length == 0) continue;
             double s = N(G(sl)), xq = N(G(x));
             var con = cl >= 0 && G(cl).Length > 0 ? N(G(cl)) : s - xq;
-            res.Add(new GcRow(pageId, pageName, i, LoaiOf(G(lo)), G(vt), G(ma), G(sz), N(G(tl)), s, xq, con, G(nn), G(nx), G(lsx), G(hd), G(lot), G(dt), G(gc)));
+            res.Add(new GcRow(pageId, pageName, i, LoaiOf(G(lo)), G(vt), G(ma), G(sz), N(G(tl)), s, xq, con, G(nn), G(nx), G(lsx), G(hd), G(lot), G(dt), G(gc), G(ln)));
         }
         return res;
     }
@@ -129,11 +129,12 @@ public static class GcNxt
     /// <summary>
     /// Dòng trang mới từ Tồn kho An An (nút «Lấy từ Tồn kho An An…»): mỗi dòng nguồn (mã · vị trí · đặc tính · hợp đồng) thành 1 dòng theo cột <paramref name="cols"/>:
     /// Loại · Vị trí (nhiều vị trí → Ghi chú) · Mã hàng · Size · Trọng lượng (kg / kiện) · Số lượng (kiện) · Hợp đồng · Đặc tính · Ngày nhập; thành phẩm: LSX = Hợp đồng. Dòng không còn tồn bỏ qua.
+    /// 1.486: <paramref name="loaiNhap"/> = cách lấy Loại nhập của dòng nguồn (theo Tồn vị trí).
     /// </summary>
-    public static List<string[]> RowsFromSrc(IEnumerable<GcLive> src, string loai, IReadOnlyList<GridColumn> cols, DateTime today)
+    public static List<string[]> RowsFromSrc(IEnumerable<GcLive> src, string loai, IReadOnlyList<GridColumn> cols, DateTime today, Func<GcLive, string>? loaiNhap = null)
     {
         int lo = Col(cols, "loai"), vt = Col(cols, "vi tri"), ma = Col(cols, "ma hang"), sz = Col(cols, "size"), tl = Col(cols, "trong luong"), sl = Col(cols, "so luong"),
-            nn = Col(cols, "ngay nhap"), lsx = Col(cols, "lsx"), hd = Col(cols, "inv", "hop dong"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu");
+            nn = Col(cols, "ngay nhap"), lsx = Col(cols, "lsx"), hd = Col(cols, "inv", "hop dong"), dt = Col(cols, "dac tinh"), gc = Col(cols, "ghi chu"), ln = Col(cols, "loai nhap");
         var res = new List<string[]>();
         foreach (var s in src)
         {
@@ -144,6 +145,7 @@ public static class GcNxt
             var many = s.Vt.Contains(',');
             Set(lo, LoaiText(loai)); Set(vt, many ? "" : s.Vt.Trim()); Set(ma, s.Ma); if (many) Set(gc, "Vị trí An An: " + s.Vt.Trim()); Set(sz, s.Size); Set(tl, s.Tl > 0 ? F(s.Tl) : ""); Set(sl, F(s.Kien));
             Set(hd, s.Hd); Set(dt, s.Dt); Set(nn, today.ToString("dd/MM/yyyy", Ic));
+            if (loaiNhap is not null) Set(ln, loaiNhap(s));
             if (loai == GiaCongCore.Tp) Set(lsx, s.Hd);
             res.Add(r);
         }

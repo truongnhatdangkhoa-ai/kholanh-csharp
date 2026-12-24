@@ -75,6 +75,8 @@ public sealed class SoDoService
     /// <summary>1.449: Ngày nhập theo số RO đầu Lô (bảng nạp ở Tồn vị trí › Nạp file).</summary>
     public NgayNhapRo.Map Ro { get; private set; } = NgayNhapRo.Map.Empty;
     public string NgayNhap(string? lo) => Ro.NgayOf(lo);
+    /// <summary>1.486: loại nhập theo số RO đầu Lô, như cột Loại nhập ở Tồn vị trí.</summary>
+    public string LoaiNhap(string? lo) => Ro.LoaiOf(lo);
 
     public void Load()
     {

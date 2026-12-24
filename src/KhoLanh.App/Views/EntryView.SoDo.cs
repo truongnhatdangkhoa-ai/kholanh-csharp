@@ -62,26 +62,45 @@ public partial class EntryView
         new SoDoPicker(this, sd, khos, focusQ, khac).Show();
     }
 
-    /// <summary>1.475: điền ô Hợp đồng CÒN TRỐNG của trang đang mở theo Tồn theo vị trí (cùng Vị trí + Mã hàng + Đặc tính, chỉ khi có đúng 1 hợp đồng).
+    /// <summary>1.475 / 1.486: điền ô INV (hợp đồng) và Loại nhập CÒN TRỐNG của trang đang mở theo Tồn theo vị trí (cùng Vị trí + Mã hàng + Đặc tính, chỉ khi có
+    /// đúng 1 giá trị). Loại nhập ưu tiên số RO của chính dòng (cột Lô, rồi số RO lưu ngầm lúc lấy từ sơ đồ) nên hàng đã rời vị trí vẫn điền được.
     /// Không đụng ô đã có chữ và dòng đã xuất (khóa). 1 lần Ctrl+Z là hoàn tác.</summary>
-    internal async Task DienHopDong()
+    internal async Task DienTheoTon()
     {
-        if (_page is null || _model.ReadOnly) { await Ui.Message(this, "Mở một trang sửa được rồi bấm lại.", "Điền INV"); return; }
-        var hs = PageCols.Select(c => c.Header).ToList(); var cot = SoDoChon.Cot.Of(hs);
-        if (cot.Hd < 0 || cot.Vt < 0 || cot.Ma < 0) { await Ui.Message(this, "Trang cần có đủ các cột Vị trí, Mã hàng và INV (hợp đồng).", "Điền INV"); return; }
+        const string td = "Điền INV · Loại nhập";
+        if (_page is null || _model.ReadOnly) { await Ui.Message(this, "Mở một trang sửa được rồi bấm lại.", td); return; }
+        var cot = SoDoChon.Cot.Of(PageCols.Select(c => c.Header));
+        if (cot.Vt < 0 || cot.Ma < 0 || (cot.Hd < 0 && cot.Ln < 0)) { await Ui.Message(this, "Trang cần có cột Vị trí, Mã hàng và cột INV hoặc Loại nhập.", td); return; }
         var s = App.Services; SoDoService? sd = null;
         if (!await Ui.RunAsync(this, () => Task.Run(() => { var x = new SoDoService(() => s.Lan, s.Session, s.Audit, s.Entry); x.ReloadForRead(); sd = x; }))) return;
         if (sd is null) return;
-        var cells = new List<(int, int, string)>(); var thieu = new List<int>();
+        var cells = new List<(int, int, string)>(); var thieuHd = new List<int>(); var thieuLn = new List<int>(); int nHd = 0, nLn = 0;
         for (var r = 0; r < _model.RowCount; r++)
         {
-            if (_model.Get(r, cot.Ma).Trim().Length == 0 || _model.Get(r, cot.Hd).Trim().Length > 0 || _model.IsLocked(r, cot.Hd)) continue;
-            var hd = SoDoChon.HopDongCua(sd.B.ByCode, _model.Get(r, cot.Vt), _model.Get(r, cot.Ma), cot.Dt >= 0 ? _model.Get(r, cot.Dt) : "");
-            if (hd.Length > 0) cells.Add((r, cot.Hd, hd)); else thieu.Add(r + 1);
+            string G(int c) => c >= 0 ? _model.Get(r, c).Trim() : "";
+            var ma = G(cot.Ma); if (ma.Length == 0) continue;
+            var hd = G(cot.Hd);
+            if (cot.Hd >= 0 && hd.Length == 0 && !_model.IsLocked(r, cot.Hd))
+            {
+                hd = SoDoChon.HopDongCua(sd.B.ByCode, G(cot.Vt), ma, G(cot.Dt));
+                if (hd.Length > 0) { cells.Add((r, cot.Hd, hd)); nHd++; } else thieuHd.Add(r + 1);
+            }
+            if (cot.Ln >= 0 && G(cot.Ln).Length == 0 && !_model.IsLocked(r, cot.Ln))
+            {
+                var ln = sd.LoaiNhap(G(cot.Lo));
+                if (ln.Length == 0 && ColorCol >= 0) ln = sd.LoaiNhap(CellColors.RoOf(_model.Get(r, ColorCol), ma));
+                if (ln.Length == 0) ln = SoDoChon.LoaiNhapCua(sd.B.ByCode, sd.LoaiNhap, G(cot.Vt), ma, G(cot.Dt), hd);
+                if (ln.Length > 0) { cells.Add((r, cot.Ln, ln)); nLn++; } else thieuLn.Add(r + 1);
+            }
         }
         if (cells.Count > 0) { _model.SetCells(cells); _grid.Refresh(); }
-        await Ui.Message(this, (cells.Count > 0 ? $"Đã điền INV (hợp đồng) cho {cells.Count} dòng theo Tồn theo vị trí. Kiểm tra lại rồi bấm Lưu (Ctrl+Z để hoàn tác)." : thieu.Count > 0 ? "Chưa điền được dòng nào." : "Không có ô INV nào còn trống.")
-            + (thieu.Count > 0 ? $"\n\n{thieu.Count} dòng không điền: vị trí không còn hàng đó, hoặc có nhiều hợp đồng cùng mã. Dòng {string.Join(", ", thieu.Take(15))}{(thieu.Count > 15 ? "…" : "")}." : ""), "Điền INV");
+        static string Ds(List<int> l) => string.Join(", ", l.Take(15)) + (l.Count > 15 ? "…" : "");
+        var msg = cells.Count > 0 ? $"Đã điền theo Tồn theo vị trí: INV {nHd} dòng, Loại nhập {nLn} dòng. Kiểm tra lại rồi bấm Lưu (Ctrl+Z để hoàn tác)."
+            : thieuHd.Count + thieuLn.Count > 0 ? "Chưa điền được dòng nào." : "Không có ô INV / Loại nhập nào còn trống.";
+        if (thieuHd.Count > 0) msg += $"\n\n{thieuHd.Count} dòng chưa có INV: vị trí không còn hàng đó, hoặc có nhiều hợp đồng cùng mã. Dòng {Ds(thieuHd)}.";
+        if (thieuLn.Count > 0) msg += sd.Ro.Count == 0 ? "\n\nChưa nạp file số RO + ngày nhập ở Tồn vị trí nên chưa có Loại nhập."
+            : $"\n\n{thieuLn.Count} dòng chưa có Loại nhập: vị trí không còn hàng đó, số RO chưa có trong file ngày nhập, hoặc cùng mã có nhiều loại nhập. Dòng {Ds(thieuLn)}.";
+        await Ui.Message(this, msg, td);
     }
 
     /// <summary>Dòng trống (mọi cột của trang rỗng).</summary>
@@ -112,7 +131,7 @@ public partial class EntryView
         public SoDoPicker(EntryView v, SoDoService sd, List<string> khos, bool focusQ, List<KhoLanh.Core.KiemKe.ChongTrung.Row>? khac)
         {
             _khac = khac; _v = v; _sd = sd; _khos = khos; _focusQ = focusQ;
-            if (v.GcMode) _withSo.Content = "Kèm hàng theo sổ (Mã hàng, Số lượng, Đặc tính, INV)";   // 1.478
+            if (v.GcMode) _withSo.Content = "Kèm hàng theo sổ (Mã hàng, Số lượng, Đặc tính, INV, Loại nhập)";   // 1.478
             // mở đúng dãy của dòng đang chọn (nếu có vị trí), không thì dãy lần trước
             var cur = Parse(v._model.Get(Math.Max(0, v._grid.Row), EntryRules.VtCol(v.PageCols)));
             var want = cur is { Z: false } ? (cur.Kho, cur.Khu, cur.D) : _sdLast ?? (khos[0], sd.KhuList(khos[0]).FirstOrDefault() ?? "", 1);
@@ -296,7 +315,7 @@ public partial class EntryView
             var cot = SoDoChon.Cot.Of(v.PageCols.Select(c => c.Header));
             if (rows.Count > 1) v._model.InsertRows(r + 1, rows.Count - 1);
             var cells = new List<(int, int, string)>();
-            for (var i = 0; i < rows.Count; i++) foreach (var (c, val) in SoDoChon.Cells(cot, rows[i], _sd.SizeOf)) cells.Add((r + i, c, val));
+            for (var i = 0; i < rows.Count; i++) foreach (var (c, val) in SoDoChon.Cells(cot, rows[i], _sd.SizeOf, _sd.LoaiNhap)) cells.Add((r + i, c, val));
             PutCells(cells, rows.Select((x, i) => (r + i, x.Ma, x.Lo)));
             var next = SoDoChon.NextEmpty(v._model.RowCount, v.RowEmpty, r + rows.Count);
             v._grid.Select(next, Math.Max(0, cot.Vt)); v._grid.Refresh();
@@ -315,7 +334,7 @@ public partial class EntryView
             var cot = SoDoChon.Cot.Of(v.PageCols.Select(c => c.Header));
             var start = FirstFree();
             var cells = new List<(int, int, string)>();
-            for (var i = 0; i < rows.Count; i++) foreach (var (c, val) in SoDoChon.Cells(cot, rows[i], _sd.SizeOf)) cells.Add((start + i, c, val));
+            for (var i = 0; i < rows.Count; i++) foreach (var (c, val) in SoDoChon.Cells(cot, rows[i], _sd.SizeOf, _sd.LoaiNhap)) cells.Add((start + i, c, val));
             PutCells(cells, rows.Select((x, i) => (start + i, x.Ma, x.Lo)));
             v._grid.Select(start, Math.Max(0, cot.Vt)); v._grid.Refresh();
             _picked.Clear();

@@ -168,7 +168,7 @@ public partial class EntryView
             string[] Cells(SoLenhChon.Line l) => new[]
             {
                 l.P.Code, l.It.Ma, OnTxt(l), _sd.SizeOf(l.It.Ma, l.It.Ten), SoDoChon.DacTinh(l.It.Ten), SoDoChon.HopDong(l.It.Ten), l.It.Lo, _sd.NgayNhap(l.It.Lo),
-                l.It.Sl.ToString("0.####", Inv), (l.It.Net != 0 ? l.It.Net : l.It.Sl * l.It.Tl).ToString("0.##", Inv),
+                l.It.Sl.ToString("0.####", Inv), (l.It.Net != 0 ? l.It.Net : l.It.Sl * l.It.Tl).ToString("0.##", Inv), _sd.LoaiNhap(l.It.Lo),
             };
             var rows = new List<string[]>(); _lines = new();
             foreach (var l in SoLenhChon.Lines(_sd.B.Pos, Array.Empty<string>(), Array.Empty<NhapSauKk.Dong>(), false, _lKhoSel, _lKhuSel))
@@ -183,6 +183,7 @@ public partial class EntryView
             {
                 new GridColumn("vt", "Vị trí", 92), new GridColumn("ma", "Mã hàng", 180), new GridColumn("on", "Đã thêm", 150), new GridColumn("size", "Size", 62), new GridColumn("dt", "Đặc tính", 80), new GridColumn("hd", _v.GcMode ? EntryService.GcInv : "Hợp đồng", 110),
                 new GridColumn("lo", "Lô", 160), new GridColumn("nn", "Ngày nhập", 82, "date"), new GridColumn("sl", "SL tồn", 64, "number"), new GridColumn("net", "Net", 82, "number"),
+                new GridColumn("ln", "Loại nhập", 120),   // 1.486
             }, rows);
             _lg.Refresh();
             LCount();
@@ -248,7 +249,7 @@ public partial class EntryView
                 if (sach.Count > 0 && k == 0) pk = sach;
             }
             var cot = SoDoChon.Cot.Of(v.PageCols.Select(c => c.Header)); var ngCol = NhapSauKk.NgayNhapCol(v.PageCols.Select(c => c.Header));
-            var rows = SoLenhChon.Rows(pk, cot, ngCol, false, _sd.SizeOf, _sd.NgayNhap);   // 1.451: Ngày nhập theo số RO
+            var rows = SoLenhChon.Rows(pk, cot, ngCol, false, _sd.SizeOf, _sd.NgayNhap, _sd.LoaiNhap);   // 1.451: Ngày nhập theo số RO · 1.486: Loại nhập
             if (rows.Count == 0) return;
             var start = FirstFree(); var cells = new List<(int, int, string)>();
             for (var i = 0; i < rows.Count; i++) foreach (var (c, val) in rows[i]) cells.Add((start + i, c, val));
