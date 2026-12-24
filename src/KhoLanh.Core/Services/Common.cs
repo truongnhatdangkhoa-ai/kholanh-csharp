@@ -171,7 +171,7 @@ public class SettingsService
     };
     // 1.155: lịch tự sao lưu Drive cá nhân theo tài khoản (dcn:<tk> — Gmail + chu kỳ) + ô tự đồng bộ Công cụ: bảng settings bị làm trống thì
     // đăng nhập Gmail vẫn được nhận lại từ Lưu trữ cá nhân (file riêng) nhưng chu kỳ về mặc định "Mỗi ngày" (người dùng: "chọn 1 giờ, sau cập nhật thành mỗi ngày").
-    private static readonly string[] MirrorPrefixes = { "lx_mail_", "dcn:", "cc_dongbo:" };
+    private static readonly string[] MirrorPrefixes = { "lx_mail_", "dcn:", "cc_dongbo:", "dp_" };
     private static bool Mirrored(string key) => MirrorKeys.Contains(key) || MirrorPrefixes.Any(p => key.StartsWith(p, StringComparison.Ordinal));
 
     public string MirrorPath => _db.FilePath + ".cai-dat.json";
