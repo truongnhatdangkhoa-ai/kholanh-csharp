@@ -82,7 +82,7 @@ internal static class StallWatch
 
     private static void Loop()
     {
-        var up = Stopwatch.StartNew();
+        var up = Stopwatch.StartNew(); var nhip = Stopwatch.StartNew();
         while (true)
         {
             try
@@ -93,12 +93,14 @@ internal static class StallWatch
                 var g2 = GC.CollectionCount(2); var gp = GC.GetTotalPauseDuration().TotalMilliseconds;
                 string ops = "", ctx = "";
                 Dispatcher.UIThread.Post(() => acked.Set(), DispatcherPriority.Background);
-                var warned = false;
+                var warned = false; long ghi = 0;
                 while (!acked.Wait(250))
                 {
-                    if (!warned && sw.ElapsedMilliseconds >= 1500) { ops = Perf.ActiveOps(); ctx = Ctx(); warned = true; }   // ghi lại việc nền đang chạy NGAY lúc đứng
+                    if (!warned && sw.ElapsedMilliseconds >= 1500) { ops = Perf.ActiveOps(); ctx = Ctx(); warned = true; ghi = sw.ElapsedMilliseconds; PhienLog.Nhip((int)(ghi / 1000), ops + (ctx.Length > 0 ? " · " + ctx : "")); }   // ghi lại việc nền đang chạy NGAY lúc đứng
+                    else if (warned && sw.ElapsedMilliseconds - ghi >= 5000) { ghi = sw.ElapsedMilliseconds; PhienLog.Nhip((int)(ghi / 1000), Perf.ActiveOps() + (ctx.Length > 0 ? " · " + ctx : "")); }
                 }
                 var ms = sw.ElapsedMilliseconds;
+                if (warned || nhip.ElapsedMilliseconds >= 30_000) { nhip.Restart(); PhienLog.Nhip(0, Perf.ActiveOps()); }   // 1.487: nhịp 30 giây / hết đứng
                 if (ms < Perf.SlowMs) continue;
                 if (ops.Length == 0) ops = Perf.ActiveOps();
                 if (ctx.Length == 0) ctx = Ctx();

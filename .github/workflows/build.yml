@@ -89,6 +89,7 @@ jobs:
           if (-not (Test-Path "$t\data\da-cap-nhat.txt")) { throw 'Bản mới không được mở lại' }
           if (-not (Test-Path "$t\KhoLanh.exe.cu")) { throw 'Không giữ bản cũ (.cu)' }
           if (Test-Path "$t\KhoLanh.exe.moi") { throw 'Bản chờ (.moi) chưa được đưa vào chỗ' }
+          if (Test-Path "$t\loi-cap-nhat.log") { Get-Content "$t\loi-cap-nhat.log"; throw 'Tiến trình phụ báo lỗi (kể cả khung báo)' }
       - name: Tự kiểm tra bấm Cập nhật khi app đang mở (cửa sổ chính)
         shell: pwsh
         run: |
@@ -106,6 +107,43 @@ jobs:
           if (-not $p.HasExited) { throw 'Bản cũ chưa thoát' }
           if (Test-Path "$t\KhoLanh.exe.moi") { throw 'Bản chờ (.moi) chưa được đưa vào chỗ' }
           if (-not (Test-Path "$t\KhoLanh.exe.cu")) { throw 'Không giữ bản cũ (.cu)' }
+
+      - name: Tự kiểm tra mở 2 lần, tắt ngang, thay bản mới lúc đóng app (1.487)
+        shell: pwsh
+        run: |
+          $t = "$env:RUNNER_TEMP\motcuaso"; New-Item -ItemType Directory -Force $t | Out-Null
+          Copy-Item publish\KhoLanh.exe "$t\KhoLanh.exe"; $env:KHOLANH_DATA = "$t\data"; $exe = "$t\KhoLanh.exe"; $log = "$t\data\logs\phien.log"
+          function MoVaCho($a) {
+            $p = if ($a) { Start-Process $exe -ArgumentList $a -PassThru } else { Start-Process $exe -PassThru }
+            for ($i = 0; $i -lt 300; $i++) { $p.Refresh(); if ($p.HasExited) { throw "App thoát ngay khi mở ($($p.ExitCode))" }; if ($p.MainWindowHandle -ne 0) { Start-Sleep 1; return $p }; Start-Sleep -Milliseconds 100 }
+            throw 'Không thấy cửa sổ'
+          }
+          function Dang { @(Get-Process KhoLanh -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) }
+          $p = MoVaCho
+          $q = Start-Process $exe -PassThru
+          if (-not $q.WaitForExit(15000)) { throw 'Lần mở thứ 2 không tự thoát' }
+          if ($p.HasExited) { throw 'App đầu bị tắt' }
+          $p.Kill(); $p.WaitForExit()
+          $p = MoVaCho   # sau khi tắt ngang vẫn mở được
+          if (-not (Select-String -Path $log -Pattern 'TẮT BẤT THƯỜNG' -Encoding utf8)) { Get-Content $log; throw 'Không ghi tắt bất thường' }
+          Copy-Item publish\KhoLanh.exe "$exe.moi"; '{"version":"99.0.0"}' | Set-Content "$exe.moi.json"
+          [void]$p.CloseMainWindow()
+          if (-not $p.WaitForExit(20000)) { throw 'App không đóng' }
+          for ($i = 0; $i -lt 60 -and (Test-Path "$exe.moi.json"); $i++) { Start-Sleep -Milliseconds 500 }
+          Start-Sleep 3; Get-Content $log -Encoding utf8
+          if (Test-Path "$t\loi-cap-nhat.log") { Get-Content "$t\loi-cap-nhat.log"; throw 'Tiến trình phụ báo lỗi' }
+          if ((Test-Path "$exe.moi") -or -not (Test-Path "$exe.cu") -or -not (Test-Path $exe)) { throw 'Đóng app nhưng bản mới chưa được thay' }
+          if ((Dang).Count) { throw 'Đóng app mà app tự mở lại' }
+          # vừa đóng vừa bấm mở lại ngay: phải còn đúng 1 app chạy sau khi thay xong
+          $p = MoVaCho
+          Copy-Item publish\KhoLanh.exe "$exe.moi"; '{"version":"99.0.0"}' | Set-Content "$exe.moi.json"
+          [void]$p.CloseMainWindow(); [void]$p.WaitForExit(20000)
+          Start-Process $exe
+          for ($i = 0; $i -lt 60 -and (Test-Path "$exe.moi.json"); $i++) { Start-Sleep -Milliseconds 500 }
+          Start-Sleep 8; Get-Content $log -Encoding utf8
+          if (Test-Path "$t\loi-cap-nhat.log") { Get-Content "$t\loi-cap-nhat.log"; throw 'Tiến trình phụ báo lỗi' }
+          if ((Dang).Count -ne 1) { throw "Mong 1 app chạy, có $((Dang).Count)" }
+          Dang | Stop-Process -Force
 
       - name: Đo thời gian mở app (exe nén / không nén)
         # 1.412: đo trên Windows thật (Linux không chứng minh được gì cho Windows). Mỗi bản: 1 lượt làm nóng (tạo dữ liệu, bung thư viện)

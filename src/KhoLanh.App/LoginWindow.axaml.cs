@@ -10,11 +10,10 @@ public partial class LoginWindow : Window
     private bool _firstRun;
     public event Action? LoggedIn;
     public bool Succeeded { get; private set; }
-    /// <summary>Mở lại sau khi bấm Đăng xuất: không tự đăng nhập, không hỏi cập nhật.</summary>
+    /// <summary>Mở lại sau khi bấm Đăng xuất: không tự đăng nhập.</summary>
     public bool AfterLogout { get; init; }
     /// <summary>Kết quả đăng nhập (kèm lượt tải danh sách còn chạy ngầm, nếu có) — App kiểm lại tài khoản khi lượt đó xong.</summary>
     public LoginFlow.Result? Result { get; private set; }
-    private TaskCompletionSource? _skip;
 
     public LoginWindow()
     {
@@ -29,7 +28,7 @@ public partial class LoginWindow : Window
         if (_firstRun) ShowNewMachine();
         else
         {
-            // Tải danh sách tài khoản NGẦM ngay khi mở cửa sổ (song song kiểm tra cập nhật / gõ mật khẩu) — 1.59.
+            // Tải danh sách tài khoản NGẦM ngay khi mở cửa sổ (song song lúc gõ mật khẩu) — 1.59.
             if (s.Accounts.Enabled) _ = s.Accounts.PrefetchAsync();
             var m = s.Remember;
             UserBox.Text = m.Username;
@@ -50,75 +49,15 @@ public partial class LoginWindow : Window
         }
     }
 
-    // ---------------- mở app: kiểm tra bản mới, rồi tự đăng nhập ----------------
+    // ---------------- mở app: tự đăng nhập (1.487: không chờ hỏi / tải bản mới ở đây nữa — tải ngầm, thay lúc đóng app) ----------------
 
     private async Task StartupAsync()
     {
         if (AfterLogout) return;
-        if (await UpdateBeforeLogin()) return;
         var m = App.Services.Remember;
         if (m.Auto && (UserBox.Text ?? "").Length > 0 && (PassBox.Text ?? "").Length > 0)
             await DoLogin(auto: true);
     }
-
-    /// <summary>
-    /// Hỏi GitHub có bản mới không (chờ tối đa 10 giây; mất mạng / chưa có mã thì vào luôn). Có bản mới → tải (hiện %),
-    /// xong thì mở bản mới. Người dùng bấm "Bỏ qua" thì vào làm việc, bản mới tiếp tục tải ngầm. True = đang mở bản mới.
-    /// </summary>
-    private async Task<bool> UpdateBeforeLogin()
-    {
-        if (AppUpdater.ExePath is null || !OperatingSystem.IsWindows() || !App.Services.Updates.Auto) return false;
-        // Vừa cập nhật xong (bản mới tự mở lại): khỏi hỏi GitHub lần nữa trước khi đăng nhập — hỏi ngầm sau 20 giây như thường.
-        if (Array.IndexOf(Program.Args, "--da-cap-nhat") >= 0) return false;
-        UpdatePanel.IsVisible = true;
-        UpdText.Text = "Đang kiểm tra bản cập nhật…";
-        LoginButton.IsEnabled = false;
-        _skip = new TaskCompletionSource();
-        var downloading = false;
-        void OnProg(string msg) => Dispatcher.UIThread.Post(() =>
-        {
-            UpdText.Text = msg;
-            var i = msg.LastIndexOf(": ", StringComparison.Ordinal);
-            if (msg.StartsWith("Đang tải") && i > 0 && int.TryParse(msg[(i + 2)..].TrimEnd('%'), out var pct))
-            {
-                downloading = true; SkipButton.IsVisible = true;
-                UpdBar.IsIndeterminate = false; UpdBar.Value = pct;
-            }
-        });
-        AppUpdater.Progress += OnProg;
-        var restarting = false;
-        try
-        {
-            var task = AppUpdater.CheckAndStageAsync(quiet: true);
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            while (!task.IsCompleted && !_skip.Task.IsCompleted && (downloading || sw.Elapsed < TimeSpan.FromSeconds(10)))
-                await Task.WhenAny(task, _skip.Task, Task.Delay(200));
-            if (!task.IsCompleted)
-            {
-                _ = task.ContinueWith(t => _ = t.Exception, TaskScheduler.Default); // tải tiếp ngầm; xong thì nút Cập nhật hiện trên menu
-                return false;
-            }
-            Version? v;
-            try { v = await task; } catch { v = null; }
-            if (v is null) return false;
-            UpdText.Text = $"Đã tải xong bản {v} — đang mở bản mới…";
-            await Task.Delay(300);
-            try { restarting = AppUpdater.ApplyAndRestart(); } catch { restarting = false; }
-            if (restarting)
-            {
-                Succeeded = true; // không coi là đóng cửa sổ đăng nhập bình thường
-                AppUpdater.ExitForUpdate();
-            }
-            return restarting;
-        }
-        finally
-        {
-            AppUpdater.Progress -= OnProg;
-            if (!restarting) { UpdatePanel.IsVisible = false; LoginButton.IsEnabled = true; }
-        }
-    }
-
-    private void OnSkipUpdate(object? sender, RoutedEventArgs e) => _skip?.TrySetResult();
 
     private void OnRememberChanged(object? sender, RoutedEventArgs e) { if (RememberBox.IsChecked != true) AutoBox.IsChecked = false; }
     private void OnAutoChanged(object? sender, RoutedEventArgs e) { if (AutoBox.IsChecked == true) RememberBox.IsChecked = true; }
