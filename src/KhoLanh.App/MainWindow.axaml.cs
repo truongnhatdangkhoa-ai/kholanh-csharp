@@ -267,7 +267,6 @@ public partial class MainWindow : Window
         Closed += (_, _) => AppUpdater.Ready -= OnUpdateReady;
         ReadTrack.OnRead += OnModuleRead; Closed += (_, _) => ReadTrack.OnRead -= OnModuleRead;   // 1.136
         if (AppUpdater.StagedVersion is { } sv) OnUpdateReady(sv);
-        if (!_autoStarted) { _autoStarted = true; AppUpdater.StartAuto(); }
         s.Lan.Changed += OnLanChanged;
         try { s.PhoneSync.StartInstantPush(); } catch { /* 1.145: đẩy ngay khi có thay đổi (nếu bật ở Điện thoại) */ }
         try { s.PhoneSync.StartInstantSlipPush(); } catch { /* 1.72 (B6): đẩy phiếu PC lên điện thoại ngay khi lưu */ }
@@ -393,7 +392,6 @@ public partial class MainWindow : Window
             Ui.Notify(this, "Đã nối lại máy chủ", "Thay đổi chờ gửi đang được gửi lên.", Avalonia.Controls.Notifications.NotificationType.Success, null, 6);
     }
 
-    private static bool _autoStarted;
 
     private bool _justUpdated;
     private static HashSet<string>? _notified;
