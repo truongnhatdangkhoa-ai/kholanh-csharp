@@ -55,8 +55,8 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                 if (!await Ui.RunAsync(this, () => Task.Run(() => { s = ReadSnap(true); })) || s is null) return;
                 await XuatBaoCao(this, GcNxt.TonAsOf(s.Pages, s.So, DateTime.Today), DateTime.Today);
             }, "Báo cáo tồn kho gia công theo mẫu (sheet Tổng + Chi tiết + Xuất, thêm Thành phẩm khi có): nguyên liệu và thành phẩm của MỌI trang Gia công, tồn đến hôm nay. Chọn ngày khác / lọc: tab Tồn"));
-        if (Gc.CanEdit) _entry.AddBarButton(ToolRow.More(Btn("Điền INV còn trống", _entry.DienHopDong,
-            "Điền ô INV còn trống của trang đang mở theo cột Hợp đồng ở Tồn theo vị trí (cùng Vị trí + Mã hàng). Không sửa ô đã có chữ, không đụng dòng đã xuất")));
+        if (Gc.CanEdit) _entry.AddBarButton(ToolRow.More(Btn("Điền INV · Loại nhập còn trống", _entry.DienTheoTon,
+            "Điền ô INV và Loại nhập còn trống của trang đang mở theo cột Hợp đồng, Loại nhập ở Tồn theo vị trí (cùng Vị trí + Mã hàng). Không sửa ô đã có chữ, không đụng dòng đã xuất")));
         _xuat = new XuatPanel(this); _ton = new TonPanel();
         _tabs.Items.Add(new TabItem { Header = "Nhập", Content = _entry });
         _tabs.Items.Add(new TabItem { Header = "Xuất", Content = _xuat });
@@ -193,8 +193,9 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         var p = await SaveXlsx(top, "BaoCao_TonGiaCong_" + day.ToString("yyyy-MM-dd", Ic)); if (p is null) return;
         if (!await Ui.RunNen(top, () => GcBaoCaoXlsx.Save(p, rows, day))) return;
         Ui.Exported(top, p);
-        var n = rows.Count(r => r.Loai == Nl && r.Hd.Trim().Length == 0);
-        if (n > 0) Ui.Notify(top, "Báo cáo Gia công", $"{n} dòng nguyên liệu chưa có INV: tab Nhập › ⋯ Thêm › «Điền INV còn trống».", Avalonia.Controls.Notifications.NotificationType.Warning, seconds: 8);
+        int n = rows.Count(r => r.Loai == Nl && r.Hd.Trim().Length == 0), ln = rows.Count(r => r.Loai == Nl && r.LoaiNhap.Trim().Length == 0);
+        var thieu = string.Join(", ", new[] { n > 0 ? $"{n} dòng nguyên liệu chưa có INV" : "", ln > 0 ? $"{ln} dòng nguyên liệu chưa có Loại nhập" : "" }.Where(x => x.Length > 0));
+        if (thieu.Length > 0) Ui.Notify(top, "Báo cáo Gia công", $"{thieu}: tab Nhập › ⋯ Thêm › «Điền INV · Loại nhập còn trống».", Avalonia.Controls.Notifications.NotificationType.Warning, seconds: 8);
     }
 
     // ================================================================== NHẬP: «Lấy từ Tồn kho An An…» → trang mới điền sẵn
@@ -289,8 +290,9 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                 if (!await Ui.RunAsync(w, () => Task.Run(() =>
                 {
                     var tpl = Gc.Templates().FirstOrDefault(t => t.Id == "gia-cong") ?? EntryService.GiaCongTpl;
+                    var sv = App.Services; var sd = new Core.SoDo.SoDoService(() => sv.Lan, sv.Session, sv.Audit, sv.Entry); sd.ReloadForRead();   // 1.486: Loại nhập theo Tồn vị trí
                     var p = Gc.Create(ten, tpl);
-                    var rows = GcNxt.RowsFromSrc(add, loai, p.Columns, DateTime.Today);
+                    var rows = GcNxt.RowsFromSrc(add, loai, p.Columns, DateTime.Today, l => Core.SoDo.SoDoChon.LoaiNhapCua(sd.B.ByCode, sd.LoaiNhap, l.Vt, l.Ma, l.Dt, l.Hd));
                     n = rows.Count;
                     page = Gc.Save(p, p.Columns, rows.Select(r => (IReadOnlyList<string>)r).ToList());
                 }))) return;
@@ -384,7 +386,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             var loai = LoaiOf(_loai); var q = Q(_q);
             var lsx = _lsx.SelectedIndex > 0 && _lsx.SelectedIndex <= _lsxs.Count ? _lsxs[_lsx.SelectedIndex - 1] : null;
             _shown = _s.Rows.Where(r => r.DaXuat && (loai is null || r.Loai == loai) && (lsx is null || string.Equals(r.LsxDm, lsx, StringComparison.OrdinalIgnoreCase))
-                    && InDay(r.NgayXuat, _from, _to) && Hit(q, r.Ma, r.Vt, r.Hd, r.Lsx, r.Lo, r.Dt, r.Ghi, r.PageName))
+                    && InDay(r.NgayXuat, _from, _to) && Hit(q, r.Ma, r.Vt, r.Hd, r.Lsx, r.Lo, r.Dt, r.Ghi, r.LoaiNhap, r.PageName))
                 .OrderByDescending(r => GcNxt.ParseDay(r.NgayXuat, out var d) ? d : DateTime.MinValue).ThenBy(r => r.PageName, StringComparer.CurrentCulture).ThenBy(r => r.Row).ToList();
             var ed = _edit.IsChecked == true;
             var cols = new List<GridColumn>
@@ -393,13 +395,13 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                 new("vt", "Vị trí", 90) { ReadOnly = true }, new("ma", "Mã hàng", 150) { ReadOnly = true }, new("size", "Size", 70) { ReadOnly = true },
                 new("tl", "Trọng lượng", 90, "number") { ReadOnly = true }, new("sl", "SL xuất", 85, "number") { ReadOnly = !ed }, new("kg", "Net xuất (kg)", 105, "number") { ReadOnly = true },
                 new("hd", EntryService.GcInv, 95) { ReadOnly = true }, new("lo", "Lô", 80) { ReadOnly = true }, new("dt", "Đặc tính", 95) { ReadOnly = true },
-                new("gc", "Ghi chú", 150) { ReadOnly = true }, new("tr", "Trang", 170) { ReadOnly = true },
+                new("ln", "Loại nhập", 120) { ReadOnly = true }, new("gc", "Ghi chú", 150) { ReadOnly = true }, new("tr", "Trang", 170) { ReadOnly = true },
             };
             _busy = true;
             try
             {
                 _base = _shown.Select(r => new[] { _s.Cell(r, "ngay xuat"), _s.Cell(r, "lsx"), GcNxt.LoaiText(r.Loai), r.Vt, r.Ma, r.Size, GcNxt.F(r.Tl), _s.Cell(r, "so luong xuat"), GcNxt.F(r.KgXuat),
-                    r.Hd, r.Lo, r.Dt, r.Ghi, r.PageName }).ToList();
+                    r.Hd, r.Lo, r.Dt, r.LoaiNhap, r.Ghi, r.PageName }).ToList();
                 _m.Load(cols, _base.Select(x => (string[])x.Clone()));
                 _m.ReadOnly = !ed;
             }
@@ -462,7 +464,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             var lsx = new AutoCompleteBox { Width = 160, Watermark = "vd LSX 25-118", FilterMode = AutoCompleteFilterMode.Contains, MinimumPrefixLength = 0, ItemsSource = lsxs };
             var m = new GridModel(); var g = new SheetGrid(m) { SpareRows = 0, Height = 380, RowChecks = true, EmptyText = "Không có dòng nào khớp." };
             var sum = SumText(); var msg = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
-            List<GcRow> shown = new(); const int cSl = 9;
+            List<GcRow> shown = new(); const int cSl = 10;
             var typed = new Dictionary<(string, int), string>();
             var filling = false;
             void Keep() { if (filling) return; for (var r = 0; r < shown.Count && r < m.RowCount; r++) { var v = m.Get(r, cSl).Trim(); var k = (shown[r].PageId, shown[r].Row); if (v.Length > 0) typed[k] = v; else typed.Remove(k); } }
@@ -475,7 +477,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             {
                 Keep();
                 var lo = LoaiOf(loai); var qq = Q(q);
-                shown = ton.Where(r => (lo is null || r.Loai == lo) && Hit(qq, r.Ma, r.Vt, r.Hd, r.Lsx, r.Lo, r.Dt, r.Ghi, r.PageName))
+                shown = ton.Where(r => (lo is null || r.Loai == lo) && Hit(qq, r.Ma, r.Vt, r.Hd, r.Lsx, r.Lo, r.Dt, r.Ghi, r.LoaiNhap, r.PageName))
                     .OrderBy(r => r.PageName, StringComparer.CurrentCulture).ThenBy(r => r.Row).ToList();
                 filling = true;
                 try
@@ -484,9 +486,9 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                     {
                         new("loai", "Loại", 95) { ReadOnly = true }, new("vt", "Vị trí", 85) { ReadOnly = true }, new("ma", "Mã hàng", 150) { ReadOnly = true },
                         new("size", "Size", 65) { ReadOnly = true }, new("tl", "Trọng lượng", 85, "number") { ReadOnly = true }, new("sl", "Số lượng", 80, "number") { ReadOnly = true },
-                        new("hd", EntryService.GcInv, 90) { ReadOnly = true }, new("lsx", "LSX", 95) { ReadOnly = true }, new("tr", "Trang", 160) { ReadOnly = true },
+                        new("hd", EntryService.GcInv, 90) { ReadOnly = true }, new("lsx", "LSX", 95) { ReadOnly = true }, new("ln", "Loại nhập", 110) { ReadOnly = true }, new("tr", "Trang", 160) { ReadOnly = true },
                         new("x", "SL xuất", 80, "number"), new("kg", "Net xuất (kg)", 100, "number") { ReadOnly = true },
-                    }, shown.Select(r => new[] { GcNxt.LoaiText(r.Loai), r.Vt, r.Ma, r.Size, GcNxt.F(r.Tl), GcNxt.F(r.Sl), r.Hd, r.Lsx, r.PageName, typed.GetValueOrDefault((r.PageId, r.Row), ""), "" }));
+                    }, shown.Select(r => new[] { GcNxt.LoaiText(r.Loai), r.Vt, r.Ma, r.Size, GcNxt.F(r.Tl), GcNxt.F(r.Sl), r.Hd, r.Lsx, r.LoaiNhap, r.PageName, typed.GetValueOrDefault((r.PageId, r.Row), ""), "" }));
                 }
                 finally { filling = false; }
                 g.CheckCol = cSl; g.Refresh(); Total();
@@ -589,7 +591,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         private List<GcRow> Loc(bool moiLoai = false)
         {
             var loai = moiLoai ? null : LoaiOf(_loai); var q = Q(_q);
-            return GcNxt.TonAsOf(_s.Pages, _s.So, _day.SelectedDate ?? DateTime.Today).Where(r => (loai is null || r.Loai == loai) && Hit(q, r.Ma, r.Vt, r.Hd, r.Lsx, r.Lo, r.Dt, r.Ghi, r.PageName)).ToList();
+            return GcNxt.TonAsOf(_s.Pages, _s.So, _day.SelectedDate ?? DateTime.Today).Where(r => (loai is null || r.Loai == loai) && Hit(q, r.Ma, r.Vt, r.Hd, r.Lsx, r.Lo, r.Dt, r.Ghi, r.LoaiNhap, r.PageName)).ToList();
         }
 
         private void PaintTon()
@@ -612,9 +614,9 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
                     new GridColumn("loai", "Loại", 95), new GridColumn("vt", "Vị trí", 85), new GridColumn("ma", "Mã hàng", 150), new GridColumn("size", "Size", 65),
                     new GridColumn("tl", "Trọng lượng", 85, "number"), new GridColumn("sl", "Số lượng", 80, "number"), new GridColumn("x", "Đã xuất (kiện)", 100, "number"),
                     new GridColumn("cl", "Còn lại (kiện)", 100, "number"), new GridColumn("kg", "Net còn lại (kg)", 115, "number"), new GridColumn("lsx", "LSX", 100), new GridColumn("hd", EntryService.GcInv, 90),
-                    new GridColumn("lo", "Lô", 75), new GridColumn("dt", "Đặc tính", 90), new GridColumn("nn", "Ngày nhập", 90), new GridColumn("tr", "Trang", 160),
+                    new GridColumn("lo", "Lô", 75), new GridColumn("dt", "Đặc tính", 90), new GridColumn("nn", "Ngày nhập", 90), new GridColumn("ln", "Loại nhập", 120), new GridColumn("tr", "Trang", 160),
                 }, rows.Select(r => new[] { GcNxt.LoaiText(r.Loai), r.Vt, r.Ma, r.Size, GcNxt.F(r.Tl), GcNxt.F(r.Sl), r.Xuat > 0 ? GcNxt.F(r.Xuat) : "", GcNxt.F(r.ConLai), N(r.KgConLai),
-                    r.Lsx, r.Hd, r.Lo, r.Dt, r.NgayNhap, r.PageName }));
+                    r.Lsx, r.Hd, r.Lo, r.Dt, r.NgayNhap, r.LoaiNhap, r.PageName }));
             }
             _tg.Refresh();
             string Part(string l) { var x = rows.Where(r => r.Loai == l).ToList(); return $"{GcNxt.LoaiText(l)} {F(x.Sum(r => r.ConLai), 2)} kiện / {N(x.Sum(r => r.KgConLai))} kg"; }

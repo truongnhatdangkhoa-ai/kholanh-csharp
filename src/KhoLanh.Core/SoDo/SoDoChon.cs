@@ -11,14 +11,14 @@ namespace KhoLanh.Core.SoDo;
 public static class SoDoChon
 {
     /// <summary>Chỉ số các cột cần điền, nhận theo TÊN cột (mẫu Kiểm kê mới + mẫu cũ: Tên hàng, Số thùng, Kg). -1 = trang không có cột đó.</summary>
-    public sealed record Cot(int Vt, int Ma, int Ten, int Size, int Sl, int Tl, int Lo, int Ghi, int Dt = -1, int Hd = -1)
+    public sealed record Cot(int Vt, int Ma, int Ten, int Size, int Sl, int Tl, int Lo, int Ghi, int Dt = -1, int Hd = -1, int Ln = -1)
     {
         public static Cot Of(IEnumerable<string> headers)
         {
             var hs = headers.Select(h => GridFilter.Fold(h ?? "").Trim()).ToList();
             int H(params string[] names) => hs.FindIndex(h => names.Contains(h));
             return new Cot(H("vi tri", "vt", "vitri"), H("ma hang"), H("ten hang"), H("size"), H("so luong", "so thung"), H("trong luong", "kg"),
-                H("lo", "so lo", "lo batch", "lo hang"), H("ghi chu"), hs.FindIndex(h => h.StartsWith("dac tinh", StringComparison.Ordinal)), H("hop dong", "so hop dong", "inv"));
+                H("lo", "so lo", "lo batch", "lo hang"), H("ghi chu"), hs.FindIndex(h => h.StartsWith("dac tinh", StringComparison.Ordinal)), H("hop dong", "so hop dong", "inv"), H("loai nhap"));
         }
     }
 
@@ -83,8 +83,9 @@ public static class SoDoChon
 
     /// <summary>Giá trị từng ô của 1 dòng (cột → giá trị). <paramref name="sizeOf"/>(mã, tên) → size. Không kèm hàng (Known = false) thì chỉ có vị trí.
     /// 1.383 (người dùng chốt): chữ «lô» của Tồn theo vị trí (VD «5RO-010138 NSX/14/C1/…») BỎ HẲN — không điền cột Lô / Đặc tính / Ghi chú.
-    /// Cột Đặc tính = đặc tính thật của hàng theo Tồn theo vị trí (phần «Đặc tính» trong tên «… - Đặc tính - Hợp đồng», như cột Đặc tính ở module đó).</summary>
-    public static List<(int C, string V)> Cells(Cot c, KkRow r, Func<string, string, string> sizeOf)
+    /// Cột Đặc tính = đặc tính thật của hàng theo Tồn theo vị trí (phần «Đặc tính» trong tên «… - Đặc tính - Hợp đồng», như cột Đặc tính ở module đó).
+    /// 1.486: <paramref name="loaiOf"/> (Lô → loại nhập theo số RO) điền cột Loại nhập của trang Gia công.</summary>
+    public static List<(int C, string V)> Cells(Cot c, KkRow r, Func<string, string, string> sizeOf, Func<string, string>? loaiOf = null)
     {
         var o = new List<(int, string)>();
         void Put(int col, string v) { if (col >= 0) o.Add((col, v)); }
@@ -95,6 +96,7 @@ public static class SoDoChon
         if (r.Tl != 0) Put(c.Tl, r.Tl.ToString("R", CultureInfo.InvariantCulture));
         if (DacTinh(r.Ten) is { Length: > 0 } dt) Put(c.Dt, dt);
         if (HopDong(r.Ten) is { Length: > 0 } hd) Put(c.Hd, hd);   // 1.475: trang có cột Hợp đồng (Gia công)
+        if (loaiOf is not null) Put(c.Ln, loaiOf(r.Lo));   // không biết loại → ghi trống, tránh giữ loại của hàng cũ trên dòng
         if (r.From.Length > 0) Put(c.Ghi, "chuyển từ " + r.From);   // 1.386: như dòng đã chuyển trên Phiếu In vị trí
         return o;
     }
@@ -114,6 +116,20 @@ public static class SoDoChon
         if (Parse((vt ?? "").Trim()) is not { } p || byCode.GetValueOrDefault(p.Code) is not { } pos || KMa(ma).Length == 0) return "";
         var its = pos.It.Where(x => KMa(x.Ma) == KMa(ma) && (K(dt).Length == 0 || K(DacTinh(x.Ten)) == K(dt))).Select(x => HopDong(x.Ten)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return its.Count == 1 ? its[0] : "";
+    }
+
+    /// <summary>1.486: Loại nhập để điền cho dòng ĐÃ CÓ trên trang: hàng cùng Vị trí + Mã hàng (+ Đặc tính, Hợp đồng nếu dòng có ghi) trong Tồn theo vị trí,
+    /// tra <paramref name="loaiOf"/> theo Lô. Nhiều vị trí thì cách nhau dấu phẩy. Không thấy, có dòng chưa biết loại, hoặc có từ 2 loại khác nhau → "" (không đoán).</summary>
+    public static string LoaiNhapCua(IReadOnlyDictionary<string, Pos> byCode, Func<string, string> loaiOf, string? vt, string? ma, string? dt, string? hd)
+    {
+        static string K(string? s) => (s ?? "").Replace(" ", "").Trim().ToUpperInvariant();
+        static string KMa(string? s) => K(KhoLanh.Core.ViTri.ViTriService.ShortCode((s ?? "").Trim()));
+        if (KMa(ma).Length == 0) return "";
+        var loai = (vt ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(v => Parse(v) is { } p ? byCode.GetValueOrDefault(p.Code) : null).OfType<Pos>().SelectMany(p => p.It)
+            .Where(x => KMa(x.Ma) == KMa(ma) && (K(dt).Length == 0 || K(DacTinh(x.Ten)) == K(dt)) && (K(hd).Length == 0 || K(HopDong(x.Ten)) == K(hd)))
+            .Select(x => loaiOf(x.Lo).Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return loai.Count == 1 ? loai[0] : "";
     }
 
     /// <summary>Vị trí (mã chuẩn) đang có trên trang → các dòng (0-based) chứa nó.</summary>

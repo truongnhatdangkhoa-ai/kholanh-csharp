@@ -9,11 +9,12 @@ namespace KhoLanh.Core.GiaCong;
 /// sheet «Chi tiết» — từng dòng vị trí (gồm cả dòng đã xuất hết, để Tổng nhập − Tổng xuất = Tồn) + dòng TỔNG;
 /// sheet «Xuất» (người dùng duyệt mẫu 23/12/2026) — các dòng đã xuất: Ngày xuất · LSX · … + dòng TỔNG, khớp «Tổng xuất» của sheet Tổng. Ô tính được giữ công thức như mẫu.
 /// 1.481 (mẫu 4 sheet 23/12/2026): sheet «Tổng» thêm bảng «Tồn Thành Phẩm» riêng (theo LSX, không cộng chung) + sheet «Thành phẩm» từng dòng; 3 sheet kia chỉ nguyên liệu.
+/// 1.486 (người dùng 24/12/2026): bảng nguyên liệu ở sheet «Tổng» có cột đầu «Loại nhập» (khác loại thì tách dòng); bảng thành phẩm không có cột này.
 /// </summary>
 public static class GcBaoCaoXlsx
 {
     /// <summary>1 dòng sheet «Tổng» (<paramref name="Hd"/> = INV ở bảng nguyên liệu, LSX ở bảng thành phẩm).</summary>
-    public sealed record Nhom(DateTime? Ngay, string NgayText, string Hd, string Size, double Tl, double Nhap, double Xuat)
+    public sealed record Nhom(DateTime? Ngay, string NgayText, string Hd, string Size, double Tl, double Nhap, double Xuat, string LoaiNhap = "")
     {
         public double Ton => Math.Round(Nhap - Xuat, 4);
     }
@@ -38,9 +39,9 @@ public static class GcBaoCaoXlsx
             .ThenBy(r => r.PageName, StringComparer.Ordinal).ThenBy(r => r.Row).ToList();
 
     public static List<Nhom> Tong(IEnumerable<GcRow> rows) =>
-        Sap(rows).GroupBy(r => (Ngay: Day(r.NgayNhap)?.ToString("yyyyMMdd") ?? K(r.NgayNhap), Hd: K(Khoa(r)), Size: K(r.Size), r.Tl))
+        Sap(rows).GroupBy(r => (Ngay: Day(r.NgayNhap)?.ToString("yyyyMMdd") ?? K(r.NgayNhap), Hd: K(Khoa(r)), Size: K(r.Size), r.Tl, Loai: K(r.LoaiNhap)))
             .Select(g => new Nhom(Day(g.First().NgayNhap), g.First().NgayNhap, Khoa(g.First()).Trim(), g.First().Size.Trim(), g.Key.Tl,
-                Math.Round(g.Sum(r => r.Sl), 4), Math.Round(g.Sum(r => r.Sl - r.ConLai), 4))).ToList();
+                Math.Round(g.Sum(r => r.Sl), 4), Math.Round(g.Sum(r => r.Sl - r.ConLai), 4), g.First().LoaiNhap.Trim())).ToList();
 
     /// <summary>Bảng «Tồn Thành Phẩm»: 1 dòng / LSX gốc · Size · Trọng lượng (người dùng 23/12/2026: không tách ngày nhập, không ghi date).</summary>
     public static List<Nhom> TongTp(IEnumerable<GcRow> rows) =>
@@ -101,12 +102,12 @@ public static class GcBaoCaoXlsx
     {
         // dòng 1–2 tiêu đề, bảng nguyên liệu từ dòng 4; cách 1 dòng tới tiêu đề + bảng thành phẩm (2 bảng nên không lặp dòng tiêu đề khi in nhiều trang)
         const int H = 4; int t = H + nl.Count + 1, hTp = t + 3, tTp = hTp + tp.Count + 1;
-        string[] Heads(string c1, string c2) => new[] { c1, c2, "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" };
-        Khung(ws, H, t, 8, Heads("Ngày nhập", CotHd), new[] { 15.7, 27.7, 13.3, 17.3, 15, 14.3, 18.7, 18.9 });
+        string[] Heads(string c1, string c2, string c3) => new[] { c1, c2, c3, "Size", "Trọng lượng", "Tổng nhập", "Tổng xuất", "Tồn (kiện)", "Tồn (NET)" };
+        Khung(ws, H, t, 9, Heads(KhoLanh.Core.Entry.EntryService.GcLoaiNhap, "Ngày nhập", CotHd), new[] { 27.7, 15.7, 27.7, 13.3, 17.3, 15, 14.3, 18.7, 18.9 });
         if (tp.Count > 0)
         {
-            var duoi = ws.Range(t + 1, 1, tTp, 8).Style; duoi.Font.FontName = "Times New Roman"; duoi.Font.FontSize = 16;
-            KeBang(ws, hTp, tTp, 8, Heads("LSX", ""));
+            var duoi = ws.Range(t + 1, 1, tTp, 9).Style; duoi.Font.FontName = "Times New Roman"; duoi.Font.FontSize = 16;
+            KeBang(ws, hTp, tTp, 9, Heads("LSX", "", ""));
             ws.Cell(hTp - 1, 1).Value = TieuDeTp; ws.Cell(hTp - 1, 1).Style.Font.Bold = true;
             BangTong(ws, hTp, tp, true);
         }
@@ -115,23 +116,23 @@ public static class GcBaoCaoXlsx
         ws.Range(1, 1, 2, 1).Style.Font.Bold = true;
         BangTong(ws, H, nl, false);
     }
-    /// <summary><paramref name="tp"/> = bảng thành phẩm: không có Ngày nhập, LSX chiếm 2 cột đầu để các cột số thẳng hàng với bảng trên.</summary>
+    /// <summary><paramref name="tp"/> = bảng thành phẩm: không có Loại nhập / Ngày nhập, LSX chiếm 3 cột đầu để các cột số thẳng hàng với bảng trên.</summary>
     private static void BangTong(IXLWorksheet ws, int head, List<Nhom> ds, bool tp)
     {
         int a = head + 1, b = head + ds.Count, t = b + 1;
         for (var i = 0; i < ds.Count; i++)
         {
             var r = a + i; var x = ds[i];
-            if (tp) ws.Cell(r, 1).Value = x.Hd; else { Ngay(ws.Cell(r, 1), x.Ngay, x.NgayText); ws.Cell(r, 2).Value = x.Hd; }
-            ws.Cell(r, 3).Value = x.Size; ws.Cell(r, 4).Value = x.Tl;
-            Num(ws.Cell(r, 5), x.Nhap, Kien(x.Nhap)); Num(ws.Cell(r, 6), x.Xuat, Kien(x.Xuat));
-            Fx(ws.Cell(r, 7), $"E{r}-F{r}", Kien(x.Ton)); Fx(ws.Cell(r, 8), $"G{r}*D{r}", Net);
+            if (tp) ws.Cell(r, 1).Value = x.Hd; else { ws.Cell(r, 1).Value = x.LoaiNhap; Ngay(ws.Cell(r, 2), x.Ngay, x.NgayText); ws.Cell(r, 3).Value = x.Hd; }
+            ws.Cell(r, 4).Value = x.Size; ws.Cell(r, 5).Value = x.Tl;
+            Num(ws.Cell(r, 6), x.Nhap, Kien(x.Nhap)); Num(ws.Cell(r, 7), x.Xuat, Kien(x.Xuat));
+            Fx(ws.Cell(r, 8), $"F{r}-G{r}", Kien(x.Ton)); Fx(ws.Cell(r, 9), $"H{r}*E{r}", Net);
         }
-        if (tp) for (var r = head; r < t; r++) ws.Range(r, 1, r, 2).Merge();
-        ws.Cell(t, 1).Value = "TỔNG"; ws.Range(t, 1, t, 4).Merge(); ws.Cell(t, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        if (tp) for (var r = head; r < t; r++) ws.Range(r, 1, r, 3).Merge();
+        ws.Cell(t, 1).Value = "TỔNG"; ws.Range(t, 1, t, 5).Merge(); ws.Cell(t, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         double n = ds.Sum(x => x.Nhap), xu = ds.Sum(x => x.Xuat);
-        Cong(ws, t, a, b, (5, Kien(n)), (6, Kien(xu)), (7, Kien(n - xu)), (8, Net));
-        ws.Rows(head, t).Height = 34.5; ws.Range(head, 1, t, 8).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        Cong(ws, t, a, b, (6, Kien(n)), (7, Kien(xu)), (8, Kien(n - xu)), (9, Net));
+        ws.Rows(head, t).Height = 34.5; ws.Range(head, 1, t, 9).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
     }
 
     private static void ChiTietSheet(IXLWorksheet ws, List<GcRow> ds)

@@ -82,9 +82,23 @@ public sealed partial class EntryService
     /// «Hợp đồng» của file gốc phần mềm chính (Tồn kho An An / Tồn theo vị trí) — các bảng tồn đó không đổi tên.
     /// </summary>
     public const string GcInv = "INV";
+    /// <summary>1.486 (người dùng 24/12/2026): cột Loại nhập của trang Gia công, sau Ngày nhập — lấy theo Tồn vị trí (số RO đầu Lô, <see cref="ViTri.NgayNhapRo"/>).
+    /// Lưu hẳn trên trang vì hàng đưa đi gia công rồi sẽ không còn trong Tồn vị trí.</summary>
+    public const string GcLoaiNhap = "Loại nhập";
+    private static List<GridColumn> GcThemLoaiNhap(List<GridColumn> cols)
+    {
+        static string F(GridColumn c) => GridFilter.Fold(c.Header).Trim();
+        if (cols.Count == 0 || cols.Any(c => F(c) == "loai nhap")) return cols;
+        var next = cols.Select(c => c.Key.StartsWith("c") && int.TryParse(c.Key[1..], out var n) ? n : -1).DefaultIfEmpty(-1).Max() + 1;
+        var res = cols.ToList(); var i = res.FindIndex(c => F(c) == "ngay nhap");
+        res.Insert(i < 0 ? res.Count : i + 1, new GridColumn("c" + next, GcLoaiNhap, 130, "text"));
+        return res;
+    }
 
-    /// <summary>1.478: trang / mẫu Gia công tạo trước bản này → cột «Hợp đồng» đổi tên thành «INV» (khóa cột giữ nguyên nên dữ liệu không đổi).</summary>
-    public static List<GridColumn> UpgradeGiaCong(List<GridColumn> cols)
+    /// <summary>1.478: trang / mẫu Gia công tạo trước bản này → cột «Hợp đồng» đổi tên thành «INV» (khóa cột giữ nguyên nên dữ liệu không đổi).
+    /// 1.486: thêm cột «Loại nhập» nếu chưa có.</summary>
+    public static List<GridColumn> UpgradeGiaCong(List<GridColumn> cols) => GcThemLoaiNhap(GcDoiTenInv(cols));
+    private static List<GridColumn> GcDoiTenInv(List<GridColumn> cols)
     {
         static string F(GridColumn c) => GridFilter.Fold(c.Header).Trim();
         if (cols.Any(c => F(c) == "inv") || !cols.Any(c => F(c) == "hop dong")) return cols;
@@ -96,12 +110,12 @@ public sealed partial class EntryService
     /// 1.423: mẫu GIA CÔNG (người dùng duyệt 13/12/2026: Gia công có 3 tab Nhập · Xuất · Tồn theo cách của Kiểm kê) = các cột của mẫu Kiểm kê
     /// + «Loại» (Nguyên liệu / Thành phẩm), «LSX», «INV» (= Hợp đồng). Lưu ở database riêng của Gia công nên không lẫn vào số liệu kiểm kê.
     /// </summary>
-    public static readonly Template GiaCongTpl = new("gia-cong", "Gia công", KkLoDt(Cols(("Loại", "text", 100, "", ""), ("Vị trí", "text", 110, "", ""), ("Mã hàng", "text", 190, "", ""),
+    public static readonly Template GiaCongTpl = new("gia-cong", "Gia công", GcThemLoaiNhap(KkLoDt(Cols(("Loại", "text", 100, "", ""), ("Vị trí", "text", 110, "", ""), ("Mã hàng", "text", 190, "", ""),
         ("Size", "text", 90, EntryRules.Size, ""), ("Trọng lượng", "number", 100, EntryRules.Tl, ""), ("Số lượng", "number", 90, "", ""), ("Tổng Net(kg)", "number", 110, "", "=[Số lượng]*[Trọng lượng]"),
         ("LSX", "text", 100, "", ""), (GcInv, "text", 100, "", ""),
         ("Ghi chú", "text", 200, "", ""), ("Ngày nhập", "date", 100, EntryRules.Today, ""),
         (KkXuat, "number", 110, "", ""), (KkConLai, "number", 120, "", "=[Số lượng]-[Số lượng xuất]"),
-        (KkNetConLai, "number", 140, "", "=[Số lượng còn lại]*[Trọng lượng]"), ("Ngày xuất", "date", 100, EntryRules.NgayXuat, ""))), true);
+        (KkNetConLai, "number", 140, "", "=[Số lượng còn lại]*[Trọng lượng]"), ("Ngày xuất", "date", 100, EntryRules.NgayXuat, "")))), true);
 
     /// <summary>1.71: trang / mẫu kiểm kê tạo trước bản này → đổi tên Net(kg) thành Tổng Net(kg) và thêm 4 cột mới (dữ liệu cũ giữ nguyên;
     /// cột công thức tính lại khi lưu). Chỉ áp khi trang có đủ Số lượng + Trọng lượng.</summary>
