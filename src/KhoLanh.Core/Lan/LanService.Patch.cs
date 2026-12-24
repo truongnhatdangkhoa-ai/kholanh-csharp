@@ -35,6 +35,32 @@ public sealed partial class LanService
     }
 
     /// <summary>changes: bảng lớn đổi → gói dòng so với bản của máy con ở mốc <paramref name="since"/> thay cho cả bảng.</summary>
+    // 1.488: «tải lại toàn bộ» (máy chủ mở lại / đổi nhiệm kỳ) — máy con gửi kèm số phiên bản + mã băm từng bảng đang có; máy chủ chỉ gửi bảng KHÁC (gói dòng
+    // nếu còn bản cũ để so). So theo nội dung nên đúng cả khi máy chủ vừa phục hồi từ sao lưu (số phiên bản dùng lại). Máy chủ bản cũ bỏ qua «have» → gửi đủ như trước.
+    internal int GiongServed;
+
+    private static string Bam(string data) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(data.AsSpan())), 0, 16);
+
+    private JsonObject BanTrenMay()
+    {
+        var o = new JsonObject();
+        foreach (var (db, sheet, _) in _store.AllVersions())
+        {
+            var (json, v) = _store.ReadVersioned(db, sheet);
+            if (Exists(db, sheet)) o[db + "/" + sheet] = v + ":" + Bam(json);
+        }
+        return o;
+    }
+
+    private JsonNode DoiChieuItem(ModuleStore.SheetRow r, JsonObject have, bool px)
+    {
+        if (r.Data is null || have[r.DbKey + "/" + r.Sheet]?.ToString() is not { } h) return ChangeItem(r, 0, px);
+        var i = h.IndexOf(':'); if (i < 0 || !long.TryParse(h[..i], out var v)) return ChangeItem(r, 0, px);
+        if (h == r.Version + ":" + Bam(r.Data)) { Interlocked.Increment(ref GiongServed); return new JsonObject { ["db"] = r.DbKey, ["sheet"] = r.Sheet, ["v"] = r.Version, ["same"] = true }; }
+        // bản của máy con là một bản trước còn giữ ở đây → chỉ gửi dòng đổi (máy con kiểm băm trước và sau khi ghép)
+        return v > 0 && v < r.Version && _store.DataAtOrBefore(r.DbKey, r.Sheet, v) is { } old && Bam(old) == h[(i + 1)..] ? ChangeItem(r, v, px) : ChangeItem(r, 0, px);
+    }
+
     private JsonNode ChangeItem(ModuleStore.SheetRow r, long since, bool px)
     {
         var o = new JsonObject { ["db"] = r.DbKey, ["sheet"] = r.Sheet, ["v"] = r.Version };

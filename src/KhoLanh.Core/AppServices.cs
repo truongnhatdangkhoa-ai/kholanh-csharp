@@ -133,6 +133,7 @@ public class AppServices
         Drive = new DriveSyncService(() => Lan, Settings);
         Backup.IsRemote = () => Lan.Role == LanService.RoleRemote;
         Drive.MakeBackup = p => Backup.BackupTo(p);
+        Backup.BeforeRestore = () => Settings.Xa();
         Backup.Guard = () => RestoreLock(Lan);
         Backup.AfterRestore = () => ReloadLan();   // máy vừa tách khỏi LAN: dừng phần LAN cũ (không nối lại máy chủ, không gửi sổ chờ)
         Entry = new EntryService(() => Lan, Session, Audit);

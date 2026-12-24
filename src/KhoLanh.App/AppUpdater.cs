@@ -209,6 +209,7 @@ public static class AppUpdater
     /// <summary>1.487: app đang thoát → nhả khóa «một cửa sổ»; có bản mới tải sẵn thì thay file ngay lúc này (không mở lại) để lần mở sau vào thẳng bản mới.</summary>
     public static void KhiThoat()
     {
+        try { App.Services.Settings.Xa(); } catch { /* chưa mở xong dữ liệu */ }   // 1.488: cài đặt lặt vặt đang chờ ghi
         MotCuaSo.Nha();
         try
         {
