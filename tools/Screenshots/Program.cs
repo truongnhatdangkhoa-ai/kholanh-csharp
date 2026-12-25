@@ -6188,6 +6188,53 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "julian463")
     Snap(main, "v463b-ngay-julian-danh-sach");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (julian463): " : "HỎNG (julian463): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.494: Tổng quan — dòng tra kháng sinh + popup: SHOTS_ONLY=traks494 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "traks494")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    {   // 12 lô mẫu: lô 7 có 2 đợt, một đợt kiểm lại (MKS chờ 2); lô 11 không đạt
+        var ds = KhoLanh.Core.KhangSinh.KhangSinhCore.DefaultRules(); var rows = new System.Text.Json.Nodes.JsonArray();
+        (string Dat, string Ky, System.Text.Json.Nodes.JsonObject In) Tinh(string k, string v)
+        {
+            var i = KhoLanh.Core.KhangSinh.KhangSinhCore.FieldKeys.ToDictionary(x => x, x => x == k ? v : "ND"); var r = KhoLanh.Core.KhangSinh.KhangSinhCore.PickBest(ds, i)!;
+            return (r.Dat, r.KyHieu, KhoLanh.Core.KhangSinh.KhangSinhCore.InputsJson(i));
+        }
+        void Lo(int lo, int truoc, string k, string v, (string k, string v)? lai = null)
+        {
+            var d = DateTime.Today.AddDays(-truoc); var a = Tinh(k, v);
+            var j = new System.Text.Json.Nodes.JsonObject { ["date"] = d.ToString("yyyy-MM-dd"), ["batch"] = lo.ToString(), ["note"] = lo % 3 == 0 ? "MINH HẢI" : "", ["dat"] = a.Dat, ["kyhieu"] = a.Ky, ["inputs"] = a.In, ["source"] = "lan1-import" };
+            if (lai is { } l) { var b = Tinh(l.k, l.v); j["lan2"] = new System.Text.Json.Nodes.JsonObject { ["mau"] = $"MKS chờ 2 · Lô: {lo} ({d:dd.MM.yy})", ["date"] = d.AddDays(2).ToString("yyyy-MM-dd"), ["stt"] = 2, ["dat"] = b.Dat, ["kyhieu"] = b.Ky, ["inputs"] = b.In }; }
+            rows.Add(new System.Text.Json.Nodes.JsonObject { ["key"] = $"s:batch:{d:yyyy-MM-dd}:{lo}:t{truoc}", ["value"] = j.ToJsonString() });
+        }
+        for (var i = 5; i <= 14; i++) Lo(i, i < 10 ? 4 : 3, i == 11 ? "aoz" : i % 2 == 0 ? "oxy" : "enro", i == 11 ? "1.4" : i == 7 ? "12.5" : i % 2 == 0 ? "6" : "4.2", i == 7 ? ("enro", "8.1") : null);
+        Lo(7, 34, "cap", "ND"); Lo(16, 20, "sulfo", "7.5");
+        s.Modules.WriteSheets(KhoLanh.Core.KhangSinh.KhangSinhService.Db, new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { [KhoLanh.Core.KhangSinh.KhangSinhService.Sheet] = rows });
+    }
+    main.Width = 1366; main.Height = 768; main.Navigate("lx"); W(60);
+    TextBox Tim() => main.PageHost.GetVisualDescendants().OfType<TextBox>().First(t => (t.Watermark ?? "").StartsWith("Tra kháng sinh"));
+    void Phim(Avalonia.Input.Key k) { main.KeyPress(k, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null); W(4); }
+    Snap(main, "v494a-dong-tra-khang-sinh");
+    Tim().Focus(); Tim().Text = "7"; W(2); Phim(Avalonia.Input.Key.Enter); W(20);
+    var p = TraKhangSinh.DangMo; Check(p is not null && p.KetQua.Count == 2 && p.KetQua.All(r => r.Batch == "7"), $"gõ 7 + Enter → popup {p?.KetQua.Count} lô 7");
+    Check(p!.OTim.IsFocused, "con trỏ ở ô tìm trong popup");
+    Phim(Avalonia.Input.Key.Down); W(4); Snap(main, "v494b-popup-theo-lo");
+    p.OTim.Text = ""; W(6); Check(p.KetQua.Count == 8, "xóa ô tìm → 8 lô mới nhất"); Snap(main, "v494c-popup-moi-nhat");
+    p.OTim.Text = "mks2"; W(6); Check(p.KetQua.Count == 1, $"mks2 → {p.KetQua.Count} lô");
+    p.ChonKieu(false); W(6); p.OChiTieu[0].Text = "8"; p.OChiTieu[5].Text = "0.3"; W(6);
+    Check(p.KetQuaChiTieu?.KyHieu == "03.N-EU-H", "Enro 8 · AOZ 0.3 → " + p.KetQuaChiTieu?.KyHieu); Snap(main, "v494d-popup-chi-tieu");
+    Phim(Avalonia.Input.Key.Escape); W(4);
+    Check(TraKhangSinh.DangMo is null && main.PageHost.GetVisualDescendants().OfType<TongQuanView>().Any() && Tim().IsFocused && Tim().Text == "", "Esc đóng popup, vẫn ở Tổng quan, con trỏ về dòng tìm");
+    Phim(Avalonia.Input.Key.Enter); W(10); Check(TraKhangSinh.DangMo is not null, "Enter trống → mở");
+    main.MouseDown(new Avalonia.Point(20, 740), Avalonia.Input.MouseButton.Left); main.MouseUp(new Avalonia.Point(20, 740), Avalonia.Input.MouseButton.Left); W(4);
+    Check(TraKhangSinh.DangMo is null, "bấm ra ngoài → đóng");
+    KhoLanh.App.AppTheme.Apply(KhoLanh.App.AppTheme.Mode.Dark, 1); W(10); Phim(Avalonia.Input.Key.Enter); W(20); Snap(main, "v494e-popup-toi");
+    TraKhangSinh.DangMo?.Dong(); KhoLanh.App.AppTheme.Apply(KhoLanh.App.AppTheme.Mode.Light, 1); main.Width = 700; W(20); Snap(main, "v494f-cua-so-hep");
+    Phim(Avalonia.Input.Key.Enter); W(20); Snap(main, "v494g-popup-hep");
+    TraKhangSinh.DangMo?.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Mở Kết quả kháng sinh").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(40);
+    Check(TraKhangSinh.DangMo is null && main.PageHost.GetVisualDescendants().OfType<KhangSinhView>().Any(), "«Mở Kết quả kháng sinh» → sang module, popup đóng");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (traks494): " : "HỎNG (traks494): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.470: Tồn vị trí › Phiếu xuất › «Tách mã ra phiếu mới» — tích dòng = SL tách tự điền đủ, sửa tay được: SHOTS_ONLY=tachma470 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tachma470")
 {
