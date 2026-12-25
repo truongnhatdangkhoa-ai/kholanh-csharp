@@ -6,6 +6,7 @@ using KhoLanh.Core;
 using KhoLanh.Core.DuPhong;
 using KhoLanh.Core.Lan;
 using KhoLanh.Core.Modules;
+using KhoLanh.Core.Services;
 using Microsoft.Data.Sqlite;
 using Xunit;
 using static KhoLanh.Core.Tests.DuPhong489Tests;
@@ -35,6 +36,7 @@ public class DuPhongLuuDem491Tests : IDisposable
         var path = Path.Combine(_root, ten, "kho.db");
         var s = new AppServices(path);
         s.Auth.CreateFirstAdmin("admin", "Quản trị", "matkhau1"); s.Auth.Login("admin", "matkhau1");
+        s.Auth.CreateUser("quanly", "Quản trị 2", "matkhau1", KhoLanh.Core.Models.Roles.Admin);
         s.Settings.Set("lan_addrs", $"127.0.0.1:{_cong}"); s.Settings.Set("lan_name", ten);
         LanService.Configure(s.Settings, s.Session, vai, ma, _cong);
         return path;
@@ -70,16 +72,17 @@ public class DuPhongLuuDem491Tests : IDisposable
 
     private AppServices _chu = null!, _a = null!, _b = null!; private string _pc = "";
 
-    /// <summary>Máy chủ + máy A (được lưu ban đêm) + máy B (tùy chọn), rồi tắt máy chủ. Bảng T = x,y,z.</summary>
+    /// <summary>Máy chủ + máy A (admin, được lưu ban đêm) + máy B (bLuu = false: đăng nhập «quanly», không được lưu), rồi tắt máy chủ. Bảng T = x,y,z.</summary>
     private void DenDem(bool bLuu = true)
     {
         _pc = Cai("chu", LanService.RoleServer, null);
         _chu = Mo(_pc); Cho(() => _chu.Lan.Serving, "máy chủ lên");
         _dp[_chu].Luu(Url, KhoaCk, true);
         Ghi(_chu, "T", "x", "y", "z");
+        _dp[_chu].DatTaiKhoanGhi(new[] { "Admin" });   // không phân biệt hoa thường; đặt trước khi máy con nối lần đầu
         var ma = _chu.Lan.ConnectionCode();
         _a = Mo(Cai("may-a", LanService.RoleClient, ma)); _b = Mo(Cai("may-b", LanService.RoleClient, ma));
-        _dp[_chu].DatMayGhi(bLuu ? new[] { (_a.Lan.MachineId, "may-a"), (_b.Lan.MachineId, "may-b") } : new[] { (_a.Lan.MachineId, "may-a") });
+        if (!bLuu) _b.Auth.Login("quanly", "matkhau1");
         foreach (var m in new[] { _a, _b })
             Cho(() => { m.Lan.Read(Db, "T"); return m.Lan.Online && Doc(m, "T") == "x,y,z" && _dp[m].ConSan && _dp[m].ConGhi == (m == _a || bLuu) && m.Settings.Get("lan_last_seq") == _chu.Modules.CurrentSeq().ToString(); }, "máy con nhận đủ");
         _dp[_chu].ChepNotLucDong(10_000); Assert.True(_g.Dong);
@@ -162,7 +165,7 @@ public class DuPhongLuuDem491Tests : IDisposable
     }
 
     [Fact]
-    public async Task May_khong_duoc_phep_van_xem_duoc_phan_sua_cho_o_may()
+    public async Task Tai_khoan_khong_duoc_phep_van_xem_duoc_phan_sua_cho_o_may()
     {
         DenDem(bLuu: false);
         Ghi(_a, "T", "x", "y", "z", "a1");
@@ -173,6 +176,31 @@ public class DuPhongLuuDem491Tests : IDisposable
         Assert.Equal(n, _g.DemSo); Assert.Equal(1, _b.Lan.ChuaGui());
         await Sang();
         BaMayGiong("T", "x,y,z,a1,b1"); Assert.Equal(0, _chu.Lan.ConflictCount());
+    }
+
+    [Fact]
+    public async Task Quyen_theo_nguoi_da_sua_khong_theo_may()
+    {
+        DenDem(bLuu: false);
+        // tài khoản được phép sang máy B thì lưu được ở đó
+        _b.Auth.Login("admin", "matkhau1"); Assert.True(_b.Lan.LuuDem);
+        Ghi(_b, "T", "x", "y", "z", "b1"); Cho(() => Doc(_a, "T") == "x,y,z,b1" && _b.Lan.ChuaGui() == 0, "A thấy phần B lưu");
+        // người không được phép sửa tiếp cùng bảng trên máy đó, rồi người được phép đăng nhập lại: phần đó vẫn chờ
+        _b.Auth.Login("quanly", "matkhau1"); Assert.False(_b.Lan.LuuDem);
+        Ghi(_b, "T", "x", "y", "z", "b1", "ql"); Ghi(_b, "Q", "q1");
+        _b.Auth.Login("admin", "matkhau1"); var n = _g.DemSo; _b.Lan.RetryNow();
+        Cho(() => _dp[_b].LoiDem.Contains("quanly"), "báo rõ phần của ai đang chờ"); Thread.Sleep(300);
+        Assert.Equal(n, _g.DemSo); Assert.Equal(2, _b.Lan.ChuaGui()); Assert.Equal("x,y,z,b1", Doc(_a, "T"));
+        await Sang();
+        BaMayGiong("T", "x,y,z,b1,ql"); BaMayGiong("Q", "q1"); Assert.Equal(0, _chu.Lan.ConflictCount());
+    }
+
+    [Fact]
+    public void May_con_con_cai_dat_cu_theo_may_thi_chua_luu_duoc()
+    {
+        var s = Mo(Cai("le", LanService.RoleServer, null));
+        s.Settings.Set(DuPhongService.KeyCon, Secret.Protect(Url + " " + KhoaCk + " g"));
+        Assert.True(_dp[s].ConSan); Assert.False(_dp[s].ConGhi);
     }
 
     [Fact]

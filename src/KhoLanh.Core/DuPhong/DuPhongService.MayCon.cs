@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using KhoLanh.Core.Lan;
 using KhoLanh.Core.Services;
@@ -13,7 +14,7 @@ public sealed partial class DuPhongService
     /// <summary>Gắn vào phần LAN (gọi lại mỗi lần tạo LanService mới).</summary>
     public void Noi(LanService lan)
     {
-        lan.DuPhongPhat = may => On ? new JsonObject { ["u"] = Url, ["k"] = Secret.Unprotect(_settings.Get(KeyKhoa)), ["g"] = MayGhi().Any(x => x.Id == may) } : null;
+        lan.DuPhongPhat = () => On ? new JsonObject { ["u"] = Url, ["k"] = Secret.Unprotect(_settings.Get(KeyKhoa)), ["tk"] = MangTk(TaiKhoanGhi()) } : null;
         lan.DemDuocGhi = () => ConGhi;
         lan.DemChoLay = () => DangChoLay;
         lan.DuPhongNhan = NhanCauHinh;
@@ -24,15 +25,23 @@ public sealed partial class DuPhongService
     {
         var moi = "";
         if (o is not null)
-            try { moi = ChuanUrl(o["u"]?.ToString()) + " " + ChuanKhoa(o["k"]?.ToString()) + (o["g"]?.GetValue<bool>() == true ? " g" : ""); } catch (BusinessException) { return; }
+            try { moi = ChuanUrl(o["u"]?.ToString()) + " " + ChuanKhoa(o["k"]?.ToString()) + (o["tk"] is JsonArray { Count: > 0 } tk ? " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(tk.ToJsonString())) : ""); } catch (BusinessException) { return; }
         if (Secret.Unprotect(_settings.Get(KeyCon)) != moi) _settings.Set(KeyCon, moi.Length == 0 ? "" : Secret.Protect(moi));
     }
 
     private Noi_? CauHinhCon() => Secret.Unprotect(_settings.Get(KeyCon)).Split(' ') is { Length: 2 or 3 } p ? new Noi_(p[0], p[1]) : null;
     /// <summary>Máy con đã nhận địa chỉ database dự phòng từ máy chủ.</summary>
     public bool ConSan => CauHinhCon() is not null;
-    /// <summary>1.491: Quản trị cho máy này lưu khi máy chủ tắt.</summary>
-    public bool ConGhi => Secret.Unprotect(_settings.Get(KeyCon)).EndsWith(" g", StringComparison.Ordinal);
+    /// <summary>1.492: Quản trị cho tài khoản đang đăng nhập lưu khi máy chủ tắt.</summary>
+    public bool ConGhi => CoTk(ConTaiKhoan(), _session.Username);
+    private static bool CoTk(List<string> ds, string ten) => ten.Length > 0 && ds.Contains(ten, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Máy con: các tài khoản được lưu, nhận từ máy chủ (bản 1.491 ghi «g» theo máy → coi như chưa có ai).</summary>
+    private List<string> ConTaiKhoan()
+    {
+        if (Secret.Unprotect(_settings.Get(KeyCon)).Split(' ') is not { Length: 3 } p) return new();
+        try { return DocTk(Encoding.UTF8.GetString(Convert.FromBase64String(p[2]))); } catch (FormatException) { return new(); }
+    }
 
     /// <summary>
     /// So bản sao với dữ liệu máy này, chỉ tải bảng khác. Không bao giờ lùi: bản sao cũ hơn lần máy này nối máy chủ gần nhất thì bỏ qua.

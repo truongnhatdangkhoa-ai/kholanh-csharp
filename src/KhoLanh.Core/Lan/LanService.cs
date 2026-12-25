@@ -658,7 +658,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
                     ["items"] = new JsonArray(items.Select(r => since == 0 && req["have"] is JsonObject have ? DoiChieuItem(r, have, ClientPx(req)) : ChangeItem(r, since, ClientPx(req))).ToArray()),
                     ["nodes"] = NodesInfo(),
                 };
-                if (DuPhongPhat is { } phat) res["dp"] = phat(from);   // 1.490: null = đang tắt → máy con bỏ địa chỉ đã nhận
+                if (DuPhongPhat is { } phat) res["dp"] = phat();   // 1.490: null = đang tắt → máy con bỏ địa chỉ đã nhận
                 // Trả vai cho máy chủ chính khi nó đã chép đủ và không ai đang ghi.
                 if (fromRole == RoleServer && (Role != RoleServer || _yield) && since == seq && items.Count == 0
                     && (req["pend"]?.GetValue<int>() ?? 1) == 0 && DateTime.Now - _lastWriteAt > T(3))
@@ -1431,7 +1431,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
                 c.Execute("""
                     INSERT INTO lan_pending(db_key, sheet, op_id, data, base_version, base_data, username, created_at)
                     VALUES(@db, @sheet, @op, @data, @bv, @bd, @user, @now)
-                    ON CONFLICT(db_key, sheet) DO UPDATE SET op_id=excluded.op_id, data=excluded.data, sent=0,
+                    ON CONFLICT(db_key, sheet) DO UPDATE SET op_id=excluded.op_id, data=excluded.data, sent=0, username=excluded.username,
                         prev_ops=CASE WHEN lan_pending.sent=1 THEN json_insert(lan_pending.prev_ops, '$[#]', json_object('op', lan_pending.op_id, 'd', lan_pending.data)) ELSE lan_pending.prev_ops END
                     """, new { db, sheet, op = Guid.NewGuid().ToString("N"), data, bv = curV, bd = exists ? curJson : null, user = _session.Username, now });
                 // database riêng của máy: ghi thẳng, giữ số phiên bản cũ (= bản gốc)

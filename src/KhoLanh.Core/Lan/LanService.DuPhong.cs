@@ -10,8 +10,8 @@ namespace KhoLanh.Core.Lan;
 /// </summary>
 public sealed partial class LanService
 {
-    /// <summary>Máy chủ: địa chỉ + khóa công khai Supabase gửi kèm lượt «changes» cho máy con (theo mã máy: máy nào được lưu ban đêm; null = đang tắt).</summary>
-    public Func<string, JsonObject?>? DuPhongPhat { get; set; }
+    /// <summary>Máy chủ: địa chỉ + khóa công khai Supabase gửi kèm lượt «changes» cho máy con (kèm các tài khoản được lưu ban đêm; null = đang tắt).</summary>
+    public Func<JsonObject?>? DuPhongPhat { get; set; }
     /// <summary>Máy con: nhận địa chỉ + khóa từ máy chủ.</summary>
     public Action<JsonObject?>? DuPhongNhan { get; set; }
     /// <summary>Máy con, đang mất máy chủ: kiểm bản sao và tải phần khác về. Trả true nếu dữ liệu máy này đã bằng bản sao.</summary>
