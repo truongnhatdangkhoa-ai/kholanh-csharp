@@ -2,10 +2,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
+using KhoLanh.Core.Lan;
 
 namespace KhoLanh.App.Views;
 
-/// <summary>1.489: cài database dự phòng trên Supabase (bước 1 — máy chủ chép bản sao lên, chưa máy nào dùng).</summary>
+/// <summary>1.489: cài database dự phòng trên Supabase; 1.490: màn hình máy con khi máy chủ tắt và đang dùng bản dự phòng.</summary>
 public sealed partial class MayChuView
 {
     private static Run[] DuPhongTrangThai()
@@ -14,6 +15,22 @@ public sealed partial class MayChuView
         if (d.Loi.Length > 0) return new[] { Bad("✖ " + Short(d.Loi, 120)) };
         if (d.LanCuoi is not { } t) return new[] { Muted("đang chờ lượt chép đầu") };
         return new[] { Ok("✓"), Muted($" chép lần cuối {t:HH:mm:ss dd/MM} · {d.SoBang} bảng · Supabase {d.DungLuong / 1048576.0:0.#} / 500 MB") };
+    }
+
+    private void RenderDuPhong(LanService lan, int pending)
+    {
+        State = "may-don-du-phong";
+        _status.BorderBrush = AppTheme.Brush("#F2C46B");
+        var subs = new List<Control>
+        {
+            Line(TriedRuns()),
+            Line(Muted("Dữ liệu: "), Plain(lan.OfflineSource)),
+            Line(Muted("Chờ gửi: "), pending > 0 ? Warn($"{pending} thay đổi") : Plain("0")),
+        };
+        _status.Child = Head("warn", "Bản dự phòng", "Máy chủ đang tắt, máy này dùng dữ liệu mới nhất từ database dự phòng", subs, RetryButton());
+        _boxes.Children.Add(SoftBox("#FFF2D6", "#9A5B00", "Phần bạn sửa chưa sang máy khác ngay",
+            "Thay đổi được giữ trên máy này và tự gửi lên khi máy chủ bật lại. Nếu hai máy cùng sửa một dòng, Quản trị chọn bản giữ lại trên máy chủ."));
+        FillPending(pending);
     }
 
     private async Task DuPhongDialog()
@@ -42,7 +59,7 @@ public sealed partial class MayChuView
                 new TextBlock
                 {
                     Classes = { "muted" }, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12),
-                    Text = "Máy chủ chép bản sao dữ liệu lên Supabase, đã mã hóa trước khi gửi. Hiện mới là bước chép thử: chưa máy nào đọc bản này, máy chủ tắt thì các máy con vẫn làm riêng như trước.",
+                    Text = "Máy chủ chép bản sao dữ liệu lên Supabase, đã mã hóa trước khi gửi. Máy chủ tắt thì máy con tự lấy dữ liệu mới nhất từ đây về xem. Phần máy con sửa lúc đó được giữ trên máy, máy chủ bật lại thì tự gửi và gộp.",
                 },
                 new TextBlock { Text = "Địa chỉ dự án (Project URL)", FontWeight = FontWeight.SemiBold }, url,
                 new TextBlock { Text = "Khóa công khai (Publishable key)", FontWeight = FontWeight.SemiBold }, khoa,

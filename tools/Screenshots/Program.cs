@@ -2100,6 +2100,16 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong489")
     var hop = w.OwnedWindows.LastOrDefault();
     if (hop is null) { Console.WriteLine("HỎNG: không mở được hộp"); Environment.Exit(1); }
     Snap(hop!, "489-hop-du-phong");
+    hop!.Close(); P(5);
+    // 1.490: máy con khi máy chủ tắt, đang dùng bản dự phòng
+    var maNoi = s.Lan.ConnectionCode();
+    KhoLanh.Core.Lan.LanService.Configure(s.Settings, s.Session, KhoLanh.Core.Lan.LanService.RoleClient, maNoi);
+    s.ReloadLan(start: false);
+    s.Settings.Set("lan_offline_src", KhoLanh.Core.Lan.LanService.NguonDuPhong + " (Supabase) · máy chủ chép lần cuối 17:02 25/12/2026");
+    s.Lan.Write("ton-kho-an-an", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["ThuMayChu"] = new() { new System.Text.Json.Nodes.JsonObject { ["ma"] = "a" } } });
+    var mc2 = new KhoLanh.App.Views.MayChuView(); w.Show("lan", mc2); P(40);
+    Snap(w, "490-may-con-du-phong");
+    if (mc2.State != "may-don-du-phong") { Console.WriteLine("HỎNG: máy con hiện " + mc2.State); Environment.Exit(1); }
     s.Lan.Dispose(); Console.WriteLine("Xong (duphong489): " + outDir); return;
 }
 // 1.80: SHOTS_ONLY=v180 — Dữ liệu & sao lưu › Máy chủ LAN ở 1366×768: bảng "Trùng sửa / tự gộp" không bị cắt, cuộn được. Thoát mã 1 nếu hỏng.

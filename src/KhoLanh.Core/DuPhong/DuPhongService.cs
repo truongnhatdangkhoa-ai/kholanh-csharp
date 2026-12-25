@@ -8,14 +8,14 @@ using KhoLanh.Core.Services;
 namespace KhoLanh.Core.DuPhong;
 
 /// <summary>
-/// 1.489 — database dự phòng trên Supabase (gói Free), BƯỚC 1: máy đang làm máy chủ chép bản sao dữ liệu module lên, chưa máy nào đọc.
-/// Thiết kế: máy chủ PC luôn giữ bản chính; các bước sau mới cho máy con dùng bản này khi máy chủ tắt.
+/// Database dự phòng trên Supabase (gói Free). 1.489, BƯỚC 1: máy đang làm máy chủ chép bản sao dữ liệu module lên.
+/// 1.490, BƯỚC 2 (DuPhongService.MayCon.cs): máy chủ tắt thì máy con tự nhận bản này. Máy chủ PC luôn giữ bản chính, máy con chưa ghi lên đây.
 ///  - Mặc định TẮT; Quản trị bật ở Đồng bộ &amp; sao lưu › Máy chủ › ⋯ Thêm › Database dự phòng.
 ///  - Lần đầu mỗi phiên (và mỗi ngày): so mã băm từng bảng, chỉ gửi bảng lệch, xóa bảng thừa. Sau đó mỗi 10 giây gửi bảng vừa đổi.
 ///  - Chạy nền, lỗi mạng chỉ ghi vào <see cref="Loi"/> rồi thử lại (1 → 5 phút), không ảnh hưởng việc lưu của người dùng.
-/// SQL phía Supabase: deploy/supabase/001_du_phong.sql.
+/// SQL phía Supabase: deploy/supabase/001_du_phong.sql, 002_may_con_xem.sql.
 /// </summary>
-public sealed class DuPhongService
+public sealed partial class DuPhongService
 {
     public const string KeyOn = "dp_on", KeyUrl = "dp_url", KeyKhoa = "dp_khoa";
     /// <summary>Hạn mức database gói Free; quá mức cảnh báo thì ngừng gửi thêm để dự án không bị khóa ghi.</summary>
@@ -32,7 +32,7 @@ public sealed class DuPhongService
     private int _dangChay;
 
     // trạng thái phiên
-    private Dictionary<string, string>? _bam;   // mã bảng → mã băm đang có trên Supabase (null = chưa so lần đầu)
+    private Dictionary<string, string>? _bam;   // mã bảng → «mã băm:phiên bản» đang có trên Supabase (null = chưa so lần đầu)
     private long _seq, _epoch;
     private string _url = "";   // dự án ứng với _bam (đổi địa chỉ giữa lượt chép → so lại từ đầu)
     private DateTime _soLuc = DateTime.MinValue, _nhipLuc = DateTime.MinValue, _choToi = DateTime.MinValue;
@@ -147,6 +147,9 @@ public sealed class DuPhongService
         finally { _gate.Release(); }
     }
 
+    // 1.490: so cả số phiên bản — lưu lại y nội dung cũ vẫn tăng phiên bản; máy con áp bản sao mang phiên bản cũ thì lần lưu sau bị báo trùng nhầm
+    private static string Dau(string bam, long ver) => bam + ":" + ver;
+
     private async Task<int> ChayLoi(CancellationToken ct)
     {
         var lan = _lan(); var khoa = Khoa(lan); var ep = lan.Epoch; var url = Url;
@@ -162,13 +165,13 @@ public sealed class DuPhongService
         if (soLai)
         {
             await MayChu(khoa, lan, ep, ct).ConfigureAwait(false);
-            bam = (await MucLuc(khoa, ct).ConfigureAwait(false)).ToDictionary(x => x.Ma, x => x.Bam);
+            bam = (await MucLuc(khoa, NoiChu, ct).ConfigureAwait(false)).ToDictionary(x => x.Ma, x => Dau(x.Bam, x.Ver));
             var co = new HashSet<string>();
             foreach (var (db, sheet, v, data) in _store.ExportAll())
             {
                 var b = new DuPhongKhoa.Bang(db, sheet, v, data); var ma = khoa.Ma(db, sheet); var h = khoa.Bam(data);
                 co.Add(ma);
-                if (bam.GetValueOrDefault(ma) != h) gui.Add((ma, b, h));
+                if (bam.GetValueOrDefault(ma) != Dau(h, v)) gui.Add((ma, b, h));
             }
             gui.AddRange(bam.Keys.Where(m => !co.Contains(m)).Select(m => (m, (DuPhongKhoa.Bang?)null, "")));
         }
@@ -180,26 +183,26 @@ public sealed class DuPhongService
                 var ma = khoa.Ma(r.DbKey, r.Sheet);
                 if (r.Data is null) { if (bam.ContainsKey(ma)) gui.Add((ma, null, "")); continue; }
                 var h = khoa.Bam(r.Data);
-                if (bam.GetValueOrDefault(ma) != h) gui.Add((ma, new DuPhongKhoa.Bang(r.DbKey, r.Sheet, r.Version, r.Data), h));
+                if (bam.GetValueOrDefault(ma) != Dau(h, r.Version)) gui.Add((ma, new DuPhongKhoa.Bang(r.DbKey, r.Sheet, r.Version, r.Data), h));
             }
         }
         if (gui.Any(g => g.Bang is not null) && DungLuong >= NgungO)
             throw new BusinessException($"Database Supabase đã {DungLuong >> 20} MB / {HanMuc >> 20} MB — tạm ngừng chép để không bị khóa.");
-        await Gui(khoa, lan, ep, gui, bam, ct).ConfigureAwait(false);
+        await Gui(khoa, lan, ep, seq, gui, bam, ct).ConfigureAwait(false);
         _bam = bam; _seq = seq; _epoch = ep; _url = url;
         if (soLai) _soLuc = DateTime.UtcNow;
         LanCuoi = DateTime.Now; _nhipLuc = DateTime.UtcNow;
         return gui.Count;
     }
 
-    private async Task Gui(DuPhongKhoa khoa, LanService lan, long ep, List<(string Ma, DuPhongKhoa.Bang? Bang, string Bam)> gui, Dictionary<string, string> bam, CancellationToken ct)
+    private async Task Gui(DuPhongKhoa khoa, LanService lan, long ep, long seq, List<(string Ma, DuPhongKhoa.Bang? Bang, string Bam)> gui, Dictionary<string, string> bam, CancellationToken ct)
     {
         var goi = new JsonArray(); var co = 0; var trong = new List<(string Ma, string? Bam)>();
         async Task Day(bool xong)
         {
             // máy vừa thôi làm máy chủ giữa chừng → dừng, không ghi tiếp
             if (!lan.Serving || lan.Epoch != ep) throw new BusinessException("Máy này vừa thôi làm máy chủ — dừng chép.");
-            await Goi("kl_day", new JsonObject { ["p_ma"] = khoa.MaTruyCap, ["p_pc"] = lan.MachineId, ["p_nhiem_ky"] = ep, ["p_bang"] = goi, ["p_xong"] = xong }, ct).ConfigureAwait(false);
+            await Goi(NoiChu, "kl_chep", new JsonObject { ["p_ma"] = khoa.MaTruyCap, ["p_pc"] = lan.MachineId, ["p_nhiem_ky"] = ep, ["p_bang"] = goi, ["p_xong"] = xong, ["p_seq"] = seq }, ct).ConfigureAwait(false);
             foreach (var (m, h) in trong) if (h is null) bam.Remove(m); else bam[m] = h;
             goi = new JsonArray(); co = 0; trong.Clear();
         }
@@ -208,7 +211,7 @@ public sealed class DuPhongService
             var d = b is null ? null : Convert.ToBase64String(khoa.Goi(b));
             if (goi.Count > 0 && co + (d?.Length ?? 0) > GoiToiDa) await Day(false).ConfigureAwait(false);
             goi.Add(new JsonObject { ["m"] = ma, ["v"] = b?.Ver ?? 0, ["b"] = h, ["d"] = d });
-            co += d?.Length ?? 0; trong.Add((ma, b is null ? null : h));
+            co += d?.Length ?? 0; trong.Add((ma, b is null ? null : Dau(h, b.Ver)));
         }
         await Day(true).ConfigureAwait(false);
     }
@@ -229,17 +232,14 @@ public sealed class DuPhongService
         try
         {
             var khoa = Khoa(_lan());
-            var ml = await MucLuc(khoa, ct).ConfigureAwait(false);
+            var noi = NoiChu;
+            var ml = await MucLuc(khoa, noi, ct).ConfigureAwait(false);
             var may = _store.AllVersions().ToDictionary(x => khoa.Ma(x.DbKey, x.Sheet));
             int khop = 0, vua = 0; long bytes = 0; var lech = new List<string>();
-            var nhom = new List<string>(); long co = 0;
-            async Task Tai()
-            {
-                if (nhom.Count == 0) return;
-                var r = await Goi("kl_tai", new JsonObject { ["p_ma"] = khoa.MaTruyCap, ["p_bang"] = new JsonArray(nhom.Select(x => (JsonNode)x).ToArray()) }, ct).ConfigureAwait(false);
-                foreach (var o in (r as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+            foreach (var nhom in ChiaGoi(ml.Where(x => may.ContainsKey(x.Ma)).Select(x => (x.Ma, x.Ver, x.Co))))
+                foreach (var (ma, khoi) in await Tai(khoa, noi, nhom, ct).ConfigureAwait(false))
                 {
-                    var ma = o["m"]!.ToString(); var khoi = Convert.FromBase64String(o["d"]!.ToString()); bytes += khoi.Length;
+                    bytes += khoi.Length;
                     var (db, sheet, _) = may[ma];
                     DuPhongKhoa.Bang b;
                     try { b = khoa.Mo(ma, khoi); } catch (InvalidDataException) { lech.Add(db + " › " + sheet); continue; }
@@ -248,14 +248,6 @@ public sealed class DuPhongService
                     else if (v > _seq) vua++;                       // người dùng vừa lưu, chưa tới lượt chép
                     else lech.Add(db + " › " + sheet);
                 }
-                nhom.Clear(); co = 0;
-            }
-            foreach (var x in ml.Where(x => may.ContainsKey(x.Ma)))
-            {
-                if (nhom.Count > 0 && co + x.Co > GoiToiDa) await Tai().ConfigureAwait(false);
-                nhom.Add(x.Ma); co += x.Co;
-            }
-            await Tai().ConfigureAwait(false);
             var tren = ml.Select(x => x.Ma).ToHashSet();
             var thieu = 0;
             foreach (var (ma, x) in may.Where(p => !tren.Contains(p.Key))) if (x.Version > _seq) vua++; else thieu++;
@@ -271,19 +263,38 @@ public sealed class DuPhongService
 
     private async Task MayChu(DuPhongKhoa khoa, LanService lan, long ep, CancellationToken ct)
     {
-        var r = await Goi("kl_may_chu", new JsonObject { ["p_ma"] = khoa.MaTruyCap, ["p_pc"] = lan.MachineId, ["p_nhiem_ky"] = ep }, ct).ConfigureAwait(false);
+        var r = await Goi(NoiChu, "kl_may_chu", new JsonObject { ["p_ma"] = khoa.MaTruyCap, ["p_pc"] = lan.MachineId, ["p_nhiem_ky"] = ep }, ct).ConfigureAwait(false);
         DungLuong = r?["dung_luong"]?.GetValue<long>() ?? 0;
         _nhipLuc = DateTime.UtcNow;
     }
 
-    private async Task<List<(string Ma, string Bam, long Co)>> MucLuc(DuPhongKhoa khoa, CancellationToken ct) =>
-        (await Goi("kl_muc_luc", new JsonObject { ["p_ma"] = khoa.MaTruyCap }, ct).ConfigureAwait(false) as JsonArray ?? new JsonArray())
-        .OfType<JsonObject>().Select(o => (o["m"]!.ToString(), o["b"]!.ToString(), o["n"]!.GetValue<long>())).ToList();
+    /// <summary>Địa chỉ dự án + khóa công khai: máy chủ lấy ở cài đặt, máy con lấy phần máy chủ phát.</summary>
+    private sealed record Noi_(string Url, string Khoa);
+    private Noi_ NoiChu => new(Url, Secret.Unprotect(_settings.Get(KeyKhoa)));
 
-    private async Task<JsonNode?> Goi(string ham, JsonObject body, CancellationToken ct)
+    private async Task<List<(string Ma, string Bam, long Ver, long Co)>> MucLuc(DuPhongKhoa khoa, Noi_ noi, CancellationToken ct) =>
+        (await Goi(noi, "kl_muc_luc", new JsonObject { ["p_ma"] = khoa.MaTruyCap }, ct).ConfigureAwait(false) as JsonArray ?? new JsonArray())
+        .OfType<JsonObject>().Select(o => (o["m"]!.ToString(), o["b"]!.ToString(), o["v"]!.GetValue<long>(), o["n"]!.GetValue<long>())).ToList();
+
+    private IEnumerable<List<string>> ChiaGoi(IEnumerable<(string Ma, long Ver, long Co)> ds)
     {
-        using var q = new HttpRequestMessage(HttpMethod.Post, Url + "/rest/v1/rpc/" + ham) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
-        q.Headers.TryAddWithoutValidation("apikey", Secret.Unprotect(_settings.Get(KeyKhoa)));
+        var nhom = new List<string>(); long co = 0;
+        foreach (var x in ds)
+        {
+            if (nhom.Count > 0 && co + x.Co > GoiToiDa) { yield return nhom; nhom = new(); co = 0; }
+            nhom.Add(x.Ma); co += x.Co;
+        }
+        if (nhom.Count > 0) yield return nhom;
+    }
+
+    private async Task<List<(string Ma, byte[] Khoi)>> Tai(DuPhongKhoa khoa, Noi_ noi, List<string> ma, CancellationToken ct) =>
+        (await Goi(noi, "kl_tai", new JsonObject { ["p_ma"] = khoa.MaTruyCap, ["p_bang"] = new JsonArray(ma.Select(x => (JsonNode)x).ToArray()) }, ct).ConfigureAwait(false) as JsonArray ?? new JsonArray())
+        .OfType<JsonObject>().Select(o => (o["m"]!.ToString(), Convert.FromBase64String(o["d"]!.ToString()))).ToList();
+
+    private async Task<JsonNode?> Goi(Noi_ noi, string ham, JsonObject body, CancellationToken ct)
+    {
+        using var q = new HttpRequestMessage(HttpMethod.Post, noi.Url + "/rest/v1/rpc/" + ham) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+        q.Headers.TryAddWithoutValidation("apikey", noi.Khoa);
         using var r = await _http.SendAsync(q, ct).ConfigureAwait(false);
         var t = await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (r.IsSuccessStatusCode) return t.Length == 0 ? null : JsonNode.Parse(t);

@@ -12,10 +12,10 @@ using Xunit;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.489: máy chủ chép bản sao đã mã hóa lên Supabase (giả lập đúng luật của deploy/supabase/001_du_phong.sql).</summary>
+/// <summary>1.489: máy chủ chép bản sao đã mã hóa lên Supabase (giả lập đúng luật của deploy/supabase/*.sql).</summary>
 public class DuPhong489Tests : IDisposable
 {
-    private const string Url = "https://abcdefghijklmnopqrst.supabase.co", KhoaCk = "sb_publishable_abcdefghijklmnop123456";
+    internal const string Url = "https://abcdefghijklmnopqrst.supabase.co", KhoaCk = "sb_publishable_abcdefghijklmnop123456";
     private readonly string _root = Path.Combine(Path.GetTempPath(), "kl-dp489-" + Guid.NewGuid().ToString("N"));
     private readonly List<AppServices> _live = new();
 
@@ -26,12 +26,12 @@ public class DuPhong489Tests : IDisposable
         try { Directory.Delete(_root, true); } catch { }
     }
 
-    private sealed class SupabaseGia : HttpMessageHandler
+    internal sealed class SupabaseGia : HttpMessageHandler
     {
         public readonly Dictionary<string, (long V, string B, byte[] D)> Bang = new();
         public readonly List<string> Lenh = new();
         public readonly List<string> Than = new();
-        public string? Ma, Pc; public long Ky, DungLuong = 10_000_000;
+        public string? Ma, Pc; public long? KyXong, Seq; public DateTimeOffset DongBo; public long Ky, DungLuong = 10_000_000;
         public bool DutMang; public int DutSauKhiGhi;   // ghi xong rồi mới mất câu trả lời
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
@@ -56,13 +56,16 @@ public class DuPhong489Tests : IDisposable
                     Pc = pc; Ky = ky;
                     return Tra(HttpStatusCode.OK, new JsonObject { ["so_bang"] = Bang.Count, ["dung_luong"] = DungLuong }.ToJsonString());
                 }
-                case "kl_day":
+                case "kl_chep":
                     if (Pc != b["p_pc"]!.ToString() || Ky != b["p_nhiem_ky"]!.GetValue<long>()) return Loi("KL_MAY_KHAC");
                     foreach (var x in b["p_bang"]!.AsArray())
                         if (x!["d"] is null) Bang.Remove(x["m"]!.ToString());
                         else Bang[x["m"]!.ToString()] = (x["v"]!.GetValue<long>(), x["b"]!.ToString(), Convert.FromBase64String(x["d"]!.ToString()));
+                    if (b["p_xong"]!.GetValue<bool>()) { (KyXong, Seq, DongBo) = (Ky, b["p_seq"]!.GetValue<long>(), DateTimeOffset.UtcNow); }
                     if (DutSauKhiGhi > 0) { DutSauKhiGhi--; throw new HttpRequestException("mất câu trả lời"); }
                     return Tra(HttpStatusCode.OK, "1");
+                case "kl_trang_thai":
+                    return Tra(HttpStatusCode.OK, new JsonObject { ["ky"] = Ky, ["ky_xong"] = KyXong, ["seq"] = Seq, ["dong_bo"] = KyXong is null ? null : DongBo.ToUnixTimeMilliseconds() }.ToJsonString());
                 case "kl_muc_luc":
                     return Tra(HttpStatusCode.OK, new JsonArray(Bang.Select(p => (JsonNode)new JsonObject { ["m"] = p.Key, ["v"] = p.Value.V, ["b"] = p.Value.B, ["n"] = (long)p.Value.D.Length }).ToArray()).ToJsonString());
                 case "kl_tai":
@@ -120,6 +123,9 @@ public class DuPhong489Tests : IDisposable
         // đổi một bảng → gửi đúng một bảng
         Ghi(s, "B", "b1", "b2");
         Assert.Equal(1, await d.ChayAsync()); Assert.Equal(n + 1, g.Lenh.Count);
+        // 1.490: lưu lại y nội dung cũ → phiên bản tăng, bản sao cũng phải mang phiên bản mới
+        Ghi(s, "B", "b1", "b2"); await d.ChayAsync();
+        Assert.Equal(s.Modules.ReadVersioned("vi-tri", "B").Version, g.Bang[new DuPhongKhoa(s.Lan.KhoaPhu("kholanh-du-phong-v1")!).Ma("vi-tri", "B")].V);
         // sửa hỏng / đổi chỗ khối trên Supabase → phát hiện
         var hai = g.Bang.Keys.Take(2).ToArray();
         (g.Bang[hai[0]], g.Bang[hai[1]]) = (g.Bang[hai[1]], g.Bang[hai[0]]);
@@ -147,7 +153,7 @@ public class DuPhong489Tests : IDisposable
         var s = May("chu"); var g = new SupabaseGia(); var d = Dp(s, g); d.GoiToiDa = 300;   // mỗi lệnh ~1 bảng
         for (var i = 0; i < 6; i++) Ghi(s, "S" + i, "x" + i, new string('y', 50 + i));
         await d.ChayAsync();
-        Assert.True(g.Lenh.Count(x => x == "kl_day") > 3);
+        Assert.True(g.Lenh.Count(x => x == "kl_chep") > 3);
         g.DutMang = true; Ghi(s, "S1", "mới");
         await Assert.ThrowsAnyAsync<Exception>(() => d.ChayAsync());
         Assert.Contains("Không nối được", d.Loi);

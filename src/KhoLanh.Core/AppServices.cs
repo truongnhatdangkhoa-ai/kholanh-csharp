@@ -134,6 +134,7 @@ public class AppServices
         Lan.GocHandler = NapGoc.Handle;
         Drive = new DriveSyncService(() => Lan, Settings);
         DuPhong = new KhoLanh.Core.DuPhong.DuPhongService(() => Lan, Modules, Settings, Session);
+        DuPhong.Noi(Lan);
         Backup.IsRemote = () => Lan.Role == LanService.RoleRemote;
         Drive.MakeBackup = p => Backup.BackupTo(p);
         Backup.BeforeRestore = () => Settings.Xa();
@@ -244,7 +245,12 @@ public class AppServices
         var old = Lan;
         int tick = old.TickMs; double speed = old.Speed;
         old.Dispose();
-        Lan = new LanService(Db, Modules, Settings, Session, Audit) { TickMs = tick, Speed = speed, GocHandler = NapGoc.Handle };
+        Lan = new LanService(Db, Modules, Settings, Session, Audit)
+        {
+            TickMs = tick, Speed = speed, GocHandler = NapGoc.Handle,
+            OfflineSnapshot = old.OfflineSnapshot, BeforeOfflineSnapshot = old.BeforeOfflineSnapshot,   // 1.490: trước đây đổi vai xong là mất 2 móc này tới lần mở app sau
+        };
+        DuPhong.Noi(Lan);
         Legacy.Target = Lan;
         if (start) Lan.Start();
     }

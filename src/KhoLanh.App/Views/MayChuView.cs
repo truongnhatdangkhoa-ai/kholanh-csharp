@@ -113,6 +113,7 @@ public sealed partial class MayChuView : UserControl
 
         if (lan.Serving) RenderServer(lan);
         else if (lan.Enabled && lan.Online) RenderClient(lan, pending);
+        else if (lan.DungDuPhong) RenderDuPhong(lan, pending);
         else if (lan.Enabled && lan.OfflineSource.Length > 0) RenderOfflineDrive(lan, pending);
         else if (lan.Enabled) RenderOffline(lan, pending);
         else RenderSingle();
