@@ -126,6 +126,8 @@ jobs:
           $p.Kill(); $p.WaitForExit()
           $p = MoVaCho   # sau khi tắt ngang vẫn mở được
           if (-not (Select-String -Path $log -Pattern 'TẮT BẤT THƯỜNG' -Encoding utf8)) { Get-Content $log; throw 'Không ghi tắt bất thường' }
+          for ($i = 0; $i -lt 40 -and -not (Select-String -Path $log -Pattern 'Windows không ghi lỗi' -Encoding utf8); $i++) { Start-Sleep 1 }   # 1.493: đọc Nhật ký sự kiện Windows
+          if (-not (Select-String -Path $log -Pattern 'Windows không ghi lỗi' -Encoding utf8)) { Get-Content $log -Encoding utf8; throw 'Không đọc được Nhật ký sự kiện Windows' }
           Copy-Item publish\KhoLanh.exe "$exe.moi"; '{"version":"99.0.0"}' | Set-Content "$exe.moi.json"
           [void]$p.CloseMainWindow()
           if (-not $p.WaitForExit(20000)) { throw 'App không đóng' }
