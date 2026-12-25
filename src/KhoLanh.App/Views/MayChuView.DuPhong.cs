@@ -62,13 +62,15 @@ public sealed partial class MayChuView
             else if (d.LanCuoi is { } t) Bao("#1E7B4A", $"✓ Đang bật · chép lần cuối {t:HH:mm:ss dd/MM} · {d.SoBang} bảng · Supabase {d.DungLuong / 1048576.0:0.#} / 500 MB");
             else Bao("#5D6B78", "Đang bật, chờ lượt chép đầu.");
         }
-        // 1.491: máy đã chọn + các máy đang nối (chưa thấy máy nào thì nhắc mở app ở máy đó)
-        var daChon = d.MayGhi();
-        var dsMay = daChon.Concat(S.Lan.Machines().Where(m => m.Role == LanService.RoleClient && daChon.All(x => x.Id != m.Id)).Select(m => (m.Id, Ten: m.Name))).ToList();
-        var tich = dsMay.Select(m => new CheckBox { Content = m.Ten, Tag = m, IsChecked = daChon.Any(x => x.Id == m.Id), Margin = new Thickness(0, 0, 18, 0) }).ToList();
-        Control mayBox;
-        if (tich.Count > 0) { var wp = new WrapPanel(); wp.Children.AddRange(tich); mayBox = new ScrollViewer { MaxHeight = 120, Content = wp }; }
-        else mayBox = new TextBlock { Classes = { "muted" }, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Text = "Chưa thấy máy con nào đang nối. Mở app ở máy cần cho lưu rồi mở lại hộp này." };
+        // 1.492: chọn theo tài khoản (1.491 theo máy)
+        var daChon = d.TaiKhoanGhi();
+        var tich = S.Auth.UsersForPhone().Where(u => u.IsActive).Select(u => new CheckBox
+        {
+            Content = u.FullName.Length == 0 || u.FullName.Equals(u.Username, StringComparison.OrdinalIgnoreCase) ? u.Username : $"{u.FullName} ({u.Username})",
+            Tag = u.Username, IsChecked = daChon.Contains(u.Username, StringComparer.OrdinalIgnoreCase), Margin = new Thickness(0, 0, 18, 0),
+        }).ToList();
+        var wp = new WrapPanel(); wp.Children.AddRange(tich);
+        var tkBox = new ScrollViewer { MaxHeight = 150, Content = wp };
         var body = new StackPanel
         {
             Children =
@@ -76,11 +78,11 @@ public sealed partial class MayChuView
                 new TextBlock
                 {
                     Classes = { "muted" }, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12),
-                    Text = "Máy chủ chép bản sao dữ liệu lên Supabase, đã mã hóa trước khi gửi. Máy chủ tắt thì máy con tự lấy dữ liệu mới nhất từ đây về xem. Máy được tích ở dưới còn lưu được: phần sửa sang máy khác sau ít giây, máy chủ mở lại thì tự lấy về. Máy không tích thì phần sửa chờ trên máy tới khi máy chủ mở lại.",
+                    Text = "Máy chủ chép bản sao dữ liệu lên Supabase, đã mã hóa trước khi gửi. Máy chủ tắt thì máy con tự lấy dữ liệu mới nhất từ đây về xem. Tài khoản được tích ở dưới còn lưu được, đăng nhập ở máy con nào cũng vậy: phần sửa sang máy khác sau ít giây, máy chủ mở lại thì tự lấy về. Tài khoản không tích thì phần sửa chờ trên máy tới khi máy chủ mở lại.",
                 },
                 new TextBlock { Text = "Địa chỉ dự án (Project URL)", FontWeight = FontWeight.SemiBold }, url,
                 new TextBlock { Text = "Khóa công khai (Publishable key)", FontWeight = FontWeight.SemiBold }, khoa,
-                new TextBlock { Text = "Máy được lưu khi máy chủ tắt", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 4) }, mayBox,
+                new TextBlock { Text = "Tài khoản được lưu khi máy chủ tắt", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 4) }, tkBox,
                 msg, Ui.Buttons(dong, tat, so, luu),
             },
         };
@@ -95,10 +97,10 @@ public sealed partial class MayChuView
         luu.Click += async (_, _) =>
         {
             var (u, k) = (url.Text ?? "", khoa.Text ?? "");
-            var chon = tich.Where(t => t.IsChecked == true).Select(t => ((string Id, string Ten))t.Tag!).ToList();
-            if (!await Ui.Run(w, () => { d.Luu(u, k, true); d.DatMayGhi(chon); })) return;
+            var chon = tich.Where(t => t.IsChecked == true).Select(t => (string)t.Tag!).ToList();
+            if (!await Ui.Run(w, () => { d.Luu(u, k, true); d.DatTaiKhoanGhi(chon); })) return;
             url.Text = d.Url; khoa.Text = ""; khoa.Watermark = "Đã lưu — để trống nếu không đổi";
-            S.Audit.Log(S.Session.Username, "Database dự phòng", "Bật chép lên " + d.Url + " · máy được lưu khi máy chủ tắt: " + (chon.Count == 0 ? "không" : string.Join(", ", chon.Select(x => x.Ten))));
+            S.Audit.Log(S.Session.Username, "Database dự phòng", "Bật chép lên " + d.Url + " · tài khoản được lưu khi máy chủ tắt: " + (chon.Count == 0 ? "không" : string.Join(", ", chon)));
             Nut(false); Bao("#5D6B78", "Đang chép bản đầu lên Supabase…");
             try { await Task.Run(() => d.ChayAsync()); } catch { /* câu lỗi ở d.Loi */ }
             HienTrangThai(); Nut(true);

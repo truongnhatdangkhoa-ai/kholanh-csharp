@@ -19,7 +19,7 @@ public sealed partial class LanService
     internal sealed record BanDem(string Db, string Sheet, long Ver, string? Json, List<string> Ops, List<string> Ai, string May);
     internal sealed record HangCho(string Db, string Sheet, string Op, string? Data, string? Goc, string Ai, string Prev, string DemOp);
 
-    /// <summary>Máy con: Quản trị cho máy này lưu khi máy chủ tắt.</summary>
+    /// <summary>Máy con: Quản trị cho tài khoản đang đăng nhập lưu khi máy chủ tắt.</summary>
     public Func<bool>? DemDuocGhi { get; set; }
     /// <summary>Máy chủ: đang chờ lấy bản đêm về, máy con khoan gửi phần đã nằm trong bản đêm.</summary>
     public Func<bool>? DemChoLay { get; set; }

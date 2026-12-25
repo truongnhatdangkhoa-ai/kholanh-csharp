@@ -2093,7 +2093,9 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong489")
 {
     void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     s.DuPhong.Luu("https://abcdefghijklmnopqrst.supabase.co", "sb_publishable_anh_chup_mau_0000", true);
-    s.DuPhong.DatMayGhi(new[] { ("may-mau-1", "PHONG-KHO") });
+    s.DuPhong.DatTaiKhoanGhi(new[] { s.Session.Username });
+    foreach (var (tk, ten) in new[] { ("thukho1", "Thủ kho ca ngày"), ("thukho2", "Thủ kho ca đêm"), ("ketoan", "Kế toán kho") })
+        if (s.Auth.UsersForPhone().All(u => u.Username != tk)) s.Auth.CreateUser(tk, ten, "mau123456", KhoLanh.Core.Models.Roles.Staff);
     var w = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; w.Show();
     var mv = new KhoLanh.App.Views.MayChuView(); w.Show("lan", mv); P(40);
     Snap(w, "489-may-chu-du-phong");
@@ -2112,7 +2114,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong489")
     Snap(w, "490-may-con-du-phong");
     if (mc2.State != "may-don-du-phong") { Console.WriteLine("HỎNG: máy con hiện " + mc2.State); Environment.Exit(1); }
     // 1.491: máy con được phép lưu khi máy chủ tắt, 1 bảng đã sang bản dự phòng, 1 bảng trùng dòng
-    s.Settings.Set(KhoLanh.Core.DuPhong.DuPhongService.KeyCon, KhoLanh.Core.Services.Secret.Protect("https://abcdefghijklmnopqrst.supabase.co sb_publishable_anh_chup_mau_0000 g"));
+    s.Settings.Set(KhoLanh.Core.DuPhong.DuPhongService.KeyCon, KhoLanh.Core.Services.Secret.Protect("https://abcdefghijklmnopqrst.supabase.co sb_publishable_anh_chup_mau_0000 " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"[\"{s.Session.Username}\"]"))));
     s.Lan.Write("ton-kho-gui", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["ThuMayChu2"] = new() { new System.Text.Json.Nodes.JsonObject { ["ma"] = "b" } } });
     using (var c = s.Db.Open()) { var q = c.CreateCommand(); q.CommandText = "UPDATE lan_pending SET dem_op = op_id WHERE sheet = 'ThuMayChu'"; q.ExecuteNonQuery(); }
     var mc3 = new KhoLanh.App.Views.MayChuView(); w.Show("lan", mc3); P(40);

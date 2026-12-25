@@ -5,30 +5,33 @@ using KhoLanh.Core.Services;
 namespace KhoLanh.Core.DuPhong;
 
 /// <summary>
-/// 1.491 — BƯỚC 3: máy con được phép thì lưu lên Supabase khi máy chủ tắt, máy khác nhận trong ít giây (SQL: deploy/supabase/003_luu_ban_dem.sql).
+/// 1.491 — BƯỚC 3: tài khoản được phép (1.492, trước là máy) thì lưu lên Supabase khi máy chủ tắt, máy khác nhận trong ít giây (SQL: deploy/supabase/003_luu_ban_dem.sql).
 ///  - Bản đêm nằm riêng ở <c>kl.dem</c>; bản sao của máy chủ không bị đụng tới.
 ///  - Hai máy cùng lưu một bảng: máy sau tải bản mới, gộp theo dòng rồi gửi lại. Trùng đúng một dòng thì phần sửa nằm chờ trên máy, máy chủ mở lại sẽ đưa vào «Trùng sửa».
 ///  - Máy chủ mở lại: lấy bản đêm, gộp, chép kết quả lên rồi mới xóa bản đêm.
 /// </summary>
 public sealed partial class DuPhongService
 {
-    /// <summary>Máy chủ: các máy được lưu khi máy chủ tắt — [{ "id", "ten" }].</summary>
-    public const string KeyGhi = "dp_ghi";
+    /// <summary>Máy chủ: tên đăng nhập các tài khoản được lưu khi máy chủ tắt (mảng JSON). 1.491 chọn theo máy (khóa «dp_ghi») — không dùng nữa.</summary>
+    public const string KeyGhi = "dp_ghi_tk";
     private const int GiuOp = 2000;
     internal static TimeSpan ChoLayToiDa = TimeSpan.FromMinutes(2);
 
-    // ---------------------------------------------------------------- chọn máy được lưu
+    // ---------------------------------------------------------------- chọn tài khoản được lưu
 
-    public List<(string Id, string Ten)> MayGhi()
-    {
-        try { return (JsonNode.Parse(_settings.Get(KeyGhi)) as JsonArray ?? new()).OfType<JsonObject>().Select(o => (o["id"]?.ToString() ?? "", o["ten"]?.ToString() ?? "")).Where(x => x.Item1.Length > 0).ToList(); }
-        catch (System.Text.Json.JsonException) { return new(); }
-    }
+    public List<string> TaiKhoanGhi() => DocTk(_settings.Get(KeyGhi));
 
-    public void DatMayGhi(IEnumerable<(string Id, string Ten)> ds)
+    public void DatTaiKhoanGhi(IEnumerable<string> ds)
     {
         CanQuanTri();
-        _settings.Set(KeyGhi, new JsonArray(ds.Select(x => (JsonNode)new JsonObject { ["id"] = x.Id, ["ten"] = x.Ten }).ToArray()).ToJsonString());
+        _settings.Set(KeyGhi, MangTk(ds).ToJsonString());
+    }
+
+    private static JsonArray MangTk(IEnumerable<string> ds) => new(ds.Select(x => (JsonNode)x).ToArray());
+    private static List<string> DocTk(string json)
+    {
+        try { return (JsonNode.Parse(json.Length == 0 ? "[]" : json) as JsonArray ?? new()).Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList(); }
+        catch (System.Text.Json.JsonException) { return new(); }
     }
 
     // ---------------------------------------------------------------- máy con
@@ -49,9 +52,13 @@ public sealed partial class DuPhongService
         if (tt.DemSo is not { } so) return;   // Supabase chưa chạy 003
         if (_demNen != (tt.Ky, tt.Seq)) { _dem.Clear(); _trung.Clear(); _demSo = -1; _demNen = (tt.Ky, tt.Seq); }
         if (so != _demSo) await NhanBanDem(lan, khoa, noi, ct).ConfigureAwait(false);
-        if (lan.DemDuocGhi?.Invoke() != true) { LoiDem = ""; return; }
-        var cho = lan.HangChoDem().Where(x => x.DemOp != x.Op).ToList();
-        if (cho.Count == 0) { LoiDem = ""; return; }
+        // theo người đã sửa, không theo người đang đăng nhập: máy dùng chung thì phần của người không được phép vẫn nằm chờ máy chủ
+        var tk = ConTaiKhoan();
+        var het = lan.HangChoDem().Where(x => x.DemOp != x.Op).ToList();
+        var cho = het.Where(x => CoTk(tk, x.Ai)).ToList();
+        var nguoiKhac = het.Where(x => !CoTk(tk, x.Ai)).Select(x => x.Ai).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var choChu = nguoiKhac.Count == 0 ? "" : $"Phần sửa của {string.Join(", ", nguoiKhac)} chờ máy chủ mở lại (tài khoản không được lưu khi máy chủ tắt).";
+        if (cho.Count == 0) { LoiDem = choChu; return; }
         if (!tt.Dong) { LoiDem = "Máy chủ vừa mất tín hiệu, chờ tối đa 3 phút cho chắc là đã tắt rồi mới gửi."; return; }
         var trung = new List<string>(); var cam = new List<string>();
         foreach (var x in cho)
@@ -61,7 +68,7 @@ public sealed partial class DuPhongService
             if (!await GuiBang(lan, khoa, noi, tt, x, ct).ConfigureAwait(false)) trung.Add(x.Sheet);
         }
         LoiDem = trung.Count > 0 ? $"Trùng dòng với máy khác: {string.Join(", ", trung)}. Phần sửa giữ trên máy này, máy chủ mở lại sẽ để Quản trị chọn."
-            : cam.Count > 0 ? $"Tài khoản không có quyền sửa: {string.Join(", ", cam)}." : "";
+            : cam.Count > 0 ? $"Tài khoản không có quyền sửa: {string.Join(", ", cam)}." : choChu;
     }
 
     private async Task NhanBanDem(LanService lan, DuPhongKhoa khoa, Noi_ noi, CancellationToken ct)

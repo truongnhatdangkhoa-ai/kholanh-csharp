@@ -10,7 +10,7 @@ namespace KhoLanh.Core.DuPhong;
 /// <summary>
 /// Database dự phòng trên Supabase (gói Free). 1.489, BƯỚC 1: máy đang làm máy chủ chép bản sao dữ liệu module lên.
 /// 1.490, BƯỚC 2 (DuPhongService.MayCon.cs): máy chủ tắt thì máy con tự nhận bản này. Máy chủ PC luôn giữ bản chính, máy con không ghi đè lên bản đó.
-/// 1.491, BƯỚC 3 (DuPhongService.BanDem.cs): máy con được phép thì lưu khi máy chủ tắt.
+/// 1.491, BƯỚC 3 (DuPhongService.BanDem.cs): tài khoản được phép thì lưu khi máy chủ tắt.
 ///  - Mặc định TẮT; Quản trị bật ở Đồng bộ &amp; sao lưu › Máy chủ › ⋯ Thêm › Database dự phòng.
 ///  - Lần đầu mỗi phiên (và mỗi ngày): so mã băm từng bảng, chỉ gửi bảng lệch, xóa bảng thừa. Sau đó mỗi 10 giây gửi bảng vừa đổi.
 ///  - Chạy nền, lỗi mạng chỉ ghi vào <see cref="Loi"/> rồi thử lại (1 → 5 phút), không ảnh hưởng việc lưu của người dùng.
