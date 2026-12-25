@@ -2093,6 +2093,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong489")
 {
     void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     s.DuPhong.Luu("https://abcdefghijklmnopqrst.supabase.co", "sb_publishable_anh_chup_mau_0000", true);
+    s.DuPhong.DatMayGhi(new[] { ("may-mau-1", "PHONG-KHO") });
     var w = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; w.Show();
     var mv = new KhoLanh.App.Views.MayChuView(); w.Show("lan", mv); P(40);
     Snap(w, "489-may-chu-du-phong");
@@ -2110,6 +2111,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong489")
     var mc2 = new KhoLanh.App.Views.MayChuView(); w.Show("lan", mc2); P(40);
     Snap(w, "490-may-con-du-phong");
     if (mc2.State != "may-don-du-phong") { Console.WriteLine("HỎNG: máy con hiện " + mc2.State); Environment.Exit(1); }
+    // 1.491: máy con được phép lưu khi máy chủ tắt, 1 bảng đã sang bản dự phòng, 1 bảng trùng dòng
+    s.Settings.Set(KhoLanh.Core.DuPhong.DuPhongService.KeyCon, KhoLanh.Core.Services.Secret.Protect("https://abcdefghijklmnopqrst.supabase.co sb_publishable_anh_chup_mau_0000 g"));
+    s.Lan.Write("ton-kho-gui", new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { ["ThuMayChu2"] = new() { new System.Text.Json.Nodes.JsonObject { ["ma"] = "b" } } });
+    using (var c = s.Db.Open()) { var q = c.CreateCommand(); q.CommandText = "UPDATE lan_pending SET dem_op = op_id WHERE sheet = 'ThuMayChu'"; q.ExecuteNonQuery(); }
+    var mc3 = new KhoLanh.App.Views.MayChuView(); w.Show("lan", mc3); P(40);
+    Snap(w, "491-may-con-luu-dem");
+    if (mc3.State != "may-don-luu-dem") { Console.WriteLine("HỎNG: máy con hiện " + mc3.State); Environment.Exit(1); }
     s.Lan.Dispose(); Console.WriteLine("Xong (duphong489): " + outDir); return;
 }
 // 1.80: SHOTS_ONLY=v180 — Dữ liệu & sao lưu › Máy chủ LAN ở 1366×768: bảng "Trùng sửa / tự gộp" không bị cắt, cuộn được. Thoát mã 1 nếu hỏng.

@@ -6,12 +6,12 @@ namespace KhoLanh.Core.Lan;
 /// <summary>
 /// 1.490 — máy con dùng bản sao trên Supabase khi máy chủ tắt (bước 2 của database dự phòng, xem <c>DuPhong/DuPhongService</c>).
 /// Bản sao mang đúng số phiên bản của máy chủ nên áp vào y như một lượt «nhận thay đổi»: phần đang chờ gửi của máy này được giữ nguyên,
-/// máy chủ bật lại thì nối và gộp như cũ. Máy con CHƯA ghi gì lên Supabase (phần sửa vẫn nằm ở sổ chờ).
+/// máy chủ bật lại thì nối và gộp như cũ. Phần lưu ban đêm: LanService.BanDem.cs.
 /// </summary>
 public sealed partial class LanService
 {
-    /// <summary>Máy chủ: địa chỉ + khóa công khai Supabase gửi kèm lượt «changes» cho máy con (null = đang tắt).</summary>
-    public Func<JsonObject?>? DuPhongPhat { get; set; }
+    /// <summary>Máy chủ: địa chỉ + khóa công khai Supabase gửi kèm lượt «changes» cho máy con (theo mã máy: máy nào được lưu ban đêm; null = đang tắt).</summary>
+    public Func<string, JsonObject?>? DuPhongPhat { get; set; }
     /// <summary>Máy con: nhận địa chỉ + khóa từ máy chủ.</summary>
     public Action<JsonObject?>? DuPhongNhan { get; set; }
     /// <summary>Máy con, đang mất máy chủ: kiểm bản sao và tải phần khác về. Trả true nếu dữ liệu máy này đã bằng bản sao.</summary>
@@ -21,6 +21,9 @@ public sealed partial class LanService
     public const string NguonDuPhong = "Database dự phòng";
     public bool DungDuPhong => !Online && !Serving && OfflineSource.StartsWith(NguonDuPhong, StringComparison.Ordinal);
 
+    /// <summary>1.491: đang có người lưu ban đêm → hỏi Supabase mỗi 5 giây thay vì 15.</summary>
+    internal bool DuPhongNhanh { get; set; }
+
     private DateTime _dpToi = DateTime.MinValue; private bool _dpDuoc;
 
     private async Task MaybeDuPhong(DateTime now, CancellationToken ct)
@@ -28,7 +31,7 @@ public sealed partial class LanService
         if (DuPhongTai is not { } tai || Role != RoleClient || AwayMode || now < _dpToi) return;
         DateTime fail; lock (_state) fail = _failSince;
         if (fail == DateTime.MinValue || now - fail < T(6)) return;   // chập chờn vài giây thì chưa hỏi
-        try { _dpDuoc = await tai(ct).ConfigureAwait(false); _dpToi = DateTime.Now + T(30); }
+        try { _dpDuoc = await tai(ct).ConfigureAwait(false); _dpToi = DateTime.Now + T(DuPhongNhanh ? 5 : 15); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch { _dpDuoc = false; _dpToi = DateTime.Now + T(120); }   // không có Internet / Supabase lỗi: đừng làm chậm việc tìm máy chủ
     }

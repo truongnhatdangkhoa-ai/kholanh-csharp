@@ -28,35 +28,46 @@ public sealed class DuPhongKhoa
     public string Bam(string json) => Convert.ToHexStringLower(HMACSHA256.HashData(_bam, Encoding.UTF8.GetBytes(json)));
 
     /// <summary>Nén + mã hóa một bảng. Mã bảng nằm trong phần xác thực: đổi chỗ hai khối trên Supabase thì giải mã báo lỗi.</summary>
-    public byte[] Goi(Bang b)
+    public byte[] Goi(Bang b) => Dong(new JsonObject { ["db"] = b.Db, ["sheet"] = b.Sheet, ["v"] = b.Ver }, b.Json, Ma(b.Db, b.Sheet));
+
+    public Bang Mo(string ma, byte[] khoi)
+    {
+        var (h, json) = MoRa(khoi, ma);
+        return new Bang(h["db"]!.ToString(), h["sheet"]!.ToString(), h["v"]!.GetValue<long>(), json);
+    }
+
+    /// <summary>1.491: khối của bản đêm — nhãn xác thực riêng nên không đổi chỗ được với khối của máy chủ.</summary>
+    public byte[] GoiDem(JsonObject dau, string json) => Dong(dau, json, "dem:" + Ma(dau["db"]!.ToString(), dau["sheet"]!.ToString()));
+    public (JsonNode Dau, string Json) MoDem(string ma, byte[] khoi) => MoRa(khoi, "dem:" + ma);
+
+    private byte[] Dong(JsonObject dau, string json, string nhan)
     {
         using var ms = new MemoryStream();
         using (var g = new GZipStream(ms, CompressionLevel.Optimal, true))
         {
-            g.Write(Encoding.UTF8.GetBytes(new JsonObject { ["db"] = b.Db, ["sheet"] = b.Sheet, ["v"] = b.Ver }.ToJsonString() + "\n"));
-            g.Write(Encoding.UTF8.GetBytes(b.Json));
+            g.Write(Encoding.UTF8.GetBytes(dau.ToJsonString() + "\n"));
+            g.Write(Encoding.UTF8.GetBytes(json));
         }
         var plain = ms.ToArray();
         var o = new byte[12 + plain.Length + 16];
         RandomNumberGenerator.Fill(o.AsSpan(0, 12));
         using var a = new AesGcm(_aes, 16);
-        a.Encrypt(o.AsSpan(0, 12), plain, o.AsSpan(12, plain.Length), o.AsSpan(12 + plain.Length), Encoding.ASCII.GetBytes(Ma(b.Db, b.Sheet)));
+        a.Encrypt(o.AsSpan(0, 12), plain, o.AsSpan(12, plain.Length), o.AsSpan(12 + plain.Length), Encoding.ASCII.GetBytes(nhan));
         return o;
     }
 
-    public Bang Mo(string ma, byte[] khoi)
+    private (JsonNode Dau, string Json) MoRa(byte[] khoi, string nhan)
     {
         if (khoi.Length < 28) throw new InvalidDataException("Khối dữ liệu dự phòng bị thiếu.");
         var plain = new byte[khoi.Length - 28];
         try
         {
             using var a = new AesGcm(_aes, 16);
-            a.Decrypt(khoi.AsSpan(0, 12), khoi.AsSpan(12, plain.Length), khoi.AsSpan(12 + plain.Length), plain, Encoding.ASCII.GetBytes(ma));
+            a.Decrypt(khoi.AsSpan(0, 12), khoi.AsSpan(12, plain.Length), khoi.AsSpan(12 + plain.Length), plain, Encoding.ASCII.GetBytes(nhan));
         }
         catch (CryptographicException) { throw new InvalidDataException("Khối dữ liệu dự phòng sai khóa hoặc bị sửa."); }
         using var g = new GZipStream(new MemoryStream(plain), CompressionMode.Decompress);
         using var r = new StreamReader(g, Encoding.UTF8);
-        var h = JsonNode.Parse(r.ReadLine() ?? "")!;
-        return new Bang(h["db"]!.ToString(), h["sheet"]!.ToString(), h["v"]!.GetValue<long>(), r.ReadToEnd());
+        return (JsonNode.Parse(r.ReadLine() ?? "")!, r.ReadToEnd());
     }
 }
