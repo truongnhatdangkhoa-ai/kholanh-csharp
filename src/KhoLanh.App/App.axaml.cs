@@ -59,6 +59,13 @@ public partial class App : Application
                 KhoLanh.Core.TroLy.PhienLog.Mo(DataFolder, KhoLanh.Core.Services.UpdateService.Current.ToString(3), string.Join(" ", Program.Args));   // 1.487: logs/phien.log
                 desktop.ShutdownRequested += (_, _) => { if (AppUpdater.WindowsDangTat) KhoLanh.Core.TroLy.PhienLog.Dong("tắt Windows / đăng xuất"); };   // sự kiện này cũng đến khi đóng cửa sổ thường → hỏi Windows
                 desktop.Exit += (_, _) => AppUpdater.KhiThoat();
+                // 1.493: thoát cứng (Environment.Exit khi tắt êm bị kẹt) cũng là đóng có chủ ý, đừng báo «tắt bất thường»
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => KhoLanh.Core.TroLy.PhienLog.Dong("thoát cứng (tắt êm bị kẹt)");
+                if (OperatingSystem.IsWindows())
+                {
+                    var thuMuc = DataFolder;
+                    _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => { using (KhoLanh.Core.Services.LowPriority.Scope()) KhoLanh.Core.TroLy.PhienLog.DocWindows(thuMuc, KhoLanh.Core.TroLy.SuKienWindows.Hoi); }, TaskScheduler.Default);
+                }
                 StartPerf(); StallWatch.Start();   // 1.287: ghi "Giao diện đứng" vào logs/cham.log
                 // Bản mới đã tải ngầm từ lần trước → áp dụng ngay trước khi hiện cửa sổ (không cần cài lại).
                 AppUpdater.Cleanup();

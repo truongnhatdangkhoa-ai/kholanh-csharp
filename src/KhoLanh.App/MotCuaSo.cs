@@ -65,6 +65,7 @@ internal static class MotCuaSo
                 const uint YesNo = 4, Warn = 0x30, Top = 0x40000, Fg = 0x10000;
                 var r = MessageBoxW(IntPtr.Zero, "Kho Lạnh đang mở nhưng đang bận nên chưa hiện lên được.\n\n• Yes: chờ thêm, app sẽ tự hiện khi xong việc.\n• No: đóng app đang bận và mở lại (phần chưa lưu sẽ mất).", "Kho Lạnh", YesNo | Warn | Top | Fg);
                 if (r != 7) return false;
+                KhoLanh.Core.TroLy.PhienLog.TatBoi(new DataLocation().Resolve(), "app đang bận, người dùng chọn đóng để mở lại");
                 foreach (var p in cu) try { p.Kill(); p.WaitForExit(5000); } catch { }
             }
             hien.Reset();
