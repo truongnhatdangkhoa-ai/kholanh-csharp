@@ -5592,6 +5592,11 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
         s.SoDo.ReloadForRead();
         sos = s.SoDo.B.Pos.Where(p => !p.Z).SelectMany(p => p.It).Select(it => SoOf(it.Lo)).Where(x => x.Length > 0).Distinct().ToList();
     }
+    {   // 1.495: 2 số lệnh đầu có ngày nhập, số còn lại chưa có trong file RO (Ngày nhập trống)
+        var ro = new Dictionary<string, KhoLanh.Core.ViTri.NgayNhapRo.Info>(); var i0 = 0;
+        foreach (var x in sos.OrderBy(x => x, StringComparer.Ordinal).Take(2)) ro[x] = new(i0++ == 0 ? "2026-12-22" : "2026-12-23", "Nhập sản xuất");
+        KhoLanh.Core.ViTri.NgayNhapRo.Save(s.Lan, ro); s.SoDo.ReloadForRead();
+    }
     var so1 = sos.OrderBy(x => x, StringComparer.Ordinal).First();
     var cells1 = s.SoDo.B.Pos.Where(p => !p.Z && p.It.Any(it => SoOf(it.Lo) == so1)).Select(p => p.Code).Distinct().ToList();
     var want = s.SoDo.B.Pos.Where(p => !p.Z).SelectMany(p => p.It.Where(it => SoOf(it.Lo) == so1).Select(it => p.Code + "|" + it.Ma)).Distinct().Count();
@@ -5688,6 +5693,36 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
             g.Model.Undo(); hide.IsChecked = true; W(400);
         }
         lg.ClearFilters(); W(300);
+        // 1.495: lọc Ngày nhập dạng lịch, bấm 1 ngày → dòng trống ngày cũng ẩn; tích lại «(Trống)» thì hiện
+        {
+            hide.IsChecked = false; W(400);
+            var cNn = lg.Model.Columns.FindIndex(c => c.Header == "Ngày nhập");
+            string Nn(int r) => lg.Model.Get(r, cNn);
+            Check(Enumerable.Range(0, lg.Model.RowCount).Any(r => Nn(r) == "") && Enumerable.Range(0, lg.Model.RowCount).Any(r => Nn(r) == "23/12/2026"), "1.495: dữ liệu thử có cả dòng trống ngày và dòng 23/12");
+            var lay = Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(dlg)!;
+            CheckBox Trong() => lay.GetVisualDescendants().OfType<CheckBox>().First(x => x.IsEffectivelyVisible && x.Content as string == "(Trống)");
+            void Btn(string t) { Press(lay.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == t)); W(400); }
+            void Click(Visual v) { var p = v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), dlg)!.Value; dlg.MouseMove(p); dlg.MouseDown(p, Avalonia.Input.MouseButton.Left); dlg.MouseUp(p, Avalonia.Input.MouseButton.Left); W(300); }
+            void Day(int d) => Click(lay.GetVisualDescendants().OfType<Border>().First(b => b.IsEffectivelyVisible && b.Tag is DateTime t && t == new DateTime(2026, 12, d)));
+            lg.Col = cNn; lg.OpenFilterMenu(cNn); W(900);
+            Check(Trong().IsChecked == true, "1.495: chưa lọc → (Trống) đang tích");
+            Day(23);
+            Check(Trong().IsChecked == false, "1.495: bấm ngày 23 → (Trống) tự bỏ tích");
+            Snap(dlg, "495a-loc-ngay-bo-trong");
+            Btn("Áp dụng");
+            Check(lg.ShownRows.Count > 0 && lg.ShownRows.All(r => Nn(r) == "23/12/2026"), $"1.495: chỉ còn dòng 23/12 ({lg.ShownRows.Count} dòng)");
+            Snap(dlg, "495b-chi-con-ngay-chon");
+            lg.OpenFilterMenu(cNn); W(900);
+            Check(Trong().IsChecked == false, "1.495: mở lại bộ lọc → (Trống) vẫn bỏ tích");
+            Click(Trong()); Check(Trong().IsChecked == true, "1.495: tích lại (Trống)");
+            Btn("Áp dụng");
+            Check(lg.ShownRows.Any(r => Nn(r) == "") && lg.ShownRows.Any(r => Nn(r) == "23/12/2026") && lg.ShownRows.All(r => Nn(r) is "" or "23/12/2026"), "1.495: tích lại (Trống) → dòng 23/12 + dòng trống");
+            lg.OpenFilterMenu(cNn); W(900);
+            Day(22); Check(Trong().IsChecked == true, "1.495: đang lọc mà chọn thêm ngày → giữ (Trống) người dùng đã tích");
+            Btn("Hôm qua"); Check(Trong().IsChecked == false, "1.495: nút nhanh → ô (Trống) hiện đúng là đã bỏ");
+            Btn("Tất cả"); Check(Trong().IsChecked == true, "1.495: nút Tất cả → tích lại (Trống)");
+            Btn("Hủy"); lg.ClearFilters(); hide.IsChecked = true; W(400);
+        }
         // 1.471: phóng to cửa sổ → bảng chiếm hết bề ngang + chiều cao còn trống; thu nhỏ → về bề rộng gốc
         {
             double Cols() => lg.Model.Columns.Sum(c => c.Width);

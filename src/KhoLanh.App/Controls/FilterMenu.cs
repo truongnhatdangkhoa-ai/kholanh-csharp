@@ -227,7 +227,7 @@ internal static class FilterMenu
     private static Cal Calendar(List<Node> all, Action refreshList, Button okBtn)
     {
         var byDay = new Dictionary<DateTime, List<Node>>();
-        var other = new List<Node>();
+        var other = new List<Node>(); var otherBoxes = new List<(Node N, CheckBox Box)>();
         foreach (var l in all)
         {
             if (l.N.Value is { } v && GridFilter.TryDate(v, out var d)) { if (!byDay.TryGetValue(d.Date, out var ls)) byDay[d.Date] = ls = new(); ls.Add(l); }
@@ -277,8 +277,8 @@ internal static class FilterMenu
         foreach (var o in other)
         {
             var cb = new CheckBox { Content = o.N.Label.Length > 40 ? o.N.Label[..38] + "…" : o.N.Label, IsChecked = o.On, MinHeight = 0, Height = 24, FontSize = 12 };
-            cb.IsCheckedChanged += (_, _) => { o.On = cb.IsChecked == true; Redraw(); refreshList(); };
-            otherPanel.Children.Add(cb);
+            cb.Click += (_, _) => { o.On = cb.IsChecked == true; Redraw(); refreshList(); };
+            otherPanel.Children.Add(cb); otherBoxes.Add((o, cb));
         }
 
         DateTime? DayAt(Point p) => grid.InputHitTest(p) is Border { Tag: DateTime d } ? d : null;
@@ -289,7 +289,7 @@ internal static class FilterMenu
             else
             {
                 var allOn = byDay.Keys.All(DayOn);
-                if (allOn) { foreach (var k in byDay.Keys) SetDay(k, false); SetDay(d, true); }   // đang «tất cả» → bấm 1 ngày = chỉ ngày đó
+                if (allOn) { foreach (var k in byDay.Keys) SetDay(k, false); SetDay(d, true); foreach (var o in other) o.On = false; }   // đang «tất cả» → bấm 1 ngày = chỉ ngày đó (1.495: bỏ cả «(Trống)»; muốn xem thì tích lại)
                 else SetDay(d, !DayOn(d));
                 dragFrom = d; dragBase = byDay.Keys.Where(DayOn).ToHashSet(); dragBase.Remove(d); anchor = d;
                 e.Pointer.Capture(grid);
@@ -307,6 +307,7 @@ internal static class FilterMenu
         void Redraw()
         {
             title.Text = $"Tháng {month.Month:00}/{month.Year}";
+            foreach (var (o, box) in otherBoxes) box.IsChecked = o.On;   // 1.495: nút nhanh / bấm ngày đổi o.On thì ô tích phải theo
             grid.Children.Clear();
             foreach (var w in new[] { "T2", "T3", "T4", "T5", "T6", "T7", "CN" })
                 grid.Children.Add(new TextBlock { Text = w, FontSize = 11, Opacity = 0.65, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 2) });
