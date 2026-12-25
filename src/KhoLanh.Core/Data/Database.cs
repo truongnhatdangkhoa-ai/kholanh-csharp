@@ -132,6 +132,16 @@ public class Database
             tx.Commit();
             version = 7;
         }
+        if (version < 8)
+        {
+            // v8 (1.491): lưu ban đêm khi máy chủ tắt — mã lần sửa đã nằm trên Supabase, và các bảng đang mang bản đêm (Lan/LanService.BanDem.cs)
+            using var tx = c.BeginTransaction();
+            c.Execute("ALTER TABLE lan_pending ADD COLUMN dem_op TEXT NOT NULL DEFAULT '';", transaction: tx);
+            c.Execute("CREATE TABLE IF NOT EXISTS lan_dem (db_key TEXT NOT NULL, sheet TEXT NOT NULL, PRIMARY KEY (db_key, sheet));", transaction: tx);
+            c.Execute("PRAGMA user_version = 8;", transaction: tx);
+            tx.Commit();
+            version = 8;
+        }
         // chuyển các bảng còn kiểu JSON (tự sao lưu trước; chạy lại an toàn: bảng đã chuyển bị bỏ qua)
         try
         {

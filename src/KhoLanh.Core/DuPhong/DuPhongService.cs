@@ -9,11 +9,12 @@ namespace KhoLanh.Core.DuPhong;
 
 /// <summary>
 /// Database dự phòng trên Supabase (gói Free). 1.489, BƯỚC 1: máy đang làm máy chủ chép bản sao dữ liệu module lên.
-/// 1.490, BƯỚC 2 (DuPhongService.MayCon.cs): máy chủ tắt thì máy con tự nhận bản này. Máy chủ PC luôn giữ bản chính, máy con chưa ghi lên đây.
+/// 1.490, BƯỚC 2 (DuPhongService.MayCon.cs): máy chủ tắt thì máy con tự nhận bản này. Máy chủ PC luôn giữ bản chính, máy con không ghi đè lên bản đó.
+/// 1.491, BƯỚC 3 (DuPhongService.BanDem.cs): máy con được phép thì lưu khi máy chủ tắt.
 ///  - Mặc định TẮT; Quản trị bật ở Đồng bộ &amp; sao lưu › Máy chủ › ⋯ Thêm › Database dự phòng.
 ///  - Lần đầu mỗi phiên (và mỗi ngày): so mã băm từng bảng, chỉ gửi bảng lệch, xóa bảng thừa. Sau đó mỗi 10 giây gửi bảng vừa đổi.
 ///  - Chạy nền, lỗi mạng chỉ ghi vào <see cref="Loi"/> rồi thử lại (1 → 5 phút), không ảnh hưởng việc lưu của người dùng.
-/// SQL phía Supabase: deploy/supabase/001_du_phong.sql, 002_may_con_xem.sql.
+/// SQL phía Supabase: deploy/supabase/001_du_phong.sql, 002_may_con_xem.sql, 003_luu_ban_dem.sql.
 /// </summary>
 public sealed partial class DuPhongService
 {
@@ -37,6 +38,7 @@ public sealed partial class DuPhongService
     private string _url = "";   // dự án ứng với _bam (đổi địa chỉ giữa lượt chép → so lại từ đầu)
     private DateTime _soLuc = DateTime.MinValue, _nhipLuc = DateTime.MinValue, _choToi = DateTime.MinValue;
     private int _loiLien;
+    private readonly List<(string Ma, long Ver)> _demXoa = new();   // bản đêm đã gộp, chờ xóa trên Supabase
 
     public DateTime? LanCuoi { get; private set; }
     public string Loi { get; private set; } = "";
@@ -114,7 +116,7 @@ public sealed partial class DuPhongService
 
     public void StartTimer()
     {
-        _timer ??= new Timer(_ => _ = Nhip(), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(10));
+        _timer ??= new Timer(_ => _ = Nhip(), null, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(10));
     }
 
     private async Task Nhip()
@@ -153,18 +155,17 @@ public sealed partial class DuPhongService
     private async Task<int> ChayLoi(CancellationToken ct)
     {
         var lan = _lan(); var khoa = Khoa(lan); var ep = lan.Epoch; var url = Url;
+        var soLai = _bam is null || _url != url || _epoch != ep || _store.CurrentSeq() < _seq || DateTime.UtcNow - _soLuc > TimeSpan.FromHours(24);
+        // 1.491: báo «máy chủ đang mở» và lấy phần máy con lưu ban đêm TRƯỚC khi chép đè (kể cả ban ngày, lỡ máy con mất đường tới máy chủ)
+        if ((soLai || DateTime.UtcNow - _nhipLuc > TimeSpan.FromSeconds(60)) && await MayChu(khoa, lan, ep, ct).ConfigureAwait(false) > 0)
+            foreach (var x in await LayBanDem(khoa, lan, ct).ConfigureAwait(false)) if (!_demXoa.Contains(x)) _demXoa.Add(x);
+        _demDaLay = true;
         var seq = _store.CurrentSeq();   // đọc số thứ tự TRƯỚC dữ liệu: ghi chen giữa thì lượt sau gửi lại, không bỏ sót
-        var soLai = _bam is null || _url != url || _epoch != ep || seq < _seq || DateTime.UtcNow - _soLuc > TimeSpan.FromHours(24);
-        if (!soLai && seq == _seq)
-        {
-            if (DateTime.UtcNow - _nhipLuc > TimeSpan.FromSeconds(60)) await MayChu(khoa, lan, ep, ct).ConfigureAwait(false);
-            return 0;
-        }
+        if (!soLai && seq == _seq) { await DonDem().ConfigureAwait(false); return 0; }
         var gui = new List<(string Ma, DuPhongKhoa.Bang? Bang, string Bam)>();
         Dictionary<string, string> bam;
         if (soLai)
         {
-            await MayChu(khoa, lan, ep, ct).ConfigureAwait(false);
             bam = (await MucLuc(khoa, NoiChu, ct).ConfigureAwait(false)).ToDictionary(x => x.Ma, x => Dau(x.Bam, x.Ver));
             var co = new HashSet<string>();
             foreach (var (db, sheet, v, data) in _store.ExportAll())
@@ -191,8 +192,17 @@ public sealed partial class DuPhongService
         await Gui(khoa, lan, ep, seq, gui, bam, ct).ConfigureAwait(false);
         _bam = bam; _seq = seq; _epoch = ep; _url = url;
         if (soLai) _soLuc = DateTime.UtcNow;
-        LanCuoi = DateTime.Now; _nhipLuc = DateTime.UtcNow;
+        LanCuoi = DateTime.Now;
+        await DonDem().ConfigureAwait(false);
         return gui.Count;
+
+        // kết quả gộp đã nằm trên bản sao của máy chủ → giờ mới xóa bản đêm
+        async Task DonDem()
+        {
+            if (_demXoa.Count == 0) return;
+            await XoaBanDem(khoa, lan, ep, _demXoa, ct).ConfigureAwait(false);
+            _demXoa.Clear();
+        }
     }
 
     private async Task Gui(DuPhongKhoa khoa, LanService lan, long ep, long seq, List<(string Ma, DuPhongKhoa.Bang? Bang, string Bam)> gui, Dictionary<string, string> bam, CancellationToken ct)
@@ -261,11 +271,12 @@ public sealed partial class DuPhongService
     private static DuPhongKhoa Khoa(LanService lan) =>
         new(lan.KhoaPhu("kholanh-du-phong-v1") ?? throw new BusinessException("Máy này chưa có khóa LAN."));
 
-    private async Task MayChu(DuPhongKhoa khoa, LanService lan, long ep, CancellationToken ct)
+    private async Task<long> MayChu(DuPhongKhoa khoa, LanService lan, long ep, CancellationToken ct)
     {
         var r = await Goi(NoiChu, "kl_may_chu", new JsonObject { ["p_ma"] = khoa.MaTruyCap, ["p_pc"] = lan.MachineId, ["p_nhiem_ky"] = ep }, ct).ConfigureAwait(false);
         DungLuong = r?["dung_luong"]?.GetValue<long>() ?? 0;
         _nhipLuc = DateTime.UtcNow;
+        return r?["dem"]?.GetValue<long>() ?? 0;
     }
 
     /// <summary>Địa chỉ dự án + khóa công khai: máy chủ lấy ở cài đặt, máy con lấy phần máy chủ phát.</summary>
@@ -304,6 +315,9 @@ public sealed partial class DuPhongService
     internal static string DichLoi(HttpStatusCode ma, string t) =>
         t.Contains("KL_SAI_MA") ? "Supabase đang gắn với khóa LAN khác (khóa LAN đã đổi, hoặc nhầm dự án)."
         : t.Contains("KL_MAY_KHAC") ? "Máy khác đang là máy chủ của bản dự phòng này."
+        : t.Contains("KL_MAY_CHU_MO") ? "Máy chủ vẫn đang mở (máy này không nối tới được), phần sửa giữ trên máy."
+        : t.Contains("KL_NEN_CU") ? "Máy chủ vừa chép thêm dữ liệu, đang nhận lại rồi gửi."
+        : t.Contains("KL_DAY") ? "Database Supabase gần đầy, tạm ngừng lưu ban đêm."
         : t.Contains("PGRST202") ? "Dự án Supabase chưa có các bảng của Kho Lạnh (kiểm lại địa chỉ dự án)."
         : ma is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ? "Supabase từ chối khóa — chép lại «Publishable key» của đúng dự án."
         : (int)ma is 540 or 521 or 522 ? "Dự án Supabase đang tạm dừng — vào trang Supabase bấm «Resume project»."

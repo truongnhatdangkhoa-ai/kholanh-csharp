@@ -658,7 +658,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
                     ["items"] = new JsonArray(items.Select(r => since == 0 && req["have"] is JsonObject have ? DoiChieuItem(r, have, ClientPx(req)) : ChangeItem(r, since, ClientPx(req))).ToArray()),
                     ["nodes"] = NodesInfo(),
                 };
-                if (DuPhongPhat is { } phat) res["dp"] = phat();   // 1.490: null = đang tắt → máy con bỏ địa chỉ đã nhận
+                if (DuPhongPhat is { } phat) res["dp"] = phat(from);   // 1.490: null = đang tắt → máy con bỏ địa chỉ đã nhận
                 // Trả vai cho máy chủ chính khi nó đã chép đủ và không ai đang ghi.
                 if (fromRole == RoleServer && (Role != RoleServer || _yield) && since == seq && items.Count == 0
                     && (req["pend"]?.GetValue<int>() ?? 1) == 0 && DateTime.Now - _lastWriteAt > T(3))
@@ -762,6 +762,8 @@ public sealed partial class LanService : ISheetSource, IDisposable
         lock (_dataLock)
         {
             if (opId.Length > 0 && Applied(opId)) return R("trung");
+            // 1.491: phần sửa này đã nằm trên bản đêm mà máy chủ chưa lấy bản đêm về → lấy bản đêm trước, gộp hai lần dễ báo trùng nhầm
+            if (it["dem"]?.GetValue<bool>() == true && DemChoLay?.Invoke() == true) return R("cho-dem");
             // 1.331: mục sổ chờ dạng «gói dòng» (không kèm cả bảng): dựng lại bản gốc của máy con + bản máy con từ gói, kiểm băm; không dựng được → xin gửi đủ
             if (it["dp"] is JsonArray dp)
             {
@@ -1163,7 +1165,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         if (_server is not { } n) return;
         _lastPull = DateTime.Now;
         var since = full ? 0 : long.TryParse(_settings.Get("lan_last_seq"), out var s) ? s : 0;
-        if (_settings.Get("lan_sync_epoch") != _serverEpoch.ToString()) since = 0; // máy chủ khác / nhiệm kỳ khác: tải lại toàn bộ
+        if (_settings.Get("lan_sync_epoch") != _serverEpoch.ToString() || CoLop()) since = 0; // máy chủ khác / nhiệm kỳ khác: tải lại toàn bộ
         do_.TaiDu = since == 0;
         var req = Req("changes"); req["since"] = since; req["seq"] = _store.CurrentSeq();
         if (since == 0 && !NoPatches) { var bam = System.Diagnostics.Stopwatch.StartNew(); if (BanTrenMay() is { Count: > 0 } have) req["have"] = have; do_.Ghep += bam.ElapsedMilliseconds; }   // 1.488
@@ -1204,6 +1206,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         if (ep != _serverEpoch) { _serverEpoch = ep; _settings.Set("lan_sync_epoch", "-1"); BaoDuLieuMoi(changed, sentAt); return; } // «-1» = bản trên máy vẫn dùng tạm được (1.468); đổi nhiệm kỳ giữa chừng: lượt sau tải lại
         SetNeuDoi("lan_last_seq", seq.ToString());
         SetNeuDoi("lan_sync_epoch", ep.ToString());
+        BoLop();   // 1.491: đã so đủ mọi bảng với máy chủ
         Interlocked.Increment(ref _pullsApplied);   // 1.470: đếm SAU khi ghi mốc — đếm trước thì test tưởng máy con đã nhận đủ, lần đọc nhanh lại phải chờ (CI đỏ chập chờn)
         if (burst) { _freshSrv = n.Id; Interlocked.Exchange(ref _freshAtTicks, sentAt); }
         GhiLucDongBo();   // 1.121
@@ -1443,7 +1446,8 @@ public sealed partial class LanService : ISheetSource, IDisposable
     {
         using var _sy = SyncScope();
         if (_server is not { } n) return;
-        var rows = Batch(PendingRows());
+        var tungDem = OpTungGuiDem(); var hoanDem = DateTime.Now < _demGuiLai;
+        var rows = Batch(PendingRows().Where(p => !hoanDem || !tungDem.Contains(p.op_id)).ToList());
         if (rows.Count == 0) return;
         MarkSent(rows.Select(p => p.op_id));
         var results = new List<JsonObject>();
@@ -1452,7 +1456,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         {
             var usePatch = pass == 0 && _serverProto >= ProtoRows;
             var req = Req("sync");
-            req["items"] = new JsonArray(rows.Select(p => (JsonNode)ItemOf(p, usePatch)).ToArray());
+            req["items"] = new JsonArray(rows.Select(p => { var o = ItemOf(p, usePatch); if (tungDem.Contains(p.op_id)) o["dem"] = true; return (JsonNode)o; }).ToArray());
             JsonObject r;
             try { r = await CallNode(n, req, TimeSpan.FromSeconds(120), ct); }
             catch (LanUnreachableException) { GoOffline(); return; }
@@ -1464,6 +1468,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
             if (redo.Count > 0) Interlocked.Add(ref _patchFallbacks, redo.Count);
             rows = rows.Where(p => redo.Contains(p.op_id)).ToList();
         }
+        if (results.RemoveAll(x => x["st"]?.ToString() == "cho-dem") > 0) { _demGuiLai = DateTime.Now + T(5); if (results.Count == 0) return; }
         int ok = 0, merged = 0, conflict = 0, err = 0;
         var errors = new List<string>();
         foreach (var it in results)
@@ -1505,6 +1510,15 @@ public sealed partial class LanService : ISheetSource, IDisposable
     {
         ModuleStore.CheckName("database", dbKey); ModuleStore.CheckName("sheet", sheet);
         ReadTrack.Note(dbKey);
+        if (DungDuPhong)
+            lock (_dataLock)   // 1.491: nội dung và mốc «đã thấy bản của máy khác» phải đọc cùng lúc (bản đêm có thể vừa được phủ lên)
+            {
+                NhoDocLop(dbKey, sheet);
+                var (json, v) = _store.ReadVersioned(dbKey, sheet);
+                _readVersions[K(dbKey, sheet)] = v;
+                return json;
+            }
+        NhoDocLop(dbKey, sheet);
         if (Serving || !Enabled || HasPending(dbKey, sheet) || !Online)
         {
             var (json, v) = _store.ReadVersioned(dbKey, sheet);
@@ -1658,8 +1672,10 @@ public sealed partial class LanService : ISheetSource, IDisposable
                 _lastWriteAt = DateTime.Now;
                 return;
             }
+            KiemLop(dbKey, raw.Keys);
             WritePending(dbKey, raw);
         }
+        if (LuuDem) _dpToi = DateTime.MinValue;   // 1.491: gửi ngay ở nhịp kế tiếp
     }
 
     // =====================================================================================
@@ -1782,7 +1798,8 @@ public sealed partial class LanService : ISheetSource, IDisposable
             var pend = PendingCount();
             if (Online) return $"LAN: nối {ServerName}" + (pend > 0 ? $" · {pend} chờ gửi" : "");
             if (AwayMode) return "Ngoại tuyến (ngoài mạng kho)" + (pend > 0 ? $" · {pend} chờ gửi" : "");
-            return (DungDuPhong ? "Máy chủ tắt — dùng bản dự phòng" : "LAN: mất máy chủ — làm riêng") + (pend > 0 ? $" · {pend} chờ gộp" : "");
+            if (DungDuPhong) pend = ChuaGui();
+            return (LuuDem ? "Máy chủ tắt — lưu lên bản dự phòng" : DungDuPhong ? "Máy chủ tắt — dùng bản dự phòng" : "LAN: mất máy chủ — làm riêng") + (pend > 0 ? $" · {pend} chờ gộp" : "");
         }
     }
 
@@ -1827,7 +1844,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
     public SyncStatus.Result SyncState()
     {
         var (l, n) = Serving ? MachinesByWay() : (new List<Seen>(), new List<Seen>());
-        return SyncStatus.Decide(new SyncStatus.Input(Enabled, Online, Serving, AwayMode, Syncing, _frozen, Enabled ? PendingCount() : 0, Enabled ? ConflictCount() : 0, LastSyncedAt, Via, l.Count + n.Count, DungDuPhong));
+        return SyncStatus.Decide(new SyncStatus.Input(Enabled, Online, Serving, AwayMode, Syncing, _frozen, Enabled ? ChuaGui() : 0, Enabled ? ConflictCount() : 0, LastSyncedAt, Via, l.Count + n.Count, DungDuPhong, LuuDem));
     }
 
     public bool AwayMode => _settings.Get("lan_ngoai_kho") == "1";

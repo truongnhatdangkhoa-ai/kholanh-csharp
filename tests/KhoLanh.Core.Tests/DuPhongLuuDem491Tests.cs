@@ -1,0 +1,233 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using KhoLanh.Core;
+using KhoLanh.Core.DuPhong;
+using KhoLanh.Core.Lan;
+using KhoLanh.Core.Modules;
+using Microsoft.Data.Sqlite;
+using Xunit;
+using static KhoLanh.Core.Tests.DuPhong489Tests;
+
+namespace KhoLanh.Core.Tests;
+
+/// <summary>1.491: máy chủ tắt, máy con lưu lên database dự phòng, máy khác thấy ngay; máy chủ mở lại lấy về gộp, không mất và không nhân đôi dòng.</summary>
+public class DuPhongLuuDem491Tests : IDisposable
+{
+    private const string Db = "ton-kho-an-an";
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "kl-dp491-" + Guid.NewGuid().ToString("N"));
+    private readonly List<AppServices> _live = new();
+    private readonly SupabaseGia _g = new();
+    private readonly Dictionary<AppServices, DuPhongService> _dp = new();
+
+    public void Dispose()
+    {
+        foreach (var s in _live) s.Lan.Dispose();
+        SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_root, true); } catch { }
+    }
+
+    private int _cong;
+    private string Cai(string ten, string vai, string? ma)
+    {
+        if (_cong == 0) { var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); _cong = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop(); }
+        var path = Path.Combine(_root, ten, "kho.db");
+        var s = new AppServices(path);
+        s.Auth.CreateFirstAdmin("admin", "Quản trị", "matkhau1"); s.Auth.Login("admin", "matkhau1");
+        s.Settings.Set("lan_addrs", $"127.0.0.1:{_cong}"); s.Settings.Set("lan_name", ten);
+        LanService.Configure(s.Settings, s.Session, vai, ma, _cong);
+        return path;
+    }
+
+    private AppServices Mo(string path)
+    {
+        var s = new AppServices(path);
+        s.Auth.Login("admin", "matkhau1");
+        s.Lan.TickMs = 40; s.Lan.Speed = 0.05;
+        var d = new DuPhongService(() => s.Lan, s.Modules, s.Settings, s.Session, _g);
+        d.Noi(s.Lan); _dp[s] = d;
+        s.Lan.Start(); _live.Add(s);
+        return s;
+    }
+
+    private void Tat(AppServices s) { s.Lan.Dispose(); _live.Remove(s); }
+
+    private static void Cho(Func<bool> ok, string viec)
+    {
+        var end = DateTime.Now.AddSeconds(15);
+        while (DateTime.Now < end) { if (ok()) return; Thread.Sleep(30); }
+        Assert.Fail("Hết giờ chờ: " + viec);
+    }
+
+    private static void Ghi(AppServices s, string sheet, params string[] ma)
+    {
+        s.Lan.Read(Db, sheet);
+        s.Lan.Write(Db, new Dictionary<string, JsonArray?> { [sheet] = Dong(ma) });
+    }
+    private static JsonArray Dong(params string[] ma) => new(ma.Select(m => (JsonNode)new JsonObject { ["ma"] = m }).ToArray());
+    private static string Doc(AppServices s, string sheet) => string.Join(",", JsonNode.Parse(s.Modules.ReadVersioned(Db, sheet).Json)!.AsArray().Select(r => r!["ma"]!.ToString()));
+
+    private AppServices _chu = null!, _a = null!, _b = null!; private string _pc = "";
+
+    /// <summary>Máy chủ + máy A (được lưu ban đêm) + máy B (tùy chọn), rồi tắt máy chủ. Bảng T = x,y,z.</summary>
+    private void DenDem(bool bLuu = true)
+    {
+        _pc = Cai("chu", LanService.RoleServer, null);
+        _chu = Mo(_pc); Cho(() => _chu.Lan.Serving, "máy chủ lên");
+        _dp[_chu].Luu(Url, KhoaCk, true);
+        Ghi(_chu, "T", "x", "y", "z");
+        var ma = _chu.Lan.ConnectionCode();
+        _a = Mo(Cai("may-a", LanService.RoleClient, ma)); _b = Mo(Cai("may-b", LanService.RoleClient, ma));
+        _dp[_chu].DatMayGhi(bLuu ? new[] { (_a.Lan.MachineId, "may-a"), (_b.Lan.MachineId, "may-b") } : new[] { (_a.Lan.MachineId, "may-a") });
+        foreach (var m in new[] { _a, _b })
+            Cho(() => { m.Lan.Read(Db, "T"); return m.Lan.Online && Doc(m, "T") == "x,y,z" && _dp[m].ConSan && _dp[m].ConGhi == (m == _a || bLuu) && m.Settings.Get("lan_last_seq") == _chu.Modules.CurrentSeq().ToString(); }, "máy con nhận đủ");
+        _dp[_chu].ChepNotLucDong(10_000); Assert.True(_g.Dong);
+        Tat(_chu);
+        Cho(() => _a.Lan.DungDuPhong && _b.Lan.DungDuPhong, "hai máy dùng bản dự phòng");
+    }
+
+    private async Task Sang()
+    {
+        _chu = Mo(_pc); Cho(() => _chu.Lan.Serving, "máy chủ lên lại");
+        await _dp[_chu].ChayAsync();
+        Cho(() => _a.Lan.Online && _b.Lan.Online && _a.Lan.PendingCount() == 0 && _b.Lan.PendingCount() == 0, "máy con gửi hết sổ chờ");
+    }
+
+    private void BaMayGiong(string sheet, string noiDung)
+    {
+        Assert.Equal(noiDung, Doc(_chu, sheet));
+        Cho(() => Doc(_a, sheet) == noiDung && Doc(_b, sheet) == noiDung, "ba máy giống nhau: " + Doc(_a, sheet) + " | " + Doc(_b, sheet));
+    }
+
+    [Fact]
+    public async Task May_khac_thay_ngay_va_may_chu_lay_ve_dung_mot_lan()
+    {
+        DenDem();
+        Assert.True(_a.Lan.LuuDem); Assert.Equal("Lưu dự phòng", _a.Lan.SyncState().Label);
+        Ghi(_a, "T", "x", "y", "z", "a1");
+        Cho(() => Doc(_b, "T") == "x,y,z,a1" && _a.Lan.ChuaGui() == 0, "B thấy phần A lưu");
+        Assert.Equal(1, _a.Lan.PendingCount());   // vẫn giữ trên máy A tới khi máy chủ xác nhận
+        // B sửa tiếp đúng dòng A vừa thêm, A sửa tiếp dòng B; thêm bảng mới; nhiều lượt qua lại
+        Ghi(_b, "T", "x", "y", "z", "a1-b");
+        Cho(() => Doc(_a, "T") == "x,y,z,a1-b", "A thấy phần B lưu");
+        Ghi(_a, "T", "x", "y2", "z", "a1-b-a");
+        Cho(() => Doc(_b, "T") == "x,y2,z,a1-b-a", "B thấy lượt hai của A");
+        Ghi(_b, "Moi", "m1"); Cho(() => Doc(_a, "Moi") == "m1", "bảng mới");
+        // Supabase không thấy nội dung, tên bảng, tên người
+        Assert.All(_g.Than, t => { Assert.DoesNotContain("a1-b", t); Assert.DoesNotContain("\"Moi\"", t); Assert.DoesNotContain("admin", t); });
+        Assert.All(_g.Dem.Values, d => Assert.True(d.D.AsSpan().IndexOf(Encoding.UTF8.GetBytes("a1-b")) < 0));
+
+        await Sang();
+        BaMayGiong("T", "x,y2,z,a1-b-a"); BaMayGiong("Moi", "m1");
+        Assert.Equal(0, _chu.Lan.ConflictCount()); Assert.Empty(_g.Dem);
+        // sáng ra ghi tiếp bình thường ở mọi máy, không báo trùng nhầm
+        Ghi(_b, "T", "sang"); Ghi(_a, "T", "sang", "sang2"); Assert.Equal("sang,sang2", Doc(_chu, "T"));
+    }
+
+    [Fact]
+    public async Task Hai_may_luu_cung_luc_thi_gop_theo_dong_trung_dong_thi_cho_may_chu()
+    {
+        DenDem();
+        _g.DutMang = true;   // hai máy cùng sửa khi chưa thấy của nhau
+        Ghi(_a, "T", "x-a", "y", "z", "them-a"); Ghi(_b, "T", "x", "y", "z-b", "them-b");
+        _g.DutMang = false; _a.Lan.RetryNow(); _b.Lan.RetryNow();
+        Cho(() => _a.Lan.ChuaGui() == 0 && _b.Lan.ChuaGui() == 0 && Doc(_a, "T") == Doc(_b, "T"), "gộp");
+        Assert.Equal(new[] { "them-a", "them-b", "x-a", "y", "z-b" }, Doc(_a, "T").Split(',').Order(StringComparer.Ordinal));
+
+        // cùng sửa đúng một dòng: một máy lên được, máy kia giữ lại và báo rõ
+        var c = Doc(_a, "T").Split(',');
+        _g.DutMang = true;
+        Ghi(_a, "T", c.Select(x => x == "y" ? "y-a" : x).ToArray()); Ghi(_b, "T", c.Select(x => x == "y" ? "y-b" : x).ToArray());
+        _g.DutMang = false; _a.Lan.RetryNow(); _b.Lan.RetryNow();
+        Cho(() => _a.Lan.ChuaGui() + _b.Lan.ChuaGui() == 1 && (_dp[_a].LoiDem + _dp[_b].LoiDem).Contains("Trùng dòng"), "trùng dòng");
+        await Sang();
+        Assert.Equal(1, _chu.Lan.ConflictCount());   // Quản trị chọn, không bản nào mất
+        var tr = _chu.Lan.Conflicts(true).Single(x => x.Status == "cho");
+        Assert.Equal("T", tr.Sheet);
+        Assert.Contains(Doc(_chu, "T").Contains("y-a") ? "y-a" : "y-b", Doc(_chu, "T"));
+    }
+
+    [Fact]
+    public void Man_hinh_cu_khong_de_mat_phan_may_khac()
+    {
+        DenDem();
+        _b.Lan.Read(Db, "T");   // B đang mở bảng
+        Ghi(_a, "T", "x", "y", "z", "a1");
+        Cho(() => Doc(_b, "T") == "x,y,z,a1", "B nhận");
+        Assert.Throws<SheetConflictException>(() => _b.Lan.Write(Db, new Dictionary<string, JsonArray?> { ["T"] = Dong("x", "y", "z", "b1") }));
+        Assert.Equal("x,y,z,a1", Doc(_b, "T"));
+        Ghi(_b, "T", "x", "y", "z", "a1", "b1");
+        Cho(() => Doc(_a, "T") == "x,y,z,a1,b1", "A nhận");
+    }
+
+    [Fact]
+    public async Task May_khong_duoc_phep_van_xem_duoc_phan_sua_cho_o_may()
+    {
+        DenDem(bLuu: false);
+        Ghi(_a, "T", "x", "y", "z", "a1");
+        Cho(() => Doc(_b, "T") == "x,y,z,a1", "B xem được phần A lưu");
+        Assert.False(_b.Lan.LuuDem);
+        var n = _g.DemSo;
+        Ghi(_b, "T", "x", "y", "z", "a1", "b1"); _b.Lan.RetryNow(); Thread.Sleep(500);
+        Assert.Equal(n, _g.DemSo); Assert.Equal(1, _b.Lan.ChuaGui());
+        await Sang();
+        BaMayGiong("T", "x,y,z,a1,b1"); Assert.Equal(0, _chu.Lan.ConflictCount());
+    }
+
+    [Fact]
+    public async Task Mat_cau_tra_loi_mo_lai_app_va_may_chu_khong_co_mang_deu_khong_mat_khong_nhan_doi()
+    {
+        DenDem();
+        _g.DutSauKhiGhi = 1;   // Supabase đã ghi mà máy A không biết
+        Ghi(_a, "T", "x", "y", "z", "a1"); _a.Lan.RetryNow();
+        Cho(() => _a.Lan.ChuaGui() == 0, "nhận ra đã gửi"); Assert.Equal(1, _g.DemSo);
+        var pa = Path.Combine(_root, "may-a", "kho.db");
+        Tat(_a); _a = Mo(pa); Cho(() => _a.Lan.LuuDem, "mở lại A");
+        Assert.Equal("x,y,z,a1", Doc(_a, "T"));
+        Ghi(_a, "T", "x", "y", "z", "a1", "a2"); Cho(() => Doc(_b, "T") == "x,y,z,a1,a2", "B nhận sau khi A mở lại");
+
+        // sáng: máy chủ mở mà chưa có Internet → máy con khoan gửi, hết hạn thì gửi thẳng
+        _g.DutMang = true;
+        var cu = DuPhongService.ChoLayToiDa; DuPhongService.ChoLayToiDa = TimeSpan.FromSeconds(1.5);
+        try
+        {
+            _chu = Mo(_pc);
+            Cho(() => _a.Lan.Online && _a.Lan.PendingCount() == 0, "gửi thẳng sổ chờ");
+            Assert.Equal("x,y,z,a1,a2", Doc(_chu, "T"));
+        }
+        finally { DuPhongService.ChoLayToiDa = cu; }
+        Ghi(_chu, "T", "x", "y", "z", "a1", "a2", "chu");
+        // có mạng lại: bản đêm về sau cũng không thêm dòng lần nữa
+        _g.DutMang = false; await _dp[_chu].ChayAsync();
+        Assert.Equal("x,y,z,a1,a2,chu", Doc(_chu, "T")); Assert.Empty(_g.Dem); Assert.Equal(0, _chu.Lan.ConflictCount());
+    }
+
+    [Fact]
+    public void May_chu_con_mo_thi_khong_cho_luu()
+    {
+        DenDem();
+        _g.Dong = false;   // máy chủ còn tín hiệu, chỉ là máy con không nối tới được
+        Ghi(_a, "T", "x", "y", "z", "a1"); _a.Lan.RetryNow();
+        Cho(() => _dp[_a].LoiDem.Contains("chờ tối đa"), "báo chờ");
+        Assert.Equal(0, _g.DemSo); Assert.Equal(1, _a.Lan.ChuaGui());
+        _g.Dong = true; _a.Lan.RetryNow();
+        Cho(() => Doc(_b, "T") == "x,y,z,a1", "tắt hẳn thì gửi");
+    }
+
+    [Fact]
+    public async Task May_chu_mo_roi_tat_lai_trong_dem()
+    {
+        DenDem();
+        Ghi(_a, "T", "x", "y", "z", "a1"); Cho(() => Doc(_b, "T") == "x,y,z,a1" && _a.Lan.ChuaGui() == 0, "B nhận");
+        // hai máy con tắt app; máy chủ mở, lấy về, sửa thêm rồi tắt
+        Tat(_a); Tat(_b);
+        _chu = Mo(_pc); Cho(() => _chu.Lan.Serving, "chủ"); await _dp[_chu].ChayAsync(); Assert.Empty(_g.Dem);
+        Ghi(_chu, "T", "x", "y", "z", "a1", "chu"); _dp[_chu].ChepNotLucDong(10_000); Tat(_chu);
+        _a = Mo(Path.Combine(_root, "may-a", "kho.db")); _b = Mo(Path.Combine(_root, "may-b", "kho.db"));
+        Cho(() => Doc(_a, "T") == "x,y,z,a1,chu" && Doc(_b, "T") == "x,y,z,a1,chu", "nhận bản mới của máy chủ: " + Doc(_a, "T"));
+        Ghi(_a, "T", "x", "y", "z", "a1", "chu", "a2"); Cho(() => Doc(_b, "T") == "x,y,z,a1,chu,a2", "lưu tiếp");
+        await Sang();
+        BaMayGiong("T", "x,y,z,a1,chu,a2"); Assert.Equal(0, _chu.Lan.ConflictCount());
+    }
+}

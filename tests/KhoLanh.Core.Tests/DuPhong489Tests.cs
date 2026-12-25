@@ -32,6 +32,7 @@ public class DuPhong489Tests : IDisposable
         public readonly List<string> Lenh = new();
         public readonly List<string> Than = new();
         public string? Ma, Pc; public long? KyXong, Seq; public DateTimeOffset DongBo; public long Ky, DungLuong = 10_000_000;
+        public readonly Dictionary<string, (long V, byte[] D, byte[]? G)> Dem = new(); public long DemSo; public bool Dong;
         public bool DutMang; public int DutSauKhiGhi;   // ghi xong rồi mới mất câu trả lời
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
@@ -39,6 +40,11 @@ public class DuPhong489Tests : IDisposable
             if (DutMang) throw new HttpRequestException("mất mạng");
             var ham = q.RequestUri!.AbsolutePath.Split('/').Last();
             var than = await q.Content!.ReadAsStringAsync(ct);
+            lock (this) return XuLy(q, ham, than);
+        }
+
+        private HttpResponseMessage XuLy(HttpRequestMessage q, string ham, string than)
+        {
             Lenh.Add(ham); Than.Add(than);
             if (q.Headers.GetValues("apikey").Single() != KhoaCk) return Tra(HttpStatusCode.Unauthorized, "{}");
             var b = JsonNode.Parse(than)!;
@@ -53,11 +59,12 @@ public class DuPhong489Tests : IDisposable
                 {
                     var (pc, ky) = (b["p_pc"]!.ToString(), b["p_nhiem_ky"]!.GetValue<long>());
                     if (Pc is not null && Pc != pc && ky <= Ky) return Loi("KL_MAY_KHAC");
-                    Pc = pc; Ky = ky;
-                    return Tra(HttpStatusCode.OK, new JsonObject { ["so_bang"] = Bang.Count, ["dung_luong"] = DungLuong }.ToJsonString());
+                    Pc = pc; Ky = ky; Dong = false;
+                    return Tra(HttpStatusCode.OK, new JsonObject { ["so_bang"] = Bang.Count, ["dung_luong"] = DungLuong, ["dem"] = Dem.Count }.ToJsonString());
                 }
                 case "kl_chep":
                     if (Pc != b["p_pc"]!.ToString() || Ky != b["p_nhiem_ky"]!.GetValue<long>()) return Loi("KL_MAY_KHAC");
+                    Dong = false;
                     foreach (var x in b["p_bang"]!.AsArray())
                         if (x!["d"] is null) Bang.Remove(x["m"]!.ToString());
                         else Bang[x["m"]!.ToString()] = (x["v"]!.GetValue<long>(), x["b"]!.ToString(), Convert.FromBase64String(x["d"]!.ToString()));
@@ -65,7 +72,28 @@ public class DuPhong489Tests : IDisposable
                     if (DutSauKhiGhi > 0) { DutSauKhiGhi--; throw new HttpRequestException("mất câu trả lời"); }
                     return Tra(HttpStatusCode.OK, "1");
                 case "kl_trang_thai":
-                    return Tra(HttpStatusCode.OK, new JsonObject { ["ky"] = Ky, ["ky_xong"] = KyXong, ["seq"] = Seq, ["dong_bo"] = KyXong is null ? null : DongBo.ToUnixTimeMilliseconds() }.ToJsonString());
+                    return Tra(HttpStatusCode.OK, new JsonObject { ["ky"] = Ky, ["ky_xong"] = KyXong, ["seq"] = Seq, ["dong_bo"] = KyXong is null ? null : DongBo.ToUnixTimeMilliseconds(), ["dem_so"] = DemSo, ["dong"] = Dong }.ToJsonString());
+                case "kl_dong": Dong = true; return Tra(HttpStatusCode.OK, "");
+                case "kl_dem_muc":
+                    return Tra(HttpStatusCode.OK, new JsonObject { ["so"] = DemSo, ["ds"] = new JsonArray(Dem.Select(p => (JsonNode)new JsonObject { ["m"] = p.Key, ["v"] = p.Value.V, ["n"] = (long)p.Value.D.Length }).ToArray()) }.ToJsonString());
+                case "kl_dem_tai":
+                    return Tra(HttpStatusCode.OK, new JsonArray(b["p_bang"]!.AsArray().Select(x => x!.ToString()).Where(Dem.ContainsKey).Select(m => (JsonNode)new JsonObject
+                        { ["m"] = m, ["v"] = Dem[m].V, ["d"] = Convert.ToBase64String(Dem[m].D), ["g"] = b["p_goc"]!.GetValue<bool>() && Dem[m].G is { } g ? Convert.ToBase64String(g) : null }).ToArray()).ToJsonString());
+                case "kl_dem_ghi":
+                {
+                    if (!Dong) return Loi("KL_MAY_CHU_MO");
+                    if (KyXong != Ky || Ky != b["p_ky"]!.GetValue<long>() || Seq != b["p_seq"]!.GetValue<long>()) return Loi("KL_NEN_CU");
+                    var m = b["p_bang"]!.ToString();
+                    if ((Dem.TryGetValue(m, out var cu) ? cu.V : 0) != b["p_ver"]!.GetValue<long>()) return Tra(HttpStatusCode.OK, new JsonObject { ["ok"] = false, ["so"] = DemSo }.ToJsonString());
+                    DemSo++;
+                    Dem[m] = (DemSo, Convert.FromBase64String(b["p_d"]!.ToString()), Dem.ContainsKey(m) ? cu.G : Bang.TryGetValue(m, out var bg) ? bg.D : null);
+                    if (DutSauKhiGhi > 0) { DutSauKhiGhi--; throw new HttpRequestException("mất câu trả lời"); }
+                    return Tra(HttpStatusCode.OK, new JsonObject { ["ok"] = true, ["so"] = DemSo }.ToJsonString());
+                }
+                case "kl_dem_xoa":
+                    if (Pc != b["p_pc"]!.ToString() || Ky != b["p_nhiem_ky"]!.GetValue<long>()) return Loi("KL_MAY_KHAC");
+                    foreach (var x in b["p_ds"]!.AsArray()) if (Dem.TryGetValue(x!["m"]!.ToString(), out var co) && co.V == x["v"]!.GetValue<long>()) { Dem.Remove(x["m"]!.ToString()); DemSo++; }
+                    return Tra(HttpStatusCode.OK, "1");
                 case "kl_muc_luc":
                     return Tra(HttpStatusCode.OK, new JsonArray(Bang.Select(p => (JsonNode)new JsonObject { ["m"] = p.Key, ["v"] = p.Value.V, ["b"] = p.Value.B, ["n"] = (long)p.Value.D.Length }).ToArray()).ToJsonString());
                 case "kl_tai":
