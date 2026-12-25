@@ -183,11 +183,25 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         var blocks = new Dictionary<string, Control>
         {
             ["kpi"] = new StackPanel { Spacing = 12, Children = { _kpi, _warn } },
-            ["ngay"] = Card(dayTabs),
+            ["ngay"] = Card(KemTraKhangSinh(dayTabs)),
         };
         var root = new StackPanel { Spacing = 12 };
         foreach (var id in CardIds) root.Children.Add(blocks[id]);
         return root;
+    }
+
+    /// <summary>1.494: dòng «Tra kháng sinh» nằm ở chỗ trống bên phải hàng tab lịch xuất (trang không cao thêm); khung hẹp thì thu ngắn, hẹp nữa thì lên một hàng riêng.</summary>
+    private static Control KemTraKhangSinh(TabControl tabs)
+    {
+        if (TraKhangSinh.DongTim() is not { } tim) return tabs;
+        var g = new Grid { Children = { tabs, tim } };
+        g.SizeChanged += (_, e) =>
+        {
+            var du = e.NewSize.Width - 580;   // 580 = bề rộng 4 tab
+            tim.Width = du >= 170 ? Math.Min(280, du) : Math.Min(280, Math.Max(150, e.NewSize.Width));
+            tabs.Margin = new Thickness(0, du >= 170 ? 0 : 34, 0, 0);
+        };
+        return g;
     }
 
     private string DayKey() => Iso(DateTime.Today.AddDays(_dayOff));
