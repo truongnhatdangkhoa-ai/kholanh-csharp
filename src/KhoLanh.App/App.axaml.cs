@@ -223,7 +223,11 @@ public partial class App : Application
         KhoLanh.Core.NapGoc.NapGocService.Current = Services.NapGoc;
         Services.NapGoc.StartTimer();
         // 1.121: không còn đồng bộ Thư mục / Drive dùng chung (DriveRetire lúc mở app) — DriveSyncService không chạy nền nữa.
-        desktop.Exit += (_, _) => { try { Services.Lan.Dispose(); } catch { } };
+        desktop.Exit += (_, _) =>
+        {
+            Services.DuPhong.ChepNotLucDong();   // 1.490: máy chủ chép nốt phần vừa đổi lên Supabase trước khi tắt
+            try { Services.Lan.Dispose(); } catch { }
+        };
         var t = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
         t.Tick += (_, _) => PublishLan();
         t.Start();

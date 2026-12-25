@@ -480,7 +480,8 @@ public sealed partial class LanService : ISheetSource, IDisposable
                 if (await FindServer(ct)) { await Flush(ct); await Pull(ct, full: false); }
             }
             if (Capable && !Online) await MaybePromote(ct);
-            if (!Online && !Serving) await MaybeOfflineSnapshot(now, ct);
+            if (!Online && !Serving) await MaybeDuPhong(now, ct);   // 1.490: máy chủ tắt → bản sao trên Supabase
+            if (!Online && !Serving && !_dpDuoc) await MaybeOfflineSnapshot(now, ct);
         }
         else
         {
@@ -657,6 +658,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
                     ["items"] = new JsonArray(items.Select(r => since == 0 && req["have"] is JsonObject have ? DoiChieuItem(r, have, ClientPx(req)) : ChangeItem(r, since, ClientPx(req))).ToArray()),
                     ["nodes"] = NodesInfo(),
                 };
+                if (DuPhongPhat is { } phat) res["dp"] = phat();   // 1.490: null = đang tắt → máy con bỏ địa chỉ đã nhận
                 // Trả vai cho máy chủ chính khi nó đã chép đủ và không ai đang ghi.
                 if (fromRole == RoleServer && (Role != RoleServer || _yield) && since == seq && items.Count == 0
                     && (req["pend"]?.GetValue<int>() ?? 1) == 0 && DateTime.Now - _lastWriteAt > T(3))
@@ -1040,7 +1042,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
     }
 
     /// <summary>1.121: nút "Nối lại ngay" (máy đơn) — vòng sau thử tìm máy chủ ngay, không chờ nhịp 15 giây.</summary>
-    public void RetryNow() { _lastTry = DateTime.MinValue; _lastLanProbe = DateTime.MinValue; }
+    public void RetryNow() { _lastTry = _dpToi = DateTime.MinValue; _lastLanProbe = DateTime.MinValue; }
 
     /// <summary>1.121: các thay đổi đang chờ gửi lên máy chủ (để giao diện liệt kê): khóa db, bảng, lúc, người sửa.</summary>
     public List<(string DbKey, string Sheet, string At, string User)> PendingList()
@@ -1173,6 +1175,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         finally { do_.Mang += sw.ElapsedMilliseconds; }
         if (r["ok"]?.GetValue<bool>() != true) { if (r["notServing"]?.GetValue<bool>() == true) GoOffline(); return; }
         Learn(r["nodes"] as JsonArray);
+        if (r.ContainsKey("dp")) DuPhongNhan?.Invoke(r["dp"] as JsonObject);
         if (TestAfterPullResponse is { } hook) await hook();
         sw.Restart();
         var seq = r["seq"]!.GetValue<long>();
@@ -1779,7 +1782,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
             var pend = PendingCount();
             if (Online) return $"LAN: nối {ServerName}" + (pend > 0 ? $" · {pend} chờ gửi" : "");
             if (AwayMode) return "Ngoại tuyến (ngoài mạng kho)" + (pend > 0 ? $" · {pend} chờ gửi" : "");
-            return $"LAN: mất máy chủ — làm riêng" + (pend > 0 ? $" · {pend} chờ gộp" : "");
+            return (DungDuPhong ? "Máy chủ tắt — dùng bản dự phòng" : "LAN: mất máy chủ — làm riêng") + (pend > 0 ? $" · {pend} chờ gộp" : "");
         }
     }
 
@@ -1824,7 +1827,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
     public SyncStatus.Result SyncState()
     {
         var (l, n) = Serving ? MachinesByWay() : (new List<Seen>(), new List<Seen>());
-        return SyncStatus.Decide(new SyncStatus.Input(Enabled, Online, Serving, AwayMode, Syncing, _frozen, Enabled ? PendingCount() : 0, Enabled ? ConflictCount() : 0, LastSyncedAt, Via, l.Count + n.Count));
+        return SyncStatus.Decide(new SyncStatus.Input(Enabled, Online, Serving, AwayMode, Syncing, _frozen, Enabled ? PendingCount() : 0, Enabled ? ConflictCount() : 0, LastSyncedAt, Via, l.Count + n.Count, DungDuPhong));
     }
 
     public bool AwayMode => _settings.Get("lan_ngoai_kho") == "1";
