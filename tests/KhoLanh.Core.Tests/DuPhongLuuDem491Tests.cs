@@ -70,21 +70,26 @@ public class DuPhongLuuDem491Tests : IDisposable
     private static JsonArray Dong(params string[] ma) => new(ma.Select(m => (JsonNode)new JsonObject { ["ma"] = m }).ToArray());
     private static string Doc(AppServices s, string sheet) => string.Join(",", JsonNode.Parse(s.Modules.ReadVersioned(Db, sheet).Json)!.AsArray().Select(r => r!["ma"]!.ToString()));
 
-    private AppServices _chu = null!, _a = null!, _b = null!; private string _pc = "";
+    private AppServices _chu = null!, _a = null!, _b = null!, _c = null!, _d = null!; private string _pc = "";
 
     /// <summary>Máy chủ + máy A (admin, được lưu ban đêm) + máy B (bLuu = false: đăng nhập «quanly», không được lưu), rồi tắt máy chủ. Bảng T = x,y,z.</summary>
-    private void DenDem(bool bLuu = true)
+    private void DenDem(bool bLuu = true, bool tatCa = false)
     {
         _pc = Cai("chu", LanService.RoleServer, null);
         _chu = Mo(_pc); Cho(() => _chu.Lan.Serving, "máy chủ lên");
         _dp[_chu].Luu(Url, KhoaCk, true);
         Ghi(_chu, "T", "x", "y", "z");
-        _dp[_chu].DatTaiKhoanGhi(new[] { "Admin" });   // không phân biệt hoa thường; đặt trước khi máy con nối lần đầu
+        _dp[_chu].DatTaiKhoanGhi(new[] { tatCa ? DuPhongService.MoiTk : "Admin" });   // không phân biệt hoa thường; đặt trước khi máy con nối lần đầu
         var ma = _chu.Lan.ConnectionCode();
         _a = Mo(Cai("may-a", LanService.RoleClient, ma)); _b = Mo(Cai("may-b", LanService.RoleClient, ma));
         if (!bLuu) _b.Auth.Login("quanly", "matkhau1");
         foreach (var m in new[] { _a, _b })
-            Cho(() => { m.Lan.Read(Db, "T"); return m.Lan.Online && Doc(m, "T") == "x,y,z" && _dp[m].ConSan && _dp[m].ConGhi == (m == _a || bLuu) && m.Settings.Get("lan_last_seq") == _chu.Modules.CurrentSeq().ToString(); }, "máy con nhận đủ");
+            Cho(() => { m.Lan.Read(Db, "T"); return m.Lan.Online && Doc(m, "T") == "x,y,z" && _dp[m].ConSan && _dp[m].ConGhi == (m == _a || bLuu || tatCa) && m.Settings.Get("lan_last_seq") == _chu.Modules.CurrentSeq().ToString(); }, "máy con nhận đủ");
+        if (tatCa)
+        {
+            _c = Mo(Cai("may-c", LanService.RoleClient, ma)); _d = Mo(Cai("may-d", LanService.RoleClient, ma));
+            foreach (var m in new[] { _c, _d }) Cho(() => { m.Lan.Read(Db, "T"); return m.Lan.Online && Doc(m, "T") == "x,y,z" && _dp[m].ConGhi; }, "máy C, D nhận đủ");
+        }
         _dp[_chu].ChepNotLucDong(10_000); Assert.True(_g.Dong);
         Tat(_chu);
         Cho(() => _a.Lan.DungDuPhong && _b.Lan.DungDuPhong, "hai máy dùng bản dự phòng");
@@ -201,6 +206,34 @@ public class DuPhongLuuDem491Tests : IDisposable
         var s = Mo(Cai("le", LanService.RoleServer, null));
         s.Settings.Set(DuPhongService.KeyCon, Secret.Protect(Url + " " + KhoaCk + " g"));
         Assert.True(_dp[s].ConSan); Assert.False(_dp[s].ConGhi);
+    }
+
+    /// <summary>1.496 (bước 4): bật cho mọi tài khoản, bốn máy cùng thêm dòng vào một bảng lúc máy chủ tắt.</summary>
+    [Fact]
+    public async Task Bon_may_cung_luu_mot_bang_496()
+    {
+        DenDem(bLuu: false, tatCa: true);
+        Assert.True(_b.Lan.LuuDem);   // «quanly» không được tích riêng
+        Cho(() => _c.Lan.LuuDem && _d.Lan.LuuDem, "máy C, D");
+        var bon = new[] { _a, _b, _c, _d };
+        for (var luot = 1; luot <= 3; luot++)
+        {
+            var dau = Doc(_a, "T").Split(',');
+            Task.WaitAll(bon.Select((m, i) => Task.Run(() =>
+            {
+                for (var k = 0; ; k++)   // màn hình cũ → đọc lại rồi lưu, như người dùng
+                    try { m.Lan.Read(Db, "T"); Ghi(m, "T", Doc(m, "T").Split(',').Append($"m{i}-{luot}").ToArray()); return; }
+                    catch (SheetConflictException) when (k < 20) { Thread.Sleep(20); }
+            })).ToArray());
+            foreach (var m in bon) m.Lan.RetryNow();
+            Cho(() => bon.All(m => m.Lan.ChuaGui() == 0) && bon.Select(m => Doc(m, "T")).Distinct().Count() == 1, $"bốn máy giống nhau, lượt {luot}");
+            Assert.Equal(dau.Concat(Enumerable.Range(0, 4).Select(i => $"m{i}-{luot}")).Order(StringComparer.Ordinal), Doc(_a, "T").Split(',').Order(StringComparer.Ordinal));
+        }
+        var cuoi = Doc(_a, "T").Split(',').Order(StringComparer.Ordinal).ToArray(); Assert.Equal(15, cuoi.Length);
+        await Sang();
+        Cho(() => bon.All(m => m.Lan.Online && m.Lan.PendingCount() == 0), "bốn máy gửi hết");
+        Assert.Equal(cuoi, Doc(_chu, "T").Split(',').Order(StringComparer.Ordinal)); Assert.Equal(0, _chu.Lan.ConflictCount()); Assert.Empty(_g.Dem);
+        Cho(() => bon.All(m => Doc(m, "T") == Doc(_chu, "T")), "năm máy giống nhau");
     }
 
     [Fact]
