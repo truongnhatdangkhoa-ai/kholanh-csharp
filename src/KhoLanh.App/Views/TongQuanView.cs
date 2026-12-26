@@ -36,9 +36,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
     internal static readonly string[] Wd = { "Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy" };
 
     private int _dayOff;
-    private string _rTab = "recent", _rCo = "all"; private int _rPage; private const int RPageSize = 10;
-    private readonly TextBlock _rPageLb = new() { FontSize = 12.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, MinWidth = 88, TextAlignment = TextAlignment.Center };
-    private readonly StackPanel _rPager = new() { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+    private string _rTab = "recent", _rCo = "all"; 
     private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private int _year = DateTime.Today.Year;
     private bool _loaded;
@@ -49,6 +47,9 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
     private readonly TextBlock _dayCnt = new() { FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _day = new() { Spacing = 6 };
     private readonly StackPanel _recent = new() { Spacing = 0 };
+    // 1.496: không phân trang — mọi chuyến trong một bảng cuộn, hàng tiêu đề đứng yên phía trên
+    private readonly Border _recentHead = Row(new[] { "#", "Ngày", "Số LSX", "Kho", "Khách hàng", "Tấn", "Cont", "Số seal", "Trạng thái" }, true, null);
+    private readonly ScrollViewer _recentSv = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly TextBlock _recentNote = new() { FontSize = 11.5, Foreground = Muted };
     private readonly TextBox _rq = new() { Watermark = "Tìm LSX, khách, cont, seal…", Width = 190, FontSize = 12.5 };
     private readonly WrapPanel _rCoBar = new() { ItemSpacing = 4 };
@@ -69,11 +70,11 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         _email.IsVisible = Svc.CanDuyetThu;
         _pick.SelectedDateChanged += (_, _) => { if (_picking || _pick.SelectedDate is not { } d) return; _dayOff = (int)Math.Round((d.Date - DateTime.Today).TotalDays); PaintDay(); };
         var deb = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-        deb.Tick += (_, _) => { deb.Stop(); _rPage = 0; PaintRecent(); };
+        deb.Tick += (_, _) => { deb.Stop(); _recentSv.ScrollToHome(); PaintRecent(); };
         _rq.TextChanged += (_, _) => { deb.Stop(); deb.Start(); };
 
         var tabs = new TabControl();
-        tabs.Items.Add(new TabItem { Header = "Tổng quan", Content = Scroll(HomeTab()) });
+        tabs.Items.Add(new TabItem { Header = "Tổng quan", Content = VuaKhung(Scroll(HomeTab())) });
         tabs.Items.Add(new TabItem { Header = "Lịch xuất theo tháng", Content = Scroll(MonthTab()) });
         tabs.Items.Add(new TabItem { Header = "Thống kê", Content = Scroll(StatsTab()) });
         tabs.SelectionChanged += (_, e) => { if (!ReferenceEquals(e.Source, tabs)) return; if (tabs.SelectedIndex == 1) PaintMonth(); else if (tabs.SelectedIndex == 2) PaintStats(); };
@@ -149,17 +150,14 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         if (Svc.CanEdit) dayBox.Children.Add(new Button { Content = "＋ Thêm lịch ngày này", Margin = new Thickness(0, 6, 0, 0), FontSize = 12.5, Command = null }.Also(b => b.Click += async (_, _) => await EditDialog(null, DayKey())));
 
         foreach (var (k, t) in new[] { ("all", "Tất cả"), ("an", "An An"), ("tp", "Thuận Phước") })
-            _rCoBar.Children.Add(new ToggleButton { Content = t, Tag = k, FontSize = 12, Padding = new Thickness(8, 2) }.Also(b => b.Click += (_, _) => { _rCo = k; _rPage = 0; PaintRecent(); }));
-        // lọc + tìm + ghi chú + sang trang cùng 1 hàng → bảng 10 dòng thấy được nhiều nhất mà không phải cuộn
+            _rCoBar.Children.Add(new ToggleButton { Content = t, Tag = k, FontSize = 12, Padding = new Thickness(8, 2) }.Also(b => b.Click += (_, _) => { _rCo = k; _recentSv.ScrollToHome(); PaintRecent(); }));
+        // lọc + tìm + ghi chú cùng 1 hàng → bảng thấy được nhiều dòng nhất
         var rHead = new WrapPanel { ItemSpacing = 10, LineSpacing = 6 };
         _recentNote.VerticalAlignment = VerticalAlignment.Center;
         rHead.Children.Add(_rCoBar); rHead.Children.Add(_rq); rHead.Children.Add(_recentNote);
-        var recentBox = new StackPanel(); var headRow = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-        _rPager.Children.Add(new Button { Content = "‹ Trước", FontSize = 12, Padding = new Thickness(8, 2) }.Also(b => b.Click += (_, _) => { _rPage--; PaintRecent(); }));
-        _rPager.Children.Add(_rPageLb);
-        _rPager.Children.Add(new Button { Content = "Sau ›", FontSize = 12, Padding = new Thickness(8, 2) }.Also(b => b.Click += (_, _) => { _rPage++; PaintRecent(); }));
-        DockPanel.SetDock(_rPager, Dock.Right); headRow.Children.Add(_rPager); headRow.Children.Add(rHead);
-        recentBox.Children.Add(headRow); recentBox.Children.Add(_recent);
+        rHead.Margin = new Thickness(0, 0, 0, 4);
+        _recentSv.Content = _recent;
+        var recentBox = new StackPanel { Children = { rHead, _recentHead, _recentSv } };
 
         // 1.467: trong ngày · việc cần làm · gần đây · dự kiến = 4 tab của MỘT khung (trước «gần đây / dự kiến» là khung riêng bên dưới, phải cuộn xuống)
         static StackPanel Host(params Control[] c) { var h = new StackPanel { Margin = new Thickness(0, 8, 0, 0) }; h.Children.AddRange(c); return h; }
@@ -174,7 +172,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
             if (!ReferenceEquals(e.Source, dayTabs)) return;
             var tab = dayTabs.SelectedItem == _upTab ? "up" : dayTabs.SelectedItem == _recentTab ? "recent" : _rTab;
             if (tab == _rTab) return;
-            _rTab = tab; _rPage = 0;
+            _rTab = tab; _recentSv.ScrollToHome();
             recentHost.Children.Clear(); upHost.Children.Clear();
             (tab == "up" ? upHost : recentHost).Children.Add(recentBox);
             PaintRecent();
@@ -188,6 +186,28 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         var root = new StackPanel { Spacing = 12 };
         foreach (var id in CardIds) root.Children.Add(blocks[id]);
         return root;
+    }
+
+    private const double RecentMin = 248;   // 8 dòng — cửa sổ thấp hơn nữa thì cả trang cuộn
+
+    /// <summary>1.496: bảng gần đây / dự kiến cao vừa tới đáy cửa sổ → chỉ cuộn trong bảng, không phải cuộn cả trang.</summary>
+    private ScrollViewer VuaKhung(ScrollViewer trang)
+    {
+        var noiDung = (Control)trang.Content!;
+        void Tinh()
+        {
+            // vị trí tính theo nội dung trang (không phụ thuộc trang đang cuộn tới đâu); 32 = lề dưới của trang 16 + khung 15 + 1 làm tròn
+            if (trang.Bounds.Height <= 0 || _recentSv.TranslatePoint(default, noiDung) is not { } p) return;
+            var cao = Math.Max(RecentMin, Math.Floor(trang.Bounds.Height - p.Y - 32));
+            if (Math.Abs(_recentSv.MaxHeight - cao) >= 1) _recentSv.MaxHeight = cao;
+        }
+        void Hen() => Avalonia.Threading.Dispatcher.UIThread.Post(Tinh, Avalonia.Threading.DispatcherPriority.Loaded);
+        trang.SizeChanged += (_, _) => Hen();
+        noiDung.SizeChanged += (_, _) => Hen();
+        _recentSv.AttachedToVisualTree += (_, _) => Hen();
+        // có thanh trượt thì hàng tiêu đề chừa đúng bề rộng của nó để cột tiêu đề thẳng với cột số liệu
+        _recentSv.ScrollChanged += (_, _) => _recentHead.Margin = new Thickness(0, 0, Math.Max(0, _recentSv.Bounds.Width - _recentSv.Viewport.Width), 0);
+        return trang;
     }
 
     /// <summary>1.494: dòng «Tra kháng sinh» nằm ở chỗ trống bên phải hàng tab lịch xuất (trang không cao thêm); khung hẹp thì thu ngắn, hẹp nữa thì lên một hàng riêng.</summary>
@@ -427,21 +447,16 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         _recentTab.Header = $"Lịch xuất gần đây ({h.Recent.Count})"; _upTab.Header = $"Lịch xuất dự kiến ({h.Upcoming.Count})";
         var q = Core.ChungTu.ChungTuService.StripAccents(_rq.Text ?? "");
         var list = (_rTab == "up" ? h.Upcoming : h.Recent).Where(x => (_rCo == "all" || x.Co == _rCo) && (q.Length == 0 || Core.ChungTu.ChungTuService.StripAccents(x.Lsx + " " + x.Khach + " " + x.ContHien + " " + x.Seal).Contains(q))).ToList();
-        var pages = LichXuatCore.PageCount(list.Count, RPageSize); _rPage = Math.Clamp(_rPage, 0, pages - 1);
-        var from = _rPage * RPageSize; var shown = list.Skip(from).Take(RPageSize).ToList();
-        _recentNote.Text = list.Count > 0 ? $"Dòng {from + 1}–{from + shown.Count} / {list.Count} · " + (_rTab == "up" ? "chưa xuất, ngày gần nhất trước" : "tháng này, đã xuất / đang đóng hàng, mới nhất trước") + " · # đếm từ dưới lên" : "";
-        _rPager.IsVisible = pages > 1; _rPageLb.Text = $"Trang {_rPage + 1} / {pages}";
-        ((Button)_rPager.Children[0]).IsEnabled = _rPage > 0; ((Button)_rPager.Children[2]).IsEnabled = _rPage < pages - 1;
+        _recentNote.Text = list.Count > 0 ? $"{list.Count} chuyến · " + (_rTab == "up" ? "chưa xuất, ngày gần nhất trước" : "tháng này, đã xuất / đang đóng hàng, mới nhất trước") + " · # đếm từ dưới lên" : "";
         _recent.Children.Clear();
-        var head = Row(new[] { "#", "Ngày", "Số LSX", "Kho", "Khách hàng", "Tấn", "Cont", "Số seal", "Trạng thái" }, true, null);
-        _recent.Children.Add(head);
-        if (shown.Count == 0) { _recent.Children.Add(new TextBlock { Text = _rTab == "up" ? "Không có lịch xuất dự kiến." : "Chưa có lịch xuất nào.", Foreground = Muted, Margin = new Thickness(6, 8) }); return; }
-        string? prev = null; var band = -1; var i = from;
-        foreach (var x in shown)
+        if (list.Count == 0) { _recent.Children.Add(new TextBlock { Text = _rTab == "up" ? "Không có lịch xuất dự kiến." : "Chưa có lịch xuất nào.", Foreground = Muted, Margin = new Thickness(6, 8) }); return; }
+        string? prev = null; var band = -1; var i = 0;
+        foreach (var x in list)
         {
             var first = x.Ngay != prev; if (first) { band++; prev = x.Ngay; }
-            var r = Row(new[] { LichXuatCore.Stt(list.Count, i++).ToString(), first ? Dm(x.Ngay) : "″", x.Lsx, "", x.Khach, x.Kg > 0 ? Tan(x.Kg) : "—", x.ContHien.Length > 0 ? x.ContHien : "—", x.Seal.Length > 0 ? x.Seal : "—", "" }, false, band % 2 == 1 ? "#F7FAFC" : null);
+            var r = Row(new[] { LichXuatCore.Stt(list.Count, i++).ToString(), Dm(x.Ngay), x.Lsx, "", x.Khach, x.Kg > 0 ? Tan(x.Kg) : "—", x.ContHien.Length > 0 ? x.ContHien : "—", x.Seal.Length > 0 ? x.Seal : "—", "" }, false, band % 2 == 1 ? "#F7FAFC" : null);
             var g = (Grid)r.Child!;
+            if (!first) ((TextBlock)g.Children[1]).Foreground = Muted;   // cùng ngày với dòng trên: chữ nhạt (không dùng ″ vì cuộn giữa chừng sẽ không biết ngày nào)
             var co = CoBadge(x.Co); co.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(co, 3); g.Children.Add(co);
             var sp = StPill(x.St); sp.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(sp, 8); g.Children.Add(sp);
             var ids = x.Ids; r.PointerPressed += async (_, _) => await DetailDialog(ids); r.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
