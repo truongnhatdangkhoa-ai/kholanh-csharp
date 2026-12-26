@@ -10,11 +10,25 @@ namespace KhoLanh.Core.KhangSinh;
 /// </summary>
 public static class KhangSinhTraNhanh
 {
-    public sealed record KetQua(List<Row> Dong, int Tong);
+    /// <param name="GoiY">Khác rỗng: KHÔNG có lô nào khớp đủ, <see cref="Dong"/> là các dòng gần đúng (cùng lô khác ngày, hoặc cùng ngày khác lô).</param>
+    public sealed record KetQua(List<Row> Dong, int Tong, string GoiY = "");
 
     public static KetQua Tim(IEnumerable<Rec> recs, string? q, int max = 8)
     {
-        q = (q ?? "").Trim();
+        q = (q ?? "").Trim(); var tat = recs as IReadOnlyCollection<Rec> ?? recs.ToList();
+        var kq = Loc(tat, q, max);
+        if (kq.Tong > 0 || tat.Count == 0) return kq;
+        // 1.496: gõ lô + ngày mà không có đúng cặp đó → chỉ ra lô ấy có những ngày nào, không thì ngày ấy có những lô nào
+        var tu = q.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        string ngay = string.Join(" ", tu.Where(x => LaNgay.IsMatch(x))), con = string.Join(" ", tu.Where(x => !LaNgay.IsMatch(x)));
+        if (ngay.Length == 0 || con.Length == 0) return kq;
+        var g = Loc(tat, con, max); if (g.Tong > 0) return g with { GoiY = $"Không có «{con}» ngày {ngay}. Các ngày khác của «{con}»:" };
+        g = Loc(tat, ngay, max); return g.Tong > 0 ? g with { GoiY = $"Không có «{con}» ngày {ngay}. Các lô khác ngày {ngay}:" } : kq;
+    }
+    private static readonly Regex LaNgay = new(@"^\d{1,2}[/.\-]\d{1,2}(?:[/.\-]\d{2,4})?$");
+
+    private static KetQua Loc(IEnumerable<Rec> recs, string q, int max)
+    {
         // bản ghi chỉ có kiểm lại (chưa có lần 1) vẫn hiện, ô lần 1 để trống
         var rows = Sort(recs.Select(r => new Row
         {
