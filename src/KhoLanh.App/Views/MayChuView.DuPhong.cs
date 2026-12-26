@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
+using KhoLanh.Core.DuPhong;
 using KhoLanh.Core.Lan;
 
 namespace KhoLanh.App.Views;
@@ -70,7 +71,12 @@ public sealed partial class MayChuView
             Tag = u.Username, IsChecked = daChon.Contains(u.Username, StringComparer.OrdinalIgnoreCase), Margin = new Thickness(0, 0, 18, 0),
         }).ToList();
         var wp = new WrapPanel(); wp.Children.AddRange(tich);
-        var tkBox = new ScrollViewer { MaxHeight = 150, Content = wp };
+        // 1.496: «Tất cả» = cả tài khoản tạo sau này; bỏ tích thì trở lại lựa chọn từng người
+        var tatCa = new CheckBox { Content = "Tất cả tài khoản (kể cả tài khoản tạo sau này)", IsChecked = daChon.Contains(DuPhongService.MoiTk), Margin = new Thickness(0, 0, 0, 4) };
+        var dsTk = new ScrollViewer { MaxHeight = 150, Content = wp };
+        void HienTk() => dsTk.IsVisible = tatCa.IsChecked != true;
+        tatCa.IsCheckedChanged += (_, _) => HienTk(); HienTk();
+        var tkBox = new StackPanel { Children = { tatCa, dsTk } };
         var body = new StackPanel
         {
             Children =
@@ -97,10 +103,12 @@ public sealed partial class MayChuView
         luu.Click += async (_, _) =>
         {
             var (u, k) = (url.Text ?? "", khoa.Text ?? "");
-            var chon = tich.Where(t => t.IsChecked == true).Select(t => (string)t.Tag!).ToList();
+            var moi = tatCa.IsChecked == true;
+            var chon = tich.Where(t => moi || t.IsChecked == true).Select(t => (string)t.Tag!).ToList();
+            if (moi) chon.Insert(0, DuPhongService.MoiTk);
             if (!await Ui.Run(w, () => { d.Luu(u, k, true); d.DatTaiKhoanGhi(chon); })) return;
             url.Text = d.Url; khoa.Text = ""; khoa.Watermark = "Đã lưu — để trống nếu không đổi";
-            S.Audit.Log(S.Session.Username, "Database dự phòng", "Bật chép lên " + d.Url + " · tài khoản được lưu khi máy chủ tắt: " + (chon.Count == 0 ? "không" : string.Join(", ", chon)));
+            S.Audit.Log(S.Session.Username, "Database dự phòng", "Bật chép lên " + d.Url + " · tài khoản được lưu khi máy chủ tắt: " + (moi ? "tất cả" : chon.Count == 0 ? "không" : string.Join(", ", chon)));
             Nut(false); Bao("#5D6B78", "Đang chép bản đầu lên Supabase…");
             try { await Task.Run(() => d.ChayAsync()); } catch { /* câu lỗi ở d.Loi */ }
             HienTrangThai(); Nut(true);

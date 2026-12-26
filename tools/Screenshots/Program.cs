@@ -2103,6 +2103,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong489")
     var hop = w.OwnedWindows.LastOrDefault();
     if (hop is null) { Console.WriteLine("HỎNG: không mở được hộp"); Environment.Exit(1); }
     Snap(hop!, "489-hop-du-phong");
+    hop!.GetVisualDescendants().OfType<CheckBox>().First(c => c.Content is string t && t.StartsWith("Tất cả")).IsChecked = true; P(10);
+    Snap(hop!, "496-hop-tat-ca-tai-khoan");
     hop!.Close(); P(5);
     // 1.490: máy con khi máy chủ tắt, đang dùng bản dự phòng
     var maNoi = s.Lan.ConnectionCode();
@@ -3155,8 +3157,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v462")
     Console.WriteLine($"[v462] nhắc khi trống: {ok} · đủ thì không nhắc: {ok2} · «{sau.HinhAnh}» sole={sau.Sole} nk={sau.NhietKe}");
     s.Lan.Dispose(); if (!(ok && ok2)) Environment.Exit(1); return;
 }
-// 1.496: SHOTS_ONLY=cuon496 — Tổng quan › Lịch xuất gần đây / dự kiến: một bảng cuộn, tiêu đề đứng yên, trang không phải cuộn. Thoát mã 1 nếu hỏng.
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cuon496")
+// 1.497: SHOTS_ONLY=cuon497 — Tổng quan › Lịch xuất gần đây / dự kiến: một bảng cuộn, tiêu đề đứng yên, trang không phải cuộn. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cuon497")
 {
     void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     var lx = s.LichXuat; lx.Load(); var t0 = DateTime.Today;
@@ -3168,7 +3170,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cuon496")
     hw.Navigate("lx"); P(60);
     var tqv = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.TongQuanView>().First();
     var t4 = tqv.GetVisualDescendants().OfType<TabControl>().First(t => t.Items.OfType<TabItem>().Any(i => (i.Header as string ?? "").StartsWith("Việc cần làm")));
-    var ok = true; void Kt(string ten, bool d) { Console.WriteLine($"[cuon496] {ten}: {(d ? "đạt" : "HỎNG")}"); ok &= d; }
+    var ok = true; void Kt(string ten, bool d) { Console.WriteLine($"[cuon497] {ten}: {(d ? "đạt" : "HỎNG")}"); ok &= d; }
     foreach (var (w, h) in new[] { (1366, 728), (1920, 1040), (1100, 640) })
     {
         hw.Width = w; hw.Height = h; P(15);
@@ -3179,20 +3181,20 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cuon496")
             var sv = tqv.GetVisualDescendants().OfType<ScrollViewer>().First(v => v.Content is StackPanel sp && sp.Children.Count > 5 && sp.Children[0] is Border { Child: Grid g } && g.ColumnDefinitions.Count == 9);
             var trang = sv.GetVisualAncestors().OfType<ScrollViewer>().First(); var rows = ((StackPanel)sv.Content!).Children;
             var y0 = head.TranslatePoint(default, tqv)!.Value.Y; var hx = head.TranslatePoint(default, tqv)!.Value.X;
-            Console.WriteLine($"[cuon496] {w}x{h} {ten}: {rows.Count} dòng, bảng {sv.Bounds.Height:0}/{sv.Extent.Height:0}, trang {trang.Extent.Height:0}/{trang.Viewport.Height:0}");
+            Console.WriteLine($"[cuon497] {w}x{h} {ten}: {rows.Count} dòng, bảng {sv.Bounds.Height:0}/{sv.Extent.Height:0}, trang {trang.Extent.Height:0}/{trang.Viewport.Height:0}");
             Kt("đủ dòng", rows.Count >= (ix == 2 ? 30 : 14));
             if (h > 700) Kt("trang không phải cuộn", trang.Extent.Height <= trang.Viewport.Height + 0.5);
             // cột Tấn (vị trí từ mép phải) phải thẳng với tiêu đề
             var hTan = head.GetVisualParent<Grid>()!.Children[5].TranslatePoint(default, tqv)!.Value.X; var rTan = ((Grid)((Border)rows[0]).Child!).Children.OfType<TextBlock>().First(t => Grid.GetColumn(t) == 5).TranslatePoint(default, tqv)!.Value.X;
             Kt("cột thẳng tiêu đề", Math.Abs(hTan - rTan) < 1);
-            if (h == 728) Snap(hw, "v496a-" + ten);
+            if (h == 728) Snap(hw, "v497a-" + ten);
             sv.ScrollToEnd(); P(10);
             Kt("cuộn tới dòng cuối, tiêu đề đứng yên", Math.Abs(head.TranslatePoint(default, tqv)!.Value.Y - y0) < 0.5 && rows[^1].TranslatePoint(default, sv)!.Value.Y < sv.Bounds.Height && Math.Abs(sv.Offset.Y - (sv.Extent.Height - sv.Viewport.Height)) < 1);
             var off = sv.Offset.Y; lx.Mutate(_ => { }); P(15); Kt("tự cập nhật giữ chỗ đang xem", Math.Abs(sv.Offset.Y - off) < 1);
-            Snap(hw, $"v496b-{w}-{ten}-cuoi");
+            Snap(hw, $"v497b-{w}-{ten}-cuoi");
         }
     }
-    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (cuon496) — ĐẠT: " : "Xong (cuon496) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (cuon497) — ĐẠT: " : "Xong (cuon497) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 
 // 1.467: SHOTS_ONLY=seal467 — Lịch xuất: 4 tab trong 1 khung + cột Số seal (trong ngày, dự kiến, theo tháng) ở 1366×768. Thoát mã 1 nếu hỏng.

@@ -34,7 +34,7 @@ public sealed partial class DuPhongService
     public bool ConSan => CauHinhCon() is not null;
     /// <summary>1.492: Quản trị cho tài khoản đang đăng nhập lưu khi máy chủ tắt.</summary>
     public bool ConGhi => CoTk(ConTaiKhoan(), _session.Username);
-    private static bool CoTk(List<string> ds, string ten) => ten.Length > 0 && ds.Contains(ten, StringComparer.OrdinalIgnoreCase);
+    private static bool CoTk(List<string> ds, string ten) => ten.Length > 0 && (ds.Contains(MoiTk) || ds.Contains(ten, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>Máy con: các tài khoản được lưu, nhận từ máy chủ (bản 1.491 ghi «g» theo máy → coi như chưa có ai).</summary>
     private List<string> ConTaiKhoan()

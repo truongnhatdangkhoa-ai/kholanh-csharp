@@ -47,7 +47,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
     private readonly TextBlock _dayCnt = new() { FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _day = new() { Spacing = 6 };
     private readonly StackPanel _recent = new() { Spacing = 0 };
-    // 1.496: không phân trang — mọi chuyến trong một bảng cuộn, hàng tiêu đề đứng yên phía trên
+    // 1.497: không phân trang — mọi chuyến trong một bảng cuộn, hàng tiêu đề đứng yên phía trên
     private readonly Border _recentHead = Row(new[] { "#", "Ngày", "Số LSX", "Kho", "Khách hàng", "Tấn", "Cont", "Số seal", "Trạng thái" }, true, null);
     private readonly ScrollViewer _recentSv = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly TextBlock _recentNote = new() { FontSize = 11.5, Foreground = Muted };
@@ -190,7 +190,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
 
     private const double RecentMin = 248;   // 8 dòng — cửa sổ thấp hơn nữa thì cả trang cuộn
 
-    /// <summary>1.496: bảng gần đây / dự kiến cao vừa tới đáy cửa sổ → chỉ cuộn trong bảng, không phải cuộn cả trang.</summary>
+    /// <summary>1.497: bảng gần đây / dự kiến cao vừa tới đáy cửa sổ → chỉ cuộn trong bảng, không phải cuộn cả trang.</summary>
     private ScrollViewer VuaKhung(ScrollViewer trang)
     {
         var noiDung = (Control)trang.Content!;
