@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 1.499: sửa lỗi đọc phông chữ của Avalonia 11.3 (xem PhongChuAnToan.cs). Cần lớp nội bộ của Avalonia nên để project riêng; lên Avalonia 12 thì bỏ. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="[11.3.23]" GeneratePathProperty="true" />
+    <PackageReference Include="Avalonia.Skia" Version="[11.3.23]" />
+    <PackageReference Include="Krafs.Publicizer" Version="2.3.2" PrivateAssets="all" />
+    <Publicize Include="Avalonia.Base" IncludeCompilerGeneratedMembers="false" />
+    <Publicize Include="Avalonia.Skia" IncludeCompilerGeneratedMembers="false" />
+  </ItemGroup>
+  <!-- gói Avalonia cho biên dịch với bản rút gọn (ref) đã bỏ phần nội bộ → dùng bản đầy đủ (lib), rồi Publicizer mở phần nội bộ -->
+  <Target Name="DungAvaloniaDayDu" AfterTargets="ResolveAssemblyReferences" BeforeTargets="PublicizeAssemblies">
+    <ItemGroup>
+      <_AvRef Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' == 'Avalonia'" />
+      <ReferencePath Remove="@(_AvRef)" />
+      <ReferencePath Include="$(PkgAvalonia)/lib/net8.0/*.dll" />
+    </ItemGroup>
+  </Target>
+</Project>

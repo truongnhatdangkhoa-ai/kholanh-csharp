@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using KhoLanh.App;
 using KhoLanh.App.Views;
 using KhoLanh.Core.Models;
+using KhoLanh.PhongChu;
 using Avalonia.VisualTree;
 
 // Công cụ nội bộ: tạo dữ liệu mẫu và chụp ảnh các màn hình chính (không cần màn hình thật).
@@ -19,11 +20,32 @@ AppBuilder.Configure<App>()
     .UseSkia()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .WithInterFont()
+    .DungPhongChuAnToan()
     .SetupWithoutStarting();
 
 var data = Path.Combine(Path.GetTempPath(), "kholanh-demo-" + Guid.NewGuid().ToString("N")[..6]);
 App.InitServices(data); KhoLanh.App.MainWindow.CacheEnabled = false; KhoLanh.App.Motion.ForceOff = Environment.GetEnvironmentVariable("SHOTS_MOTION") != "1";   // ảnh chụp cần màn hình mới mỗi lần mở; 1.414: không bắt giữa lúc mờ
 var s = App.Services;
+// 1.499: SHOTS_ONLY=phongchu — đọc file phông trong lúc bộ dọn rác chạy liên tục (bản Avalonia gốc văng cả tiến trình, try/catch không bắt được)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "phongchu")
+{
+    if (!PhongChuAnToan.DaGan) throw new Exception("Chưa gắn bộ phông đã sửa");
+    var dung = false;
+    var don = new Thread(() => { while (!Volatile.Read(ref dung)) { GC.Collect(0); GC.WaitForPendingFinalizers(); } }) { IsBackground = true }; don.Start();
+    var ho = Avalonia.Media.FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().ToList();
+    var dem = 0; long tong = 0; var dh = System.Diagnostics.Stopwatch.StartNew();
+    while (dh.Elapsed.TotalSeconds < 20)
+        foreach (var h in ho) { var dai = PhongChuAnToan.ThuDoc(new Avalonia.Media.Typeface(h), 200); if (dai > 0) { dem += 200; tong += dai * 200; } if (dh.Elapsed.TotalSeconds >= 20) break; }
+    Volatile.Write(ref dung, true);
+    if (dem == 0) throw new Exception("Không đọc được phông nào");
+    // chữ đậm / nghiêng vẫn vẽ được qua bộ phông đã sửa
+    var chu = new Avalonia.Controls.StackPanel { Margin = new Avalonia.Thickness(12), Spacing = 6 };
+    foreach (var h in ho.Take(6)) foreach (var (st, wt) in new[] { (Avalonia.Media.FontStyle.Normal, Avalonia.Media.FontWeight.Normal), (Avalonia.Media.FontStyle.Normal, Avalonia.Media.FontWeight.SemiBold), (Avalonia.Media.FontStyle.Italic, Avalonia.Media.FontWeight.ExtraBold) })
+        chu.Children.Add(new Avalonia.Controls.TextBlock { Text = $"{h} · {wt} {st} · Tồn kho lạnh 1,234.50 ▾ ✕ ● 📦", FontFamily = new Avalonia.Media.FontFamily(h), FontStyle = st, FontWeight = wt, FontSize = 16 });
+    var cs = new Window { Width = 900, Height = 620, Content = chu }; cs.Show(); Pump(); Snap(cs, "phong-chu-499");
+    Console.WriteLine($"[PHONGCHU] {ho.Count} phông · đọc {dem} lần · {tong / 1048576} MB · không văng");
+    Environment.Exit(0);
+}
 // 1.412: SHOTS_ONLY=cuon — đo thời gian vẽ khi cuộn bảng lớn (4000 dòng × 16 cột, cuộn 300 bước) — so trước / sau bộ đệm chữ của SheetGrid.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cuon")
 {

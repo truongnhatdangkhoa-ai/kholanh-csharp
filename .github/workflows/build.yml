@@ -48,6 +48,10 @@ jobs:
         run: dotnet run -c Release --project tools/Screenshots -- hieuung-out
         env:
           SHOTS_ONLY: hieuung
+      - name: Kiểm tra đọc phông chữ khi bộ nhớ đang dọn (1.499)
+        run: dotnet run -c Release --project tools/Screenshots -- phongchu-out
+        env:
+          SHOTS_ONLY: phongchu
       - name: Kiểm tra Apps Script tài khoản dùng chung
         run: node tests/apps-script/kiem-tra.js
       - name: Đóng gói Windows (1 file .exe nén, không cần cài .NET)
@@ -76,6 +80,10 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Đóng gói
         run: dotnet publish src/KhoLanh.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
+      - name: Kiểm tra đọc phông chữ Windows khi bộ nhớ đang dọn (1.499)
+        run: dotnet run -c Release --project tools/Screenshots -- phongchu-out
+        env:
+          SHOTS_ONLY: phongchu
       - name: Tự kiểm tra thay exe khi cập nhật
         shell: pwsh
         run: |
