@@ -393,9 +393,8 @@ public class AccountSyncTests : IDisposable
     {
         var (a, b) = await TwoMachines();
         _web.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        var r = await LoginFlow.LoginAsync(b.Auth, b.Accounts, "nv1", "matkhau2", TimeSpan.FromMilliseconds(200));
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), "không được chờ Google Sheet");
+        // Sheet bị giữ tới SetResult bên dưới: đăng nhập mà chờ Sheet thì không bao giờ xong. Không đo «< 3 giây»: máy CI bận chạy nhiều test một lúc thì trễ dù không hề chờ Sheet.
+        var r = await LoginFlow.LoginAsync(b.Auth, b.Accounts, "nv1", "matkhau2", TimeSpan.FromMilliseconds(200)).WaitAsync(TimeSpan.FromSeconds(30));
         Assert.NotNull(r.Pending);
         Assert.Equal("nv1", b.Session.Username);
 

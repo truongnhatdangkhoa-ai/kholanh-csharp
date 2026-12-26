@@ -2103,6 +2103,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong489")
     var hop = w.OwnedWindows.LastOrDefault();
     if (hop is null) { Console.WriteLine("HỎNG: không mở được hộp"); Environment.Exit(1); }
     Snap(hop!, "489-hop-du-phong");
+    hop!.GetVisualDescendants().OfType<CheckBox>().First(c => c.Content is string t && t.StartsWith("Tất cả")).IsChecked = true; P(10);
+    Snap(hop!, "496-hop-tat-ca-tai-khoan");
     hop!.Close(); P(5);
     // 1.490: máy con khi máy chủ tắt, đang dùng bản dự phòng
     var maNoi = s.Lan.ConnectionCode();
