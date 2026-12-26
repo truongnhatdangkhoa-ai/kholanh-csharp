@@ -219,12 +219,12 @@ public class DuPhongLuuDem491Tests : IDisposable
         for (var luot = 1; luot <= 3; luot++)
         {
             var dau = Doc(_a, "T").Split(',');
-            Task.WaitAll(bon.Select((m, i) => Task.Run(() =>
+            Task.WaitAll(bon.Select((m, i) => Task.Factory.StartNew(() =>   // luồng riêng: chờ trong Task.Run chiếm chỗ của các test chạy cùng lúc
             {
                 for (var k = 0; ; k++)   // màn hình cũ → đọc lại rồi lưu, như người dùng
                     try { m.Lan.Read(Db, "T"); Ghi(m, "T", Doc(m, "T").Split(',').Append($"m{i}-{luot}").ToArray()); return; }
                     catch (SheetConflictException) when (k < 20) { Thread.Sleep(20); }
-            })).ToArray());
+            }, TaskCreationOptions.LongRunning)).ToArray());
             foreach (var m in bon) m.Lan.RetryNow();
             Cho(() => bon.All(m => m.Lan.ChuaGui() == 0) && bon.Select(m => Doc(m, "T")).Distinct().Count() == 1, $"bốn máy giống nhau, lượt {luot}");
             Assert.Equal(dau.Concat(Enumerable.Range(0, 4).Select(i => $"m{i}-{luot}")).Order(StringComparer.Ordinal), Doc(_a, "T").Split(',').Order(StringComparer.Ordinal));
