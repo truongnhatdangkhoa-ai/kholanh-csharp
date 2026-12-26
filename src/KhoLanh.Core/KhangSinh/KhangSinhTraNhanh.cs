@@ -18,7 +18,7 @@ public static class KhangSinhTraNhanh
         q = (q ?? "").Trim(); var tat = recs as IReadOnlyCollection<Rec> ?? recs.ToList();
         var kq = Loc(tat, q, max);
         if (kq.Tong > 0 || tat.Count == 0) return kq;
-        // 1.496: gõ lô + ngày mà không có đúng cặp đó → chỉ ra lô ấy có những ngày nào, không thì ngày ấy có những lô nào
+        // 1.497: gõ lô + ngày mà không có đúng cặp đó → chỉ ra lô ấy có những ngày nào, không thì ngày ấy có những lô nào
         var tu = q.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         string ngay = string.Join(" ", tu.Where(x => LaNgay.IsMatch(x))), con = string.Join(" ", tu.Where(x => !LaNgay.IsMatch(x)));
         if (ngay.Length == 0 || con.Length == 0) return kq;

@@ -60,7 +60,7 @@ public sealed class TraKhangSinh : Border
         };
         ToolTip.SetTip(t, "Gõ số lô (16), lô + ngày (L17 18/11), mẫu chờ (MKS2), ký hiệu… — ngừng gõ là kết quả tự hiện (hoặc Enter / nút Tìm). Để trống + Enter: các lô mới nhất.");
         t.KeyDown += (_, e) => { if (e.Key != Key.Enter) return; e.Handled = true; Mo(t, t.Text ?? ""); };
-        // 1.496: không bắt nhớ phím Enter (dòng nhắc mất ngay khi gõ chữ đầu) — có nút Tìm, và ngừng gõ một chút là popup tự mở; chữ + con trỏ chuyển sang ô tìm trong popup nên gõ tiếp được
+        // 1.497: không bắt nhớ phím Enter (dòng nhắc mất ngay khi gõ chữ đầu) — có nút Tìm, và ngừng gõ một chút là popup tự mở; chữ + con trỏ chuyển sang ô tìm trong popup nên gõ tiếp được
         var nut = new Button { Content = "Tìm", Classes = { "ghost" }, Foreground = TimChu, FontWeight = FontWeight.SemiBold, FontSize = 12.5, Padding = new Thickness(10, 2), Focusable = false, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center };
         nut.Click += (_, _) => Mo(t, t.Text ?? ""); t.InnerRightContent = nut;
         var lan = 0;

@@ -2103,6 +2103,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong489")
     var hop = w.OwnedWindows.LastOrDefault();
     if (hop is null) { Console.WriteLine("HỎNG: không mở được hộp"); Environment.Exit(1); }
     Snap(hop!, "489-hop-du-phong");
+    hop!.GetVisualDescendants().OfType<CheckBox>().First(c => c.Content is string t && t.StartsWith("Tất cả")).IsChecked = true; P(10);
+    Snap(hop!, "496-hop-tat-ca-tai-khoan");
     hop!.Close(); P(5);
     // 1.490: máy con khi máy chủ tắt, đang dùng bản dự phòng
     var maNoi = s.Lan.ConnectionCode();
@@ -6260,13 +6262,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "traks494")
     Check(p.KetQuaChiTieu?.KyHieu == "03.N-EU-H", "Enro 8 · AOZ 0.3 → " + p.KetQuaChiTieu?.KyHieu); Snap(main, "v494d-popup-chi-tieu");
     Phim(Avalonia.Input.Key.Escape); W(4);
     Check(TraKhangSinh.DangMo is null && main.PageHost.GetVisualDescendants().OfType<TongQuanView>().Any() && Tim().IsFocused && Tim().Text == "", "Esc đóng popup, vẫn ở Tổng quan, con trỏ về dòng tìm");
-    // 1.496: không bấm Enter — gõ từng phím thật, ngừng gõ là popup tự mở, gõ tiếp vào ô trong popup; nút Tìm
+    // 1.497: không bấm Enter — gõ từng phím thật, ngừng gõ là popup tự mở, gõ tiếp vào ô trong popup; nút Tìm
     var ng = DateTime.Today.AddDays(-34); main.KeyTextInput("L7"); W(3); Check(TraKhangSinh.DangMo is null, "đang gõ → chưa mở"); main.KeyTextInput($" {ng:d.M}"); W(40);
     p = TraKhangSinh.DangMo; Check(p?.KetQua.Count == 1 && p.OTim.IsFocused, $"ngừng gõ «L7 {ng:d.M}» → tự mở, {p?.KetQua.Count} lô"); main.KeyTextInput($".{ng:yyyy}"); W(6);
     Check(p?.OTim.Text == $"L7 {ng:d.M.yyyy}" && p.KetQua.Count == 1, $"gõ tiếp trong popup → «{p?.OTim.Text}»");
-    p!.OTim.Text = "L7 22.5.2020"; W(6); Check(p.KetQua.Count == 2, "sai ngày → gợi ý 2 ngày khác của lô 7"); Snap(main, "v496-goi-y");
+    p!.OTim.Text = "L7 22.5.2020"; W(6); Check(p.KetQua.Count == 2, "sai ngày → gợi ý 2 ngày khác của lô 7"); Snap(main, "v497-goi-y");
     Phim(Avalonia.Input.Key.Escape); W(40); Check(TraKhangSinh.DangMo is null && Tim().Text == "", "Esc đóng, không tự mở lại");
-    Tim().Text = "16"; Snap(main, "v496-dong-tim"); { var nt = Tim().GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Tìm"); var q = nt.TranslatePoint(new Avalonia.Point(nt.Bounds.Width / 2, nt.Bounds.Height / 2), main)!.Value; main.MouseDown(q, Avalonia.Input.MouseButton.Left); main.MouseUp(q, Avalonia.Input.MouseButton.Left); W(4); }
+    Tim().Text = "16"; Snap(main, "v497-dong-tim"); { var nt = Tim().GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Tìm"); var q = nt.TranslatePoint(new Avalonia.Point(nt.Bounds.Width / 2, nt.Bounds.Height / 2), main)!.Value; main.MouseDown(q, Avalonia.Input.MouseButton.Left); main.MouseUp(q, Avalonia.Input.MouseButton.Left); W(4); }
     Check(TraKhangSinh.DangMo?.KetQua.Count == 1, "bấm nút Tìm → mở"); Phim(Avalonia.Input.Key.Escape); W(4);
     Phim(Avalonia.Input.Key.Enter); W(10); Check(TraKhangSinh.DangMo is not null, "Enter trống → mở");
     main.MouseDown(new Avalonia.Point(20, 740), Avalonia.Input.MouseButton.Left); main.MouseUp(new Avalonia.Point(20, 740), Avalonia.Input.MouseButton.Left); W(4);

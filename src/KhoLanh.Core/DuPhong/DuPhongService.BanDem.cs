@@ -14,6 +14,8 @@ public sealed partial class DuPhongService
 {
     /// <summary>Máy chủ: tên đăng nhập các tài khoản được lưu khi máy chủ tắt (mảng JSON). 1.491 chọn theo máy (khóa «dp_ghi») — không dùng nữa.</summary>
     public const string KeyGhi = "dp_ghi_tk";
+    /// <summary>1.496 (bước 4): mọi tài khoản, kể cả tài khoản tạo sau này. Vẫn lưu kèm từng tên để máy con còn 1.492 hiểu được.</summary>
+    public const string MoiTk = "*";
     private const int GiuOp = 2000;
     internal static TimeSpan ChoLayToiDa = TimeSpan.FromMinutes(2);
 
