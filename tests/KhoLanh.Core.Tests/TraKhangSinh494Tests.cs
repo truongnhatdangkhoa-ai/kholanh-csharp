@@ -43,7 +43,7 @@ public class TraKhangSinh494Tests
     [InlineData("L77 17/12", 1, "Các lô khác ngày 17/12")]
     [InlineData("L77 22.5.2026", 0, "")]
     [InlineData("L77", 0, "")]
-    public void Khong_co_dung_lo_va_ngay_thi_goi_y_497(string q, int n, string goiY)
+    public void Khong_co_dung_lo_va_ngay_thi_goi_y_498(string q, int n, string goiY)
     {
         var k = Tim(Du, q); Assert.Equal(n, k.Tong);
         if (goiY.Length == 0) Assert.Equal("", k.GoiY); else Assert.Contains(goiY, k.GoiY);
