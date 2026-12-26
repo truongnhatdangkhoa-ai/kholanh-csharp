@@ -102,7 +102,6 @@ public class LichXuatTests : IDisposable
         rows.Add(L("cu", "2026-10-30", "LSX 26.10.001", "ok")); // tháng trước không tính
         var h = LichXuatCore.BuildHome(rows, "2026-11-23", Now);
         Assert.Equal(23, h.Recent.Count);
-        Assert.Equal(3, LichXuatCore.PageCount(23, 10)); Assert.Equal(1, LichXuatCore.PageCount(0, 10)); Assert.Equal(1, LichXuatCore.PageCount(10, 10));
         Assert.Equal(23, LichXuatCore.Stt(23, 0)); Assert.Equal(1, LichXuatCore.Stt(23, 22));
     }
 

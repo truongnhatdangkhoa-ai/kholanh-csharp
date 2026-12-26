@@ -202,9 +202,6 @@ public static class LichXuatCore
         return new Home(day, today, recent, up);
     }
 
-    /// <summary>1.146: số trang (≥ 1) của <paramref name="count"/> dòng, mỗi trang <paramref name="size"/> dòng.</summary>
-    public static int PageCount(int count, int size) => Math.Max(1, (count + size - 1) / size);
-
     /// <summary>1.146: số thứ tự đếm từ DƯỚI lên trên toàn danh sách — dòng đầu (mới nhất) = <paramref name="count"/>, dòng cuối = 1; không đổi khi sang trang.</summary>
     public static int Stt(int count, int index) => count - index;
 
