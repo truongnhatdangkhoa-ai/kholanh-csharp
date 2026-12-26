@@ -37,6 +37,18 @@ public class TraKhangSinh494Tests
     [InlineData("zzz", 0)]
     public void Hieu_o_tim_nhu_trang_ket_qua_khang_sinh(string q, int n) => Assert.Equal(n, Tim(Du, q).Tong);
 
+    [Theory]
+    [InlineData("L16 18.12.2026", 1, "")]
+    [InlineData("L16 22.5.2026", 2, "Các ngày khác của «L16»")]
+    [InlineData("L77 17/12", 1, "Các lô khác ngày 17/12")]
+    [InlineData("L77 22.5.2026", 0, "")]
+    [InlineData("L77", 0, "")]
+    public void Khong_co_dung_lo_va_ngay_thi_goi_y_498(string q, int n, string goiY)
+    {
+        var k = Tim(Du, q); Assert.Equal(n, k.Tong);
+        if (goiY.Length == 0) Assert.Equal("", k.GoiY); else Assert.Contains(goiY, k.GoiY);
+    }
+
     [Fact]
     public void Trong_thi_moi_nhat_truoc_gioi_han_so_dong_giu_lo_chi_co_kiem_lai()
     {

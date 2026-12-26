@@ -55,13 +55,23 @@ public sealed class TraKhangSinh : Border
         if (!App.Services.KhangSinh.CanView) return null;
         var t = new TextBox
         {
-            Watermark = "Tra kháng sinh: gõ lô, Enter", Width = 280, Background = TimNhat, BorderBrush = Tim, Foreground = Chu, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right,
+            Watermark = "Tra kháng sinh: gõ số lô", Width = 280, Background = TimNhat, BorderBrush = Tim, Foreground = Chu, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right,
             InnerLeftContent = new Border { Padding = new Thickness(8, 0, 0, 0), Child = Icon.Make("search", 14, TimChu) },
         };
-        ToolTip.SetTip(t, "Gõ số lô (16), lô + ngày (L17 18/11), mẫu chờ (MKS2), ký hiệu… rồi Enter. Để trống + Enter: các lô mới nhất.");
+        ToolTip.SetTip(t, "Gõ số lô (16), lô + ngày (L17 18/11), mẫu chờ (MKS2), ký hiệu… — ngừng gõ là kết quả tự hiện (hoặc Enter / nút Tìm). Để trống + Enter: các lô mới nhất.");
         t.KeyDown += (_, e) => { if (e.Key != Key.Enter) return; e.Handled = true; Mo(t, t.Text ?? ""); };
+        // 1.498: không bắt nhớ phím Enter (dòng nhắc mất ngay khi gõ chữ đầu) — có nút Tìm, và ngừng gõ một chút là popup tự mở; chữ + con trỏ chuyển sang ô tìm trong popup nên gõ tiếp được
+        var nut = new Button { Content = "Tìm", Classes = { "ghost" }, Foreground = TimChu, FontWeight = FontWeight.SemiBold, FontSize = 12.5, Padding = new Thickness(10, 2), Focusable = false, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center };
+        nut.Click += (_, _) => Mo(t, t.Text ?? ""); t.InnerRightContent = nut;
+        var lan = 0;
+        t.TextChanged += async (_, _) =>
+        {
+            var n = ++lan; await Task.Delay(ChoTuMo);
+            if (n == lan && t.IsFocused && !string.IsNullOrWhiteSpace(t.Text) && DangMo is null) Mo(t, t.Text!);
+        };
         return t;
     }
+    private const int ChoTuMo = 600;   // ms ngừng gõ
 
     public static TraKhangSinh? Mo(Control owner, string q)
     {
@@ -186,6 +196,7 @@ public sealed class TraKhangSinh : Border
         if (_list.Count == 0) _body.Children.Add(new Border { Padding = new Thickness(8, 14), Child = T(_svc.Records.Count == 0 ? "Chưa có kết quả kháng sinh nào." : "Không có lô nào khớp.", Phu) });
         else
         {
+            if (kq.GoiY.Length > 0) _body.Children.Add(new TextBlock { Text = kq.GoiY, Foreground = So, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 4, 8, 8) });
             _body.Children.Add(new Border { Background = Nen2, Padding = new Thickness(0, 4), Child = Hang(T("Lô", dam: true, fs: 12), T("Ngày", dam: true, fs: 12), T("Kết quả lần 1", dam: true, fs: 12), T("Kiểm lại mới nhất", dam: true, fs: 12)) });
             for (var i = 0; i < _list.Count; i++)
             {
