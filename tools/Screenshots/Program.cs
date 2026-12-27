@@ -3982,6 +3982,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v391")
     Console.WriteLine($"[v391] chọn gợi ý → lọc «{ft}», còn {g.VCount} dòng, ô gõ {(ed.IsVisible ? "mở" : "đóng")}, gợi ý {(pop.IsOpen ? "mở" : "đóng")}");
     if (ft != "=HLSO-1620" || g.VCount != 5 || ed.IsVisible || pop.IsOpen || g.VCount == 0) Bad("chọn gợi ý không lọc đúng");
     Snap(w, "v391c-da-loc-van-co-nut");
+    // 1.501: cột vị trí gõ thì lọc luôn, không hiện danh sách gợi ý
+    g.SetFilter(1, ""); g.TypeFilterForTest(0, "A1"); W(40);
+    if (g.FilterHintsForTest.Count > 0 || pop.IsOpen) Bad("1.501: cột vị trí còn hiện gợi ý");
+    Key(Avalonia.Input.Key.Enter);   // chụp không màn hình: DispatcherTimer không chạy → Enter để áp lọc
+    if (g.VCount == 0 || g.VCount >= 40) Bad($"1.501: gõ ở cột vị trí không lọc (còn {g.VCount} dòng)");
+    Console.WriteLine($"[v391] cột vị trí gõ A1 → còn {g.VCount} dòng, gợi ý {(pop.IsOpen ? "mở" : "đóng")}");
+    Snap(w, "v391d-cot-vi-tri-khong-goi-y");
     w.Close();
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v391) — ĐẠT: " : "Xong (v391) — CHƯA ĐẠT: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
