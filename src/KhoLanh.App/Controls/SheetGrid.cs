@@ -566,6 +566,8 @@ public sealed class SheetGrid : UserControl
     private const double SurfaceDropW = 18;
     /// <summary>Gợi ý giá trị tương tự khi gõ ô tìm của cột (mặc định bật).</summary>
     public bool FilterHints { get; set; } = true;
+    /// <summary>1.501: cột vị trí (Vị trí, Vị trí mới…) không hiện gợi ý — bảng đã lọc ngay khi gõ, danh sách chỉ che mất dòng (người dùng yêu cầu 27/12/2026).</summary>
+    private bool HintCol(int c) => !Model.Columns[c].Header.Contains("vị trí", StringComparison.OrdinalIgnoreCase);
     private readonly Popup _fHint = new() { Placement = PlacementMode.BottomEdgeAlignedLeft, IsLightDismissEnabled = false };
     private readonly StackPanel _fHintList = new() { Spacing = 1 };
     private List<GridFilter.ValueHint> _fHints = new();
@@ -573,7 +575,7 @@ public sealed class SheetGrid : UserControl
 
     private void UpdateFilterHints()
     {
-        if (!FilterHints || !_fEditor.IsVisible || _fCol < 0 || _fCol >= Model.ColCount) { CloseFilterHints(); return; }
+        if (!FilterHints || !_fEditor.IsVisible || _fCol < 0 || _fCol >= Model.ColCount || !HintCol(_fCol)) { CloseFilterHints(); return; }
         var c = _fCol; var q = _fEditor.Text ?? "";
         List<GridFilter.ValueHint> hints;
         try
