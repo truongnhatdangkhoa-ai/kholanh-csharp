@@ -5660,11 +5660,11 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
     if (!ok) Environment.ExitCode = 1;
     return;
 }
-// 1.502: SHOTS_ONLY=ton502 — Tồn kiểm kê: nhấn đúp 1 dòng → mở trang gốc đúng dòng / cột; sửa xong ESC quay lại, số liệu mới, bộ lọc còn nguyên
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton502")
+// 1.503: SHOTS_ONLY=ton503 — Tồn kiểm kê: nhấn đúp 1 dòng → mở trang gốc đúng dòng / cột; sửa xong ESC quay lại, số liệu mới, bộ lọc còn nguyên
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton503")
 {
     void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
-    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[TON502] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[TON503] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
     var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
     if (s.KiemKe.Locked) s.KiemKe.MoChot("demo");
     var pg = s.Entry.Pages(false).Where(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage).First(x => x.Rows > 3);
@@ -5694,13 +5694,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton502")
     var r1 = cho[cho.Count / 2]; var vt = tg.Model.Get(r1, 0); var ma = tg.Model.Get(r1, 1); var sl = tg.Model.Get(r1, 4);
     tg.SetFilter(1, ma, null, false); W(300);
     var hien = tg.VCount;
-    Snap(main, "502a-ton-kiem-ke");
+    Snap(main, "503a-ton-kiem-ke");
     eg.SetFilter(Math.Max(0, eg.Model.Columns.ToList().FindIndex(x => x.Header == "Vị trí")), "khong co dong nao", null, false);   // trang gốc đang lọc che mất dòng
     Dup(r1, 4);
     Check(tc.SelectedIndex == KiemKeView.TNhap, "nhấn đúp → tab Nhập kiểm kê");
     Check(E("Vị trí") == vt && E("Mã hàng") == ma && E("Số lượng") == sl, $"đúng dòng {vt} · {ma} · {sl} (đang ở {E("Vị trí")} · {E("Mã hàng")} · {E("Số lượng")})");
     Check(eg.Model.Columns[eg.Col].Header == "Số lượng", "con trỏ ở cột Số lượng (" + eg.Model.Columns[eg.Col].Header + ")");
-    Snap(main, "502b-trang-goc");
+    Snap(main, "503b-trang-goc");
     eg.Model.SetCells(new[] { (eg.Row, eg.Col, "777") }); W(300);
     main.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null); W(3000);
     Check(tc.SelectedIndex == KiemKeView.TTon, "ESC → quay lại Tồn kiểm kê");
@@ -5714,7 +5714,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton502")
         var (sv, sm) = (tg.Model.Get(0, 1), tg.Model.Get(0, 2)); Dup(0, 2);
         Check(tc.SelectedIndex == KiemKeView.TNhap && E("Vị trí") == sv && E("Mã hàng") == sm, $"Sổ xuất: mở đúng dòng {sv} · {sm}");
     }
-    Console.WriteLine(ok ? "[TON502] TẤT CẢ ĐẠT" : "[TON502] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
+    Console.WriteLine(ok ? "[TON503] TẤT CẢ ĐẠT" : "[TON503] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
     s.Lan.Dispose(); return;
 }
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")

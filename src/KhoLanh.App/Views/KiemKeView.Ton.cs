@@ -34,14 +34,14 @@ public sealed partial class KiemKeView
     private bool _tnBuilt, _tnSync;
     private TonKk.Result? _tnRes;
     private List<GridColumn> _tnCols = new(); private List<string[]> _tnShown = new();
-    private List<(string PageId, int Row)> _tnSrc = new();   // 1.502: trang + dòng gốc của từng dòng đang hiện (Row = -1: không tìm thấy)
+    private List<(string PageId, int Row)> _tnSrc = new();   // 1.503: trang + dòng gốc của từng dòng đang hiện (Row = -1: không tìm thấy)
     private List<int> _tnIdx = new();    // dòng của _xtAgg hiện trong bảng tồn
 
     private Control BuildTon()
     {
         _tng = new SheetGrid(_tnm) { SpareRows = 0 };
         _tng.TotalsRowFilter = r => !(_tnMode == 0 && r >= 0 && r < _tnm.RowCount && XuatKk.Het(_tnm.Columns, c => _tnm.Get(r, c)));   // 1.355
-        _tng.DoubleTapped += (_, e) => { if (_tng.IsDataCell(e)) { e.Handled = true; TonOpenSource(); } };   // 1.502
+        _tng.DoubleTapped += (_, e) => { if (_tng.IsDataCell(e)) { e.Handled = true; TonOpenSource(); } };   // 1.503
         _tnDate.Text = DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         void Post(Action a) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!_tnSync) a(); });
         foreach (var b in new[] { _tnKho, _tnKhu, _tnDay, _tnHien }) b.SelectionChanged += (_, e) => { if (!_tnSync && ReferenceEquals(e.Source, b)) Post(TonShow); };
@@ -74,7 +74,7 @@ public sealed partial class KiemKeView
         else TonShow();
     }
 
-    /// <summary>1.502 (người dùng 27/12): nhấn đúp 1 dòng → mở đúng trang kiểm kê gốc, đúng dòng, đúng cột để sửa (ESC quay lại đây).</summary>
+    /// <summary>1.503 (người dùng 27/12): nhấn đúp 1 dòng → mở đúng trang kiểm kê gốc, đúng dòng, đúng cột để sửa (ESC quay lại đây).</summary>
     private async void TonOpenSource()
     {
         var r = _tng.Row; if (r < 0 || r >= _tnSrc.Count) return;

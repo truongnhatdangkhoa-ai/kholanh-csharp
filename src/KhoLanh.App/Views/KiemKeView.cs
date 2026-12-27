@@ -231,7 +231,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
 
     private void RenderAll()
     {
-        _xtCu = true;   // 1.502: số liệu vừa đọc lại → Tồn kiểm kê gộp lại khi hiện
+        _xtCu = true;   // 1.503: số liệu vừa đọc lại → Tồn kiểm kê gộp lại khi hiện
         SyncTonNgay();
         var s = Svc.Summary;
         _info.Text = $"{Svc.Pages.Count} trang kiểm kê · {Svc.Lines.Count:#,0} dòng · "
