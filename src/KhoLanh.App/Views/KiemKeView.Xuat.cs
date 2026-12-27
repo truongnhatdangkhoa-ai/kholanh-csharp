@@ -43,7 +43,7 @@ public sealed partial class KiemKeView
     private List<string[]> _xtShown = new();
     private KiemKeXuat.Range? _xtRange;
     private List<KiemKeService.Chot> _xtChots = new();
-    private bool _xtSync, _xtBuilt;
+    private bool _xtSync, _xtBuilt, _xtCu;   // _xtCu: số đã gộp cũ hơn số liệu kiểm kê (vừa sửa trang)
     private int _xtSeq;
 
     private Control BuildXuat()
@@ -100,7 +100,7 @@ public sealed partial class KiemKeView
 
     private void RenderXuat()
     {
-        _xtBuilt = true;
+        _xtBuilt = true; _xtCu = false;
         var kk = new List<EntryService.PageInfo>();
         try { kk = Ent.Pages(false).Where(KiemKeService.IsKkPage).ToList(); }
         catch (Exception ex) { _xtBannerText.Text = ex.Message; _xtBanner.IsVisible = true; return; }

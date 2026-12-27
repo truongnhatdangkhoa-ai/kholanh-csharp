@@ -34,12 +34,14 @@ public sealed partial class KiemKeView
     private bool _tnBuilt, _tnSync;
     private TonKk.Result? _tnRes;
     private List<GridColumn> _tnCols = new(); private List<string[]> _tnShown = new();
+    private List<(string PageId, int Row)> _tnSrc = new();   // 1.503: trang + dòng gốc của từng dòng đang hiện (Row = -1: không tìm thấy)
     private List<int> _tnIdx = new();    // dòng của _xtAgg hiện trong bảng tồn
 
     private Control BuildTon()
     {
         _tng = new SheetGrid(_tnm) { SpareRows = 0 };
         _tng.TotalsRowFilter = r => !(_tnMode == 0 && r >= 0 && r < _tnm.RowCount && XuatKk.Het(_tnm.Columns, c => _tnm.Get(r, c)));   // 1.355
+        _tng.DoubleTapped += (_, e) => { if (_tng.IsDataCell(e)) { e.Handled = true; TonOpenSource(); } };   // 1.503
         _tnDate.Text = DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         void Post(Action a) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (!_tnSync) a(); });
         foreach (var b in new[] { _tnKho, _tnKhu, _tnDay, _tnHien }) b.SelectionChanged += (_, e) => { if (!_tnSync && ReferenceEquals(e.Source, b)) Post(TonShow); };
@@ -68,9 +70,23 @@ public sealed partial class KiemKeView
     private void RenderTon()
     {
         _tnBuilt = true;
-        if (!_xtBuilt) RenderXuat();   // nạp số liệu dùng chung (XuatReload gọi lại TonShow khi xong)
+        if (!_xtBuilt || _xtCu) RenderXuat();   // nạp số liệu dùng chung (XuatReload gọi lại TonShow khi xong)
         else TonShow();
     }
+
+    /// <summary>1.503 (người dùng 27/12): nhấn đúp 1 dòng → mở đúng trang kiểm kê gốc, đúng dòng, đúng cột để sửa (ESC quay lại đây).</summary>
+    private async void TonOpenSource()
+    {
+        var r = _tng.Row; if (r < 0 || r >= _tnSrc.Count) return;
+        var (pid, row) = _tnSrc[r];
+        if (row < 0) { await Ui.Message(this, "Không tìm thấy dòng kiểm kê của lần xuất này trên trang (vị trí hoặc mã hàng đã được sửa).", "Tồn kiểm kê"); return; }
+        if (Ent.Pages(false).All(p => p.Id != pid)) { await Ui.Message(this, "Không còn trang nguồn của dòng này (đã xóa hoặc vào thùng rác).", "Tồn kiểm kê"); return; }
+        var cot = _tng.Col >= 0 && _tng.Col < _tnm.ColCount ? GridFilter.Fold(_tnm.Columns[_tng.Col].Header).Trim() : "";
+        OpenEntry(pid, row, cot switch { "sl xuat" => "so luong xuat", _ => cot });
+    }
+
+    /// <summary>Cùng cách so với sổ xuất (<see cref="TonKk"/>): bỏ dấu cách, không phân biệt hoa thường.</summary>
+    private static string SoKey(string? x) => (x ?? "").Replace(" ", "").ToUpperInvariant();
 
     private DateTime TonDay() => TonKk.ParseDay(_tnDate.Text, out var d) ? d.Date : DateTime.Today;
 
@@ -85,7 +101,7 @@ public sealed partial class KiemKeView
         _tnBtnXls.IsEnabled = _tnMode == 0 && a is not null && a.Rows.Count > 0;
         if (a is null)
         {
-            _tnm.Load(new[] { new GridColumn("x", "Không có trang kiểm kê nào trong đợt này", 380) }, new List<string[]>()); _tng.Refresh();
+            _tnSrc = new(); _tnm.Load(new[] { new GridColumn("x", "Không có trang kiểm kê nào trong đợt này", 380) }, new List<string[]>()); _tng.Refresh();
             _tnCap.Text = "Không có dữ liệu"; _tnInfo.Text = ""; return;
         }
         var cols = a.Columns;
@@ -130,6 +146,14 @@ public sealed partial class KiemKeView
             _tnm.Load(sc, list.Select(s => new[] { s.Ngay, s.Vt, s.Ma, (s.Sl > 0 ? "+" : "") + FmtNum(s.Sl), EntryService.SoNguonText(s.Nguon), s.By, pg[s.PageId], s.Ghi }).ToList());
             _tng.CellBackground = (r, c) => r >= 0 && r < list.Count && list[r].Nguon == EntryService.NguonNapCu ? AppTheme.Brush("#E6F0FC") : null;
             _tng.Refresh(); _tnIdx = new();
+            var src = new Dictionary<(string, string, string), int>();
+            foreach (var g in _xtAgg)
+            {
+                int gv = EntryRules.VtCol(g.Columns), gm = XuatKk.MaCol(g.Columns);
+                for (var i = 0; i < g.Rows.Count && i < g.Origin.Count; i++)
+                    if (gv >= 0 && gm >= 0) src.TryAdd((g.Origin[i].PageId, SoKey(g.Rows[i][gv]), SoKey(g.Rows[i][gm])), g.Origin[i].Row);
+            }
+            _tnSrc = list.Select(s => (s.PageId, src.TryGetValue((s.PageId, SoKey(s.Vt), SoKey(s.Ma)), out var ri) ? ri : -1)).ToList();
             _tnCap.Text = $"Sổ xuất  ·  {list.Count:#,0} dòng sổ  ·  chỉ thêm dòng, không sửa / xóa";
             _tnInfo.Text = "⚑ Dòng xanh = nạp từ dữ liệu cũ (chỉ có Ngày xuất cuối). Nếu dòng đó đã xuất nhiều ngày thì toàn bộ tính vào ngày cuối nên tồn các ngày trước đó bị cao hơn thực tế.";
             return;
@@ -150,14 +174,14 @@ public sealed partial class KiemKeView
             new("s", "Số lượng", 100, "number") { ReadOnly = true }, new("x", "SL xuất", 100, "number") { ReadOnly = true }, new("d", "Ngày xuất", 100) { ReadOnly = true, Center = true }, new("c", "Còn lại", 100, "number") { ReadOnly = true }, new("n", "Net còn lại (kg)", 130, "number") { ReadOnly = true },
             new("lo", "Lô", 120) { ReadOnly = true }, new("dt", "Đặc tính", 110) { ReadOnly = true }, new("nn", "Ngày nhập", 95) { ReadOnly = true, Center = true }, new("ln", "Loại nhập", 120) { ReadOnly = true },
             new("g", "Ghi chú", 220) { ReadOnly = true } };
-        var shown = _tnIdx;
+        var shown = _tnIdx; _tnSrc = shown.Select(i => i < ids.Count ? ids[i] : ("", -1)).ToList();
         _tnCols = tcols; _tnShown = shown.Select(i => { var r = res.Rows[i]; var dc = dcOf(r);
             return new[] { G(r, vtc), G(r, cMa), G(r, cSz), G(r, cTl), G(r, cSl), G(r, cX), G(r, cNg), G(r, cCl), G(r, cNet), dc.Lo, dc.Dt, dc.NgayNhap, dc.LoaiNhap, G(r, cGc).Trim() }; }).ToList();
         _tnm.Load(tcols, _tnShown);
         _tng.CellBackground = (r, c) => r >= 0 && r < shown.Count && cX >= 0 && Ui.TryParseNumber(G(res.Rows[shown[r]], cX), out var v) && v > 0 ? AppTheme.Brush("#E6F0FC") : null;
         _tng.Refresh();
         _tnCap.Text = $"Tồn kiểm kê đến hết ngày {day:dd/MM/yyyy}  ·  {shown.Count:#,0} dòng  ·  {_xtPages.Count} trang kiểm kê";
-        _tnInfo.Text = res.FallbackRows > 0 ? $"⚠ {res.FallbackRows} dòng đã xuất nhưng chưa có trong sổ — tạm tính theo Ngày xuất trên trang. Bấm «Đối chiếu sổ» để ghi vào sổ." : "Tồn = Số lượng trên trang − số đã xuất đến hết ngày chọn. Hàng chờ xử lý (tạm gửi) vẫn nằm trong tồn.";
+        _tnInfo.Text = res.FallbackRows > 0 ? $"⚠ {res.FallbackRows} dòng đã xuất nhưng chưa có trong sổ — tạm tính theo Ngày xuất trên trang. Bấm «Đối chiếu sổ» để ghi vào sổ." : "Tồn = Số lượng trên trang − số đã xuất đến hết ngày chọn. Hàng chờ xử lý (tạm gửi) vẫn nằm trong tồn. Nhấn đúp 1 dòng = mở trang gốc để sửa.";
     }
 
     private async Task TonDongBo()
