@@ -2234,6 +2234,25 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tab476")
     Check(mw.OpenTabs.SequenceEqual(new[] { "lx", "m1", "m7", "m9" }) && mw.TabBand.IsVisible, "mỗi module 1 tab");
     mw.Navigate("m1"); W(); Check(mw.OpenTabs.Count == 4 && mw.CurrentKey == "m1", "mở lại từ menu → về đúng tab đang có");
 
+    // kéo thẻ sang trái / phải để đổi chỗ
+    void Keo(string k, string toi, double lech, string? anh = null)
+    {
+        Border O(string x) => mw.TabPanel.Children.OfType<Border>().First(b => (string?)b.Tag == x);
+        var a = O(k).TranslatePoint(new Point(20, 12), mw)!.Value; var b = O(toi).TranslatePoint(new Point(20 + lech, 12), mw)!.Value; var giu = Avalonia.Input.RawInputModifiers.LeftMouseButton;
+        mw.MouseMove(a); mw.MouseDown(a, Avalonia.Input.MouseButton.Left);
+        for (var i = 1; i <= 6; i++) mw.MouseMove(new Point(a.X + (b.X - a.X) * i / 6, a.Y + 2), giu);
+        W(300); if (anh is not null) Snap(mw, anh);
+        mw.MouseUp(b, Avalonia.Input.MouseButton.Left); W();
+    }
+    var dang = mw.CurrentKey;
+    Keo("m9", "m1", 0, "500-keo-doi-cho-tab"); Check(mw.OpenTabs.SequenceEqual(new[] { "lx", "m9", "m1", "m7" }) && mw.CurrentKey == dang && mw.CuaSo.Count == 0, "kéo thẻ sang trái → đổi chỗ, không đổi màn hình, không tách cửa sổ");
+    Keo("m9", "lx", 0); Check(mw.OpenTabs[0] == "lx" && mw.OpenTabs[1] == "m9", "không chen trước Tổng quan");
+    Check(s.Settings.Get("ui_tab:" + s.Session.Username.ToLowerInvariant(), "") == "m9,m1,m7", "nhớ thứ tự");
+    Keo("m9", "m7", 60); Check(mw.OpenTabs.SequenceEqual(new[] { "lx", "m1", "m7", "m9" }), "kéo thẻ sang phải → về cuối");
+    Keo("m7", "m7", 5); Check(mw.OpenTabs.SequenceEqual(new[] { "lx", "m1", "m7", "m9" }) && mw.CurrentKey == "m7", "bấm hơi rung tay = mở tab, không đổi chỗ");
+    Check(MainWindow.ChoTha(new[] { (0.0, 90.0), (92.0, 200.0), (294.0, 60.0) }, 1, 154, 1) == 2 && MainWindow.ChoTha(new[] { (0.0, 90.0), (92.0, 60.0), (154.0, 200.0) }, 2, 92, 1) == 1, "thẻ dài đổi chỗ được với thẻ ngắn");
+    mw.ChonTab(dang); W();
+
     // trang mở sẵn từ nơi khác + phiếu soạn dở: sang tab khác rồi quay về vẫn còn
     var pv = new PhieuKhoView(1); mw.Show("m13", pv); W(900);
     _ = (Task)typeof(PhieuKhoView).GetMethod("NewPhieu", BF)!.Invoke(pv, null)!; W(900);
@@ -2271,11 +2290,12 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tab476")
     foreach (var k in new[] { "m2", "m8", "m4", "m5", "m3", "julian", "m22" }) { mw.Navigate(k); W(500); }
     Check(mw.OpenTabs.Count == MainWindow.TabMax && mw.OpenTabs[0] == "lx" && !mw.OpenTabs.Contains("m1") && mw.OpenTabs.Contains("m22"), "tối đa 8 tab, gỡ tab lâu không xem (" + string.Join(",", mw.OpenTabs) + ")");
     W(6500); Snap(mw, "476c-tam-tab-1366");
+    mw.DoiChoTab(mw.OpenTabs[^1], 1); W();
     var nho = mw.OpenTabs; mw.Close(); W();
     var m2 = new MainWindow { Width = 1100, Height = 700, WindowState = WindowState.Normal }; m2.Show(); W(900);
     Check(m2.OpenTabs.SequenceEqual(nho) && m2.CurrentKey == "lx", "mở lại app: nhớ các tab, đang ở Tổng quan");
     var giu = (System.Collections.IDictionary)typeof(MainWindow).GetField("_cache", BF)!.GetValue(m2)!; Check(giu.Count == 1, "các tab khác chưa tải");
-    m2.ChonTab("m22"); W(700);
+    m2.ChonTab(m2.OpenTabs[^1]); W(700);
     var cuoi = m2.TabPanel.Children[^1]; var pt = cuoi.TranslatePoint(new Point(cuoi.Bounds.Width, 0), m2); Check(pt is { } q && q.X <= 1100, "cửa sổ hẹp: tab đang xem cuộn vào khung");
     Snap(m2, "476d-cua-so-hep");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (tab476) — ĐẠT: " : "Xong (tab476) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
