@@ -196,7 +196,7 @@ public partial class MainWindow
                 head.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 7, Height = 7, Fill = AppTheme.Brush("#9A5B00"), VerticalAlignment = VerticalAlignment.Center });
             var open = new Button { Classes = { "wtab" }, Content = head, Focusable = false };
             open.Click += (_, _) => ChonTab(key);
-            ToolTip.SetTip(open, TabLabel(key) + (dirty.Contains(key) ? " · còn phần chưa lưu" : "") + "\nCtrl + Tab: đổi tab" + (key == TabHome ? "" : " · Ctrl + W: đóng tab\nKéo ra ngoài (hoặc bấm chuột phải): mở cửa sổ riêng"));
+            ToolTip.SetTip(open, TabLabel(key) + (dirty.Contains(key) ? " · còn phần chưa lưu" : "") + "\nCtrl + Tab: đổi tab" + (key == TabHome ? "" : " · Ctrl + W: đóng tab\nKéo sang trái / phải: đổi chỗ tab\nKéo ra ngoài (hoặc bấm chuột phải): mở cửa sổ riêng"));
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(open);
             if (key != TabHome)

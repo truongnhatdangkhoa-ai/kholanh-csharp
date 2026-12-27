@@ -298,7 +298,7 @@ public partial class MainWindow
         if (f is not null && ReferenceEquals(TopLevel.GetTopLevel(f), w) && f.IsEffectivelyVisible && w.IsActive) f.Focus();
     }, DispatcherPriority.Background);
 
-    // ------------------------------------------------------------------ kéo tab ra ngoài
+    // ------------------------------------------------------------------ kéo tab: ngang = đổi chỗ (MainWindow.TabKeo.cs), ra ngoài = cửa sổ riêng
 
     private Border? _keo; private Point _keoTu; private bool _keoRa;
     internal bool DangKeo => _keo is not null;
@@ -309,7 +309,7 @@ public partial class MainWindow
         box.AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (!e.GetCurrentPoint(box).Properties.IsLeftButtonPressed || !TachDuoc(key) || (e.Source as Visual)?.FindAncestorOfType<Button>(true)?.Classes.Contains("wtabx") == true) return;
-            _keo = box; _keoTu = e.GetPosition(this); _keoRa = false;
+            _keo = box; _keoTu = e.GetPosition(this); _keoRa = false; _keoX = e.GetPosition(TabPanel).X;
         }, RoutingStrategies.Tunnel);
         box.AddHandler(PointerMovedEvent, (_, e) =>
         {
@@ -317,7 +317,9 @@ public partial class MainWindow
             if (!e.GetCurrentPoint(box).Properties.IsLeftButtonPressed) { ThoiKeo(); return; }
             var y = e.GetPosition(TabBand).Y;
             var ra = (y < -12 || y > TabBand.Bounds.Height + 24) && Math.Abs(e.GetPosition(this).Y - _keoTu.Y) > 24;
+            if (!ra) KeoNgang(box, e.GetPosition(TabPanel).X, e.GetPosition(TabScroll).X);
             if (ra == _keoRa) return;
+            if (ra) ThoiDoiCho();
             _keoRa = ra; box.Opacity = ra ? 0.45 : 1; TabHint.IsVisible = ra;
             Cursor = ra ? new Cursor(StandardCursorType.DragMove) : null;
         }, RoutingStrategies.Tunnel);
@@ -325,15 +327,17 @@ public partial class MainWindow
         {
             if (_keo != box) return;
             var ra = _keoRa; var tai = this.PointToScreen(e.GetPosition(this));
+            var cho = _doiCho;
             ThoiKeo();
-            if (!ra) return;
+            if (!ra && cho < 0) return;   // chỉ bấm → mở tab như thường
             e.Handled = true;
+            if (!ra) { Dispatcher.UIThread.Post(() => DoiChoTab(key, cho)); return; }
             Dispatcher.UIThread.Post(() => ThaTab(key, tai));   // sau khi tab nhả chuột xong
         }, RoutingStrategies.Tunnel);
         box.AddHandler(PointerCaptureLostEvent, (_, _) => { if (_keo == box) ThoiKeo(); }, RoutingStrategies.Bubble | RoutingStrategies.Direct, true);
     }
 
-    private void ThoiKeo() { if (_keo is { } b) b.Opacity = 1; _keo = null; _keoRa = false; TabHint.IsVisible = false; Cursor = null; }
+    private void ThoiKeo() { ThoiDoiCho(); if (_keo is { } b) b.Opacity = 1; _keo = null; _keoRa = false; TabHint.IsVisible = false; Cursor = null; }
 
     /// <summary>Thả sát mép trái / phải màn hình → xếp cạnh nhau; chỗ khác → cửa sổ tại chỗ thả.</summary>
     internal void ThaTab(string key, PixelPoint tai)
