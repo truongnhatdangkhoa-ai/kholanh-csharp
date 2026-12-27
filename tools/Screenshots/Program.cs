@@ -5635,7 +5635,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
         Console.WriteLine($"[DC452] (thông tin) RO đã nạp: {s.Entry.DcNguon().Ro.Count} · lô mẫu: " + string.Join(", ", Enumerable.Range(0, Math.Min(pg.Model.RowCount, 400)).Select(r => pg.Model.Get(r, 5)).Where(x => x.Length > 0).Distinct().Take(5)) + $" · đã sửa {n} dòng");
         Check(!pc.ContainsKey("lo") || withNn > 0, "Ngày nhập theo số RO");
         var r0 = Enumerable.Range(0, pg.Model.RowCount).FirstOrDefault(i => pg.RowLocked?.Invoke(i) != true && pg.Model.Get(i, 6).Length > 0, -1);
-        if (r0 >= 0) { pg.Model.SetCells(new[] { (r0, 10, pg.CheckFill?.Invoke(r0) ?? "1") }); pg.Select(Math.Min(pg.Model.RowCount - 1, r0 + 25), 0); W(200); pg.Select(r0, 0); }
+        if (r0 >= 0) { pg.SetChecked(Enumerable.Range(r0, pg.Model.RowCount - r0).Where(i => pg.RowLocked?.Invoke(i) != true).Take(3), true); pg.Select(Math.Min(pg.Model.RowCount - 1, r0 + 25), 0); W(200); pg.Select(r0, 0); }
         W(300);
         Snap(pw, "452a-chon-dong-xuat-doi-chieu");
         var go = pw.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Đưa"));
@@ -5648,6 +5648,29 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
         Check(ch.Contains("Đặc tính") && ch.Contains("Hợp đồng") && ch.Contains("Ngày nhập") && ch.Contains("Loại nhập") && chg.Model.RowCount >= 1, "Chờ xử lý có cột đối chiếu");
         Check(chg.Model.RowCount >= 1 && chg.Model.Get(0, ch.IndexOf("Ngày nhập")).Length > 0, "Chờ xử lý: Ngày nhập có giá trị");
         Snap(main, "452b-cho-xu-ly-doi-chieu");
+        {   // 1.502: hộp «Xác nhận đã xuất» — tích dòng = hết số chờ, sửa tay giữ nguyên, bỏ nút Hết / ½
+            chg.SetChecked(Enumerable.Range(0, chg.Model.RowCount), true); W(200);
+            main.PageHost.GetVisualDescendants().OfType<Button>().First(b => (KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").StartsWith("Xác nhận xuất")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(1500);
+            var dlg = kv.ChoDialog; Check(dlg is not null, "1.502 mở hộp Xác nhận đã xuất");
+            if (dlg is not null)
+            {
+                var dg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(); var gm = dg.Model; var cnt = gm.RowCount;
+                var btns = dlg.GetVisualDescendants().OfType<Button>().Select(b => KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").ToList();
+                Check(cnt >= 2 && !btns.Any(b => b.StartsWith("Hết") || b.StartsWith("½")), $"1.502 không còn nút Hết / ½ ({cnt} dòng chờ)");
+                Button Go() => dlg.GetVisualDescendants().OfType<Button>().First(b => (KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").StartsWith("Xác nhận xuất"));
+                Check(Enumerable.Range(0, cnt).All(r => gm.Get(r, 3) == "") && !Go().IsEnabled, "1.502 mở ra ô Thực xuất trống");
+                double So(int r, int c) => KhoLanh.App.Ui.TryParseNumber(gm.Get(r, c), out var v) ? v : 0;
+                dg.SetChecked(new[] { 0 }, true); W(100);
+                Check(So(0, 3) > 0 && So(0, 3) == So(0, 2) && So(1, 3) == 0 && Go().IsEnabled, "1.502 tích 1 dòng = hết số chờ của dòng đó");
+                gm.Set(0, 3, "1"); W(100);
+                dg.SetChecked(Enumerable.Range(0, cnt), true); W(100);
+                Check(gm.Get(0, 3) == "1" && Enumerable.Range(1, cnt - 1).All(r => So(r, 3) == So(r, 2)), "1.502 tích hết: số đã sửa tay giữ nguyên");
+                Snap(dlg, "502-tich-la-het-so-luong");
+                dg.SetChecked(new[] { 1 }, false); W(100);
+                Check(gm.Get(1, 3) == "", "1.502 bỏ tích = xóa số");
+                dlg.Close(); W(200);
+            }
+        }
     }
     Console.WriteLine(ok ? "[DC452] TẤT CẢ ĐẠT" : "[DC452] CÓ MỤC HỎNG");
     if (!ok) Environment.ExitCode = 1;
@@ -7030,7 +7053,7 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
                                 if (got != nd) { Console.WriteLine("[CHO357] LỖI: gõ ngày không lưu"); Environment.ExitCode = 1; }
                             }
                         }
-                        {   // 1.368: hộp «Xác nhận xuất» — ô Thực xuất trống, nút ½ / Hết / Xóa
+                        {   // 1.368: hộp «Xác nhận xuất» — ô Thực xuất trống · 1.502: tích dòng = hết số chờ (bỏ nút Hết / ½), nút Xóa
                             chg.SetChecked(new[] { 0 }, true); for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); }
                             var xn = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Xác nhận xuất"));
                             xn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 30; i++) { Thread.Sleep(50); Pump(); }
@@ -7044,11 +7067,11 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
                                 var sl = chos[0].Item.Sl;
                                 var v0 = dg.Model.Get(0, 3);
                                 Snap(dlg, "26o-xac-nhan-xuat-trong");
-                                Click("½"); var v1 = dg.Model.Get(0, 3); Snap(dlg, "26o2-xac-nhan-xuat-mot-nua");
-                                Click("Hết"); var v2 = dg.Model.Get(0, 3);
+                                dg.SetChecked(new[] { 0 }, true); var v1 = dg.Model.Get(0, 3); Snap(dlg, "26o2-xac-nhan-xuat-tich");
+                                dg.SetChecked(new[] { 0 }, false); var v2 = dg.Model.Get(0, 3); dg.SetChecked(new[] { 0 }, true);
                                 Click("Xóa"); var v3 = dg.Model.Get(0, 3);
-                                Console.WriteLine($"[CHO368] chờ {sl}: ban đầu '{v0}', ½ '{v1}', Hết '{v2}', Xóa '{v3}'");
-                                if (v0 != "" || v1 != Math.Ceiling(sl / 2).ToString() || v2 != sl.ToString() || v3 != "") { Console.WriteLine("[CHO368] LỖI: nút điền nhanh sai"); Environment.ExitCode = 1; }
+                                Console.WriteLine($"[CHO368] chờ {sl}: ban đầu '{v0}', tích '{v1}', bỏ tích '{v2}', Xóa '{v3}'");
+                                if (v0 != "" || v1 != sl.ToString() || v2 != "" || v3 != "") { Console.WriteLine("[CHO368] LỖI: tích / xóa điền sai"); Environment.ExitCode = 1; }
                                 dlg.Close(); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
                             }
                         }
