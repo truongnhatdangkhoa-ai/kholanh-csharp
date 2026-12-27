@@ -52,6 +52,7 @@ public partial class MainWindow : Window
 
     /// <summary>Mục "users" chỉ Quản trị; các mục khác theo phân quyền tài khoản (mức Xem trở lên).</summary>
     private static bool Allowed(NavItem i) => i.Key is "users" ? App.Services.Session.CanManageAccounts   // 1.110: Quản trị hoặc quyền "Tạo / sửa tài khoản"
+        : i.Key is TrangMauView.Key ? TrangMauView.DuocXem   // 1.504: theo quyền từng module có mẫu, không có mục quyền riêng
         : i.Key is "troly" ? Roles.IsAdmin(App.Services.Session.Role)
         : i.Key is "dongbo" or "capnhat" or "julian" ? App.Services.Session.CurrentUser is not null   // 1.121 / 1.387: mọi tài khoản (nội dung theo quyền) · 1.463: julian = bảng tra ngày, không có dữ liệu kho
         : i.Key is "ketnoi" ? Roles.IsAdmin(App.Services.Session.Role) || App.Services.Session.Can("backup") || App.Services.Session.Can("phone") || App.Services.Session.Can(Perm.NoiLuu)
@@ -222,6 +223,7 @@ public partial class MainWindow : Window
                 // 1.387: bỏ «Cài đặt máy» (Máy này + Khởi động cùng Windows → Kết nối; khóa cũ "backup" mở Kết nối) · Cập nhật phần mềm thành menu riêng
                 new NavItem("capnhat", "Cập nhật phần mềm", () => new CapNhatView()),
                 new NavItem("audit", "Nhật ký thao tác", () => new AuditView()),
+                new NavItem("trangmau", "Trang mẫu", () => new TrangMauView()),   // 1.504: mẫu cột của mọi module (trước là tab «Mẫu» trong từng module)
                 new NavItem("napgoc", "File đã nạp", () => new NapGocView()),   // 1.436: file Excel gốc của mọi lần nạp
                 new NavItem("troly", "Trợ lý hệ thống", () => new TroLyView()),
                 new NavItem("m11", "Phiếu xuất hệ thống", () => new PxhtView()),   // 1.179: chuyển từ nhóm Chứng từ (đã bỏ)
@@ -521,7 +523,7 @@ public partial class MainWindow : Window
         ["m4"] = "snow", ["m5"] = "calendar", ["m9"] = "check", ["m7ck"] = "chart", ["m3"] = "doc", ["m3dm"] = "tag", ["m24cc"] = "calendar", ["m10"] = "ok",
         ["m13"] = "truck", ["m25gc"] = "layers", ["m12"] = "print", ["m11"] = "layers",
         ["m14"] = "cube", ["m15"] = "scan", ["m19"] = "folder", ["ghichu"] = "edit", ["julian"] = "calendar", ["m21"] = "tool", ["m22"] = "compare", ["hengio"] = "history",
-        ["users"] = "users", ["capnhat"] = "download", ["ketnoi"] = "network", ["dongbo"] = "cloud", ["audit"] = "history", ["napgoc"] = "folder", ["troly"] = "assist",
+        ["users"] = "users", ["capnhat"] = "download", ["ketnoi"] = "network", ["dongbo"] = "cloud", ["audit"] = "history", ["napgoc"] = "folder", ["trangmau"] = "grid", ["troly"] = "assist",
     };
     /// <summary>Biểu tượng nhóm trên tầng 2 của menu.</summary>
     private static readonly Dictionary<string, string> GroupIcons = new()
@@ -720,6 +722,8 @@ public partial class MainWindow : Window
     /// <summary>Lịch sử màn hình (mới nhất cuối) — công cụ chụp kiểm tra.</summary>
     internal IReadOnlyList<string> BackHistory => _back;
     internal string CurrentKey => _current;
+    /// <summary>1.504: màn hình đang giữ của module (cửa sổ riêng / đang hiện / bộ giữ); chưa mở → null.</summary>
+    internal Control? TrangCua(string key) => _roi.TryGetValue(key, out var w) ? w.Trang as Control : _current == key ? PageHost.Content as Control : _cache.TryGetValue(key, out var c) ? c.Page : null;
 
     // 1.473: các tab đã mở chi tiết trong từng màn hình (khóa = màn hình)
     private readonly Dictionary<string, List<(TabControl Tabs, int From, int To)>> _buocLui = new();
@@ -956,7 +960,7 @@ public partial class MainWindow : Window
     internal static TimeSpan PreloadHold = TimeSpan.FromSeconds(5);
     internal const int PreloadMax = 2;   // 1.287: mỗi trang dựng trên luồng giao diện — chỉ 2 trang hay mở nhất
     private static readonly string[] PreloadDefaults = { "m9", "m13", "m1", "m7" };
-    private static readonly HashSet<string> PreloadSkip = new(StringComparer.Ordinal) { "lx", "users", "ketnoi", "dongbo", "capnhat", "audit", "napgoc", "troly", "hengio" };
+    private static readonly HashSet<string> PreloadSkip = new(StringComparer.Ordinal) { "lx", "users", "ketnoi", "dongbo", "capnhat", "audit", "napgoc", "trangmau", "troly", "hengio" };
     private DateTime _lastInput = DateTime.UtcNow;
     private bool _closedPre;
     /// <summary>Trang đã nạp sẵn (công cụ chụp kiểm tra).</summary>

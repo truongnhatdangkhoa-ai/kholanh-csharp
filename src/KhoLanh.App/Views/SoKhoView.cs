@@ -178,11 +178,15 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
 
         public void Reload()
         {
-            var sig = _tplSig; ApplyMau(); var tplChanged = sig != _tplSig;
+            var sig = _tplSig; var cot = _keys; ApplyMau(); var tplChanged = sig != _tplSig;
             _groups = Groups(Svc.Lines, _loai);
             FillList();
             _lots = Compute(Svc.Lines).Lots.Where(l => l.Sl > Eps || l.Net > Eps).OrderBy(l => l.MaHang).ThenBy(l => l.ViTri).ThenBy(l => l.NgayNhap).ToList();
-            if (_edited && !tplChanged) return;   // 1.397: giữ phiếu đang soạn dở
+            if (_edited)   // 1.397: giữ phiếu đang soạn dở · 1.504: mẫu cột vừa đổi thì chuyển dòng đang gõ sang bộ cột mới
+            {
+                if (tplChanged) DoiCot(cot);
+                return;
+            }
             if (_cur is not null && _groups.FirstOrDefault(g => g.Key == _cur.Key) is { } again) Open(again); else if (_cur is null && (_m.ColCount == 0 || tplChanged)) New();
         }
         private void FillList()
@@ -202,6 +206,18 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             var list = ls.ToList(); _ids = list.Select(l => l.Id).ToList();
             _m.Load(_keys.Select(k => new GridColumn(k, _def[k].H, _def[k].W, _def[k].T)), list.Select(l => _keys.Select(k => V(l, k))));
             _g.Refresh(); _msg.Text = "";
+        }
+        /// <summary>1.504: đổi bộ cột của lưới mà giữ nguyên các dòng đang gõ (theo khóa cột cũ <paramref name="cu"/>).</summary>
+        private void DoiCot(string[] cu)
+        {
+            var rows = _m.Snapshot(); _filling = true;
+            try
+            {
+                _m.Load(_keys.Select(k => new GridColumn(k, _def[k].H, _def[k].W, _def[k].T)),
+                    rows.Select(r => _keys.Select(k => { var i = Array.IndexOf(cu, k); return i >= 0 && i < r.Length ? r[i] : ""; }).ToArray()).ToList());
+                _g.Refresh();
+            }
+            finally { _filling = false; }
         }
         private bool _filling, _edited;
         /// <summary>1.397: phiếu đang soạn có thay đổi chưa lưu.</summary>
@@ -753,93 +769,15 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             s.Children.Add(Lb("Báo hạn dùng trước (ngày)")); s.Children.Add(_hsd);
             s.Children.Add(Lb("Tồn tối thiểu theo mã (bao) — dưới mức hiện vàng ở Tồn kho")); s.Children.Add(Framed(_mg));
             if (Svc.CanEdit) s.Children.Add(Btn("💾 Lưu cấu hình", Save, primary: true));
-            // ---- mẫu cột phiếu (SoKhoMau)
-            _tg = new SheetGrid(_tm) { SpareRows = 0, Height = 330, CellBackground = (r, _) => r < _tplCols.Count && _tplCols[r].Hidden ? HiddenBg : null };
+            // 1.504: «Mẫu cột phiếu» chuyển về Hệ thống › Trang mẫu
             s.Children.Add(new TextBlock { Text = "Mẫu cột phiếu", FontSize = 15, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 14, 0, 0) });
-            s.Children.Add(Muted("Đổi tên / ẩn / sắp xếp cột của lưới phiếu nhập · xuất · chuyển, thêm cột phụ (ghi vào sổ cái, xem ở tab Sổ cái). Mã hàng luôn hiện. Dùng chung sheet SoKhoMau với app cũ."));
-            _tplLoai.SelectionChanged += (_, _) => { if (!_painting) PaintTpl(); };
-            var row1 = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 }; row1.Children.Add(Lb("Áp dụng cho")); row1.Children.Add(_tplLoai); row1.Children.Add(_tplInfo);
-            s.Children.Add(row1); s.Children.Add(Framed(_tg));
-            if (Svc.CanEdit)
-            {
-                var acts = new ToolRow { };
-                acts.Children.Add(Btn("▲ Lên", () => Move(-1))); acts.Children.Add(Btn("▼ Xuống", () => Move(1)));
-                acts.Children.Add(Btn("+ Thêm cột phụ…", AddExtra)); acts.Children.Add(Btn("Xóa cột đang chọn", DelCol));
-                acts.Children.Add(Btn("Về mẫu cơ bản", () => { _tplCols = SkTemplate.Default().Columns; LoadTplGrid(); }));
-                acts.Children.Add(Btn("💾 Lưu mẫu cột", SaveTpl, primary: true));
-                s.Children.Add(acts);
-            }
+            s.Children.Add(Muted("Đổi tên / ẩn / sắp xếp cột của phiếu nhập · xuất · chuyển và thêm cột phụ: ở Hệ thống › Trang mẫu."));
+            s.Children.Add(Btn(Svc.CanEdit ? "Sửa mẫu cột phiếu…" : "Xem mẫu cột phiếu…", () => TrangMauView.Mo(this, TrangMauView.BotSot)));
             Content = new ScrollViewer { Content = s };
         }
 
-        private static readonly IBrush HiddenBg = AppTheme.Brush("#EEF1F5");
-        private static readonly (string Loai, string Ten)[] TplLoais = { ("", "Mẫu chung (mọi loại phiếu)"), ("nhap", "Phiếu nhập"), ("xuat", "Phiếu xuất"), ("chuyen", "Chuyển vị trí") };
-        private readonly ComboBox _tplLoai = new() { ItemsSource = TplLoais.Select(x => x.Ten).ToList(), SelectedIndex = 0, MinWidth = 220 };
-        private readonly TextBlock _tplInfo = new() { FontSize = 12, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center };
-        private readonly GridModel _tm = new(); private readonly SheetGrid _tg;
-        private List<SkCol> _tplCols = new(); private List<string> _tplRemoved = new();
-        private bool _painting;
-        private string TplLoai => TplLoais[Math.Max(0, _tplLoai.SelectedIndex)].Loai;
-        private SkTemplate? Existing() => TplLoai.Length == 0 ? Svc.Templates.FirstOrDefault(t => t.MacDinh) ?? Svc.Templates.FirstOrDefault(t => t.Loai.Length == 0) : Svc.Templates.FirstOrDefault(t => t.Loai == TplLoai);
-
-        private void PaintTpl()
-        {
-            var ex = Existing(); var src = ex ?? Svc.TemplateFor(TplLoai);
-            _tplCols = src.Columns.Select(c => c.Clone()).ToList(); _tplRemoved = src.Removed.ToList();
-            _tplInfo.Text = ex is not null ? $"Đang dùng mẫu \"{ex.Ten}\"." : $"Chưa có mẫu riêng — đang dùng \"{src.Ten}\"; lưu để tạo mẫu riêng cho {TplLoais[_tplLoai.SelectedIndex].Ten.ToLowerInvariant()}.";
-            LoadTplGrid();
-        }
-        private void LoadTplGrid()
-        {
-            var ro = !Svc.CanEdit;
-            _tm.Load(new[] { new GridColumn("key", "Khóa", 110) { ReadOnly = true }, new GridColumn("label", "Tên cột", 200) { ReadOnly = ro }, new GridColumn("hidden", "Ẩn (gõ x)", 80) { ReadOnly = ro },
-                new GridColumn("type", "Kiểu (cột phụ: chữ / số / ngày)", 190) { ReadOnly = ro }, new GridColumn("w", "Rộng", 70, "number") { ReadOnly = ro } },
-                _tplCols.Select(c => new[] { c.Key, c.Label, c.Hidden ? "x" : "", c.Builtin ? (c.Type == "number" ? "số (dựng sẵn)" : c.Type == "date" ? "ngày (dựng sẵn)" : "chữ (dựng sẵn)") : c.Type == "number" ? "số" : c.Type == "date" ? "ngày" : "chữ", c.W.ToString("0", CultureInfo.InvariantCulture) }));
-            _tg.Refresh();
-        }
-        /// <summary>Đọc lại lưới vào danh sách cột (tên, ẩn, kiểu, rộng).</summary>
-        private void ReadTplGrid()
-        {
-            for (var r = 0; r < _tplCols.Count && r < _tm.RowCount; r++)
-            {
-                var c = _tplCols[r]; var lb = _tm.Get(r, 1).Trim(); if (lb.Length > 0) c.Label = lb;
-                c.Hidden = c.Key != "maHang" && _tm.Get(r, 2).Trim().Length > 0;
-                if (!c.Builtin) { var t = KhoLanh.Core.TimNhanh.Gs.Norm(_tm.Get(r, 3)); c.Type = t.StartsWith("so") || t.StartsWith("number") ? "number" : t.StartsWith("ngay") || t.StartsWith("date") ? "date" : "text"; }
-                if (ParseNum(_tm.Get(r, 4)) is { } w && w >= 40 && w <= 600) c.W = w;
-            }
-        }
-        private void Move(int d)
-        {
-            ReadTplGrid(); var r = _tg.Row; var n = r + d; if (r < 0 || r >= _tplCols.Count || n < 0 || n >= _tplCols.Count) return;
-            (_tplCols[r], _tplCols[n]) = (_tplCols[n], _tplCols[r]); LoadTplGrid(); _tg.Select(n, 1);
-        }
-        private async Task AddExtra()
-        {
-            ReadTplGrid();
-            var name = await Ui.Prompt(this, "Tên cột phụ (VD: Số xe, Người giao):", "Thêm cột phụ"); if (string.IsNullOrWhiteSpace(name)) return;
-            _tplCols.Add(new SkCol { Key = SkTemplate.NewExtraKey(name, _tplCols.Select(c => c.Key).Concat(Svc.Templates.SelectMany(t => t.Columns).Select(c => c.Key))), Label = name.Trim(), Type = "text", W = 140 });
-            LoadTplGrid(); _tg.Select(_tplCols.Count - 1, 1);
-        }
-        private async Task DelCol()
-        {
-            ReadTplGrid(); var r = _tg.Row; if (r < 0 || r >= _tplCols.Count) return; var c = _tplCols[r];
-            if (c.Key == "maHang") { await Ui.Message(this, "Không xóa được cột Mã hàng."); return; }
-            if (!await Ui.Confirm(this, c.Builtin ? $"Xóa cột dựng sẵn \"{c.Label}\" khỏi mẫu? (Có thể thêm lại bằng \"Về mẫu cơ bản\".)" : $"Xóa cột phụ \"{c.Label}\"? Số liệu đã ghi trong sổ cái vẫn giữ.", yes: "Xóa")) return;
-            _tplCols.RemoveAt(r); if (c.Builtin && !_tplRemoved.Contains(c.Key)) _tplRemoved.Add(c.Key); LoadTplGrid();
-        }
-        private async Task SaveTpl()
-        {
-            ReadTplGrid();
-            var ex = Existing(); var list = Svc.Templates.Select(t => t).ToList();
-            var cols = _tplCols.Select(c => { var o = new System.Text.Json.Nodes.JsonObject { ["key"] = c.Key, ["label"] = c.Label, ["type"] = c.Type, ["hidden"] = c.Hidden, ["w"] = c.W }; if (c.Type == "number") o["formula"] = c.Formula?.DeepClone(); return o; })
-                .Concat(_tplRemoved.Where(k => _tplCols.All(c => c.Key != k)).Select(k => new System.Text.Json.Nodes.JsonObject { ["key"] = k, ["removed"] = true })).ToList();
-            var t = SkTemplate.Norm(ex?.Id ?? "", ex?.Ten ?? (TplLoai.Length == 0 ? "Mẫu cơ bản" : "Mẫu " + TplLoais[_tplLoai.SelectedIndex].Ten.ToLowerInvariant()), TplLoai, ex?.MacDinh ?? TplLoai.Length == 0, cols);
-            if (ex is not null) list[list.IndexOf(ex)] = t; else list.Add(t);
-            if (await Ui.Run(this, () => Svc.SaveTemplates(list))) { PaintTpl(); RaiseChanged(); await Ui.Message(this, "Đã lưu mẫu cột — lưới phiếu dùng mẫu mới."); }
-        }
         public void Paint()
         {
-            _painting = true; PaintTpl(); _painting = false;
             _tol.Value = (decimal)Svc.Tol; _hsd.Value = Svc.HsdDays;
             _mm.Load(new[] { new GridColumn("ma", "Mã hàng", 180), new GridColumn("min", "Tồn tối thiểu (bao)", 140, "number") }, Svc.MinStock.Select(m => new[] { m.Key, F(m.Value) }));
             _mg.Refresh();

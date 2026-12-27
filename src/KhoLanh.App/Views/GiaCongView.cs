@@ -42,6 +42,8 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
     public Task TuLuuAsync() => _entry.IsDirty ? _entry.FlushAsync() : Task.CompletedTask;
     /// <summary>Bảng nhập (tab Nhập) — ảnh chụp / kiểm thử.</summary>
     internal EntryView Entry => _entry;
+    /// <summary>1.504: mở trang vừa tạo từ Hệ thống › Trang mẫu.</summary>
+    internal async Task MoTrangMoi(string id) { _tabs.SelectedIndex = TNhap; await _entry.OpenPageById(id); }
 
     public GiaCongView()
     {

@@ -119,7 +119,7 @@ public sealed class GridModel
 
     /// <summary>
     /// 1.117: ô KHÓA CỨNG theo (dòng, cột) — gõ / dán / Delete / điền đều bỏ qua ô này, dòng có ô khóa không xóa được
-    /// (vd cột hệ thống của mẫu có sẵn ở Nhập liệu › Mẫu: chỉ đổi tên được). Khác <c>SheetGrid.SoftLock</c> (nhấn đúp vẫn sửa được).
+    /// (vd cột hệ thống của mẫu có sẵn ở Hệ thống › Trang mẫu: chỉ đổi tên được). Khác <c>SheetGrid.SoftLock</c> (nhấn đúp vẫn sửa được).
     /// </summary>
     public Func<int, int, bool>? CellLocked { get; set; }
     public bool IsLocked(int r, int c) => r >= 0 && r < _rows.Count && c >= 0 && c < Columns.Count

@@ -115,7 +115,7 @@ public partial class EntryView : UserControl, IPage
         _fmt = new DinhDangO(this, _grid, () => _page is not null && !_model.ReadOnly, () => FormatBar.IsVisible,
             new(BoldBtn, ItalicBtn, UnderBtn, StrikeBtn, ColorQuick, ColorButton, TextQuick, TextColorButton));
         BuildExtraMenu();
-        BuildMauTab();
+        BuildMauMenu();
         BuildBangDuLieuTab();   // 1.304: Kiểm kê cũng có tab Bảng dữ liệu (chỉ gộp trang kiểm kê)
         LoaiFilter.IsVisible = !KkOnly;
         if (KkOnly) { BottomBar.MinHeight = 0; BottomBar.Margin = new Thickness(0, 2, 0, 0); BottomBar.Padding = new Thickness(8, 2); }   // 1.316: bớt khoảng trống dưới bảng
@@ -157,7 +157,7 @@ public partial class EntryView : UserControl, IPage
     /// <summary>Đang hiện bảng trống chưa thành trang: gõ / dán vào ô đầu tiên thì mới tạo trang (mẫu Trống) và lưu.</summary>
     private bool _draft;
 
-    private void OpenDraft()
+    private void OpenDraft(bool focus = true)
     {
         if (!Svc.CanEdit || TrashToggle.IsChecked == true) return;
         var tpl = DraftTpl();
@@ -173,7 +173,7 @@ public partial class EntryView : UserControl, IPage
         PageCombo.PlaceholderText = "Trang mới (chưa lưu)";
         SaveState.Text = "";
         StatusText.Text = ""; RecheckKk();
-        Dispatcher.UIThread.Post(() => _grid.Focus());
+        if (focus) Dispatcher.UIThread.Post(() => _grid.Focus());
     }
 
     /// <summary>Lần sửa đầu tiên trên bảng trống → tạo trang thật (tên theo ngày giờ, đổi tên sau) rồi lưu như thường.</summary>
@@ -458,6 +458,7 @@ public partial class EntryView : UserControl, IPage
     public async Task OpenPageById(string id)
     {
         if (_dirty && !await SaveAsync(quiet: true)) return;
+        if (TrashToggle.IsChecked == true) TrashToggle.IsChecked = false;   // 1.504: đang xem thùng rác thì trang vừa tạo không có trong danh sách
         ReloadList(id);
         if (_items.FirstOrDefault(i => i.Page.Id == id) is { } it) { Open(it.Page); Tabs.SelectedIndex = 0; }
     }
@@ -546,10 +547,9 @@ public partial class EntryView : UserControl, IPage
     private async void OnNew(object? sender, RoutedEventArgs e)
     {
         var tpls = Svc.Templates();
-        if (GcMode) tpls = tpls.Where(t => t.Id == "gia-cong" || (!t.BuiltIn && KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(t.Columns.Select(c => c.Header)))).ToList();
-        else if (KkOnly) tpls = tpls.Where(t => t.Id == "kiem-ke" || (t.Id is not ("trong" or "nhap-kho" or "xuat-kho") && KhoLanh.Core.KiemKe.KiemKeCore.IsKiemKe(t.Columns.Select(c => c.Header)))).ToList();
+        if (GcMode || KkOnly) tpls = tpls.Where(t => DungDuoc(t, GcMode)).ToList();
         if (tpls.Count == 0) tpls = new() { KkTpl() };
-        var r = await Ui.Choose(this, "Chọn mẫu cột cho trang mới (đổi cột được sau, ở tab Mẫu › Cột của trang đang mở).", "Trang mới",
+        var r = await Ui.Choose(this, "Chọn mẫu cột cho trang mới (đổi cột được sau: ⋯ Thêm › Cột của trang đang mở).", "Trang mới",
             tpls.Select(t => t.BuiltIn ? t.Name + (t.Edited ? " (đã sửa)" : "") : t.Name + " (mẫu tự tạo)").ToList(), 0, "Tên trang", "", "Tạo trang");
         if (r is not { } pick || pick.Index < 0) return;
         if (_dirty && !await SaveAsync(quiet: true)) return;
@@ -915,7 +915,7 @@ public partial class EntryView : UserControl, IPage
         if (_page is null) return;
         var name = await Ui.Prompt(this, "Tên mẫu (lưu bộ cột của trang này để tạo trang mới sau). Trùng tên mẫu cũ thì thay mẫu cũ.", "Lưu thành mẫu", _page.Name);
         if (string.IsNullOrWhiteSpace(name)) return;
-        if (await Ui.Run(this, () => Svc.SaveTemplate(name, PageCols))) { SaveState.Text = $"Đã lưu mẫu “{name.Trim()}”"; ReloadMau(null); }
+        if (await Ui.Run(this, () => Svc.SaveTemplate(name, PageCols))) { SaveState.Text = $"Đã lưu mẫu “{name.Trim()}”"; RefreshTplNames(); }
     }
 
     // ------------------------------------------------------------------ gợi ý mã hàng (1.54)
@@ -1219,7 +1219,7 @@ public partial class EntryView : UserControl, IPage
 }
 
 /// <summary>
-/// Bảng sửa bộ cột (dùng ở hộp "Cột…" của trang và tab Mẫu): mỗi dòng một cột — Tên cột, Kiểu, Rộng, Tự điền, Công thức.
+/// Bảng sửa bộ cột (dùng ở hộp "Cột…" của trang và Hệ thống › Trang mẫu): mỗi dòng một cột — Tên cột, Kiểu, Rộng, Tự điền, Công thức.
 /// Dán được danh sách tên cột từ Excel; ô Kiểu / Tự điền gợi ý lựa chọn khi gõ; ô Công thức gõ "[" để chọn tên cột.
 /// </summary>
 internal static class ColumnTable

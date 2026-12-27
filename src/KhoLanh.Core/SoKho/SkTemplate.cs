@@ -89,6 +89,10 @@ public sealed class SkTemplate
         return new JsonObject { ["id"] = Id, ["ten"] = Ten, ["loai"] = Loai, ["macDinh"] = MacDinh ? "1" : "", ["columnsJson"] = arr.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) };
     }
 
+    /// <summary>Mẫu lưu RIÊNG cho loại phiếu ("" = mẫu chung: mẫu mặc định, không có thì mẫu không ghi loại); chưa có → null.</summary>
+    public static SkTemplate? Rieng(IReadOnlyList<SkTemplate> list, string loai) =>
+        loai.Length == 0 ? list.FirstOrDefault(t => t.MacDinh) ?? list.FirstOrDefault(t => t.Loai.Length == 0) : list.FirstOrDefault(t => t.Loai == loai);
+
     /// <summary>Mẫu dùng cho 1 loại phiếu: mẫu riêng của loại → mẫu mặc định → mẫu đầu → mẫu cơ bản.</summary>
     public static SkTemplate For(IReadOnlyList<SkTemplate> list, string loai) =>
         list.FirstOrDefault(t => t.Loai == loai) ?? list.FirstOrDefault(t => t.MacDinh) ?? list.FirstOrDefault() ?? Default();
