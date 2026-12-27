@@ -1171,7 +1171,8 @@ public partial class EntryView : UserControl, IPage
 
     /// <summary>Mở trang <paramref name="pageId"/> và chọn dòng <paramref name="row"/> (cột Vị trí nếu có) — Sơ đồ kho › kết quả kiểm kê gọi.</summary>
     /// <param name="tuTrong">1.473: mở từ tab khác của chính màn hình này → ESC lùi về tab đó (module cha gọi thì module cha tự ghi bước lùi).</param>
-    public void OpenAt(string pageId, int row, bool tuTrong = false)
+    /// <param name="cot">1.503: tên cột (chữ thường, không dấu) đặt con trỏ; không có cột đó → cột Vị trí.</param>
+    public void OpenAt(string pageId, int row, bool tuTrong = false, string cot = "")
     {
         void VeBang() { if (tuTrong) Ui.MoTab(Tabs, 0); else Tabs.SelectedIndex = 0; }
         if (TrashToggle.IsChecked == true) TrashToggle.IsChecked = false;
@@ -1183,8 +1184,9 @@ public partial class EntryView : UserControl, IPage
         void Go()
         {
             VeBang();
-            var c = Math.Max(0, ColBy("vi tri"));
-            Dispatcher.UIThread.Post(() => { _grid.Select(Math.Max(0, row), c); _grid.Focus(); });
+            var c = cot.Length > 0 ? ColBy(cot) : -1; if (c < 0) c = Math.Max(0, ColBy("vi tri"));
+            Dispatcher.UIThread.Post(() => { if (_grid.IsFiltered && !_grid.ShownRows.Contains(row)) _grid.ClearFilters();   // 1.503: dòng cần mở đang bị lọc ẩn → bỏ lọc, không chọn nhầm dòng bên cạnh
+                _grid.Select(Math.Max(0, row), c); _grid.Focus(); });
         }
         if (_page?.Id != pageId) { if (_openingId == pageId) { VeBang(); _afterOpen = Go; } return; }
         Go();

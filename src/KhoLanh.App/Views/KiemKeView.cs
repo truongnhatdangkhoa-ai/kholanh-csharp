@@ -231,6 +231,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
 
     private void RenderAll()
     {
+        _xtCu = true;   // 1.503: số liệu vừa đọc lại → Tồn kiểm kê gộp lại khi hiện
         SyncTonNgay();
         var s = Svc.Summary;
         _info.Text = $"{Svc.Pages.Count} trang kiểm kê · {Svc.Lines.Count:#,0} dòng · "
@@ -266,11 +267,11 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
     }
 
     /// <summary>1.302: mở trang kiểm kê <paramref name="pageId"/> ở tab Nhập kiểm kê, chọn dòng <paramref name="row"/>.</summary>
-    public void OpenEntry(string pageId, int row)
+    public void OpenEntry(string pageId, int row, string cot = "")
     {
         if (_entry is null) { _ = Ui.Message(this, "Tài khoản chưa được phân quyền nhập số liệu kiểm kê."); return; }
         Ui.MoTab(_tabs, TNhap);
-        _entry.OpenAt(pageId, row);
+        _entry.OpenAt(pageId, row, cot: cot);
     }
     /// <summary>1.504: mở trang vừa tạo từ Hệ thống › Trang mẫu.</summary>
     internal async Task MoTrangMoi(string id) { if (_entry is null) return; ShowNhap(); await _entry.OpenPageById(id); }
