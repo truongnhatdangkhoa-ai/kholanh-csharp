@@ -52,7 +52,7 @@ public partial class MainWindow : Window
 
     /// <summary>Mục "users" chỉ Quản trị; các mục khác theo phân quyền tài khoản (mức Xem trở lên).</summary>
     private static bool Allowed(NavItem i) => i.Key is "users" ? App.Services.Session.CanManageAccounts   // 1.110: Quản trị hoặc quyền "Tạo / sửa tài khoản"
-        : i.Key is TrangMauView.Key ? TrangMauView.DuocXem   // 1.502: theo quyền từng module có mẫu, không có mục quyền riêng
+        : i.Key is TrangMauView.Key ? TrangMauView.DuocXem   // 1.504: theo quyền từng module có mẫu, không có mục quyền riêng
         : i.Key is "troly" ? Roles.IsAdmin(App.Services.Session.Role)
         : i.Key is "dongbo" or "capnhat" or "julian" ? App.Services.Session.CurrentUser is not null   // 1.121 / 1.387: mọi tài khoản (nội dung theo quyền) · 1.463: julian = bảng tra ngày, không có dữ liệu kho
         : i.Key is "ketnoi" ? Roles.IsAdmin(App.Services.Session.Role) || App.Services.Session.Can("backup") || App.Services.Session.Can("phone") || App.Services.Session.Can(Perm.NoiLuu)
@@ -223,7 +223,7 @@ public partial class MainWindow : Window
                 // 1.387: bỏ «Cài đặt máy» (Máy này + Khởi động cùng Windows → Kết nối; khóa cũ "backup" mở Kết nối) · Cập nhật phần mềm thành menu riêng
                 new NavItem("capnhat", "Cập nhật phần mềm", () => new CapNhatView()),
                 new NavItem("audit", "Nhật ký thao tác", () => new AuditView()),
-                new NavItem("trangmau", "Trang mẫu", () => new TrangMauView()),   // 1.502: mẫu cột của mọi module (trước là tab «Mẫu» trong từng module)
+                new NavItem("trangmau", "Trang mẫu", () => new TrangMauView()),   // 1.504: mẫu cột của mọi module (trước là tab «Mẫu» trong từng module)
                 new NavItem("napgoc", "File đã nạp", () => new NapGocView()),   // 1.436: file Excel gốc của mọi lần nạp
                 new NavItem("troly", "Trợ lý hệ thống", () => new TroLyView()),
                 new NavItem("m11", "Phiếu xuất hệ thống", () => new PxhtView()),   // 1.179: chuyển từ nhóm Chứng từ (đã bỏ)
@@ -722,7 +722,7 @@ public partial class MainWindow : Window
     /// <summary>Lịch sử màn hình (mới nhất cuối) — công cụ chụp kiểm tra.</summary>
     internal IReadOnlyList<string> BackHistory => _back;
     internal string CurrentKey => _current;
-    /// <summary>1.502: màn hình đang giữ của module (cửa sổ riêng / đang hiện / bộ giữ); chưa mở → null.</summary>
+    /// <summary>1.504: màn hình đang giữ của module (cửa sổ riêng / đang hiện / bộ giữ); chưa mở → null.</summary>
     internal Control? TrangCua(string key) => _roi.TryGetValue(key, out var w) ? w.Trang as Control : _current == key ? PageHost.Content as Control : _cache.TryGetValue(key, out var c) ? c.Page : null;
 
     // 1.473: các tab đã mở chi tiết trong từng màn hình (khóa = màn hình)

@@ -458,7 +458,7 @@ public partial class EntryView : UserControl, IPage
     public async Task OpenPageById(string id)
     {
         if (_dirty && !await SaveAsync(quiet: true)) return;
-        if (TrashToggle.IsChecked == true) TrashToggle.IsChecked = false;   // 1.502: đang xem thùng rác thì trang vừa tạo không có trong danh sách
+        if (TrashToggle.IsChecked == true) TrashToggle.IsChecked = false;   // 1.504: đang xem thùng rác thì trang vừa tạo không có trong danh sách
         ReloadList(id);
         if (_items.FirstOrDefault(i => i.Page.Id == id) is { } it) { Open(it.Page); Tabs.SelectedIndex = 0; }
     }

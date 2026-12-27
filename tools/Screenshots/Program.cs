@@ -2674,7 +2674,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v210")
     Console.WriteLine($"[v210] chọn tất cả: {items.Count(i => i.Checked)}/{items.Count} · nút: {del.Content}");
     if (items.Any(i => !i.Checked)) ok = false;
     pg.SetChecked(Enumerable.Range(0, items.Count), false); P(3);
-    main.Navigate("trangmau"); P(30);   // 1.502: tab Mẫu → Hệ thống › Trang mẫu
+    main.Navigate("trangmau"); P(30);   // 1.504: tab Mẫu → Hệ thống › Trang mẫu
     var mg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(g => g.IsEffectivelyVisible);
     _ = ((TrangMauView)main.PageHost.Content!).Chon("kk", "kiem-ke"); P(10);
     var mm = mg.Model;
@@ -5634,7 +5634,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
         Console.WriteLine($"[DC452] (thông tin) RO đã nạp: {s.Entry.DcNguon().Ro.Count} · lô mẫu: " + string.Join(", ", Enumerable.Range(0, Math.Min(pg.Model.RowCount, 400)).Select(r => pg.Model.Get(r, 5)).Where(x => x.Length > 0).Distinct().Take(5)) + $" · đã sửa {n} dòng");
         Check(!pc.ContainsKey("lo") || withNn > 0, "Ngày nhập theo số RO");
         var r0 = Enumerable.Range(0, pg.Model.RowCount).FirstOrDefault(i => pg.RowLocked?.Invoke(i) != true && pg.Model.Get(i, 6).Length > 0, -1);
-        if (r0 >= 0) { pg.Model.SetCells(new[] { (r0, 10, pg.CheckFill?.Invoke(r0) ?? "1") }); pg.Select(Math.Min(pg.Model.RowCount - 1, r0 + 25), 0); W(200); pg.Select(r0, 0); }
+        if (r0 >= 0) { pg.SetChecked(Enumerable.Range(r0, pg.Model.RowCount - r0).Where(i => pg.RowLocked?.Invoke(i) != true).Take(3), true); pg.Select(Math.Min(pg.Model.RowCount - 1, r0 + 25), 0); W(200); pg.Select(r0, 0); }
         W(300);
         Snap(pw, "452a-chon-dong-xuat-doi-chieu");
         var go = pw.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Đưa"));
@@ -5647,6 +5647,29 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
         Check(ch.Contains("Đặc tính") && ch.Contains("Hợp đồng") && ch.Contains("Ngày nhập") && ch.Contains("Loại nhập") && chg.Model.RowCount >= 1, "Chờ xử lý có cột đối chiếu");
         Check(chg.Model.RowCount >= 1 && chg.Model.Get(0, ch.IndexOf("Ngày nhập")).Length > 0, "Chờ xử lý: Ngày nhập có giá trị");
         Snap(main, "452b-cho-xu-ly-doi-chieu");
+        {   // 1.502: hộp «Xác nhận đã xuất» — tích dòng = hết số chờ, sửa tay giữ nguyên, bỏ nút Hết / ½
+            chg.SetChecked(Enumerable.Range(0, chg.Model.RowCount), true); W(200);
+            main.PageHost.GetVisualDescendants().OfType<Button>().First(b => (KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").StartsWith("Xác nhận xuất")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(1500);
+            var dlg = kv.ChoDialog; Check(dlg is not null, "1.502 mở hộp Xác nhận đã xuất");
+            if (dlg is not null)
+            {
+                var dg = dlg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(); var gm = dg.Model; var cnt = gm.RowCount;
+                var btns = dlg.GetVisualDescendants().OfType<Button>().Select(b => KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").ToList();
+                Check(cnt >= 2 && !btns.Any(b => b.StartsWith("Hết") || b.StartsWith("½")), $"1.502 không còn nút Hết / ½ ({cnt} dòng chờ)");
+                Button Go() => dlg.GetVisualDescendants().OfType<Button>().First(b => (KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").StartsWith("Xác nhận xuất"));
+                Check(Enumerable.Range(0, cnt).All(r => gm.Get(r, 3) == "") && !Go().IsEnabled, "1.502 mở ra ô Thực xuất trống");
+                double So(int r, int c) => KhoLanh.App.Ui.TryParseNumber(gm.Get(r, c), out var v) ? v : 0;
+                dg.SetChecked(new[] { 0 }, true); W(100);
+                Check(So(0, 3) > 0 && So(0, 3) == So(0, 2) && So(1, 3) == 0 && Go().IsEnabled, "1.502 tích 1 dòng = hết số chờ của dòng đó");
+                gm.Set(0, 3, "1"); W(100);
+                dg.SetChecked(Enumerable.Range(0, cnt), true); W(100);
+                Check(gm.Get(0, 3) == "1" && Enumerable.Range(1, cnt - 1).All(r => So(r, 3) == So(r, 2)), "1.502 tích hết: số đã sửa tay giữ nguyên");
+                Snap(dlg, "502-tich-la-het-so-luong");
+                dg.SetChecked(new[] { 1 }, false); W(100);
+                Check(gm.Get(1, 3) == "", "1.502 bỏ tích = xóa số");
+                dlg.Close(); W(200);
+            }
+        }
     }
     Console.WriteLine(ok ? "[DC452] TẤT CẢ ĐẠT" : "[DC452] CÓ MỤC HỎNG");
     if (!ok) Environment.ExitCode = 1;
@@ -6071,20 +6094,20 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "taikhoan437")
     Snap(main, "v437d-quyen-may-tinh-1366");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (taikhoan437): " : "HỎNG (taikhoan437): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
-// 1.502: SHOTS_ONLY=mau502 — Hệ thống › Trang mẫu (mẫu cột Kiểm kê · Gia công · NXT Bột/Sốt) thay tab «Mẫu» trong module. Thoát mã 1 nếu hỏng.
-if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "mau502")
+// 1.504: SHOTS_ONLY=mau504 — Hệ thống › Trang mẫu (mẫu cột Kiểm kê · Gia công · NXT Bột/Sốt) thay tab «Mẫu» trong module. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "mau504")
 {
     void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
     var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
     KhoLanh.App.Controls.SheetGrid Luoi(Visual v) => v.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
     IEnumerable<Button> Nut(Visual v) => v.GetVisualDescendants().OfType<Button>();
     void Bam(Visual v, string chu) { var b = Nut(v).First(x => (KhoLanh.App.Controls.Icon.TextOf(x.Content) ?? "").Contains(chu)); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(); }
-    Window Hop() { for (var i = 0; i < 200 && main.OwnedWindows.Count == 0; i++) W(1); if (main.OwnedWindows.Count == 0) { Snap(main, "502-khong-co-hop"); Console.WriteLine("  không thấy hộp thoại · " + string.Join(" | ", main.PageHost.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.FontSize == 12).Select(t => t.Text).Take(6))); } return main.OwnedWindows.Last(); }
+    Window Hop() { for (var i = 0; i < 200 && main.OwnedWindows.Count == 0; i++) W(1); if (main.OwnedWindows.Count == 0) { Snap(main, "504-khong-co-hop"); Console.WriteLine("  không thấy hộp thoại · " + string.Join(" | ", main.PageHost.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.FontSize == 12).Select(t => t.Text).Take(6))); } return main.OwnedWindows.Last(); }
     main.Width = 1366; main.Height = 768; MainWindow.CacheEnabled = true;   // giữ trang như app thật
     var kkTpl = s.Entry.Templates().First(t => t.Id == "kiem-ke");
     s.Entry.SaveTemplate("Kiểm kê kho 2", kkTpl.Columns);
     // a) module: không còn tab Mẫu, việc của trang ở «⋯ Thêm»
-    main.Navigate("m25gc"); W(60); Snap(main, "502a-gia-cong-bo-tab-mau");
+    main.Navigate("m25gc"); W(60); Snap(main, "504a-gia-cong-bo-tab-mau");
     var gv = (GiaCongView)main.PageHost.Content!;
     Check(!gv.GetVisualDescendants().OfType<TabItem>().Any(t => t.Header as string == "Mẫu"), "Gia công không còn tab «Mẫu»");
     Check(new[] { "Cột của trang đang mở", "Lưu trang đang mở thành mẫu", "Sửa mẫu Gia công" }.All(x => Nut(gv).Any(b => (KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").Contains(x))), "3 việc về mẫu nằm trên thanh / ⋯ Thêm");
@@ -6094,7 +6117,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "mau502")
     bool Sel(string k) => tv!.ListButtons[k].Classes.Contains("sel");
     Check(Sel("gc/gia-cong") && Luoi(tv!).Model.Get(0, 0) == "Loại", "đúng mẫu Gia công");
     Check(tv!.ListButtons.Count == 2 + 1 + 1 + 4, "danh sách có đủ mẫu 3 module: " + string.Join(" ", tv.ListButtons.Keys));
-    Snap(main, "502b-trang-mau-gia-cong");
+    Snap(main, "504b-trang-mau-gia-cong");
     // c) thêm cột vào mẫu Gia công, lưu → bảng trống bên Gia công có cột mới
     var m = Luoi(tv).Model; m.Set(m.RowCount, 0, "Ca làm"); W(5);
     Check(tv.HasUnsaved, "sửa mẫu → có phần chưa lưu");
@@ -6106,26 +6129,26 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "mau502")
     var goc = s.GiaCongNhap.Create("Trang gia công cũ", KhoLanh.Core.Entry.EntryService.GiaCongTpl);
     _ = gv.MoTrangMoi(goc.Id); W(40);
     Luoi(main.PageHost).Model.Set(0, 2, "VRHLBTNXECR001000IME1");   // còn gõ dở, chưa tự lưu
-    main.Navigate("trangmau"); W(); tv = (TrangMauView)main.PageHost.Content!; Check(Sel("gc/gia-cong"), "quay lại Trang mẫu vẫn ở mẫu đang xem"); Bam(tv, "Áp dụng cho trang đã tạo"); var h = Hop(); W(); Snap(h, "502c-ap-dung"); Bam(h, "Áp dụng"); W(40);
+    main.Navigate("trangmau"); W(); tv = (TrangMauView)main.PageHost.Content!; Check(Sel("gc/gia-cong"), "quay lại Trang mẫu vẫn ở mẫu đang xem"); Bam(tv, "Áp dụng cho trang đã tạo"); var h = Hop(); W(); Snap(h, "504c-ap-dung"); Bam(h, "Áp dụng"); W(40);
     var gt = s.GiaCongNhap.Pages().First(p => p.Id == goc.Id);
     Check(gt.Columns.Any(c => c.Header == "Ca làm") && s.GiaCongNhap.Load(gt)[0].Contains("VRHLBTNXECR001000IME1"), "áp dụng mẫu: trang có cột mới, ô đang gõ còn nguyên");
     main.Navigate("m25gc"); W(40); gv = (GiaCongView)main.PageHost.Content!; Check(Luoi(main.PageHost).Model.Columns.Any(c => c.Header == "Ca làm") && Luoi(main.PageHost).Model.Get(0, 2).Length > 0, "trang đang mở ở Gia công đọc lại theo cột mới");
     // e) Kiểm kê: mẫu tự tạo → tạo trang, mở đúng trang
-    main.Navigate("trangmau"); W(); tv = (TrangMauView)main.PageHost.Content!; _ = tv.Chon("kk", s.Entry.Templates().First(t => t.Name == "Kiểm kê kho 2").Id); W(); Snap(main, "502d-trang-mau-kiem-ke");
-    Bam(tv, "Tạo trang từ mẫu"); var hp = Hop(); W(); hp.GetVisualDescendants().OfType<TextBox>().First().Text = "Trang từ mẫu 502";
+    main.Navigate("trangmau"); W(); tv = (TrangMauView)main.PageHost.Content!; _ = tv.Chon("kk", s.Entry.Templates().First(t => t.Name == "Kiểm kê kho 2").Id); W(); Snap(main, "504d-trang-mau-kiem-ke");
+    Bam(tv, "Tạo trang từ mẫu"); var hp = Hop(); W(); hp.GetVisualDescendants().OfType<TextBox>().First().Text = "Trang từ mẫu 504";
     Nut(hp).First(b => b.IsDefault || b.Classes.Contains("primary")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(80);
-    Check(main.CurrentKey == "m9" && main.PageHost.GetVisualDescendants().OfType<ComboBox>().Any(c => c.SelectedItem?.ToString() == "Trang từ mẫu 502"), "tạo trang từ mẫu → mở trang ở Kiểm kê");
+    Check(main.CurrentKey == "m9" && main.PageHost.GetVisualDescendants().OfType<ComboBox>().Any(c => c.SelectedItem?.ToString() == "Trang từ mẫu 504"), "tạo trang từ mẫu → mở trang ở Kiểm kê");
     // f) NXT Bột/Sốt: phiếu đang gõ dở vẫn còn khi mẫu cột đổi
-    main.Navigate("m3sk"); W(60); var pg = Luoi(main.PageHost).Model; pg.Set(0, pg.Columns.FindIndex(c => c.Key == "maHang"), "BOT-502"); W(5);
+    main.Navigate("m3sk"); W(60); var pg = Luoi(main.PageHost).Model; pg.Set(0, pg.Columns.FindIndex(c => c.Key == "maHang"), "BOT-504"); W(5);
     main.Navigate("trangmau"); W(); tv = (TrangMauView)main.PageHost.Content!; _ = tv.Chon("sk", "nhap"); W(); var sm = Luoi(tv).Model;
     int Dong(string k) => Enumerable.Range(0, sm.RowCount).First(r => sm.Get(r, 4) == k);
     sm.Set(Dong("hanDung"), 3, "x"); sm.Set(Dong("ghiChu"), 0, "Ghi chú kho"); sm.Set(Dong("maHang"), 1, "Số"); W(5);
-    Check(sm.Get(Dong("maHang"), 1) == "Chữ", "cột dựng sẵn khóa kiểu"); Snap(main, "502e-trang-mau-bot-sot");
+    Check(sm.Get(Dong("maHang"), 1) == "Chữ", "cột dựng sẵn khóa kiểu"); Snap(main, "504e-trang-mau-bot-sot");
     Bam(tv, "Lưu mẫu"); var nh = s.SoKho.DocMau();
     Check(nh.Count == 2 && s.SoKho.TemplateFor("nhap").Columns.First(c => c.Key == "hanDung").Hidden && !s.SoKho.TemplateFor("xuat").Columns.First(c => c.Key == "hanDung").Hidden, "mẫu riêng phiếu nhập, phiếu xuất vẫn theo mẫu chung");
     main.Navigate("m3sk"); W(60); pg = Luoi(main.PageHost).Model;
-    Check(pg.Columns.All(c => c.Key != "hanDung") && pg.Columns.Any(c => c.Header == "Ghi chú kho") && Enumerable.Range(0, pg.RowCount).Any(r => pg.Get(r, pg.Columns.FindIndex(c => c.Key == "maHang")) == "BOT-502"), "phiếu đang gõ dở giữ dòng, theo cột mới");
-    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (mau502): " : "HỎNG (mau502): ") + outDir); if (!ok) Environment.Exit(1); return;
+    Check(pg.Columns.All(c => c.Key != "hanDung") && pg.Columns.Any(c => c.Header == "Ghi chú kho") && Enumerable.Range(0, pg.RowCount).Any(r => pg.Get(r, pg.Columns.FindIndex(c => c.Key == "maHang")) == "BOT-504"), "phiếu đang gõ dở giữ dòng, theo cột mới");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (mau504): " : "HỎNG (mau504): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "napgoc") { NapGocScene(); s.Lan.Dispose(); Console.WriteLine("Xong (chỉ File đã nạp): " + outDir); return; }
 void NapGocScene()
@@ -7085,7 +7108,7 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
                                 if (got != nd) { Console.WriteLine("[CHO357] LỖI: gõ ngày không lưu"); Environment.ExitCode = 1; }
                             }
                         }
-                        {   // 1.368: hộp «Xác nhận xuất» — ô Thực xuất trống, nút ½ / Hết / Xóa
+                        {   // 1.368: hộp «Xác nhận xuất» — ô Thực xuất trống · 1.502: tích dòng = hết số chờ (bỏ nút Hết / ½), nút Xóa
                             chg.SetChecked(new[] { 0 }, true); for (var i = 0; i < 6; i++) { Thread.Sleep(30); Pump(); }
                             var xn = main.PageHost.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Xác nhận xuất"));
                             xn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); for (var i = 0; i < 30; i++) { Thread.Sleep(50); Pump(); }
@@ -7099,11 +7122,11 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
                                 var sl = chos[0].Item.Sl;
                                 var v0 = dg.Model.Get(0, 3);
                                 Snap(dlg, "26o-xac-nhan-xuat-trong");
-                                Click("½"); var v1 = dg.Model.Get(0, 3); Snap(dlg, "26o2-xac-nhan-xuat-mot-nua");
-                                Click("Hết"); var v2 = dg.Model.Get(0, 3);
+                                dg.SetChecked(new[] { 0 }, true); var v1 = dg.Model.Get(0, 3); Snap(dlg, "26o2-xac-nhan-xuat-tich");
+                                dg.SetChecked(new[] { 0 }, false); var v2 = dg.Model.Get(0, 3); dg.SetChecked(new[] { 0 }, true);
                                 Click("Xóa"); var v3 = dg.Model.Get(0, 3);
-                                Console.WriteLine($"[CHO368] chờ {sl}: ban đầu '{v0}', ½ '{v1}', Hết '{v2}', Xóa '{v3}'");
-                                if (v0 != "" || v1 != Math.Ceiling(sl / 2).ToString() || v2 != sl.ToString() || v3 != "") { Console.WriteLine("[CHO368] LỖI: nút điền nhanh sai"); Environment.ExitCode = 1; }
+                                Console.WriteLine($"[CHO368] chờ {sl}: ban đầu '{v0}', tích '{v1}', bỏ tích '{v2}', Xóa '{v3}'");
+                                if (v0 != "" || v1 != sl.ToString() || v2 != "" || v3 != "") { Console.WriteLine("[CHO368] LỖI: tích / xóa điền sai"); Environment.ExitCode = 1; }
                                 dlg.Close(); for (var i = 0; i < 10; i++) { Thread.Sleep(30); Pump(); }
                             }
                         }

@@ -11,7 +11,7 @@ using KhoLanh.Core.SoKho;
 namespace KhoLanh.App.Views;
 
 /// <summary>
-/// 1.502 (người dùng duyệt 27/12/2026): Hệ thống › Trang mẫu — MỘT chỗ xem / sửa mẫu cột của mọi module, thay tab «Mẫu» ở Kiểm kê › Nhập kiểm kê,
+/// 1.504 (người dùng duyệt 27/12/2026): Hệ thống › Trang mẫu — MỘT chỗ xem / sửa mẫu cột của mọi module, thay tab «Mẫu» ở Kiểm kê › Nhập kiểm kê,
 /// Gia công › Nhập và phần «Mẫu cột phiếu» ở NXT Bột/Sốt › Cấu hình. Dữ liệu mẫu vẫn nằm ở database từng module; xem / sửa theo quyền của module đó.
 /// Module mới có trang nhập (<see cref="EntryService"/>) → thêm một <see cref="Nhom"/> ở <see cref="CacNhom"/>.
 /// </summary>

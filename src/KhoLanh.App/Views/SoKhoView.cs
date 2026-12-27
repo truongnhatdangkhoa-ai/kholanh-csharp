@@ -182,7 +182,7 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             _groups = Groups(Svc.Lines, _loai);
             FillList();
             _lots = Compute(Svc.Lines).Lots.Where(l => l.Sl > Eps || l.Net > Eps).OrderBy(l => l.MaHang).ThenBy(l => l.ViTri).ThenBy(l => l.NgayNhap).ToList();
-            if (_edited)   // 1.397: giữ phiếu đang soạn dở · 1.502: mẫu cột vừa đổi thì chuyển dòng đang gõ sang bộ cột mới
+            if (_edited)   // 1.397: giữ phiếu đang soạn dở · 1.504: mẫu cột vừa đổi thì chuyển dòng đang gõ sang bộ cột mới
             {
                 if (tplChanged) DoiCot(cot);
                 return;
@@ -207,7 +207,7 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             _m.Load(_keys.Select(k => new GridColumn(k, _def[k].H, _def[k].W, _def[k].T)), list.Select(l => _keys.Select(k => V(l, k))));
             _g.Refresh(); _msg.Text = "";
         }
-        /// <summary>1.502: đổi bộ cột của lưới mà giữ nguyên các dòng đang gõ (theo khóa cột cũ <paramref name="cu"/>).</summary>
+        /// <summary>1.504: đổi bộ cột của lưới mà giữ nguyên các dòng đang gõ (theo khóa cột cũ <paramref name="cu"/>).</summary>
         private void DoiCot(string[] cu)
         {
             var rows = _m.Snapshot(); _filling = true;
@@ -769,7 +769,7 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             s.Children.Add(Lb("Báo hạn dùng trước (ngày)")); s.Children.Add(_hsd);
             s.Children.Add(Lb("Tồn tối thiểu theo mã (bao) — dưới mức hiện vàng ở Tồn kho")); s.Children.Add(Framed(_mg));
             if (Svc.CanEdit) s.Children.Add(Btn("💾 Lưu cấu hình", Save, primary: true));
-            // 1.502: «Mẫu cột phiếu» chuyển về Hệ thống › Trang mẫu
+            // 1.504: «Mẫu cột phiếu» chuyển về Hệ thống › Trang mẫu
             s.Children.Add(new TextBlock { Text = "Mẫu cột phiếu", FontSize = 15, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 14, 0, 0) });
             s.Children.Add(Muted("Đổi tên / ẩn / sắp xếp cột của phiếu nhập · xuất · chuyển và thêm cột phụ: ở Hệ thống › Trang mẫu."));
             s.Children.Add(Btn(Svc.CanEdit ? "Sửa mẫu cột phiếu…" : "Xem mẫu cột phiếu…", () => TrangMauView.Mo(this, TrangMauView.BotSot)));

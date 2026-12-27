@@ -6,7 +6,7 @@ using KhoLanh.Core.SoKho;
 
 namespace KhoLanh.App.Views;
 
-/// <summary>1.502: mẫu cột phiếu NXT Bột/Sốt (sheet SoKhoMau, dùng chung với app cũ) — chuyển từ NXT Bột/Sốt › Cấu hình.
+/// <summary>1.504: mẫu cột phiếu NXT Bột/Sốt (sheet SoKhoMau, dùng chung với app cũ) — chuyển từ NXT Bột/Sốt › Cấu hình.
 /// Đổi tên / ẩn / đổi chỗ cột của lưới phiếu nhập · xuất · chuyển, thêm cột phụ. Mã hàng luôn hiện.</summary>
 public sealed partial class TrangMauView
 {

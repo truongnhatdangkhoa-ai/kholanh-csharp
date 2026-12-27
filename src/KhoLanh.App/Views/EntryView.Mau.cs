@@ -4,7 +4,7 @@ using KhoLanh.Core.Entry;
 
 namespace KhoLanh.App.Views;
 
-/// <summary>1.502: mẫu cột sửa ở Hệ thống › Trang mẫu (<see cref="TrangMauView"/>); trong module chỉ còn việc gắn với trang đang mở, ở «⋯ Thêm».</summary>
+/// <summary>1.504: mẫu cột sửa ở Hệ thống › Trang mẫu (<see cref="TrangMauView"/>); trong module chỉ còn việc gắn với trang đang mở, ở «⋯ Thêm».</summary>
 public partial class EntryView
 {
     private static readonly List<WeakReference<EntryView>> Song = new();

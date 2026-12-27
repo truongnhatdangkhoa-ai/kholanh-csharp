@@ -272,7 +272,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
         Ui.MoTab(_tabs, TNhap);
         _entry.OpenAt(pageId, row);
     }
-    /// <summary>1.502: mở trang vừa tạo từ Hệ thống › Trang mẫu.</summary>
+    /// <summary>1.504: mở trang vừa tạo từ Hệ thống › Trang mẫu.</summary>
     internal async Task MoTrangMoi(string id) { if (_entry is null) return; ShowNhap(); await _entry.OpenPageById(id); }
     /// <summary>1.304: mở thẳng tab Nhập kiểm kê (khóa cũ "m6" của module Nhập liệu đã bỏ).</summary>
     public void ShowNhap() { if (_tabs.Items.Count > TNhap) _tabs.SelectedIndex = TNhap; }

@@ -6,12 +6,12 @@ using Xunit;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.502: Hệ thống › Trang mẫu — lưu mẫu cột phiếu NXT Bột/Sốt từng loại vào danh sách mới nhất.</summary>
-public class MauCotSoKho502Tests : IDisposable
+/// <summary>1.504: Hệ thống › Trang mẫu — lưu mẫu cột phiếu NXT Bột/Sốt từng loại vào danh sách mới nhất.</summary>
+public class MauCotSoKho504Tests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-mau502-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-mau504-" + Guid.NewGuid().ToString("N"));
     private readonly AppServices _s;
-    public MauCotSoKho502Tests()
+    public MauCotSoKho504Tests()
     {
         _s = new AppServices(Path.Combine(_dir, "kho.db"));
         _s.Auth.CreateFirstAdmin("admin", "Quản trị", "matkhau1");
