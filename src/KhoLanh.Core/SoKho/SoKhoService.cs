@@ -165,6 +165,24 @@ public sealed class SoKhoService
     /// <summary>Mẫu cột (sheet SoKhoMau, dùng chung định dạng app cũ).</summary>
     public List<SkTemplate> Templates { get; private set; } = new() { SkTemplate.Default() };
     public SkTemplate TemplateFor(string loai) => SkTemplate.For(Templates, loai);
+    /// <summary>1.502 (Hệ thống › Trang mẫu): đọc lại riêng sheet mẫu. Đọc lỗi thì ném lỗi (không coi là chưa có mẫu — lưu sau đó sẽ mất mẫu khác).</summary>
+    public List<SkTemplate> DocMau()
+    {
+        if (!CanView) throw new BusinessException("Tài khoản không có quyền xem NXT Bột/Sốt.");
+        var a = JsonNode.Parse(_src().Read(Db, STemplates)) as JsonArray ?? new JsonArray();
+        var l = a.OfType<JsonObject>().Select(SkTemplate.FromStore).ToList();
+        return Templates = l.Count > 0 ? l : new() { SkTemplate.Default() };
+    }
+    /// <summary>1.502: lưu mẫu của một loại phiếu ("" = mẫu chung) vào danh sách MỚI NHẤT — mẫu loại khác (máy khác vừa sửa) giữ nguyên.</summary>
+    public void LuuMau(string loai, IReadOnlyList<SkCol> cols, IEnumerable<string> removed)
+    {
+        var all = DocMau(); var cu = SkTemplate.Rieng(all, loai);
+        var ten = loai switch { "nhap" => "Mẫu phiếu nhập", "xuat" => "Mẫu phiếu xuất", "chuyen" => "Mẫu chuyển vị trí", _ => "Mẫu cơ bản" };
+        var js = cols.Select(c => { var o = new JsonObject { ["key"] = c.Key, ["label"] = c.Label, ["type"] = c.Type, ["hidden"] = c.Hidden, ["w"] = c.W }; if (c.Type == "number") o["formula"] = c.Formula?.DeepClone(); return o; })
+            .Concat(removed.Where(k => cols.All(c => c.Key != k)).Select(k => new JsonObject { ["key"] = k, ["removed"] = true })).ToList();
+        var t = SkTemplate.Norm(cu?.Id ?? "", cu?.Ten ?? ten, loai, cu?.MacDinh ?? loai.Length == 0, js);
+        SaveTemplates(cu is null ? all.Append(t) : all.Select(x => ReferenceEquals(x, cu) ? t : x));
+    }
     public void SaveTemplates(IEnumerable<SkTemplate> list)
     {
         if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem.");
