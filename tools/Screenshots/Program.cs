@@ -5660,6 +5660,63 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
     if (!ok) Environment.ExitCode = 1;
     return;
 }
+// 1.502: SHOTS_ONLY=ton502 — Tồn kiểm kê: nhấn đúp 1 dòng → mở trang gốc đúng dòng / cột; sửa xong ESC quay lại, số liệu mới, bộ lọc còn nguyên
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton502")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[TON502] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    if (s.KiemKe.Locked) s.KiemKe.MoChot("demo");
+    var pg = s.Entry.Pages(false).Where(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage).First(x => x.Rows > 3);
+    {   // 1 dòng đã xuất để thử tab con «Sổ xuất»
+        var rw = s.Entry.LoadWithColors(pg); int x = KhoLanh.Core.Entry.EntryRules.XuatQtyCol(pg.Columns), nx = KhoLanh.Core.Entry.XuatKk.NgayCol(pg.Columns), m0 = KhoLanh.Core.Entry.XuatKk.MaCol(pg.Columns);
+        var i = rw.FindIndex(r => r[m0].Trim().Length > 0); rw[i][x] = "1"; rw[i][nx] = DateTime.Today.ToString("dd/MM/yyyy");
+        s.Entry.Save(pg, pg.Columns, rw.Select(r => (IReadOnlyList<string>)r).ToList()); s.Entry.SoDongBo(new[] { pg.Id });
+    }
+    main.Navigate("m3"); main.Navigate("m9"); W(900);
+    var kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
+    var tc = (TabControl)typeof(KiemKeView).GetField("_tabs", bf)!.GetValue(kv)!;
+    var tg = (KhoLanh.App.Controls.SheetGrid)typeof(KiemKeView).GetField("_tng", bf)!.GetValue(kv)!;
+    var ev = (EntryView)typeof(KiemKeView).GetField("_entry", bf)!.GetValue(kv)!;
+    var eg = (KhoLanh.App.Controls.SheetGrid)typeof(EntryView).GetField("_grid", bf)!.GetValue(ev)!;
+    void Dup(int r, int c)
+    {
+        var sf = (Control)typeof(KhoLanh.App.Controls.SheetGrid).GetField("_surface", bf)!.GetValue(tg)!;
+        tg.Select(r, c); W(200);
+        var pt = Enumerable.Range(0, 900).Select(y => new Avalonia.Point(tg.ColX(c) + 20, tg.TopH + 3 + y)).First(p => { var h = tg.HitCell(p); return h.r == tg.ToVisual(r) && h.c == c; });
+        var at = sf.TranslatePoint(new Avalonia.Point(pt.X, pt.Y + 5), main)!.Value;
+        main.MouseMove(at); for (var k = 0; k < 2; k++) { main.MouseDown(at, Avalonia.Input.MouseButton.Left); main.MouseUp(at, Avalonia.Input.MouseButton.Left); }
+        W(1500);
+    }
+    string E(string h) { var c = eg.Model.Columns.ToList().FindIndex(x => x.Header.Trim().Equals(h, StringComparison.OrdinalIgnoreCase)); return c < 0 ? "(không có cột " + h + ")" : eg.Model.Get(eg.Row, c); }
+    tc.SelectedIndex = KiemKeView.TTon; W(1500);
+    var cho = Enumerable.Range(0, tg.Model.RowCount).Where(r => tg.Model.Get(r, 0).Length > 0 && tg.Model.Get(r, 1).Length > 0 && tg.Model.Get(r, 5).Length == 0).ToList();
+    var r1 = cho[cho.Count / 2]; var vt = tg.Model.Get(r1, 0); var ma = tg.Model.Get(r1, 1); var sl = tg.Model.Get(r1, 4);
+    tg.SetFilter(1, ma, null, false); W(300);
+    var hien = tg.VCount;
+    Snap(main, "502a-ton-kiem-ke");
+    eg.SetFilter(Math.Max(0, eg.Model.Columns.ToList().FindIndex(x => x.Header == "Vị trí")), "khong co dong nao", null, false);   // trang gốc đang lọc che mất dòng
+    Dup(r1, 4);
+    Check(tc.SelectedIndex == KiemKeView.TNhap, "nhấn đúp → tab Nhập kiểm kê");
+    Check(E("Vị trí") == vt && E("Mã hàng") == ma && E("Số lượng") == sl, $"đúng dòng {vt} · {ma} · {sl} (đang ở {E("Vị trí")} · {E("Mã hàng")} · {E("Số lượng")})");
+    Check(eg.Model.Columns[eg.Col].Header == "Số lượng", "con trỏ ở cột Số lượng (" + eg.Model.Columns[eg.Col].Header + ")");
+    Snap(main, "502b-trang-goc");
+    eg.Model.SetCells(new[] { (eg.Row, eg.Col, "777") }); W(300);
+    main.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null); W(3000);
+    Check(tc.SelectedIndex == KiemKeView.TTon, "ESC → quay lại Tồn kiểm kê");
+    Check(tg.Model.Get(r1, 0) == vt && tg.Model.Get(r1, 4) == "777", "số vừa sửa có ngay ở Tồn kiểm kê (" + tg.Model.Get(r1, 4) + ")");
+    Check(tg.IsFiltered && tg.VCount == hien, $"bộ lọc còn nguyên ({tg.VCount}/{hien} dòng)");
+    tg.ClearFilters();
+    typeof(KiemKeView).GetField("_tnMode", bf)!.SetValue(kv, 1); typeof(KiemKeView).GetMethod("TonShow", bf)!.Invoke(kv, null); W(500);
+    Check(tg.Model.RowCount > 0, "sổ xuất có dòng");
+    if (tg.Model.RowCount > 0)
+    {
+        var (sv, sm) = (tg.Model.Get(0, 1), tg.Model.Get(0, 2)); Dup(0, 2);
+        Check(tc.SelectedIndex == KiemKeView.TNhap && E("Vị trí") == sv && E("Mã hàng") == sm, $"Sổ xuất: mở đúng dòng {sv} · {sm}");
+    }
+    Console.WriteLine(ok ? "[TON502] TẤT CẢ ĐẠT" : "[TON502] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
+    s.Lan.Dispose(); return;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") is "solenh446" or "tim451")
 {
     void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
