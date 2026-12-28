@@ -267,12 +267,12 @@ public class PhoneSyncTests : IDisposable
         var ps2 = new PhoneSyncService(_s, new KhoLanh.Core.Services.PhoneWebApp(_s.Settings, _fake)) { Now = () => t2 };
         var r1 = await ps2.PushAsync(all, default, skipUnchanged: true);
         Assert.Empty(r1.Errors);
-        Assert.True(ps2.TableWrites <= 1, $"lượt đầu buổi sáng ghi {ps2.TableWrites} bảng");
+        Assert.True(ps2.TableWrites <= 2, $"lượt đầu buổi sáng ghi {ps2.TableWrites} bảng");   // 1 bảng quá hạn + lịch xuất (1.506: LxEvery)
         // các lượt 5 phút sau lần lượt ghi lại từng bảng quá hạn → sau đủ số lượt, mọi bảng đều đã được ghi lại (vẫn giữ việc phòng Sheet bị sửa tay)
         for (var i = 0; i < nTab + 2; i++) { t2 = t2.AddMinutes(5); await ps2.PushAsync(all, default, skipUnchanged: true); }
         var w = ps2.TableWrites; Assert.True(w >= nTab - 1, $"chỉ ghi lại {w}/{nTab} bảng");
         t2 = t2.AddMinutes(5); await ps2.PushAsync(all, default, skipUnchanged: true);
-        Assert.Equal(w, ps2.TableWrites);   // đã ghi lại hết → lượt sau không ghi gì
+        Assert.True(ps2.TableWrites - w <= 1);   // đã ghi lại hết → lượt sau không ghi gì (trừ lịch xuất mỗi 15 phút, 1.506)
         // nút bấm (không bỏ qua) vẫn ghi đủ ngay
         var r3 = await ps2.PushAsync(all); Assert.Equal(0, r3.Skipped); Assert.True(ps2.TableWrites - w >= 8);
     }

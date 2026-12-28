@@ -56,6 +56,43 @@ public class CodeGsThatTests : IDisposable
     }
 
     [Fact]
+    public async Task So_cont_seal_qua_Code_gs_that_toi_dien_thoai_505()
+    {
+        var (a, ap505) = May("A", "pc-token-that");
+        a.Auth.CreateFirstAdmin("admin", "Quản trị", "matkhau1"); a.Auth.Login("admin", "matkhau1");
+        var ngay = DateTime.Today.ToString("yyyy-MM-dd");
+        a.LichXuat.Add(new LichXuat.LichXuatService.Input { Ngay = ngay, Lsx = "26.12.065" });
+        a.LichXuat.Add(new LichXuat.LichXuatService.Input { Ngay = ngay, Lsx = "26.12.066" });
+        var pk = a.PhieuKho; pk.Load(); var p = pk.NewPhieu();
+        p.Loai = "xuat_khau"; p.Lsx = "26.12.065"; p.Ngay = ngay; p.Xe.Cont = "TGHU6523187"; p.Xe.Seal = "003318"; pk.Save(p);
+        var gio = DateTime.Now; var ps = new PhoneSync.PhoneSyncService(a, ap505) { Now = () => gio };
+        var push = await ps.PushAsync(new[] { "LX" }, skipUnchanged: true);
+        Assert.Empty(push.Errors);
+        using var http = new HttpClient();
+        async Task Prop(string j) => await http.PostAsync($"http://127.0.0.1:{_port}/__setprop", new StringContent(j));
+        await Prop("{\"APP_TOKEN\":\"ma-chung-dien-thoai\"}");
+        async Task<(List<string> H, List<System.Text.Json.Nodes.JsonArray> R)> Doc()
+        {
+            var t = await (await http.PostAsync($"http://127.0.0.1:{_port}/", new StringContent("{\"action\":\"lichXuat\",\"token\":\"ma-chung-dien-thoai\"}"))).Content.ReadAsStringAsync();
+            var d = System.Text.Json.Nodes.JsonNode.Parse(t)!; Assert.True((bool)d["ok"]!, t);
+            var h = d["cont"]!["headers"]!.AsArray().Select(x => x!.ToString()).ToList();
+            var r = d["cont"]!["rows"]!.AsArray().Select(x => x!.AsArray()).ToList();
+            return (h, r);
+        }
+        var (h1, r1) = await Doc();
+        string V(string lsx, string c) => r1.Single(x => x[h1.IndexOf("lsx")]!.ToString().Contains(lsx))[h1.IndexOf(c)]!.ToString();
+        Assert.Equal(("TGHU6523187", "003318", ""), (V("065", "soCont"), V("065", "seal"), V("066", "soCont")));
+
+        // 1.506: máy khác còn bản cũ ghi đè tab bằng bảng 15 cột (không có số cont / seal) → máy chủ tự ghi lại dù lịch không đổi.
+        await ap505.WriteTableAsync("LichXuat_Cont", new[] { "id", "ngay", "lsx" }, new[] { (IDictionary<string, System.Text.Json.Nodes.JsonNode?>)new Dictionary<string, System.Text.Json.Nodes.JsonNode?> { ["id"] = "x", ["ngay"] = ngay, ["lsx"] = "26.12.065" } });
+        gio = gio.AddMinutes(5); await ps.PushAsync(new[] { "LX" }, skipUnchanged: true);
+        Assert.DoesNotContain("soCont", (await Doc()).H);
+        gio = gio.AddMinutes(11); await ps.PushAsync(new[] { "LX" }, skipUnchanged: true);
+        (h1, r1) = await Doc();
+        Assert.Equal(("TGHU6523187", "003318"), (V("065", "soCont"), V("065", "seal")));
+    }
+
+    [Fact]
     public async Task Quan_tri_tao_tai_khoan_may_khach_chi_can_dang_nhap()
     {
         // 1. Máy Quản trị: đăng nhập admin, bật tài khoản dùng chung, tạo tài khoản khác (tự đẩy lên Google Sheet).

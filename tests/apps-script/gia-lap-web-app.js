@@ -9,6 +9,7 @@ function tab(name){ if(!tabs[name]) tabs[name]={name,rows:[]}; const t=tabs[name
     setValues:v=>{v.forEach((x,i)=>{const row=t.rows[r-1+i]||(t.rows[r-1+i]=[]);x.forEach((y,j)=>row[c-1+j]=y);});return R;},
     clearContent(){for(let i=0;i<nr;i++){const row=t.rows[r-1+i];if(row)for(let j=0;j<nc;j++)row[c-1+j]='';}return R;},
     setNumberFormat(){return this},setFontWeight(){return this},getValue:()=>(t.rows[r-1]||[])[c-1]??'',setValue:v=>{(t.rows[r-1]||(t.rows[r-1]=[]))[c-1]=v;return R;}};return R;},
+  getDataRange:()=>tab(name).getRange(1,1,Math.max(1,tab(name).getLastRow()),Math.max(1,tab(name).getLastColumn())),
   setFrozenRows(){}, appendRow:x=>t.rows.push(x), clear(){t.rows=[]} }; }
 const ss={getSheetByName:n=>tabs[n]?tab(n):null, insertSheet:n=>{tabs[n]={name:n,rows:[]};return tab(n)}, getName:()=>'Kho Lạnh (giả lập)', getSheets:()=>Object.keys(tabs).map(tab), getId:()=>'x'};
 global.PropertiesService={getScriptProperties:()=>({getProperty:k=>P[k]??null,setProperty:(k,v)=>{P[k]=String(v)},setProperties:o=>{for(const k in o)P[k]=String(o[k])},deleteProperty:k=>{delete P[k]},getProperties:()=>({...P})})};
