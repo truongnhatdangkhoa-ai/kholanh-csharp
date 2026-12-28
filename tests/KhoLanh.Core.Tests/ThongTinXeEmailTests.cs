@@ -81,6 +81,32 @@ public class ThongTinXeEmailTests : IDisposable
     }
 
     [Fact]
+    public void Cont_seal_len_dien_thoai_505()
+    {
+        var a = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "26.09.020" });
+        var b = Lx.Add(new LichXuatService.Input { Ngay = "2026-11-27", Lsx = "26.09.021" });
+        List<PhieuKho.Phieu> Ph() => PhieuKho.PhieuKhoService.DocPhieu(_s.Modules.ReadSheet(PhieuKho.PhieuKhoService.Db, PhieuKho.PhieuKhoService.SheetPhieu));
+        var r = Lx.ContSealChoDt(Lx.Rows, Ph());
+        Assert.Equal(("", "", "", false), r[a.Id]);
+        // chưa có phiếu: theo thư «Thông tin xe»
+        Lx.ProcessMessages(Chuoi(M("x", "t", Now.AddMinutes(-40), "tien ha <ha@x.vn>", "Re: LSX 26.09.020 - KEO DONG", XeMail)), Cfg);
+        Lx.Load(); typeof(LichXuatService).GetField("_xeMail", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(Lx, null);
+        r = Lx.ContSealChoDt(Lx.Rows, Ph());
+        Assert.Equal(("IAAU8692960", "51C-63773", "IAAJ420482", false), r[a.Id]); Assert.Equal(("", "", "", false), r[b.Id]);
+        // có phiếu: theo phiếu, không cần danh sách phiếu đang mở trên màn hình (Lx.Phieus chưa nạp lại)
+        var (p, _, _) = Lx.CreatePhieu(new[] { a.Id });
+        _s.PhieuKho.Load(); var px = _s.PhieuKho.List.Single(z => z.Id == p.Id); px.Xe.Seal = "SL-889900"; px.Xe.Cont = "tghu6523187"; _s.PhieuKho.Save(px);
+        Lx.Phieus.Clear();
+        Assert.Equal(("TGHU6523187", "51C-63773", "SL-889900", false), Lx.ContSealChoDt(Lx.Rows, Ph())[a.Id]);
+        // chuyến xe: không có số cont, có số xe
+        _s.PhieuKho.Load(); px = _s.PhieuKho.List.Single(z => z.Id == p.Id); px.LoaiCont = "Xe"; _s.PhieuKho.Save(px);
+        Assert.Equal(("", "51C-63773", "SL-889900", true), Lx.ContSealChoDt(Lx.Rows, Ph())[a.Id]);
+        // sửa phiếu → đẩy lại bảng lịch; sửa kho List thì không
+        Assert.Equal(new[] { "LX" }, PhoneSync.PhoneSyncService.TablesOfWrite(PhieuKho.PhieuKhoService.Db, new[] { PhieuKho.PhieuKhoService.SheetPhieu }));
+        Assert.Empty(PhoneSync.PhoneSyncService.TablesOfWrite(PhieuKho.PhieuKhoService.Db, new[] { PhieuKho.PhieuKhoService.SheetLsx }));
+    }
+
+    [Fact]
     public void Phieu_tao_tay_sau_khi_thu_den_luot_quet_sau_tu_dien_va_thu_moi_thang()
     {
         Lx.Add(new LichXuatService.Input { Ngay = "2026-11-26", Lsx = "26.09.020" });

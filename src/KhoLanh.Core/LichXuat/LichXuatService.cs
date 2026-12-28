@@ -141,17 +141,18 @@ public sealed partial class LichXuatService
     public Home BuildHome(string day) { AutoDone(Rows, Now()); return LichXuatCore.BuildHome(Rows, day, Now(), StateOf); }   // 1.211: mở app qua nửa đêm không cần tải lại
 
     /// <summary>List / phiếu xuất kho / số cont / số xe / số seal của nhóm LSX (đọc từ module Phiếu xuất kho).</summary>
-    public PnxState StateOf(List<Lich> g)
+    public PnxState StateOf(List<Lich> g) => StateOf(g, Phieus, Lists);
+    private PnxState StateOf(List<Lich> g, List<Phieu> phieus, List<PhieuKhoService.ListRec> lists)
     {
         var codes = g.SelectMany(z => Codes(z.Lsx)).Select(PhieuKhoCore.LsxNorm).Distinct().ToList();
         if (codes.Count == 0) return PnxState.None;
         var cmp = codes.Select(TroLy.TroLyChuY.LsxCmp).ToHashSet();
         bool Hit(string lsx) => PhieuKhoCore.LsxList(lsx).Any(c => codes.Contains(PhieuKhoCore.LsxNorm(c)) || cmp.Contains(TroLy.TroLyChuY.LsxCmp(c)));
         var ngay = g[0].Ngay;
-        var all = Phieus.Where(p => Hit(p.Lsx)).OrderBy(p => Math.Abs(DayDiff(p.Ngay, ngay))).ToList();
+        var all = phieus.Where(p => Hit(p.Lsx)).OrderBy(p => Math.Abs(DayDiff(p.Ngay, ngay))).ToList();
         var ph = all.Where(p => PhieuCuaLich(p, g)).ToList();   // 1.374: 1 LSX xuất nhiều chuyến — chỉ phiếu ĐÚNG chuyến này mới tính «Đã có phiếu»
         var cu = ph.Count == 0 ? all.FirstOrDefault() : null;
-        var list = Lists.Any(l => Hit(l.Lsx));
+        var list = lists.Any(l => Hit(l.Lsx));
         var p0 = ph.FirstOrDefault();
         var xe = p0?.Xe.SoXe.Trim() ?? "";
         var seal = p0?.Xe.Seal.Trim() ?? "";
@@ -159,6 +160,22 @@ public sealed partial class LichXuatService
         if (seal.Length == 0) seal = FromMail(codes, ngay, "seal");   // 1.467: số seal cùng cách
         return new PnxState(list, p0 is not null, p0?.Xe.Cont.Trim().ToUpperInvariant() ?? "", xe, cu is null ? "" : (cu.SoPhieu.Length > 0 ? cu.SoPhieu : "phiếu") + (IsIso(cu.Ngay) ? " · " + DateOf(cu.Ngay).ToString("dd/MM") : ""),
             p0 is not null && PhieuKhoCore.IsXe(p0), seal);
+    }
+
+    /// <summary>1.505: số cont / số xe / số seal của từng lịch xuất để gửi lên điện thoại (mã lịch → giá trị), cùng cách tính với Trang Tổng quan.
+    /// Chạy nền lúc đẩy điện thoại: phiếu lấy từ <paramref name="phieu"/> (đọc thẳng dữ liệu), KHÔNG dùng <see cref="Phieus"/> — danh sách đó
+    /// trống khi người đang đăng nhập máy chủ không có quyền Phiếu xuất kho, đẩy lên sẽ xóa mất số trên điện thoại.</summary>
+    public Dictionary<string, (string Cont, string Xe, string Seal, bool LaXe)> ContSealChoDt(IEnumerable<Lich> rows, IEnumerable<Phieu> phieu)
+    {
+        var ph = phieu.Where(p => p.Loai == "xuat_khau").ToList(); var none = new List<PhieuKhoService.ListRec>();
+        var o = new Dictionary<string, (string, string, string, bool)>();
+        foreach (var g in rows.Where(Keep).OrderBy(x => x.Id, StringComparer.Ordinal).GroupBy(ContKey).Select(g => g.ToList()))
+        {
+            var st = StateOf(g, ph, none);
+            var cont = st.LaXe ? "" : st.Cont.Length > 0 ? st.Cont : string.Join(", ", g.Select(z => z.ContSo.Trim()).Where(z => z.Length > 0).Distinct());
+            foreach (var z in g) o[z.Id] = (cont, st.Xe, st.Seal, st.LaXe);
+        }
+        return o;
     }
 
     // 1.184: số xe (1.467: và số seal) theo thư «Thông tin xe» (Đã duyệt, 14 ngày) — nhớ ngắn để vẽ Tổng quan không đọc / tách lại thư cho từng dòng

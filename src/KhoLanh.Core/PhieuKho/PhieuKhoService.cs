@@ -39,14 +39,7 @@ public sealed partial class PhieuKhoService
         if (!CanView) throw new BusinessException("Tài khoản không có quyền xem Phiếu xuất kho.");
         JsonArray rows;
         try { rows = JsonNode.Parse(_src().Read(Db, SheetPhieu)) as JsonArray ?? new JsonArray(); } catch { rows = new JsonArray(); }
-        var list = new List<Phieu>();
-        foreach (var o in rows.OfType<JsonObject>())
-        {
-            var d = o["data"]?.ToString() ?? "";
-            if (d.StartsWith("__JSON__")) d = d[8..];
-            if (PhieuKhoCore.FromJson(d) is { } p) list.Add(p);
-        }
-        List = list.OrderByDescending(p => p.CapNhat, StringComparer.Ordinal).ToList();
+        List = DocPhieu(rows).OrderByDescending(p => p.CapNhat, StringComparer.Ordinal).ToList();
         JsonArray lrows;
         try { lrows = JsonNode.Parse(_src().Read(Db, SheetLsx)) as JsonArray ?? new JsonArray(); } catch { lrows = new JsonArray(); }
         var lists = new List<ListRec>();
@@ -57,6 +50,19 @@ public sealed partial class PhieuKhoService
         }
         Lists = lists.OrderByDescending(x => x.CapNhat, StringComparer.Ordinal).ToList();
         Loaded = true;
+    }
+
+    /// <summary>Tách sheet <see cref="SheetPhieu"/> ra danh sách phiếu (không kiểm quyền — việc nền của hệ thống như đẩy điện thoại cũng dùng).</summary>
+    public static List<Phieu> DocPhieu(JsonArray rows)
+    {
+        var list = new List<Phieu>();
+        foreach (var o in rows.OfType<JsonObject>())
+        {
+            var d = o["data"]?.ToString() ?? "";
+            if (d.StartsWith("__JSON__")) d = d[8..];
+            if (PhieuKhoCore.FromJson(d) is { } p) list.Add(p);
+        }
+        return list;
     }
 
     private void SaveAll()
