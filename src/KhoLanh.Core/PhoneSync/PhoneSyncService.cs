@@ -137,6 +137,8 @@ public sealed partial class PhoneSyncService
     internal int TableWrites;
     /// <summary>Đồng bộ định kỳ vẫn ghi đủ mọi bảng mỗi chừng này (phòng Sheet bị sửa tay / xóa bảng).</summary>
     public TimeSpan FullEvery { get; set; } = TimeSpan.FromHours(6);
+    /// <summary>1.506: lịch xuất (bảng nhỏ) ghi lại mỗi chừng này dù không đổi.</summary>
+    public TimeSpan LxEvery { get; set; } = TimeSpan.FromMinutes(15);
     private DateTime _pcFullAt = DateTime.MinValue;
     // 1.208: nhớ các lệnh Google cố định của lượt đồng bộ định kỳ (kiểm bảng, đọc Meta, tài khoản)
     private string _ensuredKey = ""; private DateTime _ensuredAt = DateTime.MinValue;
@@ -154,12 +156,14 @@ public sealed partial class PhoneSyncService
         {
             if (skipUnchanged && _tabSig.TryGetValue(tab, out var old) && old.Sig == sig)
             {
-                if (Now() - old.At < FullEvery) return false;
+                // 1.506: lịch xuất ghi lại mỗi LxEvery (không tính vào lượt rải) — máy khác còn bản cũ ghi đè tab bằng bảng thiếu cột (số cont / seal)
+                // mà chữ ký nhớ ở máy này vẫn «không đổi» → trước đây điện thoại thiếu cột tới 6 giờ hoặc hơn.
+                var lx = tab == Tab.Lx;
+                if (Now() - old.At < (lx ? LxEvery : FullEvery)) return false;
                 // 1.428: bảng KHÔNG đổi, chỉ quá FullEvery (ghi lại phòng Sheet bị sửa tay) → mỗi lượt định kỳ chỉ ghi lại 1 bảng như vậy.
                 // Trước: qua đêm mọi chữ ký đều quá 6 giờ → lượt đầu buổi sáng ghi lại cả 9 bảng (cham.log 13–14/12/2026: 85–100 s, «bỏ qua 0 bảng»),
                 // giữa ngày mỗi 6 giờ thêm 1 lượt 50–66 s.
-                if (_staleLeft <= 0) return false;
-                _staleLeft--;
+                if (!lx) { if (_staleLeft <= 0) return false; _staleLeft--; }
             }
             _tabSig.Remove(tab);   // đang ghi: lỗi giữa chừng thì lần sau ghi lại
         }
