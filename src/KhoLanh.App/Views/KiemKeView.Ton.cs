@@ -30,6 +30,10 @@ public sealed partial class KiemKeView
     private readonly TextBlock _tnInfo = new() { Classes = { "muted" }, Tag = "keep", FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private Button _tnSegTon = null!, _tnSegSo = null!, _tnBtnXls = null!, _tnBtnDb = null!;
     private List<EntryService.SoItem> _xtSo = new();
+    /// <summary>1.508 (người dùng 28/12): ẩn dòng ĐÃ XUẤT HẾT (<see cref="XuatKk.Het(IReadOnlyList{GridColumn}, IReadOnlyList{string})"/>); xuất một phần và vị trí không có mã vẫn hiện. Nhớ theo tài khoản trên máy.</summary>
+    private Button _tnAn = null!;
+    private bool _tnAnOn;
+    private static string TnAnKey => "ui_tonkk_an:" + (App.Services.Session.Username ?? "").ToLowerInvariant();
     private int _tnMode;                 // 0 = Tồn theo ngày · 1 = Sổ xuất
     private bool _tnBuilt, _tnSync;
     private TonKk.Result? _tnRes;
@@ -51,12 +55,14 @@ public sealed partial class KiemKeView
         _tnDate.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Commit(); };
         _tnSegTon = Btn("Tồn theo ngày", () => { _tnMode = 0; TonShow(); });
         _tnSegSo = Btn("Sổ xuất", () => { _tnMode = 1; TonShow(); }, tip: "Từng lần xác nhận xuất / hoàn xuất — chỉ thêm dòng, không sửa");
+        _tnAnOn = App.Services.Settings.Get(TnAnKey, "0") == "1";
+        _tnAn = Btn("Ẩn mã đã xuất", () => { _tnAnOn = !_tnAnOn; App.Services.Settings.Set(TnAnKey, _tnAnOn ? "1" : "0"); TonShow(); }, tip: "Ẩn các dòng đã xuất hết (Còn lại = 0) đến ngày đang chọn. Dòng mới xuất một phần vẫn hiện. Bấm lần nữa để hiện lại.");
         _tnBtnXls = Btn("⤓ Xuất Excel", async () => await TonExport(), tip: "Đúng bảng đang hiện (theo ngày + bộ lọc đã chọn) + sheet Tóm tắt");
         _tnBtnDb = Btn("Đối chiếu sổ", async () => await TonDongBo(), tip: "Ghi vào sổ phần «Số lượng xuất» trên trang chưa có trong sổ (số xuất cũ, sửa tay) — đánh dấu ⚑ nạp từ dữ liệu cũ");
         _tnBtnXls.IsVisible = _export;
         _tnBtnDb.IsVisible = App.Services.Session.Can(EntryService.PermKey, Perm.Edit);
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
-        foreach (var c in new Control[] { _tnKho, _tnKhu, _tnDay, _tnSegTon, _tnSegSo, _tnHien }) bar.Children.Add(c);
+        foreach (var c in new Control[] { _tnKho, _tnKhu, _tnDay, _tnSegTon, _tnSegSo, _tnHien, _tnAn }) bar.Children.Add(c);
         bar.Children.Add(ToolRow.Gap());
         bar.Children.Add(new TextBlock { Text = "Tồn đến ngày", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center });
         bar.Children.Add(_tnDate); bar.Children.Add(_tnBtnXls); bar.Children.Add(_tnBtnDb);
@@ -96,6 +102,7 @@ public sealed partial class KiemKeView
     {
         if (!_tnBuilt) return;
         _tnSegTon.Classes.Set("primary", _tnMode == 0); _tnSegSo.Classes.Set("primary", _tnMode == 1);
+        _tnAn.IsVisible = _tnMode == 0; _tnAn.Classes.Set("primary", _tnAnOn);
         _tnSegSo.Content = $"Sổ xuất ({_xtSo.Count})";
         var a = XuatCur();
         _tnBtnXls.IsEnabled = _tnMode == 0 && a is not null && a.Rows.Count > 0;
@@ -161,11 +168,14 @@ public sealed partial class KiemKeView
         var res = TonKk.AsOf(cols, a.Rows, ids, _xtSo, day); _tnRes = res;
         int cMa = XuatKk.MaCol(cols), cSz = ColBy(cols, h => h == "size"), cTl = ColBy(cols, h => h == "trong luong"), cSl = ColBy(cols, h => h == "so luong"), cX = EntryRules.XuatQtyCol(cols);
         int cNg = XuatKk.NgayCol(cols), cCl = ColBy(cols, h => h == "so luong con lai"), cNet = ColBy(cols, h => h.StartsWith("tong net") && h.Contains("con lai"));
+        var an = _tnAnOn; var soAn = 0;
         _tnIdx = Enumerable.Range(0, res.Rows.Count).Where(i =>
         {
             if (!Loc(SoDoCore.Parse(Vt(res.Rows[i])))) return false;
             var r = res.Rows[i]; var xq = cX >= 0 && cX < r.Length && Ui.TryParseNumber(r[cX], out var v) ? v : 0; var cl = cCl >= 0 && Ui.TryParseNumber(r[cCl], out var w) ? w : 0;
-            return hien == "xuat" ? xq > 0 : hien == "con" ? cl > 0 : true;
+            if (!(hien == "xuat" ? xq > 0 : hien == "con" ? cl > 0 : true)) return false;
+            if (!an || !XuatKk.Het(cols, r)) return true;
+            soAn++; return false;
         }).ToList();
         string G(string[] r, int c) => c >= 0 && c < r.Length ? r[c] ?? "" : "";
         var dcOf = DoiChieuXuat.Maker(cols.Select(c => c.Header), _xtRo);   // 1.456: Lô · Đặc tính · Ngày nhập · Loại nhập (trang trống → Tồn vị trí / số RO)
@@ -180,7 +190,7 @@ public sealed partial class KiemKeView
         _tnm.Load(tcols, _tnShown);
         _tng.CellBackground = (r, c) => r >= 0 && r < shown.Count && cX >= 0 && Ui.TryParseNumber(G(res.Rows[shown[r]], cX), out var v) && v > 0 ? AppTheme.Brush("#E6F0FC") : null;
         _tng.Refresh();
-        _tnCap.Text = $"Tồn kiểm kê đến hết ngày {day:dd/MM/yyyy}  ·  {shown.Count:#,0} dòng  ·  {_xtPages.Count} trang kiểm kê";
+        _tnCap.Text = $"Tồn kiểm kê đến hết ngày {day:dd/MM/yyyy}  ·  {shown.Count:#,0} dòng  ·  {_xtPages.Count} trang kiểm kê" + (soAn > 0 ? $"  ·  đang ẩn {soAn:#,0} dòng đã xuất hết" : "");
         _tnInfo.Text = res.FallbackRows > 0 ? $"⚠ {res.FallbackRows} dòng đã xuất nhưng chưa có trong sổ — tạm tính theo Ngày xuất trên trang. Bấm «Đối chiếu sổ» để ghi vào sổ." : "Tồn = Số lượng trên trang − số đã xuất đến hết ngày chọn. Hàng chờ xử lý (tạm gửi) vẫn nằm trong tồn. Nhấn đúp 1 dòng = mở trang gốc để sửa.";
     }
 
@@ -228,7 +238,7 @@ public sealed partial class KiemKeView
         var sumRows = new List<(string, string)>
         {
             ("Tồn đến hết ngày", day.ToString("dd/MM/yyyy")), ("Đợt kiểm kê", _xtRange.Chot ? $"Đã chốt bản v{_xtRange.Ver}" : $"Đang kiểm kê (từ {_xtRange.From:dd/MM/yyyy})"),
-            ("Phạm vi", loc.Length > 0 ? loc : "Tất cả"), ("Số trang kiểm kê", _xtPages.Count.ToString(CultureInfo.InvariantCulture)),
+            ("Phạm vi", (loc.Length > 0 ? loc : "Tất cả") + (_tnAnOn ? " · đã ẩn dòng xuất hết" : "")), ("Số trang kiểm kê", _xtPages.Count.ToString(CultureInfo.InvariantCulture)),
             ("Tổng Số lượng (kiểm kê, không tính dòng đã xuất hết)", FmtNum(ColSumRows(a, res, h => h == "so luong", false))), ("Tổng SL xuất (đến hết ngày)", FmtNum(res.Xuat)), ("Tổng Còn lại", FmtNum(res.ConLai)),
             ("Tổng Net còn lại (kg)", res.Net.ToString("#,0.00", CultureInfo.InvariantCulture)),
             ("Đang chờ xử lý (tạm gửi)", $"{choQ.Count} khoản · {FmtNum(choQ.Sum(c => c.Item.Sl))} kiện (vẫn tính trong tồn)"),
