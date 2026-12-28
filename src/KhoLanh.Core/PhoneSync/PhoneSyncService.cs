@@ -390,16 +390,21 @@ public sealed partial class PhoneSyncService
     }
 
     // ---- LX · Lịch xuất nhập hàng (từ đầu tháng hiện tại − 2) + tổng kết mọi tháng
-    public static readonly string[] LxCols = { "id", "loai", "ngay", "trangThai", "lsx", "khach", "thiTruong", "matHang", "size", "tonKien", "kg", "chiTiet", "canXuat", "doLuc", "cont" };
+    // «cont» = mã nhóm các LSX chung 1 container; số cont / xe / seal thật ở 4 cột cuối (1.505, ĐT 3.7)
+    public static readonly string[] LxCols = { "id", "loai", "ngay", "trangThai", "lsx", "khach", "thiTruong", "matHang", "size", "tonKien", "kg", "chiTiet", "canXuat", "doLuc", "cont", "soCont", "soXe", "laXe", "seal" };
     public static readonly string[] TkCols = { "thang", "soLich", "daXuat", "kg", "kgDaXuat", "soNhap", "daNhap", "kgNhap", "kgDaNhap", "capNhat" };
     private List<Built> BuildLx(Dictionary<string, JsonNode?> meta)
     {
         var d0 = new DateTime(Now().Year, Now().Month, 1).AddMonths(-2); var from = d0.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var lx = Rows("lichxuat", "LichXuatCont").Where(r => Regex.IsMatch(S(r["ngay"]), @"^\d{4}-\d{2}-\d{2}") && string.CompareOrdinal(S(r["ngay"])[..10], from) >= 0).Select(r =>
+        var src = Rows("lichxuat", "LichXuatCont").Where(r => Regex.IsMatch(S(r["ngay"]), @"^\d{4}-\d{2}-\d{2}") && string.CompareOrdinal(S(r["ngay"])[..10], from) >= 0).ToList();
+        var cs = _s.LichXuat.ContSealChoDt(src.Select(LichXuat.Lich.From), PhieuKho.PhieuKhoService.DocPhieu(Read(PhieuKho.PhieuKhoService.Db, PhieuKho.PhieuKhoService.SheetPhieu)));
+        var lx = src.Select(r =>
         {
             var o = LxCols.ToDictionary(c => c, c => r[c]?.DeepClone() ?? JsonValue.Create(""));
             o["loai"] = S(r["loai"]) == "nhap" ? "nhap" : "xuat"; o["ngay"] = S(r["ngay"])[..10];
             if (S(o["chiTiet"]).Length > 40000) o["chiTiet"] = "";
+            var c = cs.GetValueOrDefault(S(r["id"]));
+            o["soCont"] = c.Cont ?? ""; o["soXe"] = c.Xe ?? ""; o["laXe"] = c.LaXe ? "1" : ""; o["seal"] = c.Seal ?? "";
             return o;
         }).ToList();
         var tk = Rows("lichxuat", "TongKetThang").Where(r => Regex.IsMatch(S(r["thang"]), @"^\d{4}-\d{2}$")).Select(r => TkCols.ToDictionary(c => c, c => r[c]?.DeepClone() ?? JsonValue.Create(""))).ToList();
@@ -549,6 +554,7 @@ public sealed partial class PhoneSyncService
             case "ton-kho-gui": l.Add("M02"); break;
             case "tong-hop": case "ket-qua-khang-sinh": case "danh-muc": l.Add("M08"); break;
             case "lichxuat": l.Add("LX"); break;
+            case PhieuKho.PhieuKhoService.Db: if (sheets.Contains(PhieuKho.PhieuKhoService.SheetPhieu)) l.Add("LX"); break;   // 1.505: số cont / seal sửa ở phiếu
             case "container-3d": l.Add("C3D"); break;
             case Entry.EntryService.NhapLieuDb: case KiemKe.KiemKeService.Db: l.Add("KK"); break;
             default: if (db == SoKhoCore.Db) l.Add("M03"); break;

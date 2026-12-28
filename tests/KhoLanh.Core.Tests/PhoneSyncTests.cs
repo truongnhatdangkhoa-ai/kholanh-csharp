@@ -141,6 +141,19 @@ public class PhoneSyncTests : IDisposable
     private List<Dictionary<string, string>> Tab(string n) { var t = _fake.Tabs[n]; return t.Rows.Select(r => t.H.Select((h, i) => (h, v: r[i]?.ToString() ?? "")).ToDictionary(x => x.h, x => x.v)).ToList(); }
 
     [Fact]
+    public async Task Lich_xuat_gui_kem_so_cont_seal_505()
+    {
+        var ps = Svc();
+        _s.LichXuat.Add(new LichXuat.LichXuatService.Input { Ngay = DateTime.Today.ToString("yyyy-MM-dd"), Lsx = "26.09.020" });
+        var pk = _s.PhieuKho; pk.Load(); var p = pk.NewPhieu();
+        p.Loai = "xuat_khau"; p.Lsx = "26.09.020"; p.Ngay = DateTime.Today.ToString("yyyy-MM-dd"); p.Xe.Cont = "TGHU6523187"; p.Xe.Seal = "003318"; p.Xe.SoXe = "51C-1"; pk.Save(p);
+        var r = await ps.PushAsync(new[] { "LX" });
+        Assert.Empty(r.Errors);
+        var t = Tab("LichXuat_Cont").Single(x => x["lsx"].Contains("26.09.020"));
+        Assert.Equal(("TGHU6523187", "003318", "51C-1", ""), (t["soCont"], t["seal"], t["soXe"], t["laXe"]));
+    }
+
+    [Fact]
     public async Task Day_moi_bang_dung_tab_cot_meta()
     {
         var ps = Svc();
