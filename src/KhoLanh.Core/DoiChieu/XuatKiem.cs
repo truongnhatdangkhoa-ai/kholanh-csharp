@@ -50,7 +50,7 @@ public static class XuatKiem
     public static string NormMa(object? v) => Regex.Replace(Regex.Replace((Convert.ToString(v, CultureInfo.InvariantCulture) ?? "").Normalize(NormalizationForm.FormC).ToUpperInvariant(), @"\s+", ""), "^TPC-", "");
     private static string Str(object? v) => v is null ? "" : Regex.Replace(Regex.Replace(Convert.ToString(v, CultureInfo.InvariantCulture) ?? "", "_x000d_", " ", RegexOptions.IgnoreCase), @"[\r\n]+", " ").Trim();
     private static double R6(double x) => Math.Round(x * 1e6) / 1e6;
-    private static bool IsXuatKiem(string loai) => Strip(loai).StartsWith("xuat kiem", StringComparison.Ordinal);
+    public static bool IsXuatKiem(string loai) => Strip(loai).StartsWith("xuat kiem", StringComparison.Ordinal);
 
     /// <summary>1.430: tên lưu «tên gọi khác» của cột file gốc (sheet NapAlias, mọi máy dùng chung).</summary>
     public const string Db = "xuat-kiem";
@@ -242,6 +242,6 @@ public static class XuatKiem
         double[] w = { 17.6, 26.4, 63.4, 10.9, 15.4, 12, 9, 15.1 }; for (var i = 0; i < 8; i++) ws.Column(i + 1).Width = w[i];
         ws.Range(1, 1, last, 8).SetAutoFilter(); ws.SheetView.FreezeRows(1);
         ws.PageSetup.PageOrientation = XLPageOrientation.Landscape; ws.PageSetup.PaperSize = XLPaperSize.A4Paper; ws.PageSetup.FitToPages(1, 0); ws.PageSetup.SetRowsToRepeatAtTop(1, 1);
-        wb.SaveInPlace(path);
+        wb.SaveInPlace(path, tinhCongThuc: true);   // 1.509: có sẵn kết quả Net để liên kết được ngay, không cần mở Excel lưu lại
     }
 }

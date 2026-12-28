@@ -24,9 +24,13 @@ public sealed class DoiChieuService
 {
     public const string PermKey = "m5";
     public const int KeepDays = 7;
-    public static string KN(int id) => id == 2 ? "Xuất rã đông" : "Xuất thay thùng";
-    public static string SlotOf(int id) => id == 2 ? "kho2" : "kho1";
-    public static string SlotLabel(string s) => s == "kho1" ? "Xuất thay thùng" : s == "kho2" ? "Xuất rã đông" : "Xưởng";
+    public static string KN(int id) => id == 3 ? "Xuất kiểm" : id == 2 ? "Xuất rã đông" : "Xuất thay thùng";
+    public static string SlotOf(int id) => id == 3 ? "kho3" : id == 2 ? "kho2" : "kho1";
+    /// <summary>"kho1" / "kho2" / "kho3" → 1 / 2 / 3.</summary>
+    public static int IdOf(string slot) => slot == "kho3" ? 3 : slot == "kho2" ? 2 : 1;
+    /// <summary>Mọi ô liên kết, theo thứ tự hiện ở tab Liên kết file.</summary>
+    public static readonly string[] Slots = { "kho1", "kho2", "kho3", "xuong" };
+    public static string SlotLabel(string s) => s == "kho1" ? "Xuất thay thùng" : s == "kho2" ? "Xuất rã đông" : s == "kho3" ? "Xuất kiểm" : "Xưởng";
     public static int OtherId(int id) => id == 1 ? 2 : 1;
 
     // ------------------------------------------------------------------ trạng thái lưu (theo tài khoản, trên máy này)
@@ -93,8 +97,13 @@ public sealed class DoiChieuService
 
     public Pair P1 { get; } = new() { Id = 1 };
     public Pair P2 { get; } = new() { Id = 2 };
-    public Pair PairOf(int id) => id == 2 ? P2 : P1;
+    /// <summary>1.509: file Xuất kiểm — app ghi thẳng như 2 file Kho, nhưng KHÔNG ghép sheet Xưởng nên không nằm trong <see cref="Pairs"/>.</summary>
+    public Pair P3 { get; } = new() { Id = 3 };
+    public Pair PairOf(int id) => id == 3 ? P3 : id == 2 ? P2 : P1;
+    /// <summary>Hai cặp Kho ↔ Xưởng được đối chiếu.</summary>
     public IEnumerable<Pair> Pairs => new[] { P1, P2 };
+    /// <summary>Ba file Excel app ghi thẳng.</summary>
+    public IEnumerable<Pair> KhoFiles => new[] { P1, P2, P3 };
     public Xwb? Xuong { get; private set; }
     public string XSha { get; private set; } = "";
     public string XErr { get; private set; } = "";
@@ -145,8 +154,8 @@ public sealed class DoiChieuService
         LoadDictionaries();
         Needs.Clear();
         P1.XuongSheet = St.XuongSheet.GetValueOrDefault("1", ""); P2.XuongSheet = St.XuongSheet.GetValueOrDefault("2", "");
-        foreach (var slot in new[] { "kho1", "kho2", "xuong" }) if (St.Links.ContainsKey(slot)) LoadFromLink(slot);
-        foreach (var p in Pairs) RefreshPair(p);
+        foreach (var slot in Slots) if (St.Links.ContainsKey(slot)) LoadFromLink(slot);
+        foreach (var p in KhoFiles) RefreshPair(p);
         Loaded = true;
     }
     private State ReadState()
@@ -248,7 +257,7 @@ public sealed class DoiChieuService
     private bool LoadFromLink(string slot)
     {
         var lk = St.Links.GetValueOrDefault(slot); if (lk is null) return false;
-        var p = slot == "xuong" ? null : PairOf(slot == "kho2" ? 2 : 1);
+        var p = slot == "xuong" ? null : PairOf(IdOf(slot));
         void Err(string m) { if (p is not null) { p.LinkErr = m; p.Linked = false; } else XErr = m; }
         byte[] bytes;
         try { bytes = ReadShared(lk.Path); }
@@ -408,7 +417,7 @@ public sealed class DoiChieuService
     {
         if (key.StartsWith("x:")) { var sh = key[2..]; foreach (var p in Pairs) if (p.XuongSheet == sh) LoadXuong(p); }
         else LoadFromLink(key);
-        foreach (var p in Pairs) RefreshPair(p);
+        foreach (var p in KhoFiles) RefreshPair(p);
     }
 
     private (string Sheet, int Chung, int Kho, int Xuong)? OverlapOf(Pair p, string sheet)
@@ -455,12 +464,12 @@ public sealed class DoiChieuService
         }
         else
         {
-            var p = PairOf(slot == "kho2" ? 2 : 1); p.Kho = null; p.Result = null; p.Linked = false; p.Bytes = null; St.KhoSheet.Remove(slot);
+            var p = PairOf(IdOf(slot)); p.Kho = null; p.Result = null; p.Linked = false; p.Bytes = null; St.KhoSheet.Remove(slot);
             St.Edits.RemoveAll(e => e.Pair == p.Id && e.Side == "kho");
         }
         Needs.RemoveAll(n => n.Key == slot || (slot == "xuong" && n.Key.StartsWith("x:")));
         LoadFromLink(slot);
-        foreach (var p in Pairs) RefreshPair(p);
+        foreach (var p in KhoFiles) RefreshPair(p);
         Persist();
         _audit.Log(User, "doi-chieu-lien-ket", $"{SlotLabel(slot)}: {Path.GetFileName(path)}");
         return CloudWarn(path);
@@ -471,22 +480,22 @@ public sealed class DoiChieuService
     {
         St.Links.Remove(slot);
         if (slot == "xuong") { Xuong = null; XSha = ""; XErr = ""; foreach (var p in Pairs) { p.Xuong = null; p.Result = null; } St.Edits.RemoveAll(e => e.Side == "xuong"); }
-        else { var p = PairOf(slot == "kho2" ? 2 : 1); p.Kho = null; p.Result = null; p.Linked = false; p.Bytes = null; p.LinkErr = ""; }
-        foreach (var p in Pairs) RefreshPair(p);
+        else { var p = PairOf(IdOf(slot)); p.Kho = null; p.Result = null; p.Linked = false; p.Bytes = null; p.LinkErr = ""; }
+        foreach (var p in KhoFiles) RefreshPair(p);
         Persist();
     }
     public void UnlinkAll()
     {
         St = new State { BackupDir = St.BackupDir };
         Xuong = null; XSha = ""; XErr = ""; Needs.Clear();
-        foreach (var p in Pairs) { p.Kho = null; p.Xuong = null; p.Result = null; p.Linked = false; p.Bytes = null; p.LinkErr = ""; p.XuongSheet = ""; p.Sha = ""; }
+        foreach (var p in KhoFiles) { p.Kho = null; p.Xuong = null; p.Result = null; p.Linked = false; p.Bytes = null; p.LinkErr = ""; p.XuongSheet = ""; p.Sha = ""; }
         Persist();
     }
     public void Reload(string slot)
     {
-        if (slot != "xuong") PairOf(slot == "kho2" ? 2 : 1).Sha = ""; else XSha = "";
+        if (slot != "xuong") PairOf(IdOf(slot)).Sha = ""; else XSha = "";
         LoadFromLink(slot);
-        foreach (var p in Pairs) RefreshPair(p);
+        foreach (var p in KhoFiles) RefreshPair(p);
         Persist();
     }
     public void SetXuongSheet(int pairId, string sheet)
@@ -502,10 +511,10 @@ public sealed class DoiChieuService
     public List<string> SyncLinks(bool force = false)
     {
         var changed = new List<string>();
-        foreach (var slot in new[] { "kho1", "kho2", "xuong" })
+        foreach (var slot in Slots)
         {
             if (!St.Links.TryGetValue(slot, out var lk)) continue;
-            var p = slot == "xuong" ? null : PairOf(slot == "kho2" ? 2 : 1);
+            var p = slot == "xuong" ? null : PairOf(IdOf(slot));
             FileInfo fi;
             try { fi = new FileInfo(lk.Path); if (!fi.Exists) throw new FileNotFoundException(); }
             catch
@@ -522,7 +531,7 @@ public sealed class DoiChieuService
             if (sha != known || (p is not null && !p.Linked)) { LoadFromLink(slot); changed.Add(slot); }
             else _stamp[slot] = stamp;
         }
-        if (changed.Count > 0) { foreach (var p in Pairs) RefreshPair(p); Persist(); }
+        if (changed.Count > 0) { foreach (var p in KhoFiles) RefreshPair(p); Persist(); }
         return changed;
     }
 
@@ -530,7 +539,7 @@ public sealed class DoiChieuService
 
     public void RefreshPair(Pair p)
     {
-        p.Sug = Xuong is null ? new() : Xuong.Names.Select(n => OverlapOf(p, n)).Where(x => x is not null).Select(x => x!.Value).OrderByDescending(x => x.Chung).ToList();
+        p.Sug = Xuong is null || p.Id == 3 ? new() : Xuong.Names.Select(n => OverlapOf(p, n)).Where(x => x is not null).Select(x => x!.Value).OrderByDescending(x => x.Chung).ToList();
         p.EffIdx = new();
         if (p.Kho is not null)
             foreach (var r in p.Kho.Res.Rows)
@@ -744,11 +753,13 @@ public sealed class DoiChieuService
         return parts;
     }
 
+    /// <summary>File Xuất kiểm ghi theo đúng cột đã nhận lúc đọc (kể cả cột chọn tay); hai file Kho giữ cách tìm cột cũ.</summary>
+    private static DcxXlsx.ColMap? MapOf(Pair p) => p.Id == 3 && p.Kho is { } k ? new DcxXlsx.ColMap(k.Res.HeaderRow, k.Res.Map) : null;
     private sealed class SlotSpec { public Dictionary<int, double> Rm = new(); public List<DcxXlsx.Add> Adds = new(); public List<DcxXlsx.Rename> Renames = new(); public bool Move; }
     private sealed record Taken(int Row, double Sl, string Ma, string Ten, double? Tl);
     private (Dictionary<int, SlotSpec> specs, List<Op> inverse) PlanOps(List<Op> ops)
     {
-        var specs = new Dictionary<int, SlotSpec> { [1] = new(), [2] = new() }; var inverse = new List<Op>();
+        var specs = new Dictionary<int, SlotSpec> { [1] = new(), [2] = new(), [3] = new() }; var inverse = new List<Op>();
         static string I(double n) => n.ToString("#,0.###", CultureInfo.InvariantCulture);
         List<Taken> Take(int id, string ngay, string ma, double? sl)
         {
@@ -757,7 +768,7 @@ public sealed class DoiChieuService
             var want = sl ?? avail;
             if (want > avail + 1e-9) throw new BusinessException($"{KN(id)} chỉ còn {I(avail)} của mã {ma} ngày {Dmy(ngay)}, cần {I(want)}.");
             var parts = Allocate(p, ngay + "|" + ma, want);
-            var cells = DcxXlsx.ReadCells(p.Bytes!, p.Kho!.Sheet, parts.Select(x => x.Row));
+            var cells = DcxXlsx.ReadCells(p.Bytes!, p.Kho!.Sheet, parts.Select(x => x.Row), MapOf(p));
             return parts.Select(pt =>
             {
                 if (!cells.TryGetValue(pt.Row, out var c) || c.Ma.Length == 0) throw new BusinessException($"Không đọc được dòng {pt.Row} của file {KN(id)} (file có bị sửa sau khi nạp?).");
@@ -765,8 +776,8 @@ public sealed class DoiChieuService
             }).ToList();
         }
         void Rm(int id, List<Taken> parts) { foreach (var pt in parts) specs[id].Rm[pt.Row] = R6(specs[id].Rm.GetValueOrDefault(pt.Row) + pt.Sl); }
-        void AddTo(int id, string ngay, string ma, string ten, double sl, double? tl, bool noMerge = false) =>
-            specs[id].Adds.Add(new DcxXlsx.Add(ngay, ma, ten, sl, tl, tl is not null ? R6(sl * tl.Value) : null, noMerge));
+        void AddTo(int id, string ngay, string ma, string ten, double sl, double? tl, bool noMerge = false, string? size = null, string? hd = null) =>
+            specs[id].Adds.Add(new DcxXlsx.Add(ngay, ma, ten, sl, tl, tl is not null ? R6(sl * tl.Value) : null, noMerge, size, hd));
         foreach (var op in ops)
         {
             switch (op.Type)
@@ -787,7 +798,7 @@ public sealed class DoiChieuService
                     else if (delta > 0)
                     {
                         var an = RowsOf(p, op.Ngay, op.Ma).OrderByDescending(r => r.Sl).First();
-                        var cells = DcxXlsx.ReadCells(p.Bytes!, p.Kho!.Sheet, new[] { an.Row1 });
+                        var cells = DcxXlsx.ReadCells(p.Bytes!, p.Kho!.Sheet, new[] { an.Row1 }, MapOf(p));
                         if (!cells.TryGetValue(an.Row1, out var c) || c.Ma.Length == 0) throw new BusinessException($"Không đọc được dòng {an.Row1} của file {KN(op.Slot)}.");
                         AddTo(op.Slot, op.Ngay, c.Ma, c.Ten, delta, c.Tl ?? (an.Sl != 0 ? R6(an.Net / an.Sl) : 0));
                     }
@@ -802,7 +813,7 @@ public sealed class DoiChieuService
                 }
                 case "add":
                     if (!(op.Sl > 0)) throw new BusinessException("Thêm dòng cần Số lượng lớn hơn 0.");
-                    AddTo(op.Slot, op.Ngay, op.Ma, op.Ten, op.Sl!.Value, op.Tl is > 0 ? op.Tl : null, !(op.Tl > 0));
+                    AddTo(op.Slot, op.Ngay, op.Ma, op.Ten, op.Sl!.Value, op.Tl is > 0 ? op.Tl : null, !(op.Tl > 0), op.Size, op.Hd);
                     inverse.Add(new Op { Type = "delete", Slot = op.Slot, Ngay = op.Ngay, Ma = NormMa(op.Ma), Sl = op.Sl });
                     break;
                 case "retag":
@@ -821,7 +832,7 @@ public sealed class DoiChieuService
                     {
                         var rows = RowsOf(p, it.Ngay, it.Ma);
                         if (rows.Count == 0) throw new BusinessException($"{KN(op.Slot)} không có mã {it.Ma} ngày {Dmy(it.Ngay)} (file Excel vừa được sửa?). Bấm “Nạp lại” rồi làm lại.");
-                        var cells = DcxXlsx.ReadCells(p.Bytes!, p.Kho!.Sheet, rows.Select(r => r.Row1));
+                        var cells = DcxXlsx.ReadCells(p.Bytes!, p.Kho!.Sheet, rows.Select(r => r.Row1), MapOf(p));
                         foreach (var r in rows)
                         {
                             if (!cells.TryGetValue(r.Row1, out var c) || c.Ma.Length == 0) throw new BusinessException($"Không đọc được dòng {r.Row1} của file {KN(op.Slot)}.");
@@ -848,7 +859,7 @@ public sealed class DoiChieuService
         var jobs = new List<Job>();
         foreach (var w in writes)
         {
-            if (w.Slot is not ("kho1" or "kho2")) throw new CommitException("RO", "File Xưởng chỉ đọc — không ghi được.");
+            if (w.Slot is not ("kho1" or "kho2" or "kho3")) throw new CommitException("RO", "File Xưởng chỉ đọc — không ghi được.");
             var lk = St.Links.GetValueOrDefault(w.Slot) ?? throw new CommitException("NOLINK", $"Chưa liên kết file {SlotLabel(w.Slot)}.");
             byte[] cur;
             try { cur = ReadShared(lk.Path); } catch (Exception e) { throw new CommitException("MISSING", $"Không đọc được file {SlotLabel(w.Slot)} ({e.Message})."); }
@@ -914,7 +925,7 @@ public sealed class DoiChieuService
         var cutoff = DateTime.Now.Date.AddDays(-KeepDays);
         foreach (var f in Directory.GetFiles(dir))
         {
-            var m = Regex.Match(Path.GetFileName(f), @"^(kho1|kho2)_(\d{4})-(\d{2})-(\d{2})_");
+            var m = Regex.Match(Path.GetFileName(f), @"^(kho[123])_(\d{4})-(\d{2})-(\d{2})_");
             if (m.Success && new DateTime(int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value)) < cutoff) TryDelete(f);
         }
         return dest;
@@ -976,15 +987,15 @@ public sealed class DoiChieuService
             }
             var (specs, inverse) = PlanOps(ops);
             var outs = new List<(int id, byte[] bytes, DcxXlsx.Report rep)>();
-            foreach (var id in new[] { 1, 2 })
+            foreach (var id in new[] { 1, 2, 3 })
             {
                 var sp = specs[id]; if (sp.Rm.Count == 0 && sp.Adds.Count == 0 && sp.Renames.Count == 0) continue;
                 var p = PairOf(id);
                 var (bytes, rep) = DcxXlsx.Transform(p.Bytes!, p.Kho!.Sheet, new DcxXlsx.Spec
                 {
-                    Removes = sp.Rm.Select(kv => new DcxXlsx.Remove(kv.Key, kv.Value)).ToList(), Adds = sp.Adds, Renames = sp.Renames, Green = sp.Move, SizeOf = SizeOf,
+                    Removes = sp.Rm.Select(kv => new DcxXlsx.Remove(kv.Key, kv.Value)).ToList(), Adds = sp.Adds, Renames = sp.Renames, Green = sp.Move, SizeOf = SizeOf, KhongCanTongNgay = id == 3, Map = MapOf(p),
                 });
-                try { var f = DcxXlsx.AddTotalFormulas(bytes, p.Kho.Sheet); if (f.Bytes is not null) bytes = f.Bytes; } catch { /* không quan trọng */ }
+                try { var f = DcxXlsx.AddTotalFormulas(bytes, p.Kho.Sheet, MapOf(p)); if (f.Bytes is not null) bytes = f.Bytes; } catch { /* không quan trọng */ }
                 if (post is not null) bytes = post(id, bytes);   // 1.171: bước sửa thêm trước khi ghi (vd ghi chú "Xuất kiểm")
                 outs.Add((id, bytes, rep));
             }
@@ -992,7 +1003,7 @@ public sealed class DoiChieuService
             try { Commit(outs.Select(o => (SlotOf(o.id), o.bytes, PairOf(o.id).Sha)).ToList()); }
             catch (CommitException e) when (e.Code == "CHANGED" && attempt == 0) { continue; }
             foreach (var o in outs) LoadFromLink(SlotOf(o.id));
-            foreach (var p in Pairs) RefreshPair(p);
+            foreach (var p in KhoFiles) RefreshPair(p);
             if (!noLog) St.Log.Add(new LogEntry { Id = NewId(), At = NowTxt(), By = User, Desc = desc, Inv = inverse, Xk = xk });
             Persist();
             var kept = outs.Sum(o => o.rep.NetKept.Count);
@@ -1039,7 +1050,7 @@ public sealed class DoiChieuService
     public List<string> CodeCandidates()
     {
         var set = new List<string>(); var seen = new HashSet<string>();
-        foreach (var p in Pairs) if (p.Kho is not null) foreach (var r in p.Kho.Res.Rows) if (seen.Add(r.Ma)) set.Add(r.Ma);
+        foreach (var p in KhoFiles) if (p.Kho is not null) foreach (var r in p.Kho.Res.Rows) if (seen.Add(r.Ma)) set.Add(r.Ma);
         foreach (var k in _m8.Keys) if (seen.Add(k)) set.Add(k);
         foreach (var k in _an.Keys) if (IsCode21(k) && seen.Add(k)) set.Add(k);
         return set;
@@ -1070,6 +1081,8 @@ public sealed class DoiChieuService
     {
         public string FileName = ""; public int NRows; public Split Split = new(); public GocPlan Plan = new(); public int SlotOnly;   // 0 = file tổng (tách theo Loại chứng từ) · 1 / 2 = nạp riêng một loại
         public List<string> Wrong = new(); public string LinkedMonth = ""; public Month GocMonth = new();
+        /// <summary>1.509: phần Xuất kiểm — số mã đọc được, số mã bỏ qua vì đã chuyển sang 2 file Kho, ngày khác tháng với file Xuất kiểm, lý do không đọc được.</summary>
+        public int NKiem, DaChuyen; public List<string> KiemSaiThang = new(); public string KiemLoi = ""; public bool CoKiem;
     }
     /// <summary>Đọc file gốc, tách theo Loại chứng từ, so với TỔNG hai file đã liên kết theo (ngày, mã). Chưa ghi gì.</summary>
     public Goc ReadGoc(string path, int slotOnly = 0)
@@ -1090,19 +1103,67 @@ public sealed class DoiChieuService
             if (slotOnly == 1) sp.Thay = keep; else sp.RaDong = keep;
             if (keep.Count == 0) throw new BusinessException($"File này chỉ có loại khác, không có dòng {(slotOnly == 1 ? "Xuất thay bao bì" : "Xuất xả")}. Chưa ghi gì vào hai file Excel.");
         }
-        else if (sp.Thay.Count == 0 && sp.RaDong.Count == 0)
+        else if (sp.Thay.Count == 0 && sp.RaDong.Count == 0 && !(IsLinked(P3) && res.Rows.Any(r => XuatKiem.IsXuatKiem(r.Loai))))
             throw new BusinessException(res.Rows.Count > 0 && sp.KhongLoai == res.Rows.Count
                 ? "File này không có cột “Loại chứng từ” (hoặc dòng tiêu đề nhóm “Xuất thay bao bì / Xuất xả”) nên app không biết dòng nào thuộc kho nào. Chưa ghi gì vào hai file Excel."
                 : "Trong file không có dòng “Xuất thay bao bì” hay “Xuất xả”. Chưa ghi gì vào hai file Excel.");
         SyncLinks(true);
-        var plan = PlanGoc(sp.Thay, sp.RaDong, CurOf(P1), CurOf(P2));
+        var goc = new Goc();
+        List<Row>? kiem = null;
+        if (slotOnly == 0 && IsLinked(P3))   // 1.509: đã liên kết file Xuất kiểm → file gốc chung cập nhật luôn file đó
+        {
+            goc.CoKiem = true;
+            var xk = XuatKiem.BuildFromBook(DcxXlsx.IsCsv(path) ? book.Aoa : XuatKiem.ReadBook(path), KhoLanh.Core.TonKho.CotNap.Doc(_src(), XuatKiem.Db));
+            if (!xk.Ok) goc.KiemLoi = xk.Err;
+            else if (KiemChuaDoc() is { Length: > 0 } cd) goc.KiemLoi = cd;
+            else if (!xk.Rutgon) kiem = KiemRows(xk, goc, true);
+        }
+        var plan = PlanGoc(sp.Thay, sp.RaDong, CurOf(P1), CurOf(P2), kiem, CurOf(P3));
         var lm = LinkMonths(); var gocMo = MonthOf(plan.Days.Select(d => d.Ngay));
         if (lm.Mixed)
             throw new BusinessException($"Hai file liên kết đang khác tháng.\nXuất thay thùng: {MonthsTxt(lm.A)}\nXuất rã đông: {MonthsTxt(lm.B)}\n\nMỗi tháng dùng một cặp file riêng. Hãy liên kết lại cho cùng một tháng rồi nạp file gốc. Chưa ghi gì vào hai file Excel.");
         var guard = MonthGuard(plan, lm.Month);
         if (guard.All)
             throw new BusinessException($"Nạp nhầm file — file gốc “{Path.GetFileName(path)}” là dữ liệu {MonthLabel(gocMo.Value)} ({MonthsTxt(gocMo)}), còn hai file đã liên kết là {MonthLabel(lm.Month)}.\n\nMỗi tháng dùng một file riêng nên app không nạp để khỏi ghi nhầm. Chưa ghi gì vào hai file Excel.");
-        return new Goc { FileName = Path.GetFileName(path), NRows = res.Rows.Count, Split = sp, Plan = plan, SlotOnly = slotOnly, Wrong = guard.Wrong, LinkedMonth = lm.Month, GocMonth = gocMo };
+        goc.FileName = Path.GetFileName(path); goc.NRows = res.Rows.Count; goc.Split = sp; goc.Plan = plan; goc.SlotOnly = slotOnly; goc.Wrong = guard.Wrong; goc.LinkedMonth = lm.Month; goc.GocMonth = gocMo;
+        return goc;
+    }
+    /// <summary>
+    /// 1.509: nhóm Xuất kiểm (ngày + mã) → dòng để so với file Xuất kiểm. Mã đã «Chuyển sang file xuất» (đang nằm ở file Xuất thay thùng / Xuất rã đông) thì bỏ qua để không ghi trùng.
+    /// </summary>
+    private List<Row> KiemRows(XuatKiem.Result xk, Goc goc, bool locThang)
+    {
+        var mo = PairMonth(P3).Value; var rows = new List<Row>(); var sai = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var g in xk.Groups)
+        {
+            if (!(g.Sl > 0)) continue;
+            if (XkTo(g.Ngay, g.Ma) != 0) { goc.DaChuyen++; continue; }
+            if (locThang && mo.Length > 0 && g.Ngay[..7] != mo) { sai.Add(g.Ngay); continue; }
+            rows.Add(new Row { Ngay = g.Ngay, Ma = NormMa(g.Ma), Ten = g.Ten, Size = g.Size, Hd = g.Hopdong, Sl = g.Sl, Net = g.Net, Loai = "xuat kiem hang" });
+        }
+        goc.NKiem = rows.Count; goc.KiemSaiThang = sai.ToList();
+        return rows;
+    }
+    /// <summary>File Xuất kiểm còn dòng có mã mà không đọc được số → không so được (dòng đó sẽ bị ghi trùng), nên chưa cho ghi. "" = đọc đủ.</summary>
+    private string KiemChuaDoc() => P3.Kho?.Res.Errors is { Count: > 0 } e
+        ? $"File Xuất kiểm có {e.Count} dòng chưa đọc được số (dòng {e[0].Row}, mã {e[0].Ma}: {e[0].Why}) nên app chưa ghi, để khỏi ghi trùng. Hãy mở file bằng Excel, sửa các dòng đó (nếu Net là công thức thì chỉ cần bấm Lưu) rồi thử lại." : "";
+    /// <summary>1.509: so kết quả tab Xuất kiểm (đọc từ file gốc / file rút gọn) với file Xuất kiểm đã liên kết. Chưa ghi gì; ghi bằng <see cref="ApplyGoc"/>.</summary>
+    public Goc PlanKiem(XuatKiem.Result xk, string fileName)
+    {
+        RequireEdit();
+        if (!IsLinked(P3)) throw new BusinessException("Cần liên kết file Excel Xuất kiểm (tab Liên kết file) trước khi ghi.");
+        if (xk.Groups.Count == 0) throw new BusinessException("Trong file không có dòng “Xuất kiểm hàng”. Chưa ghi gì vào file Excel.");
+        SyncLinks(true);
+        if (KiemChuaDoc() is { Length: > 0 } cd) throw new BusinessException(cd);
+        var goc = new Goc { FileName = fileName, NRows = xk.NRows, SlotOnly = 3, CoKiem = true };
+        var rows = KiemRows(xk, goc, false);
+        if (rows.Count == 0) throw new BusinessException(goc.DaChuyen > 0 ? $"{goc.DaChuyen} mã Xuất kiểm đều đã chuyển sang file Xuất thay thùng / Xuất rã đông nên không ghi thêm vào file Xuất kiểm (tránh ghi trùng)." : "Không có mã Xuất kiểm nào có số lượng lớn hơn 0.");
+        goc.Plan = PlanGoc(new(), new(), new(), new(), rows, CurOf(P3));
+        goc.LinkedMonth = PairMonth(P3).Value; goc.GocMonth = MonthOf(goc.Plan.Days.Select(d => d.Ngay));
+        var guard = MonthGuard(goc.Plan, goc.LinkedMonth); goc.Wrong = guard.Wrong;
+        if (guard.All)
+            throw new BusinessException($"Nạp nhầm file — “{fileName}” là dữ liệu {MonthLabel(goc.GocMonth.Value)} ({MonthsTxt(goc.GocMonth)}), còn file Xuất kiểm đã liên kết là {MonthLabel(goc.LinkedMonth)}.\n\nMỗi tháng dùng một file riêng nên app không nạp để khỏi ghi nhầm. Chưa ghi gì vào file Excel.");
+        return goc;
     }
     /// <summary>Ghi các ô (ngày, loại) đã chọn. Ô «mới» → thêm dòng; ô «khác số» → chỉnh theo file. Loại vắng trong file không bao giờ bị đụng; xóa mã file gốc không còn chỉ khi <paramref name="allowDelete"/>.</summary>
     public ApplyResult ApplyGoc(Goc g, IEnumerable<(string Ngay, int Slot)> picks, bool allowDelete)
@@ -1117,7 +1178,7 @@ public sealed class DoiChieuService
         foreach (var (_, c) in cells) { ops.AddRange(c.State == "moi" ? c.AddOps : c.ReplaceOps.Concat(allowDelete ? c.MissOps : new())); }
         if (ops.Count == 0) throw new BusinessException("Không có ô nào cần ghi (ô chỉ thừa mã so với file gốc thì phải bật «cho phép xóa»).");
         var desc = $"Nạp file gốc “{g.FileName}”: " + string.Join(", ", cells.Where(x => (x.c.State == "moi" ? x.c.AddOps : x.c.ReplaceOps).Count > 0 || (allowDelete && x.c.MissOps.Count > 0))
-            .Select(x => Dmy(x.d.Ngay) + (x.c.Slot == 1 ? " thay thùng" : " rã đông") + (x.c.State == "moi" ? " (mới)" : " (thay số)")));
+            .Select(x => Dmy(x.d.Ngay) + (x.c.Slot == 1 ? " thay thùng" : x.c.Slot == 2 ? " rã đông" : " xuất kiểm") + (x.c.State == "moi" ? " (mới)" : " (thay số)")));
         return ApplyOps(ops.Select(o => o.Clone()).ToList(), desc);
     }
 

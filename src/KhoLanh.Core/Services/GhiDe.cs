@@ -10,11 +10,11 @@ namespace KhoLanh.Core;
 /// </summary>
 public static class GhiDe
 {
-    public static void SaveInPlace(this IXLWorkbook wb, string path)
+    public static void SaveInPlace(this IXLWorkbook wb, string path, bool tinhCongThuc = false)
     {
         using var ms = new MemoryStream();
         XlsxSoNguyen.Apply(wb);
-        wb.SaveAs(ms);
+        wb.SaveAs(ms, new SaveOptions { EvaluateFormulasBeforeSaving = tinhCongThuc });
         Write(path, ms.GetBuffer().AsSpan(0, (int)ms.Length));
     }
 

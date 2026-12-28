@@ -5676,6 +5676,56 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
     if (!ok) Environment.ExitCode = 1;
     return;
 }
+// 1.509: SHOTS_ONLY=xk509 — Đối chiếu hàng ngày: liên kết file Xuất kiểm, xem trước rồi ghi
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xk509")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[XK509] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    KhoLanh.Core.DoiChieu.XuatKiem.Group G(int d, string ma, double sl, double tl, string size) => new() { Ngay = $"2026-11-{d:00}", Ma = ma, Ten = "Tôm PD luộc đông IQF " + size, Sl = sl, Tlg = tl, Net = sl * tl, Size = size, Hopdong = "26.10.044", NDong = 1 };
+    KhoLanh.Core.DoiChieu.XuatKiem.Result R(params KhoLanh.Core.DoiChieu.XuatKiem.Group[] g) => new() { Ok = true, Groups = g.ToList(), NRows = g.Length, NKiem = g.Length, TotSl = g.Sum(x => x.Sl), TotNet = g.Sum(x => x.Net) };
+    const string m1 = "VTOTICEGIDR00G150CAO1", m2 = "VNTOVCPEMGR00G125EAN1", m3 = "VCPDICEEFXF205160HIH1";
+    var xk = Path.Combine(data, "XK.T11.xlsx"); KhoLanh.Core.DoiChieu.XuatKiem.Export(R(G(17, m1, 2, 3.6, "15gr"), G(18, m2, 12, 5, "12.5gr")), xk);
+    main.Width = 1366; main.Height = 768; main.Navigate("m5"); W(1200);
+    var v = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.DoiChieuView>().First();
+    var tabs = (TabControl)typeof(KhoLanh.App.Views.DoiChieuView).GetField("_tabs", bf)!.GetValue(v)!;
+    void Goi(string m) => typeof(KhoLanh.App.Views.DoiChieuView).GetMethod(m, bf)!.Invoke(v, null);
+    bool Co(string t) => v.GetVisualDescendants().OfType<TextBlock>().Any(x => x.IsEffectivelyVisible && (x.Text ?? "").Contains(t));
+    tabs.SelectedIndex = 2; W(400);
+    Check(Co("Xuất kiểm  (app ghi thẳng") && Co("Chưa liên kết. Chưa có file"), "có mục Xuất kiểm, chưa liên kết");
+    s.DoiChieu.LinkFile("kho3", xk); Goi("RenderAll"); W(400);
+    Check(Co("2 dòng có mã"), "liên kết xong đọc được 2 dòng"); 
+    ((ScrollViewer)((TabItem)tabs.Items[2]!).Content!).Offset = new Avalonia.Vector(0, 260); W(300);
+    Snap(main, "509a-lien-ket-xuat-kiem");
+    var res = R(G(17, m1, 2, 3.6, "15gr"), G(18, m2, 15, 5, "12.5gr"), G(20, m3, 20, 10, "51/60"));
+    typeof(KhoLanh.App.Views.DoiChieuView).GetField("_xk", bf)!.SetValue(v, res); typeof(KhoLanh.App.Views.DoiChieuView).GetField("_xkFile", bf)!.SetValue(v, "Nhap xuat chi tiet.xlsx"); Goi("XkRender");
+    tabs.SelectedIndex = 1; W(500); Snap(main, "509b-tab-xuat-kiem");
+    var t = (Task<bool>)typeof(KhoLanh.App.Views.DoiChieuView).GetMethod("GhiKiem", bf)!.Invoke(v, new object[] { res, "Nhap xuat chi tiet.xlsx" })!; W(900);
+    var dlg = main.OwnedWindows.LastOrDefault(); Check(dlg is not null, "mở hộp xem trước");
+    if (dlg is not null)
+    {
+        Snap(dlg, "509c-xem-truoc");
+        var cbs = dlg.GetVisualDescendants().OfType<CheckBox>().Where(x => x.Content is null).ToList(); Check(cbs.Count == 2, "2 ngày ghi được, ngày giống không có ô tích"); foreach (var c in cbs) c.IsChecked = true; W(100);
+        dlg.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("primary")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(1200);
+    }
+    Check(t.IsCompleted && t.Result && s.DoiChieu.KhoHas(3, "2026-11-20", m3) == 20 && s.DoiChieu.KhoHas(3, "2026-11-18", m2) == 15, "đã ghi vào file Excel Xuất kiểm");
+    Snap(main, "509d-da-ghi"); tabs.SelectedIndex = 3; W(300); Snap(main, "509e-lich-su");
+    {   // file gốc chung có đủ 3 loại → hộp xem trước 3 cột
+        var gp = Path.Combine(data, "goc-3-loai.xlsx");
+        using (var wb = new ClosedXML.Excel.XLWorkbook())
+        {
+            var ws = wb.AddWorksheet("S"); var h = new[] { "Ngày chứng từ", "Mã hàng", "Tên hàng", "Số lượng", "Net", "Loại chứng từ", "Hợp đồng" }; for (var i = 0; i < h.Length; i++) ws.Cell(1, i + 1).Value = h[i];
+            var r = 2; foreach (var d in new[] { 18, 20, 21 }) foreach (var (ma, loai) in new[] { (m1, "Xuất thay bao bì"), (m2, "Xuất xả"), (m3, "Xuất kiểm hàng") })
+            { ws.Cell(r, 1).Value = new DateTime(2026, 11, d); ws.Cell(r, 2).Value = ma; ws.Cell(r, 3).Value = "Tôm"; ws.Cell(r, 4).Value = 1200 + d; ws.Cell(r, 5).Value = (1200 + d) * 10; ws.Cell(r, 6).Value = loai; ws.Cell(r, 7).Value = "26.10.044"; r++; }
+            wb.SaveAs(gp);
+        }
+        var goc = s.DoiChieu.ReadGoc(gp); Check(goc.CoKiem && goc.KiemLoi.Length == 0 && goc.NKiem == 3, "file gốc chung tách được phần Xuất kiểm");
+        var dt = typeof(KhoLanh.App.Views.DoiChieuView).GetNestedType("GocDialog", System.Reflection.BindingFlags.NonPublic)!;
+        var w3 = (Window)Activator.CreateInstance(dt, goc)!; w3.Show(main); W(500); Snap(w3, "509f-file-goc-3-loai"); w3.Close();
+    }
+    Console.WriteLine(ok ? "[XK509] TẤT CẢ ĐẠT" : "[XK509] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
+    s.Lan.Dispose(); return;
+}
 // 1.508: SHOTS_ONLY=ton508 — Tồn kiểm kê: nút «Ẩn mã đã xuất» chỉ ẩn dòng đã xuất hết
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton508")
 {

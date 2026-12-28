@@ -24,7 +24,7 @@ public static class DcxEngine
     {
         public int Row1;                 // số dòng Excel (1-based); 0 = dòng ảo ("sửa tay")
         public string RowLabel = "";     // "sửa tay" …
-        public string Ngay = "", Ma = "", Ten = "", Size = "", Ghichu = "", Loai = "";
+        public string Ngay = "", Ma = "", Ten = "", Size = "", Ghichu = "", Loai = "", Hd = "";
         public double Sl, Net;
         public double? NetFile, W;
         public bool Edited;
@@ -176,6 +176,11 @@ public static class DcxEngine
         ("size", new[] { "loai size", "size" }),
         ("ghichu", new[] { "ghi chu" }),
     };
+    /// <summary>1.509: tên cột của file rút gọn «Xuất kiểm» (và file gốc phần mềm kho) — chỉ dùng khi file KHÔNG có cột mang tên chính ở <see cref="Field"/>.</summary>
+    public static readonly Dictionary<string, string[]> FieldPhu = new()
+    {
+        ["sl"] = new[] { "so luong ton", "so luong xuat" }, ["tl"] = new[] { "tlg net", "trong luong net" },
+    };
     public static readonly string[] Required = { "ngay", "ma", "sl", "net" };
     public static readonly Dictionary<string, string> Label = new()
     {
@@ -201,6 +206,8 @@ public static class DcxEngine
                 var t = Strip(row[j]); if (t.Length == 0) continue;
                 foreach (var (k, _) in Field) if (Names(k, al).Contains(t)) { if (!hit.TryGetValue(k, out var l)) hit[k] = l = new(); l.Add(j); }
             }
+            foreach (var (k, phu) in FieldPhu)
+                if (!hit.ContainsKey(k)) for (var j = 0; j < row.Length; j++) if (phu.Contains(Strip(row[j]))) { if (!hit.TryGetValue(k, out var l)) hit[k] = l = new(); l.Add(j); }
             var n = Required.Count(hit.ContainsKey);
             if (n >= 3 && (best is null || n > best.N)) best = new Hdr(r, hit, n);
         }
@@ -261,7 +268,9 @@ public static class DcxEngine
                 : "Không tìm thấy dòng tiêu đề (cần có các cột: Ngày, Mã hàng, Số lượng, Net).", HeaderRow = null, Fields = Required.ToList() } };
         var headers = HeaderList(aoa, hdr.R);
         var hrow = hdr.R >= 0 && hdr.R < aoa.Count ? aoa[hdr.R] ?? Array.Empty<object?>() : Array.Empty<object?>();
-        List<int> NamedCols(string f) { var ns = Names(f, opt.Aliases); var l = new List<int>(); for (var j = 0; j < hrow.Length; j++) if (ns.Contains(Strip(hrow[j]))) l.Add(j); return l; }
+        List<int> NamedCols(string f) { var ns = Names(f, opt.Aliases); var l = new List<int>(); for (var j = 0; j < hrow.Length; j++) if (ns.Contains(Strip(hrow[j]))) l.Add(j);
+            if (l.Count == 0 && FieldPhu.TryGetValue(f, out var phu)) for (var j = 0; j < hrow.Length; j++) if (phu.Contains(Strip(hrow[j]))) l.Add(j);
+            return l; }
         var map = new Dictionary<string, int>();
         var missing = new List<string>();
         var choices = new Dictionary<string, List<int>>();
@@ -700,15 +709,16 @@ public static class DcxEngine
     public sealed class Op
     {
         public string Type = "";        // move | setsl | delete | add | retag | rename
-        public int Slot, From, To;      // 1 = Xuất thay thùng, 2 = Xuất rã đông
+        public int Slot, From, To;      // 1 = Xuất thay thùng, 2 = Xuất rã đông, 3 = Xuất kiểm (1.509)
         public string Ngay = "", Ma = "", Ten = "";
+        public string? Size, Hd;        // 1.509: Size + Hợp đồng ghi vào dòng mới (file Xuất kiểm)
         public double? Sl, Tl, Target;
         public string? NewNgay, NewMa;
         public List<RenameItem>? Items;
         public Op Clone() { var c = (Op)MemberwiseClone(); c.Items = Items?.Select(i => i with { }).ToList(); return c; }
     }
     public sealed record RenameItem(string Ngay, string Ma, string Ten);
-    public sealed class Cur { public double Sl, Net; public string Ten = ""; }
+    public sealed class Cur { public double Sl, Net; public string Ten = "", Size = "", Hd = ""; }
     public sealed class SideSum { public int N; public double Sl, Net; }
     public sealed record GocDiff(string Ma, string Ten, double NewSl, double CurSl, double Delta);
     /// <summary>1.374: một ô = MỘT ngày × MỘT loại (Xuất thay thùng / Xuất rã đông). State: vang (file không có loại này ở ngày này → KHÔNG đụng) · moi · giong · khac.</summary>
@@ -724,20 +734,21 @@ public static class DcxEngine
     public sealed class GocDay
     {
         public string Ngay = ""; public bool Sai;                 // Sai = khác tháng với file liên kết
-        public GocCell Thay = new() { Slot = 1 }, RaDong = new() { Slot = 2 };
-        public GocCell Of(int slot) => slot == 1 ? Thay : RaDong;
+        public GocCell Thay = new() { Slot = 1 }, RaDong = new() { Slot = 2 }, Kiem = new() { Slot = 3 };   // Kiem: 1.509 file Xuất kiểm
+        public GocCell Of(int slot) => slot == 1 ? Thay : slot == 2 ? RaDong : Kiem;
     }
     public sealed class GocPlan
     {
         public List<GocDay> Days = new(); public int NMoi, NGiong, NKhac, NSai;   // đếm theo Ô (ngày × loại); NSai đếm theo ngày
         public void Recount()
         {
-            var cells = Days.Where(d => !d.Sai).SelectMany(d => new[] { d.Thay, d.RaDong }).ToList();
+            var cells = Days.Where(d => !d.Sai).SelectMany(d => new[] { d.Thay, d.RaDong, d.Kiem }).ToList();
             NMoi = cells.Count(c => c.State == "moi"); NGiong = cells.Count(c => c.State == "giong"); NKhac = cells.Count(c => c.State == "khac"); NSai = Days.Count(d => d.Sai);
         }
     }
 
-    public static GocPlan PlanGoc(List<Row> thay, List<Row> radong, Dictionary<string, Cur> cur1, Dictionary<string, Cur> cur2)
+    public static GocPlan PlanGoc(List<Row> thay, List<Row> radong, Dictionary<string, Cur> cur1, Dictionary<string, Cur> cur2,
+        List<Row>? kiem = null, Dictionary<string, Cur>? cur3 = null)
     {
         const double eps = 1e-6;
         static Dictionary<string, Dictionary<string, Cur>> AggRows(List<Row> rows)
@@ -749,6 +760,7 @@ public static class DcxEngine
                 if (!o.TryGetValue(r.Ngay, out var d)) o[r.Ngay] = d = new();
                 if (!d.TryGetValue(r.Ma, out var x)) d[r.Ma] = x = new Cur();
                 x.Sl = R6(x.Sl + r.Sl); x.Net = R6(x.Net + r.Net); if (x.Ten.Length == 0 && r.Ten.Length > 0) x.Ten = r.Ten;
+                if (x.Size.Length == 0) x.Size = r.Size; if (x.Hd.Length == 0) x.Hd = r.Hd;
             }
             return o;
         }
@@ -764,14 +776,15 @@ public static class DcxEngine
             }
             return o;
         }
-        var file = new[] { new Dictionary<string, Dictionary<string, Cur>>(), AggRows(thay), AggRows(radong) };
-        var curs = new[] { new Dictionary<string, Dictionary<string, Cur>>(), AggCur(cur1), AggCur(cur2) };
+        var file = new[] { new Dictionary<string, Dictionary<string, Cur>>(), AggRows(thay), AggRows(radong), AggRows(kiem ?? new()) };
+        var curs = new[] { new Dictionary<string, Dictionary<string, Cur>>(), AggCur(cur1), AggCur(cur2), AggCur(cur3 ?? new()) };
         static double? TlOf(Cur x) => x.Sl > eps && x.Net > eps ? R6(x.Net / x.Sl) : null;
+        static string? Phu(int slot, string v) => slot == 3 && v.Length > 0 ? v : null;   // hai file Kho giữ cách ghi cũ
         var plan = new GocPlan();
-        foreach (var ngay in file[1].Keys.Concat(file[2].Keys).Distinct().OrderBy(x => x, StringComparer.Ordinal))
+        foreach (var ngay in file[1].Keys.Concat(file[2].Keys).Concat(file[3].Keys).Distinct().OrderBy(x => x, StringComparer.Ordinal))
         {
             var day = new GocDay { Ngay = ngay };
-            foreach (var slot in new[] { 1, 2 })
+            foreach (var slot in new[] { 1, 2, 3 })
             {
                 var cell = day.Of(slot);
                 curs[slot].TryGetValue(ngay, out var cm);
@@ -781,7 +794,7 @@ public static class DcxEngine
                 if (cm is null || cm.Count == 0)
                 {
                     cell.State = "moi";
-                    foreach (var (ma, c) in fm) cell.AddOps.Add(new Op { Type = "add", Slot = slot, Ngay = ngay, Ma = ma, Ten = c.Ten, Sl = c.Sl, Tl = TlOf(c) });
+                    foreach (var (ma, c) in fm) cell.AddOps.Add(new Op { Type = "add", Slot = slot, Ngay = ngay, Ma = ma, Ten = c.Ten, Sl = c.Sl, Tl = TlOf(c), Size = Phu(slot, c.Size), Hd = Phu(slot, c.Hd) });
                     continue;
                 }
                 foreach (var (ma, c) in fm)
@@ -789,7 +802,7 @@ public static class DcxEngine
                     var have = cm.TryGetValue(ma, out var h) ? h.Sl : 0; var delta = R6(c.Sl - have);
                     if (Math.Abs(delta) <= eps) continue;
                     cell.Diffs.Add(new GocDiff(ma, c.Ten.Length > 0 ? c.Ten : h?.Ten ?? "", c.Sl, have, delta));
-                    if (delta > 0) cell.ReplaceOps.Add(new Op { Type = "add", Slot = slot, Ngay = ngay, Ma = ma, Ten = c.Ten, Sl = delta, Tl = TlOf(c) });
+                    if (delta > 0) cell.ReplaceOps.Add(new Op { Type = "add", Slot = slot, Ngay = ngay, Ma = ma, Ten = c.Ten, Sl = delta, Tl = TlOf(c), Size = Phu(slot, c.Size), Hd = Phu(slot, c.Hd) });
                     else cell.ReplaceOps.Add(new Op { Type = "setsl", Slot = slot, Ngay = ngay, Ma = ma, Target = R6(have + delta) });
                 }
                 foreach (var (ma, h) in cm)
@@ -825,7 +838,7 @@ public static class DcxEngine
                 if (d.Ngay[..7] != linkedMonth)
                 {
                     wrong.Add(d.Ngay); d.Sai = true;
-                    foreach (var c in new[] { d.Thay, d.RaDong }) { c.State = "vang"; c.AddOps.Clear(); c.ReplaceOps.Clear(); c.MissOps.Clear(); c.Diffs.Clear(); }
+                    foreach (var c in new[] { d.Thay, d.RaDong, d.Kiem }) { c.State = "vang"; c.AddOps.Clear(); c.ReplaceOps.Clear(); c.MissOps.Clear(); c.Diffs.Clear(); }
                 }
         plan.Recount();
         return (wrong, wrong.Count > 0 && wrong.Count == plan.Days.Count);

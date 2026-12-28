@@ -352,7 +352,19 @@ public static class DcxXlsx
     {
         public string? this[string k] => Map.TryGetValue(k, out var v) ? v : null;
     }
-    private static Cols FindCols(Book book)
+    /// <summary>map (1.509, chỉ file Xuất kiểm): cột đã nhận lúc đọc (chỉ số 0-based) — bù cho cột tên lạ mà người dùng đã chọn tay.</summary>
+    private static Cols FindCols(Book book, ColMap? map = null)
+    {
+        if (map is null) return FindColsByName(book) ?? throw new BusinessException("Không tìm thấy dòng tiêu đề có đủ cột Mã hàng, Số lượng, Ngày trong file Excel gốc.");
+        var m = map.Cols.ToDictionary(kv => kv.Key, kv => ColName(kv.Value + 1));
+        var hdr = book.Rows.FirstOrDefault(r => r.R == map.HeaderRow + 1);
+        foreach (var c in hdr?.Cells ?? new()) if (HdNames.Contains(Strip(TextOf(book, c)))) { m.TryAdd("hd", c.Col); break; }
+        return new Cols(map.HeaderRow + 1, m);
+    }
+    /// <summary>Dòng tiêu đề + cột (0-based) mà <see cref="DcxEngine.ParseSheet"/> đã nhận.</summary>
+    public sealed record ColMap(int HeaderRow, IReadOnlyDictionary<string, int> Cols);
+    private static readonly string[] HdNames = { "hop dong", "so hop dong", "hd", "so hd", "inv" };
+    private static Cols? FindColsByName(Book book)
     {
         for (var i = 0; i < Math.Min(book.Rows.Count, 30); i++)
         {
@@ -362,9 +374,11 @@ public static class DcxXlsx
                 var t = Strip(TextOf(book, c)); if (t.Length == 0) continue;
                 foreach (var (f, names) in Field) if (names.Contains(t) && !map.ContainsKey(f)) map[f] = c.Col;
             }
+            foreach (var (f, phu) in DcxEngine.FieldPhu)
+                if (!map.ContainsKey(f) && row.Cells.FirstOrDefault(c => phu.Contains(Strip(TextOf(book, c)))) is { } pc) map[f] = pc.Col;
             if (map.ContainsKey("ma") && map.ContainsKey("sl") && map.ContainsKey("ngay")) return new Cols(row.R, map);
         }
-        throw new BusinessException("Không tìm thấy dòng tiêu đề có đủ cột Mã hàng, Số lượng, Ngày trong file Excel gốc.");
+        return null;
     }
     private static string? DateKeyOf(Book book, XCell? c)
     {
@@ -396,15 +410,26 @@ public static class DcxXlsx
             else if (cur.Count > 0) { blocks.Add(new Block { Dets = cur, Date = cur[0].Dk }); cur = new(); }
         }
         if (cur.Count > 0) blocks.Add(new Block { Dets = cur, Date = cur[0].Dk });
+        // 1.509: file KHÔNG có dòng tổng ngày nào (file rút gọn Xuất kiểm) → các dòng liền nhau là nhiều ngày, tách khối theo ngày
+        if (blocks.Count > 0 && blocks.All(b => b.Tot is null))
+        {
+            var tach = new List<Block>();
+            foreach (var b in blocks)
+            {
+                Block? now = null;
+                foreach (var r in b.Dets) { if (now is null || (r.Dk is not null && r.Dk != now.Date)) tach.Add(now = new Block { Date = r.Dk }); now.Dets.Add(r); }
+            }
+            blocks = tach;
+        }
         book.Blocks = blocks;
     }
 
     // ------------------------------------------------------------------ đọc vài dòng
 
     public sealed record CellInfo(string Ma, string Ten, double? Sl, double? Tl, double? Net, string? Ngay);
-    public static Dictionary<int, CellInfo> ReadCells(byte[] bytes, string sheetName, IEnumerable<int> rowNums)
+    public static Dictionary<int, CellInfo> ReadCells(byte[] bytes, string sheetName, IEnumerable<int> rowNums, ColMap? map = null)
     {
-        var book = OpenBook(bytes, sheetName); var info = FindCols(book); var o = new Dictionary<int, CellInfo>();
+        var book = OpenBook(bytes, sheetName); var info = FindCols(book, map); var o = new Dictionary<int, CellInfo>();
         foreach (var n in rowNums)
         {
             var row = book.Rows.FirstOrDefault(r => r.R == n); if (row is null) continue;
@@ -480,7 +505,7 @@ public static class DcxXlsx
     // ------------------------------------------------------------------ chuyển số liệu
 
     public sealed record Remove(int Row, double Sl);
-    public sealed record Add(string Ngay, string Ma, string Ten, double Sl, double? Tl, double? Net, bool NoMerge = false);
+    public sealed record Add(string Ngay, string Ma, string Ten, double Sl, double? Tl, double? Net, bool NoMerge = false, string? Size = null, string? Hd = null);
     public sealed record Rename(int Row, string Ma, string Ten);
     public sealed class Spec
     {
@@ -489,6 +514,9 @@ public static class DcxXlsx
         public List<Rename> Renames = new();
         public bool Green = true, MarkTotals = true;
         public Func<string, string, string>? SizeOf;
+        /// <summary>1.509 (file Xuất kiểm): file không có dòng tổng ngày thì thêm ngày mới KHÔNG kèm dòng tổng, và nới vùng của dòng Tổng cuối bảng / bộ lọc cho đủ dòng mới.</summary>
+        public bool KhongCanTongNgay;
+        public ColMap? Map;
     }
     public sealed class Report
     {
@@ -500,7 +528,7 @@ public static class DcxXlsx
 
     public static (byte[] Bytes, Report Report) Transform(byte[] bytes, string sheetName, Spec spec)
     {
-        var book = OpenBook(bytes, sheetName); var info = FindCols(book); Classify(book, info);
+        var book = OpenBook(bytes, sheetName); var info = FindCols(book, spec.Map); Classify(book, info);
         string C(string k) => info[k]!;
         var report = new Report();
         var touched = new HashSet<Block>();
@@ -600,19 +628,28 @@ public static class DcxXlsx
                 if (info["tl"] is not null && col == C("tl")) return tlOk ? (null, null, ad.Tl) : null;
                 if (info["size"] is not null && col == C("size"))
                 {
-                    var z = ""; try { z = spec.SizeOf?.Invoke(ad.Ma, ad.Ten) ?? ""; } catch { z = ""; }
+                    var z = ad.Size ?? ""; if (z.Length == 0) try { z = spec.SizeOf?.Invoke(ad.Ma, ad.Ten) ?? ""; } catch { z = ""; }
                     return z.Length > 0 ? (z, null, null) : null;
                 }
+                if (info["hd"] is not null && col == C("hd")) return ad.Hd is { Length: > 0 } ? (ad.Hd, null, null) : null;
                 if (info["net"] is not null && col == C("net"))
                     return netIsFormula && info["tl"] is not null ? (null, "__NET__", tlOk ? ad.Sl * ad.Tl!.Value : 0) : (null, null, ad.Net ?? (tlOk ? ad.Sl * ad.Tl!.Value : 0));
                 return null;
             }
-            var nr = CloneRow(tpl, Build); nr.Dk = ad.Ngay; nr.Kind = "det"; nr.Changed = true; if (spec.Green) greens.Add(nr);
+            var nr = CloneRow(tpl, Build);
+            foreach (var (k, v) in new[] { ("size", ad.Size), ("hd", ad.Hd) })   // dòng mẫu để trống Size / Hợp đồng thì không có ô để chép → tự thêm ô
+                if (v is { Length: > 0 } && info[k] is { } kc && CellOf(nr, kc) is null)
+                {
+                    var at0 = nr.Cells.FindIndex(c => ColIdx(c.Col) > ColIdx(kc)); var cell = MkCell(CellOf(tpl, C("ma")), kc, (v, null, null));
+                    nr.Cells.Insert(at0 < 0 ? nr.Cells.Count : at0, cell); nr.Attrs = Regex.Replace(nr.Attrs, @"\sspans=""[^""]*""", "");
+                }
+            nr.Dk = ad.Ngay; nr.Kind = "det"; nr.Changed = true; if (spec.Green) greens.Add(nr);
             if (b is null)
             {
-                var totTpl = book.Blocks.FirstOrDefault(x => x.Tot is not null)?.Tot ?? throw new BusinessException("File Kho gốc không có dòng tổng ngày nào để lấy làm mẫu.");
-                var tot = CloneRow(totTpl, col => col == C("ngay") ? (null, null, serial) : col == C("sl") || (info["net"] is not null && col == C("net")) ? (null, "__SUM__", 0) : null);
-                tot.Kind = "tot"; tot.Dk = ad.Ngay; tot.Changed = true;
+                var totTpl = book.Blocks.FirstOrDefault(x => x.Tot is not null)?.Tot;
+                if (totTpl is null && !spec.KhongCanTongNgay) throw new BusinessException("File Kho gốc không có dòng tổng ngày nào để lấy làm mẫu.");
+                var tot = totTpl is null ? null : CloneRow(totTpl, col => col == C("ngay") ? (null, null, serial) : col == C("sl") || (info["net"] is not null && col == C("net")) ? (null, "__SUM__", 0) : null);
+                if (tot is not null) { tot.Kind = "tot"; tot.Dk = ad.Ngay; tot.Changed = true; }
                 b = new Block { Dets = new() { nr }, Tot = tot, Date = ad.Ngay, IsNew = true }; touched.Add(b);
                 var before = book.Blocks.FirstOrDefault(x => x.Date is not null && string.CompareOrdinal(x.Date, ad.Ngay) > 0);
                 int at;
@@ -622,7 +659,7 @@ public static class DcxXlsx
                     var last = book.Blocks.LastOrDefault(); var lr = last is null ? null : last.Tot ?? last.Dets.LastOrDefault();
                     at = lr is not null ? book.Rows.IndexOf(lr) + 1 : book.Rows.Count;
                 }
-                book.Rows.InsertRange(at, new[] { nr, tot });
+                book.Rows.InsertRange(at, tot is null ? new[] { nr } : new[] { nr, tot });
                 book.Blocks.Insert(before is not null ? book.Blocks.IndexOf(before) : book.Blocks.Count, b);
                 report.NewBlocks.Add(ad.Ngay); report.Added.Add($"{ad.Ma} · {ad.Ngay} · {FmtNum(ad.Sl)} (ngày mới)"); continue;
             }
@@ -657,6 +694,10 @@ public static class DcxXlsx
             row.Nr = n; prev = row;
         }
         var survive = outRows.Where(r => r.Orig is not null).ToList();
+        // file không có tổng ngày: dòng mới nằm ngay trước dòng chi tiết đầu / ngay sau dòng chi tiết cuối cũng phải thuộc vùng cộng của dòng Tổng
+        var noi = spec.KhongCanTongNgay && book.Blocks.All(b => b.Tot is null);
+        int DauVung(XRow r) { if (noi && r.Kind == "det") for (var k = outRows.IndexOf(r); k > 0 && outRows[k - 1].IsNew; k--) r = outRows[k - 1]; return r.Nr; }
+        int CuoiVung(XRow r) { if (noi && r.Kind == "det") for (var k = outRows.IndexOf(r); k + 1 < outRows.Count && outRows[k + 1].IsNew; k++) r = outRows[k + 1]; return r.Nr; }
         var fm = new RowMap
         {
             Point = x =>
@@ -665,8 +706,8 @@ public static class DcxXlsx
                 if (book.Rows.Any(r => r.Orig == x)) return null;
                 XRow? p = null; foreach (var r in survive) if (r.Orig <= x) p = r; return p is not null ? p.Nr + (x - p.Orig!.Value) : x;
             },
-            Start = x => { var f = survive.FirstOrDefault(r => r.Orig >= x); return f is not null ? f.Nr : survive.Count > 0 ? survive[^1].Nr + 1 : x; },
-            End = x => { XRow? p = null; foreach (var r in survive) if (r.Orig <= x) p = r; return p?.Nr; },
+            Start = x => { var f = survive.FirstOrDefault(r => r.Orig >= x); return f is not null ? DauVung(f) : survive.Count > 0 ? survive[^1].Nr + 1 : x; },
+            End = x => { XRow? p = null; foreach (var r in survive) if (r.Orig <= x) p = r; return p is null ? null : CuoiVung(p); },
         };
 
         // ---------- công thức + giá trị tạm
@@ -768,9 +809,9 @@ public static class DcxXlsx
 
     public sealed class FormulaReport { public int NetAdded, NetHas, TotAdded, TotHas, Blocks; public bool Nothing; }
     /// <summary>Chỉ ô đang là SỐ GÕ TAY và ĐÚNG bằng công thức mới được đổi sang công thức (Net = SL × TL; tổng ngày = SUM chi tiết). Giá trị hiển thị không đổi.</summary>
-    public static (byte[]? Bytes, FormulaReport Report) AddTotalFormulas(byte[] bytes, string sheetName)
+    public static (byte[]? Bytes, FormulaReport Report) AddTotalFormulas(byte[] bytes, string sheetName, ColMap? map = null)
     {
-        var book = OpenBook(bytes, sheetName); var info = FindCols(book); Classify(book, info);
+        var book = OpenBook(bytes, sheetName); var info = FindCols(book, map); Classify(book, info);
         var rep = new FormulaReport();
         static bool Tol(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Max(Math.Abs(a), Math.Abs(b)));
         foreach (var b in book.Blocks)
