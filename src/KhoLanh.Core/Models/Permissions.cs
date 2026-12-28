@@ -25,7 +25,7 @@ public static class Perm
         new("m7", "Tồn vị trí", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = nạp file, lập / sửa / xóa phiếu xuất"),
         new("m1vtb", "Vị Trí Bột", "Tồn kho gốc", new[] { View, Edit }, "Xem tồn bột / sốt theo vị trí (đẩy từ NXT Bột/Sốt); Sửa = lập / hủy trừ / trừ lại / xóa phiếu xuất"),
         new("m3sk", "NXT Bột/Sốt (Sổ kho)", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = lập phiếu nhập / xuất / chuyển, chốt tồn, kiểm kê, định mức, nạp Excel, hoàn tác"),
-        new("m8", "Sơ đồ kho", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = cấu hình kho, quy cách, khóa kiểm kê"),
+        new("m8", "Sơ đồ kho", "Tồn kho gốc", new[] { View, Export, Edit }, "Sửa = cấu hình kho, quy cách, lưu trữ phiếu in vị trí"),
         // 1.438: so vị trí kiểm kê thực tế với Tồn theo vị trí, liệt kê dòng sai vị trí để chuyển trên phần mềm kho (chỉ đọc).
         new("m9vt", "Kiểm tra vị trí", "Tồn kho gốc", new[] { View, Export }, "Xem dòng sai vị trí / lệch số lượng giữa kiểm kê thực tế và Tồn theo vị trí; Xem + xuất file = xuất Excel"),
         new("m13", "Phiếu xuất kho", "Tồn kho gốc", new[] { View, Export, Edit }, "Xem + xuất file = xuất Excel phiếu; Sửa = lập / sửa / xóa phiếu"),

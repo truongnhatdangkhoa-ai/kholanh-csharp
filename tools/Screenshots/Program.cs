@@ -4878,26 +4878,27 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "kkchon")
     var tc = main.PageHost.GetVisualDescendants().OfType<TabControl>().First();
     tc.SelectedIndex = 4; W(600);
     var cKhu = (ComboBox)typeof(SoDoView).GetField("_kKhu", bfk)!.GetValue(sdk)!;
-    var cDay = (ComboBox)typeof(SoDoView).GetField("_kDay", bfk)!.GetValue(sdk)!;
-    var sub = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(t => t != tc && t.Items.Count == 2 && t.IsEffectivelyVisible);
-    (string Khu, int D) Cur() { var k = typeof(SoDoView).GetField("_k", bfk)!.GetValue(sdk); return k is null ? ("", -1) : ((string)k.GetType().GetField("Khu")!.GetValue(k)!, (int)k.GetType().GetField("D")!.GetValue(k)!); }
+    var cDay = (KhoLanh.App.Controls.ChonNhieu)typeof(SoDoView).GetField("_kDay", bfk)!.GetValue(sdk)!;
+    void ChonDay(params int[] ds) { cDay.MoBang(); W(200); cDay.Tich(ds.Length == 0 ? cDay.Items.ToArray() : ds); cDay.Bang!.Hide(); W(400); }
+    var sub = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(t => t != tc && t.Items.Count == 3 && t.IsEffectivelyVisible);
+    (string Khu, int D) Cur() { var k = typeof(SoDoView).GetField("_k", bfk)!.GetValue(sdk); return k is null ? ("", -1) : ((string)k.GetType().GetField("Khu")!.GetValue(k)!, (int)k.GetType().GetProperty("D")!.GetValue(k)!); }
     var ok = true;
     foreach (var tab in new[] { 0, 1 })
     {
         sub.SelectedIndex = tab; W(500);
         cKhu.SelectedIndex = 1; W(400);
         var khu = (cKhu.SelectedItem as string ?? "").Replace("Khu ", "");
-        cDay.SelectedIndex = 3; W(400);
-        var day = cDay.SelectedItem as string ?? "";
+        ChonDay(3);
+        var day = cDay.Text.Replace(" ▾", "");
         var cur = Cur();
-        var pass = cur.Khu == khu && cur.D == 3 && cKhu.SelectedIndex == 1 && cDay.SelectedIndex == 3 && day == "Dãy 03";
-        Console.WriteLine($"[KKCHON] tab {tab}: chọn Khu {khu} · {day} → phiếu Khu {cur.Khu} · Dãy {cur.D:00} · ô {cKhu.SelectedItem} / {cDay.SelectedItem} {(pass ? "ĐẠT" : "HỎNG")}");
+        var pass = cur.Khu == khu && cur.D == 3 && cKhu.SelectedIndex == 1 && cDay.Chon.SequenceEqual(new[] { 3 }) && day == "Dãy 03";
+        Console.WriteLine($"[KKCHON] tab {tab}: chọn Khu {khu} · {day} → phiếu Khu {cur.Khu} · Dãy {cur.D:00} · ô {cKhu.SelectedItem} / {cDay.Text} {(pass ? "ĐẠT" : "HỎNG")}");
         ok &= pass;
-        cDay.SelectedIndex = 0; W(400);
-        var all = Cur(); var pAll = all.Khu == khu && all.D == 0 && cDay.SelectedIndex == 0;
+        ChonDay();
+        var all = Cur(); var pAll = all.Khu == khu && all.D == 0 && cDay.Chon.Count == 0;
         Console.WriteLine($"[KKCHON] tab {tab}: Tất cả dãy → Khu {all.Khu} · D={all.D} {(pAll ? "ĐẠT" : "HỎNG")}");
         ok &= pAll;
-        cDay.SelectedIndex = 2; W(400);
+        ChonDay(2);
         Snap(main, tab == 0 ? "25j-phieu-in-chon-khu-day" : "25k-phieu-in-trong-chon-khu-day");
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (kkchon): " + outDir); if (!ok) Environment.Exit(1); return;
@@ -6002,17 +6003,17 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo258")
     Console.WriteLine($"[SODO258] vị trí Kho / Khu qua 5 tab: {string.Join("  ", xs)} {(fixedPos ? "ĐẠT (đứng yên)" : "HỎNG (nhảy)")}");
     ok &= fixedPos;
     tc.SelectedIndex = 4; W(500);
-    var theo = F<ComboBox>(sd, "_kTheo"); var tang = F<ComboBox>(sd, "_kTang"); var day = F<ComboBox>(sd, "_kDay");
+    var theo = F<ComboBox>(sd, "_kTheo"); var tang = F<KhoLanh.App.Controls.ChonNhieu>(sd, "_kTang"); var day = F<KhoLanh.App.Controls.ChonNhieu>(sd, "_kDay");
     theo.SelectedIndex = 1; W(500);
     var k = typeof(SoDoView).GetField("_k", bfk)!.GetValue(sd) as KhoLanh.Core.SoDo.SoDoService.KkSheet;
-    var pAll = k is { Tang: true, T: 0 } && k.Pages.All(p => p.Tang) && tang.IsVisible && !day.IsVisible;
-    Console.WriteLine($"[SODO258] In theo tầng: {k?.Pages.Count} trang ({string.Join(", ", k?.Pages.Select(KhoLanh.Core.SoDo.SoDoService.PageName) ?? Array.Empty<string>())}) · ô Tầng hiện={tang.IsVisible} · ô Dãy ẩn={!day.IsVisible} {(pAll ? "ĐẠT" : "HỎNG")}");
+    var pAll = k is { Tang: true, T: 0 } && k.Pages.All(p => p.Tang) && tang.IsVisible && day.IsVisible && day.Chon.Count == 0;
+    Console.WriteLine($"[SODO258] In theo tầng: {k?.Pages.Count} trang ({string.Join(", ", k?.Pages.Select(KhoLanh.Core.SoDo.SoDoService.PageName) ?? Array.Empty<string>())}) · ô Tầng hiện={tang.IsVisible} · ô Dãy: {day.Text} {(pAll ? "ĐẠT" : "HỎNG")}");
     ok &= pAll;
-    if (tang.ItemCount > 1) { tang.SelectedIndex = tang.ItemCount - 1; W(500); }
+    tang.MoBang(); W(300); tang.Tich(tang.Items[^1]); tang.Bang!.Hide(); W(500);
     k = typeof(SoDoView).GetField("_k", bfk)!.GetValue(sd) as KhoLanh.Core.SoDo.SoDoService.KkSheet;
-    var tn = tang.ItemCount - 1;
+    var tn = tang.Items[^1];
     var p1 = k is { Tang: true } && k.T == tn && k.Pages.Count == 1 && k.Pages[0].N == tn;
-    Console.WriteLine($"[SODO258] chọn {tang.SelectedItem}: phiếu T={k?.T} · {k?.Pages.Count} trang {(p1 ? "ĐẠT" : "HỎNG")}");
+    Console.WriteLine($"[SODO258] chọn {tang.Text}: phiếu T={k?.T} · {k?.Pages.Count} trang {(p1 ? "ĐẠT" : "HỎNG")}");
     ok &= p1;
     Snap(main, "25l-phieu-in-theo-tang");
     // 1.259: Gộp size ▾ = 3 kiểu
@@ -6524,6 +6525,46 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tachma470")
     var ns = vt.Slips.FirstOrDefault(x => x.Id != id && x.GhiChu.StartsWith("Tách từ"));
     Check(ns is not null && Math.Abs(ns.TongSl - want) < 1e-6, $"phiếu mới SL {ns?.TongSl} (cần {want})");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (tachma470): " : "HỎNG (tachma470): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
+// 1.507: Sơ đồ kho › Phiếu In vị trí — in kèm vị trí trống, bỏ nút khóa, tab Lưu trữ: SHOTS_ONLY=luutru507 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "luutru507")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var ok = true; void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    main.Width = 1366; main.Height = 726; main.Navigate("m8"); W(40);
+    var v = (SoDoView)main.PageHost.Content!;
+    T F<T>(string n) => (T)typeof(SoDoView).GetField(n, bf)!.GetValue(v)!;
+    IEnumerable<string> Nut() => main.PageHost.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.Content as string ?? "");
+    Check(!Nut().Any(t => t.Contains("Khóa kiểm kê")), "không còn nút «Khóa kiểm kê…»");
+    Check(Nut().Any(t => t.StartsWith("Mở khóa")), "phần đã khóa từ trước vẫn có nút «Mở khóa…»");
+    main.PageHost.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 4; W();
+    var k = F<KhoLanh.Core.SoDo.SoDoService.KkSheet>("_k"); var trong = k.EmptyCount;
+    Check(trong > 0 && F<TextBlock>("_kInfo").Text!.Contains($"kèm {trong} vị trí trống"), $"dòng thông tin: {F<TextBlock>("_kInfo").Text}");
+    Snap(main, "507a-phieu-in");
+    var f = Path.Combine(outDir, "507-phieu.xlsx"); s.SoDo.ExportKk(f, k);
+    void Luu(string cach) { var t = (Task)typeof(SoDoView).GetMethod("LtLuu", bf)!.Invoke(v, new object[] { F<KhoLanh.Core.SoDo.SoDoService.KkSheet>("_k"), cach })!; for (var i = 0; i < 200 && !t.IsCompleted; i++) W(1); }
+    Luu("In"); Luu("Excel");
+    // chọn nhiều dãy + nhiều tầng khi in theo tầng (bấm chuột thật vào ô chọn để chắc bảng mở được)
+    F<ComboBox>("_kTheo").SelectedIndex = 1; W();
+    var cd = F<KhoLanh.App.Controls.ChonNhieu>("_kDay"); var ct = F<KhoLanh.App.Controls.ChonNhieu>("_kTang");
+    Check(cd.Chon.Count == 0, "sang «In theo tầng» → mọi dãy");
+    ct.MoBang(); W(8); ct.Tich(3, 4); ct.Bang!.Hide(); W();
+    var q = cd.TranslatePoint(new Avalonia.Point(cd.Bounds.Width / 2, cd.Bounds.Height / 2), main)!.Value; main.MouseDown(q, Avalonia.Input.MouseButton.Left); main.MouseUp(q, Avalonia.Input.MouseButton.Left); W(12);
+    Check(cd.Bang is { IsOpen: true }, "bấm chuột mở bảng chọn dãy"); cd.Tich(1, 2, 3); W(5); Snap(main, "507d-chon-nhieu-day");
+    foreach (var t in main.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.OverlayPopupHost>()) Console.WriteLine("  popup " + t.Bounds);
+    cd.Bang!.Hide(); W(); k = F<KhoLanh.Core.SoDo.SoDoService.KkSheet>("_k");
+    Check(k.PhamVi == "Tầng 3, 4 · Dãy 01-03" && k.Pages.Count == 2, "phiếu: " + k.PhamVi); Snap(main, "507e-nhieu-day-nhieu-tang"); Luu("In");
+    var sub = F<TabControl>("_kSub");
+    sub.SelectedIndex = 1; W(); Luu("In");
+    sub.SelectedIndex = 2; W(40);
+    var ds = F<KhoLanh.App.Controls.SheetGrid>("_ltg");
+    Check(ds.Model.RowCount == 3, $"Lưu trữ có 3 phiếu (thấy {ds.Model.RowCount})");
+    ds.Select(1, 0); W(8); Snap(main, "507b-luu-tru");
+    Check(F<KhoLanh.App.Controls.SheetGrid>("_ltdg").Model.RowCount == k.Pages.Sum(p => k.PrintRows(p).Count), "chi tiết đủ dòng như lúc in, gồm vị trí trống");
+    F<KhoLanh.App.Controls.DanhSachChiTiet>("_ltSplit").SetMode(0); W(8); Snap(main, "507c-luu-tru-danh-sach"); F<KhoLanh.App.Controls.DanhSachChiTiet>("_ltSplit").SetMode(1);
+    sub.SelectedIndex = 0; W(); Check(F<KhoLanh.App.Controls.SheetGrid>("_kg").IsEffectivelyVisible && F<KhoLanh.Core.SoDo.SoDoService.KkSheet>("_k").Mode == "so", "về lại tab Vị trí có hàng");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (luutru507): " : "HỎNG (luutru507): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.485: Tồn vị trí — tự đưa phiếu hôm nay vào Lưu trữ theo ngày rồi đưa về: SHOTS_ONLY=luutru485 (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "luutru485")

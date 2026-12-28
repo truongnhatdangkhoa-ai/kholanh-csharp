@@ -220,7 +220,7 @@ public class SoDoTests : IDisposable
         Assert.True(Sd.TamKnown);
         SoDoService.KkSheet Sheet()
         {
-            var k = new SoDoService.KkSheet { Kho = "TG1", Khu = "A", D = 1 };
+            var k = new SoDoService.KkSheet { Kho = "TG1", Khu = "A", Ds = new() { 1 } };
             var pg = new SoDoService.KkPage { N = 1 }; k.Pages.Add(pg);
             foreach (var (ma, vt) in new[] { (A, "TG1.A.01.1.1"), (A, "TG1.A.01.1.1"), (B, "TG1.A.01.1.2"), (B, "TG1.A.01.1.2"), (C, "TG1.A.01.2.1"), (C, "TG1.A.01.2.1") })
                 pg.Rows.Add(new SoDoService.KkLine { Code = vt, Pos = vt, M0 = KeyMa(ma), Ma = ma, Lb = ma, Tl = "10 kg", Sl = "5 kiện", Known = true });
@@ -285,7 +285,7 @@ public class SoDoTests : IDisposable
         Assert.Equal(1, SoDoService.Merge(k2));
         Assert.Equal("17 kiện", k2.Pages[0].Rows.First(r => r.Code == "TG1.A.02.1.1").Sl);
 
-        // tab "Vị trí có hàng": không hiện / in dòng trống (vẫn giữ làm đích chuyển); tab "Vị trí trống": chỉ ô không có hàng
+        // tab "Vị trí có hàng": không hiện dòng trống (vẫn giữ làm đích chuyển); tab "Vị trí trống": chỉ ô không có hàng
         Assert.Equal(4, k.Visible().Count());
         var rong = Sd.BuildKk("TG1", "A", 1, "rong");
         Assert.Equal(new[] { "TG1.A.01.1.3", "TG1.A.01.1.4", "TG1.A.01.2.3", "TG1.A.01.2.4" }.Length, rong.Pages[0].Rows.Count);
@@ -313,7 +313,12 @@ public class SoDoTests : IDisposable
         Assert.Equal("TG1.A.01.1.1", ws.Cell(4, 1).GetString());
         Assert.Equal(XLPaperSize.A4Paper, ws.PageSetup.PaperSize);
         Assert.DoesNotContain(Enumerable.Range(4, 10).Select(r => ws.Cell(r, 2).GetString()), v => v == "trống");
-        Assert.Equal(4 + k.Visible().Count(), ws.LastRowUsed()!.RowNumber() + 1);
+        // 1.507: in / xuất đủ cả 4 vị trí trống, đúng thứ tự vị trí trong dãy
+        Assert.Equal(4 + 8, ws.LastRowUsed()!.RowNumber() + 1);
+        Assert.Equal(4, k.EmptyCount);
+        var cot1 = Enumerable.Range(4, 8).Select(r => ws.Cell(r, 1).GetString()).ToList();
+        Assert.Equal(new[] { "TG1.A.01.1.1", "TG1.A.01.1.2", "TG1.A.01.1.3", "TG1.A.01.2.1", "TG1.A.01.2.2", "TG1.A.01.2.3" }, cot1.Distinct());
+        Assert.Equal("", ws.Cell(4 + cot1.IndexOf("TG1.A.01.1.3"), 4).GetString());
         // 1.231 + 1.232 (mẫu B): tiêu đề gọn, cột «Tổng vị trí» gộp ô theo vị trí, 2 cột ghi tay trống, Số lượng không còn chữ «kiện»
         Assert.Equal(new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "", "Kiểm kê", "Ghi chú" }, Enumerable.Range(1, 7).Select(c => ws.Cell(3, c).GetString()).ToArray());
         Assert.DoesNotContain(Enumerable.Range(4, 10).Select(r => ws.Cell(r, 4).GetString()), v => v.Contains("kiện"));
@@ -404,6 +409,83 @@ public class SoDoTests : IDisposable
         Assert.False(SoDoChon.Cells(moi, rows[0], (_, _) => "").Any(x => x.C == 3));
         // ô hết chỗ trống cùng tầng → không đề xuất
         Assert.Empty(SoDoChon.Sugs(new List<Pos> { P(1, 1, It("X2630", 1), It("X1620", 2)), P(2, 1) }, Grp));
+    }
+
+    [Fact]
+    public void Phieu_in_them_tay_va_chuyen_het_hang_507()
+    {
+        Seed(Base()); Small();
+        var k = Sd.BuildKk("TG1", "A", 1, "so"); var pg = k.Pages[0];
+        // thêm dòng hàng bằng tay vào ô trống → ô đó không in thêm dòng trống
+        pg.Rows.Add(new SoDoService.KkLine { Code = "TG1.A.01.2.3", Pos = "TG1.A.01.2.3", Ma = "BTP 23", Sl = "5 kiện" });
+        Assert.Equal("BTP 23", Assert.Single(k.PrintRows(pg), r => r.Code == "TG1.A.01.2.3").Ma);
+        // chuyển hết hàng khỏi 1 ô → ô cũ vẫn in là vị trí trống
+        var c = pg.Rows.Single(r => r.Code == "TG1.A.01.1.1" && r.M0 == KeyMa(C)); var to = c.Mv;
+        pg.Rows.RemoveAll(r => r.Code == "TG1.A.01.1.1" && r != c);
+        Assert.True(SoDoService.Move(k, c));
+        Assert.Equal("trống", Assert.Single(k.PrintRows(pg), r => r.Code == "TG1.A.01.1.1").Ma);
+        Assert.Equal(to, c.Code);
+    }
+
+    [Fact]
+    public void Chon_nhieu_day_nhieu_tang_507()
+    {
+        Seed(Base()); Sd.Load();
+        Sd.SaveConfig(new Cfg { ["TG1"] = new List<KhuCfg> { new() { Khu = "A", D = 5, K = 2, T = 4 } } });
+        // theo tầng: tầng 1 + 3, dãy 1, 2, 3 — vị trí trống cũng chỉ trong phạm vi đã chọn
+        var k = Sd.BuildKk("TG1", "A", new[] { 3, 1, 2 }, "so", true, true, new[] { 3, 1 });
+        Assert.Equal(new[] { 1, 3 }, k.Pages.Select(p => p.N));
+        Assert.Equal("Tầng 1, 3 · Dãy 01-03", k.PhamVi);
+        Assert.Equal("Tầng 3 · Dãy 01-03", k.TenTrang(k.Pages[1]));
+        var vt = k.Pages.SelectMany(k.PrintRows).Select(r => Parse(r.Code)!).ToList();
+        Assert.Equal(12, vt.Select(p => p.Code).Distinct().Count());
+        Assert.All(vt, p => Assert.True(p.D <= 3 && p.T is 1 or 3));
+        // theo dãy: mỗi dãy 1 trang, chỉ các tầng đã chọn
+        var d = Sd.BuildKk("TG1", "A", new[] { 1, 4 }, "trong", true, false, new[] { 2 });
+        Assert.Equal(new[] { 1, 4 }, d.Pages.Select(p => p.N));
+        Assert.All(d.Pages, p => Assert.Equal(2, p.Rows.Count));
+        Assert.Equal("Dãy 01, 04 · Tầng 2", d.PhamVi);
+        var f = Path.Combine(_dir, "nhieu.xlsx"); Sd.ExportKk(f, k);
+        using (var wb = new XLWorkbook(f)) { Assert.Equal(2, wb.Worksheets.Count); Assert.EndsWith("Tầng 1 · Dãy 01-03", wb.Worksheet(1).Cell(1, 1).GetString()); }
+        // lưu trữ giữ đúng phạm vi
+        var p1 = Sd.LuuTru(Sd.ChupKk(k), "In");
+        Assert.Equal("Kho 1 · Khu A · Tầng 1, 3 · Dãy 01-03", Fresh().LuuTruList().Single(x => x.Id == p1.Id).Ten);
+        Assert.Equal(k.PhamVi, SoDoService.MoPhieuLuu(p1).PhamVi);
+    }
+
+    [Fact]
+    public void Luu_tru_phieu_in_507()
+    {
+        Seed(Base()); Small();
+        Sd.SaveQc(new[] { (C, "gói", 6) });
+        var k = Sd.BuildKk("TG1", "A", 1, "so");
+        k.Pages[0].Rows.First(r => r.Ma != "trống").Ghi = "sửa tay";
+        var chup = Sd.ChupKk(k);
+        var p = Sd.LuuTru(chup, "In");
+        var p2 = Sd.LuuTru(chup, "Excel");   // cùng phiếu, cùng ngày → 1 dòng
+        Assert.Equal((p.Id, 2, "In + Excel"), (p2.Id, p2.Lan, p2.Cach));
+        var tr = Sd.LuuTru(Sd.ChupKk(Sd.BuildKk("TG1", "A", 0, "trong", tang: true, tangNo: 2)), "In");
+
+        var ds = Fresh().LuuTruList();
+        Assert.Equal(2, ds.Count);
+        var x = ds.Single(d => d.Id == p.Id);
+        Assert.Equal((k.PrintRows(k.Pages[0]).Count, 4, "Kho 1 · Khu A · Dãy 01"), (x.Dong, x.CoHang, x.Ten));
+        Assert.Equal("Kho 1 · Khu A · Tầng 2", ds.Single(d => d.Id == tr.Id).Ten);
+
+        // đổi quy cách + đổi tồn sau đó: phiếu lưu xuất lại vẫn y như lúc in, ghi ngày cũ
+        var f1 = Path.Combine(_dir, "a.xlsx"); var f2 = Path.Combine(_dir, "b.xlsx");
+        Sd.ExportKk(f1, k, new DateTime(2026, 12, 1));
+        Sd.SaveQc(new[] { (C, "gói", 2) }); Seed((A, TenA, "L1", "TG1.A.02.1.1", 1, 10.8)); Sd.Load();
+        Sd.ExportKk(f2, SoDoService.MoPhieuLuu(x), new DateTime(2026, 12, 1));
+        using (var a = new XLWorkbook(f1)) using (var b = new XLWorkbook(f2))
+        {
+            Assert.Contains("01/12/2026", b.Worksheet(1).Cell(2, 1).GetString());
+            string[] O(XLWorkbook w) => w.Worksheet(1).RangeUsed()!.Cells().Select(c => c.GetString()).ToArray();
+            Assert.Equal(O(a), O(b));
+        }
+
+        Assert.Equal(1, Sd.XoaLuuTru(new[] { tr.Id }));
+        Assert.Equal(p.Id, Assert.Single(Sd.LuuTruList()).Id);
     }
 
     [Fact]
