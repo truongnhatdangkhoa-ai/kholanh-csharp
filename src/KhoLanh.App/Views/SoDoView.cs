@@ -21,7 +21,7 @@ namespace KhoLanh.App.Views;
 public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnShow
 {
     public string Title => "Sơ đồ kho";
-    public string Subtitle => "Sơ đồ từng dãy (tầng × khoang) theo tồn vị trí; pallet theo tầng, quy cách, phiếu in vị trí, kiểm kê và khóa kiểm kê — dùng chung dữ liệu với app cũ.";
+    public string Subtitle => "Sơ đồ từng dãy (tầng × khoang) theo tồn vị trí; pallet theo tầng, quy cách, phiếu in vị trí (kèm lưu trữ), kiểm kê — dùng chung dữ liệu với app cũ.";
 
     private static SoDoService Svc => App.Services.SoDo;
     private static readonly IBrush Line = AppTheme.Brush("#D0D7E2");
@@ -80,7 +80,9 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
     private const int QDv = 4, QGk = 5;
 
     // ---------- tab Phiếu In vị trí
-    private readonly ComboBox _kKieu = new() { MinWidth = 140 }, _kKhu = new() { MinWidth = 90 }, _kDay = new() { MinWidth = 110 }, _kTheo = new() { MinWidth = 120 }, _kTang = new() { MinWidth = 110 }, _kMode = new() { MinWidth = 140 };
+    private readonly ComboBox _kKieu = new() { MinWidth = 140 }, _kKhu = new() { MinWidth = 90 }, _kTheo = new() { MinWidth = 120 }, _kMode = new() { MinWidth = 140 };
+    // 1.507 (người dùng 28/12/2026): chọn được nhiều dãy + nhiều tầng, dùng được cả 2 kiểu in
+    private readonly ChonNhieu _kDay = new("dãy", n => "Dãy " + Two(n), SoDoService.TenDay), _kTang = new("tầng", n => "Tầng " + n, SoDoService.TenTang);
     private readonly GridModel _km = new();
     private readonly SheetGrid _kg;
     private readonly TextBlock _kInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
@@ -89,7 +91,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
     /// <summary>Phiếu In vị trí đang sửa dở (chưa xuất Excel / in) → cửa sổ chính không dựng lại trang khi quay lại.</summary>
     public bool HasUnsaved => _k is { Dirty: true, Out: false };
     private List<(int Pi, SoDoService.KkLine L)> _kRows = new();
-    private (string Kho, string Khu, int D, string Mode, bool Tang, int T) _kKey;
+    private (string Kho, string Khu, string Ds, string Mode, bool Tang, string Ts) _kKey;
     private string _kSelKho = "";   // kho mà ô Khu / Dãy của Phiếu In đang chứa danh sách
     private TabControl? _kSub;                       // 2 tab con: Vị trí có hàng | Vị trí trống (ghi tay)
     private readonly List<Control> _kSoOnly = new(); // nút chỉ dùng ở tab Vị trí có hàng
@@ -147,7 +149,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         _tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _tabs) && !_loading && Svc.Loaded) RenderTab(); };   // ô chọn bên trong nổi lên thì bỏ qua
         _rut.IsCheckedChanged += async (_, _) => { if (_loading) return; RenderAll(); await KkRebuildIfClean(); };
 
-        // 1.258 (mẫu https://claude.ai/artifact/1E7UzVCBHU8H6gW1kZWMfM): 1 hàng chung CỐ ĐỊNH góc trái — Kho · Khu · Mã rút gọn · Tải lại · Khóa · Cấu hình;
+        // 1.258 (mẫu https://claude.ai/artifact/1E7UzVCBHU8H6gW1kZWMfM): 1 hàng chung CỐ ĐỊNH góc trái — Kho · Khu · Mã rút gọn · Tải lại · Cấu hình;
         // nút riêng của từng tab nằm ở hàng ngay dưới (trong tab), nên đổi tab không làm nút chung nhảy chỗ. Bỏ thanh thẻ số + nút Thu gọn.
         ToolTip.SetTip(_khoCb, "Chọn kho (% lấp đầy ô, 🔒 = đang khóa kiểm kê)"); ToolTip.SetTip(_khuCb, "Chọn khu (⚠ n = số tầng vượt mức pallet)");
         _khoCb.SelectionChanged += async (_, _) => { if (_loading || _khoCb.SelectedIndex < 0 || _khoCb.SelectedIndex >= _khoKeys.Count) return; await SwitchKho(_khoKeys[_khoCb.SelectedIndex]); };
@@ -164,9 +166,8 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         tools.Children.Add(new Border { Width = 1, Height = 22, Background = Line, Margin = new Thickness(2, 0), VerticalAlignment = VerticalAlignment.Center });
         tools.Children.Add(_rut);
         tools.Children.Add(Btn("⟳ Tải lại", async () => await LoadAsync()));
-        if (_edit) tools.Children.Add(Btn("🔒 Khóa kiểm kê…", async () => await LockDialog()));
         if (_edit) tools.Children.Add(Btn("⚙ Cấu hình kho…", async () => await ConfigDialog()));
-        tools.Children.Add(_lockBar);   // 1.258: dòng «Đang khóa kiểm kê» lên chung hàng nút (người dùng)
+        tools.Children.Add(_lockBar);   // 1.507: bỏ nút «Khóa kiểm kê…» (người dùng 28/12/2026) — dòng này chỉ còn hiện khi có phần khóa từ trước, để mở khóa
         _rut.VerticalAlignment = VerticalAlignment.Center;
         var top = new StackPanel { Spacing = 4 };
         var infoLeft = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
@@ -279,7 +280,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
             case 1: RenderList(); break;
             case 2: RenderZ(); break;
             case 3: RenderQc(); break;
-            case 4: _ = KkEnsure(); break;
+            case 4: _ = KkEnsure(); if (_kSub?.SelectedIndex == TLuuTru) _ = LtLoad(); break;
         }
     }
 
@@ -848,41 +849,50 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
             if (await KkCanLeave()) { _k = null; await KkEnsure(); return; }
             _loading = true; _kKieu.SelectedIndex = _kKieu.SelectedIndex == 0 ? 1 : 0; _loading = false;   // giữ phiếu đang sửa: trả ô chọn về kiểu cũ
         };
-        bar.Children.Add(Label("Mã hàng")); bar.Children.Add(_kKieu);
+        bar.Children.Add(_kKieu); ToolTip.SetTip(_kKieu, "Cách ghi mã hàng trên phiếu");
         // 1.258: in / xuất theo Dãy (mỗi dãy 1 trang) hoặc theo Tầng (mỗi tầng 1 trang gồm mọi dãy của khu)
         Combo(_kTheo, new[] { "In theo dãy", "In theo tầng" });
-        ToolTip.SetTip(_kTheo, "Theo dãy: mỗi dãy 1 trang (mọi tầng). Theo tầng: mỗi tầng 1 trang gồm mọi dãy của khu (VD: Kho 1 · Khu A · Tầng 7).");
-        _kTheo.SelectionChanged += async (_, _) => { if (_loading) return; KkTheoUi(); await KkSelChanged(); };
+        ToolTip.SetTip(_kTheo, "Theo dãy: mỗi dãy 1 trang. Theo tầng: mỗi tầng 1 trang gồm các dãy đã chọn (VD: Kho 1 · Khu A · Tầng 3 · Dãy 01-03).");
+        _kTheo.SelectionChanged += async (_, _) => 
+        {
+            if (_loading) return;
+            // đổi kiểu in: theo tầng → mọi dãy; theo dãy → dãy đầu, mọi tầng (như trước 1.507)
+            _kDay.Dat(_kDay.Items, KkDayDau(_kDay.Items)); if (!KkTheoTang) _kTang.Dat(_kTang.Items, Array.Empty<int>());
+            await KkSelChanged();
+        };
         bar.Children.Add(_kTheo);
-        bar.Children.Add(Label("Khu")); bar.Children.Add(_kKhu); bar.Children.Add(_kDayLbl); bar.Children.Add(_kDay); bar.Children.Add(_kTangLbl); bar.Children.Add(_kTang);
-        bar.Children.Add(Btn("Tạo lại phiếu", async () => { if (await KkCanLeave()) { _k = null; await KkEnsure(); } }));
-        KkTheoUi();
-        foreach (var c in new[] { _kKhu, _kDay, _kTang, _kMode })
+        bar.Children.Add(Label("Khu")); bar.Children.Add(_kKhu); bar.Children.Add(_kDay); bar.Children.Add(_kTang);
+        // 1.507: hàng 1 (chung hàng tab con) = chọn phạm vi + in / xuất; hàng 2 = các nút sửa phiếu
+        var b2 = new ToolRow { Margin = new Thickness(0, 0, 0, 4) };
+        b2.Children.Add(Btn("Tạo lại phiếu", async () => { if (await KkCanLeave()) { _k = null; await KkEnsure(); } }));
+        _kDay.Changed += async () => await KkSelChanged(); _kTang.Changed += async () => await KkSelChanged();
+        foreach (var c in new[] { _kKhu, _kMode })
             c.SelectionChanged += async (_, _) => { if (!_loading) await KkSelChanged(); };
-        var b2 = bar;   // 1.50: chung 1 thanh (tự xuống dòng khi hẹp) thay vì 2 dòng + dòng ghi chú
         b2.Children.Add(_bMoveAll); b2.Children.Add(_bMove); b2.Children.Add(_bMerge); b2.Children.Add(_bUndo);
         _kSoOnly.AddRange(new Control[] { _bMerge, _bMove, _bMoveAll });
         b2.Children.Add(Btn("+ Thêm dòng", KkAddRow, tip: "Thêm 1 dòng cùng vị trí ngay dưới dòng đang chọn"));
         b2.Children.Add(Btn("− Xóa dòng", KkDelRows, danger: true));
-        if (_export) b2.Children.Add(Btn("🖨 In phiếu (A4)", async () => await KkPrint(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 trang A4 — mở trong trình duyệt rồi bấm In hoặc Lưu PDF"));
-        if (_export) b2.Children.Add(Btn("Xuất Excel (A4)", async () => await KkExport(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 sheet, Times New Roman 15, khổ A4 đứng — mở Excel để in"));
+        if (_export) bar.Children.Add(Btn("🖨 In phiếu (A4)", async () => await KkPrint(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 trang A4 — mở trong trình duyệt rồi bấm In hoặc Lưu PDF"));
+        if (_export) bar.Children.Add(Btn("Xuất Excel (A4)", async () => await KkExport(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 sheet, Times New Roman 15, khổ A4 đứng — mở Excel để in"));
         // 1.380 / 1.381: bỏ nút «Chuyển sang Nhập liệu» + «Rà soát chênh lệch» — lấy vị trí ngay trong Kiểm kê › Nhập kiểm kê (F4); so với sổ: «Xem kết quả kiểm kê» ở tab Sơ đồ
-        const string hint = "Vị trí có hàng: phiếu theo sổ sách (không in ô trống), sửa thẳng trên bảng (chỉ trên phiếu, không đổi tồn); dòng vàng có đề xuất chuyển (ô lẫn nhiều size) sang ô trống cùng tầng, dòng xanh là dòng đã chuyển. Vị trí trống (ghi tay): phiếu trắng mọi vị trí theo sơ đồ kho để ghi tay.";
+        const string hint = "Vị trí có hàng: phiếu theo sổ sách (in / xuất kèm cả vị trí không có hàng), sửa thẳng trên bảng (chỉ trên phiếu, không đổi tồn); dòng vàng có đề xuất chuyển (ô lẫn nhiều size) sang ô trống cùng tầng, dòng xanh là dòng đã chuyển. Vị trí trống (ghi tay): phiếu trắng mọi vị trí theo sơ đồ kho để ghi tay. Mỗi lần in / xuất, phiếu tự lưu vào tab Lưu trữ.";
         ToolTip.SetTip(_kInfo, hint);
-        var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(_kInfo);
+        var head = new StackPanel(); head.Children.Add(bar); head.Children.Add(b2); head.Children.Add(_kInfo);
         _kInfo.Margin = new Thickness(0, 0, 0, 4);
         var p = new DockPanel();
         DockPanel.SetDock(head, Dock.Top);
         p.Children.Add(head); p.Children.Add(Framed(_kg));
         // 2 tab con dùng chung 1 bảng phiếu: đổi tab = đổi loại phiếu (bảng chuyển sang tab đang mở).
         var t1 = new Border { Padding = new Thickness(0, 4, 0, 0) }; var t2 = new Border { Padding = new Thickness(0, 4, 0, 0) };
-        _kSub = new TabControl { Items = { new TabItem { Header = "Vị trí có hàng", Content = t1 }, new TabItem { Header = "Vị trí trống (ghi tay)", Content = t2 } } };
+        _kSub = new TabControl { Items = { new TabItem { Header = "Vị trí có hàng", Content = t1 }, new TabItem { Header = "Vị trí trống (ghi tay)", Content = t2 }, new TabItem { Header = "Lưu trữ", Content = BuildLuuTru() } } };
         t1.Child = p;
         _kSub.SelectionChanged += async (_, e) =>
         {
             if (!ReferenceEquals(e.Source, _kSub)) return;   // ô chọn bên trong (Khu / Dãy…) nổi lên
             e.Handled = true;   // không nổi lên tab cha
-            var to = _kSub.SelectedIndex == 1 ? t2 : t1; var from = to == t1 ? t2 : t1;
+            if (_kSub.SelectedIndex == TLuuTru) { await LtLoad(); return; }   // 1.507
+            _kTab = Math.Max(0, _kSub.SelectedIndex);
+            var to = _kTab == 1 ? t2 : t1; var from = to == t1 ? t2 : t1;
             if (p.Parent != to) { from.Child = null; to.Child = p; }
             KkModeUi();
             if (!_loading) await KkSelChanged();
@@ -890,15 +900,12 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         KkModeUi();
         return _kSub;
     }
-    private readonly TextBlock _kDayLbl = Label("Dãy"), _kTangLbl = Label("Tầng");
     private bool KkTheoTang => _kTheo.SelectedIndex == 1;
-    private void KkTheoUi() { _kDayLbl.IsVisible = _kDay.IsVisible = !KkTheoTang; _kTangLbl.IsVisible = _kTang.IsVisible = KkTheoTang; }
-    private void KkFillTang(string khu, int want)
-    {
-        var ts = Svc.TangList(_kho, khu);
-        Combo(_kTang, new[] { "Tất cả tầng" }.Concat(ts.Select(t => "Tầng " + t)), want >= 0 && want <= ts.Count ? want : 0);
-    }
-    private bool KkSoTab => (_kSub?.SelectedIndex ?? 0) == 0;
+    /// <summary>Dãy chọn sẵn khi mở khu: in theo dãy = dãy đầu, in theo tầng = mọi dãy.</summary>
+    private IEnumerable<int> KkDayDau(IEnumerable<int> days) => KkTheoTang ? Array.Empty<int>() : days.Take(1).ToArray();
+    private const int TLuuTru = 2;
+    private int _kTab;   // tab phiếu đang làm (0 có hàng, 1 ghi tay) — giữ nguyên khi sang tab Lưu trữ
+    private bool KkSoTab => _kTab == 0;
     private void KkModeUi()
     {
         foreach (var c in _kSoOnly) c.IsVisible = KkSoTab;
@@ -909,16 +916,16 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         var was = _loading; _loading = true;
         try
         {
-            if (_kSub is not null) _kSub.SelectedIndex = mode == "so" ? 0 : 1;
+            _kTab = mode == "so" ? 0 : 1;
+            if (_kSub is not null && _kSub.SelectedIndex != TLuuTru) _kSub.SelectedIndex = _kTab;
             KkModeUi();
         }
         finally { _loading = was; }
     }
-    private (string Kho, string Khu, int D, string Mode, bool Tang, int T) KkWant()
+    private (string Kho, string Khu, string Ds, string Mode, bool Tang, string Ts) KkWant()
     {
-        var khu = _kKhu.SelectedItem as string ?? ""; var d = _kDay.SelectedIndex <= 0 ? 0 : PickNum(_kDay);
-        var tang = KkTheoTang; var t = tang && _kTang.SelectedIndex > 0 ? PickNum(_kTang) : 0;
-        return (_kho, khu.Replace("Khu ", ""), tang ? 0 : d, KkSoTab ? "so" : "trong", tang, t);
+        var khu = _kKhu.SelectedItem as string ?? "";
+        return (_kho, khu.Replace("Khu ", ""), SoDoService.SoRa(_kDay.Chon), KkSoTab ? "so" : "trong", KkTheoTang, SoDoService.SoRa(_kTang.Chon));
     }
     private void KkFillSelectors()
     {
@@ -928,20 +935,16 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
             var khus = Svc.KhuList(_kho);
             // 1.89: phiếu vừa bỏ (_k = null do đổi Khu / Dãy / Tạo lại) → GIỮ ô người dùng vừa chọn; trước đây luôn về khu đầu + dãy 01
             // nên không chọn được Khu / Dãy khác ở cả 2 tab con.
-            var keep = _k is null && _kSelKho == _kho && _kKhu.SelectedItem is string;
-            var curKhu = (_kKhu.SelectedItem as string ?? "").Replace("Khu ", ""); var curD = _kDay.SelectedIndex;
-            var want = _k is not null && _k.Kho == _kho ? _k.Khu : keep && khus.Contains(curKhu) ? curKhu : _khu != "ALL" ? _khu : khus.FirstOrDefault() ?? "";
+            var keep = _kSelKho == _kho && _kKhu.SelectedItem is string;
+            var curKhu = (_kKhu.SelectedItem as string ?? "").Replace("Khu ", "");
+            var want = keep && khus.Contains(curKhu) ? curKhu : _khu != "ALL" ? _khu : khus.FirstOrDefault() ?? "";
             Combo(_kKhu, khus.Select(k => "Khu " + k), Math.Max(0, khus.IndexOf(want)));
             var khu = khus.Count > 0 ? khus[Math.Max(0, _kKhu.SelectedIndex)] : "";
             var days = Svc.DayList(_kho, khu);
-            var dWant = _k is not null && _k.Kho == _kho && _k.Khu == khu ? _k.D : keep && khu == curKhu && curD >= 0 && curD <= days.Count ? curD : days.Count > 0 ? 1 : 0;
-            Combo(_kDay, new[] { "Tất cả dãy" }.Concat(days.Select(d => "Dãy " + Two(d))), dWant);
-            var curT = _kTang.SelectedIndex;
-            var tWant = _k is not null && _k.Kho == _kho && _k.Khu == khu && _k.Tang ? _k.T : keep && khu == curKhu && curT >= 0 ? curT : 0;
-            KkFillTang(khu, tWant);
-            if (_k is not null) { _kTheo.SelectedIndex = _k.Tang ? 1 : 0; KkTheoUi(); }
+            var giu = keep && khu == curKhu && _kDay.Items.Count > 0;   // còn đúng khu đó → giữ dãy / tầng người dùng vừa chọn
+            _kDay.Dat(days, giu ? _kDay.Chon.ToList() : KkDayDau(days));
+            _kTang.Dat(Svc.TangList(_kho, khu), giu ? _kTang.Chon.ToList() : new List<int>());
             _kSelKho = _kho;
-            if (_k is not null) KkShowMode(_k.Mode);
         }
         finally { _loading = false; }
     }
@@ -957,12 +960,17 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
             // đổi khu → đổi danh sách dãy
             _loading = true;
             var days = Svc.DayList(_kho, kh.Replace("Khu ", ""));
-            Combo(_kDay, new[] { "Tất cả dãy" }.Concat(days.Select(d => "Dãy " + Two(d))), days.Count > 0 ? 1 : 0);
-            KkFillTang(kh.Replace("Khu ", ""), 0);
+            _kDay.Dat(days, KkDayDau(days)); _kTang.Dat(Svc.TangList(_kho, kh.Replace("Khu ", "")), Array.Empty<int>());
             _loading = false;
         }
         if (_k is not null && KkWant() == _kKey) return;
-        if (!await KkCanLeave()) { _loading = true; var k = _k!; Combo(_kKhu, Svc.KhuList(_kho).Select(x => "Khu " + x), Svc.KhuList(_kho).IndexOf(k.Khu)); var days = Svc.DayList(_kho, k.Khu); Combo(_kDay, new[] { "Tất cả dãy" }.Concat(days.Select(d => "Dãy " + Two(d))), k.D); KkFillTang(k.Khu, k.T); _kTheo.SelectedIndex = k.Tang ? 1 : 0; KkTheoUi(); _loading = false; KkShowMode(k.Mode); return; }
+        if (!await KkCanLeave())
+        {
+            _loading = true; var k = _k!;
+            Combo(_kKhu, Svc.KhuList(_kho).Select(x => "Khu " + x), Svc.KhuList(_kho).IndexOf(k.Khu));
+            _kDay.Dat(Svc.DayList(_kho, k.Khu), k.Ds); _kTang.Dat(Svc.TangList(_kho, k.Khu), k.Ts);
+            _kTheo.SelectedIndex = k.Tang ? 1 : 0; _loading = false; KkShowMode(k.Mode); return;
+        }
         _k = null; await KkEnsure();
     }
     private async Task KkRebuildIfClean()
@@ -979,7 +987,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
             KkFillSelectors();
             var w = KkWant();
             if (w.Khu.Length == 0) { _kRows = new(); KkRender(); return Task.CompletedTask; }
-            _k = Svc.BuildKk(w.Kho, w.Khu, w.D, w.Mode, _kKieu.SelectedIndex != 1, w.Tang, w.T); _kKey = w;
+            _k = Svc.BuildKk(w.Kho, w.Khu, _kDay.Chon, w.Mode, _kKieu.SelectedIndex != 1, w.Tang, _kTang.Chon); _kKey = w;
         }
         KkRender();
         return Task.CompletedTask;
@@ -1003,7 +1011,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         _bMoveAll.Content = mv > 0 ? $"⚡ Chuyển vị trí nhanh ({mv})" : "⚡ Chuyển vị trí nhanh"; _bMoveAll.IsEnabled = mv > 0; _bMove.IsEnabled = mv > 0;
         _bUndo.IsEnabled = _k.History > 0;
         var lines = _kRows.Count(x => x.L.Ma.Length > 0 && x.L.Ma != "trống");
-        _kInfo.Text = $"{KhoLabel(_k.Kho)} · Khu {_k.Khu} · {(_k.Tang ? (_k.T > 0 ? "Tầng " + _k.T : _k.Pages.Count + " tầng (mỗi tầng 1 trang)") : _k.D == 0 ? _k.Pages.Count + " dãy" : "Dãy " + Two(_k.D))} · {(_k.Mode == "rong" ? "vị trí trống để ghi tay" : _k.Mode == "trong" ? "phiếu trắng mọi vị trí" : "theo sổ sách")} · {_kRows.Count} dòng{(_k.Blank ? "" : $", {lines} dòng có hàng")}"
+        _kInfo.Text = $"{KhoLabel(_k.Kho)} · Khu {_k.Khu} · {_k.PhamVi}{(_k.Pages.Count > 1 ? $" ({_k.Pages.Count} trang)" : "")} · {(_k.Mode == "rong" ? "vị trí trống để ghi tay" : _k.Mode == "trong" ? "phiếu trắng mọi vị trí" : "theo sổ sách")} · {_kRows.Count} dòng{(_k.Blank ? "" : $", {lines} dòng có hàng{(_k.EmptyCount is > 0 and var nt ? $" · in / xuất kèm {nt} vị trí trống" : "")}")}"
             + (_k.Dirty ? (_k.Out ? " · đã xuất Excel" : " · có chỉnh sửa chưa xuất") : "");
     }
     private IBrush? KkBg(int r, int c)
@@ -1105,7 +1113,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         if (_k is null) return;
         var k = _k;
         if (k.Pages.Count == 0) { await Ui.Message(this, "Phiếu chưa có dãy / tầng nào để in."); return; }
-        if (await Ui.PrintVia(this, $"Phiếu in vị trí {KhoLabel(k.Kho)} khu {k.Khu}{KkSuffix(k)}", tmp => Svc.ExportKk(tmp, k))) KkInfo();
+        if (await Ui.PrintVia(this, $"Phiếu in vị trí {KhoLabel(k.Kho)} khu {k.Khu}{KkSuffix(k)}", tmp => Svc.ExportKk(tmp, k))) { KkInfo(); await LtLuu(k, "In"); }
     }
     private async Task KkExport()
     {
@@ -1114,9 +1122,10 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         var path = await Ui.SaveFile(this, "Xuất phiếu in vị trí ra Excel", Ui.SafeFileName(name) + ".xlsx", "xlsx", "Excel");
         if (path is null || _k is null) return;
         var k = _k;
-        if (await Ui.RunNen(this, () => Svc.ExportKk(path, k), $"Đang xuất “{Path.GetFileName(path)}”…", "Sơ đồ kho · phiếu in vị trí")) { KkInfo(); Ui.Exported(this, path); }
+        if (await Ui.RunNen(this, () => Svc.ExportKk(path, k), $"Đang xuất “{Path.GetFileName(path)}”…", "Sơ đồ kho · phiếu in vị trí")) { KkInfo(); await LtLuu(k, "Excel"); Ui.Exported(this, path); }
     }
-    private static string KkSuffix(SoDoService.KkSheet k) => k.Tang ? (k.T > 0 ? " tang " + k.T : " theo tang") : k.D > 0 ? " day " + Two(k.D) : "";
+    private static string KkSuffix(SoDoService.KkSheet k) => k.Ds.Count + k.Ts.Count == 0 ? k.Tang ? " theo tang" : ""
+        : " " + k.PhamVi.ToLowerInvariant().Replace(" · ", " ").Replace("dãy", "day").Replace("tầng", "tang").Replace("mọi", "moi");
 
     // =====================================================================================
     // Khóa kiểm kê
@@ -1143,11 +1152,11 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
 
     private async Task LockDialog()
     {
-        var w = Ui.Dialog("Khóa kiểm kê", new StackPanel(), 600);
+        var w = Ui.Dialog("Mở khóa kiểm kê", new StackPanel(), 600);
         void Build()
         {
             var s = new StackPanel { Spacing = 8 };
-            s.Children.Add(Muted("Khóa 1 phần kho khi đang kiểm kê: sơ đồ, phiếu in và rà soát của phần đó giữ nguyên số liệu lúc khóa (tồn nạp sau vẫn được ghi nhận ở “Xem thay đổi”). Mở khóa để quay về số liệu hiện tại."));
+            s.Children.Add(Muted("Các phần đã khóa từ trước vẫn giữ số liệu lúc khóa trên sơ đồ và phiếu in. Mở khóa để dùng tồn hiện tại."));
             s.Children.Add(Label("Đang khóa", true, 13.5));
             if (Svc.Locks.Count == 0) s.Children.Add(Muted("Chưa khóa phần nào."));
             foreach (var l in Svc.Locks)
@@ -1162,26 +1171,9 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
                 row.Children.Add(Label($"{SoDoService.LockName(l)} · {l.Ts.Replace('T', ' ')} · {l.By}" + (l.Note.Length > 0 ? " · " + l.Note : "") + $" · {Svc.Snaps.GetValueOrDefault(l.Id)?.Count ?? 0} dòng"));
                 s.Children.Add(row);
             }
-            s.Children.Add(Label("Khóa thêm", true, 13.5));
-            var khus = Svc.KhuList(_kho).Select(k => "Khu " + k).ToList(); if (Svc.HasZ(_kho)) khus.Add("Chưa có vị trí (Z)");
-            var cKhu = new ComboBox { ItemsSource = khus, SelectedIndex = Math.Max(0, _khu == "ALL" ? 0 : khus.IndexOf("Khu " + _khu)), MinWidth = 160 };
-            var cDay = new ComboBox { MinWidth = 120 };
-            void Days() { var k = (cKhu.SelectedItem as string ?? "").Replace("Khu ", ""); var ds = k.StartsWith("Chưa") ? new List<int>() : Svc.DayList(_kho, k); cDay.ItemsSource = new[] { "Cả khu" }.Concat(ds.Select(d => "Dãy " + Two(d))).ToList(); cDay.SelectedIndex = 0; }
-            cKhu.SelectionChanged += (_, _) => Days(); Days();
-            var note = new TextBox { Watermark = "Ghi chú (VD: kiểm kê cuối tháng 11)" };
-            var form = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
-            form.Children.Add(Label(KhoLabel(_kho), true)); form.Children.Add(cKhu); form.Children.Add(cDay);
-            s.Children.Add(form); s.Children.Add(note);
-            var add = new Button { Content = "🔒 Khóa", Classes = { "primary" } };
             var close = new Button { Content = "Đóng", IsCancel = true };
-            add.Click += async (_, _) =>
-            {
-                var kText = cKhu.SelectedItem as string ?? ""; var khu = kText.StartsWith("Chưa") ? "Z" : kText.Replace("Khu ", "");
-                var d = cDay.SelectedIndex <= 0 ? 0 : PickNum(cDay);
-                if (await Act(() => Svc.AddLocks(new[] { (_kho, khu, d) }, note.Text ?? ""), "Đã khóa kiểm kê")) Build();
-            };
             close.Click += (_, _) => w.Close();
-            s.Children.Add(Ui.Buttons(close, add));
+            s.Children.Add(Ui.Buttons(close));
             ((Border)w.Content!).Child = new ScrollViewer { Content = s, MaxHeight = 620 };
         }
         Build();
