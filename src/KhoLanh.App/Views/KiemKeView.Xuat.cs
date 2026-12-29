@@ -31,7 +31,6 @@ public sealed partial class KiemKeView
     private SheetGrid _xtg = null!;
     private readonly Border _xtBanner = new() { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 5), Margin = new Thickness(0, 0, 0, 6), IsVisible = false };
     private readonly TextBlock _xtBannerText = new() { FontWeight = FontWeight.SemiBold, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
-    private readonly StackPanel _xtSide = new() { Spacing = 5, Margin = new Thickness(10, 8) };
     private readonly TextBlock _xtCap = new() { FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
     private Button _xtBtnExport = null!, _xtBtnSplit = null!, _xtBtnPick = null!, _xtBtnHoan = null!, _xtBtnLuu = null!;
     private CheckBox _xtEdit = null!;                                  // 1.370: «Cho phép sửa» SL xuất / Ngày xuất ở tab Đã xuất
@@ -80,13 +79,11 @@ public sealed partial class KiemKeView
         cap.Children.Add(_xtCap); cap.Children.Add(Muted("Bấm đúp dòng để mở trang nguồn."));
         DockPanel.SetDock(cap, Dock.Top); gridBox.Children.Add(cap);
         var stack = new Grid(); stack.Children.Add(_xtg); stack.Children.Add(_chg); gridBox.Children.Add(stack);
-        var side = new Border { BorderBrush = Line_, BorderThickness = new Thickness(1), Child = new ScrollViewer { Content = _xtSide } };
-        var body = Split(Framed(gridBox), side, "*,10,300");
         _xtBanner.Child = _xtBannerText;
         var root = new DockPanel();
         DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar);
         DockPanel.SetDock(_xtBanner, Dock.Top); root.Children.Add(_xtBanner);
-        root.Children.Add(body);
+        root.Children.Add(Framed(gridBox));   // 1.519: bảng chiếm hết bề ngang, đã bỏ khung tóm tắt «Khoảng xuất» bên phải
         return root;
     }
 
@@ -194,7 +191,7 @@ public sealed partial class KiemKeView
         if (a is null)
         {
             _xtShown = new(); _xtOrigin = new(); _xtm.Load(new[] { new GridColumn("x", "Không có trang kiểm kê nào trong khoảng này", 380) }, new List<string[]>());
-            _xtCap.Text = _xtCapDone = "Không có dữ liệu"; XuatSide(null, 0); _xtBtnExport.IsEnabled = _xtBtnSplit.IsEnabled = _xtBtnPick.IsEnabled = _xtBtnHoan.IsEnabled = false; ChoShow(); return;
+            _xtCap.Text = _xtCapDone = "Không có dữ liệu"; _xtBtnExport.IsEnabled = _xtBtnSplit.IsEnabled = _xtBtnPick.IsEnabled = _xtBtnHoan.IsEnabled = false; ChoShow(); return;
         }
         var vt = KiemKeCore.PageCols(a.Columns.Select(c => c.Header)).GetValueOrDefault("vt", -1);
         var parts = a.Rows.Select(row => vt >= 0 && vt < row.Length ? SoDoCore.Parse(row[vt]) : null).ToList();
@@ -250,7 +247,6 @@ public sealed partial class KiemKeView
         _xtBtnExport.IsEnabled = _xtBtnSplit.IsEnabled = _xtShown.Count > 0;
         var open = r is { Chot: false };
         _xtBtnPick.IsEnabled = open && a.Rows.Count > nx; _xtBtnHoan.IsEnabled = open && _xtShown.Count > 0;
-        XuatSide(a, nx);
         XuatEditState();
         ChoShow();
     }
@@ -341,39 +337,6 @@ public sealed partial class KiemKeView
         var c = a.Columns.FindIndex(x => head(GridFilter.Fold(x.Header).Trim())); if (c < 0) return 0;
         double s = 0; foreach (var r in _xtShown) if (c < r.Length && Ui.TryParseNumber(r[c], out var v)) s += v;
         return s;
-    }
-    private void XuatSide(EntryService.Aggregated? a, int nx)
-    {
-        _xtSide.Children.Clear();
-        _xtSide.Children.Add(Label("Khoảng xuất", true, 13));
-        if (_xtRange is { } r)
-        {
-            _xtSide.Children.Add(Label("Bắt đầu: " + r.From.ToString("dd/MM/yyyy HH:mm"), size: 12.5));
-            _xtSide.Children.Add(Muted("giờ tạo trang kiểm kê đầu tiên của đợt"));
-            _xtSide.Children.Add(Label((r.Chot ? $"Kết thúc: chốt v{r.Ver} · " : "Kết thúc: hiện tại · ") + r.To.ToString("dd/MM/yyyy HH:mm"), size: 12.5));
-            if (r.Chot) _xtSide.Children.Add(Muted($"{r.ChotBy} — lý do: «{r.LyDo}»"));
-        }
-        if (a is null) return;
-        _xtSide.Children.Add(Label("Đã xuất", true, 13));
-        _xtSide.Children.Add(Label($"{_xtShown.Count:#,0} dòng · {_xtPages.Count} trang", size: 12.5));
-        _xtSide.Children.Add(Label($"SL xuất: {ColSum(a, h => h == "so luong xuat"):#,0}    Net(kg): {ColSum(a, h => h.Contains("net")):#,0.00}", size: 12.5));
-        var nc = a.Columns.FindIndex(x => GridFilter.Fold(x.Header).Trim().StartsWith("ngay xuat")); var xc = EntryRules.XuatQtyCol(a.Columns);
-        if (nc >= 0 && xc >= 0)
-        {
-            _xtSide.Children.Add(Label("Theo ngày xuất", true, 13));
-            foreach (var g in _xtShown.GroupBy(r => nc < r.Length ? r[nc].Trim() : "").OrderByDescending(g => g.Key, StringComparer.Ordinal).Take(8))
-            {
-                double q = 0; foreach (var rw in g) if (xc < rw.Length && Ui.TryParseNumber(rw[xc], out var v)) q += v;
-                _xtSide.Children.Add(Label($"{(g.Key.Length == 0 ? "(chưa ghi ngày)" : g.Key)}: {q:#,0} · {g.Count()} dòng", size: 12.5));
-            }
-        }
-        _xtSide.Children.Add(Label("Kiểm tra trước khi xuất", true, 13));
-        void Chk(bool ok, string t) => _xtSide.Children.Add(Label((ok ? "✔ " : "⚠ ") + t, size: 12.5, fg: ok ? AppTheme.Brush("#2E7D32") : AppTheme.Brush("#9A6700")));
-        Chk(a.DupPositions == 0, a.DupPositions == 0 ? "Không có vị trí trùng giữa các trang" : $"{a.DupPositions} vị trí trùng giữa các trang");
-        if (_xtRange is { Chot: true }) Chk(Svc.Summary.Open == 0 || true, $"Bản chốt v{_xtRange.Ver}");
-        else Chk(!Svc.Loaded || Svc.Summary.Open == 0, !Svc.Loaded ? "Chưa nạp đối chiếu" : Svc.Summary.Open == 0 ? "Không còn mã lệch" : $"Chưa chốt kỳ — còn {Svc.Summary.Open} mã lệch");
-        _xtSide.Children.Add(Label("Tệp Excel gồm", true, 13));
-        _xtSide.Children.Add(Muted("«Bảng dữ liệu» (đủ cột theo mẫu) · «Tóm tắt đợt» (từ, đến, bản chốt, người chốt, lý do) · «Đã xuất» (mã hàng, vị trí, SL xuất, ngày xuất, trang nguồn" + (_xtRange is { Chot: true } ? "; lấy theo bản lưu lúc chốt nếu có" : "") + ")."));
     }
 
     private static int ColBy(IReadOnlyList<GridColumn> cols, Func<string, bool> f) => cols.ToList().FindIndex(c => f(GridFilter.Fold(c.Header).Trim()));
