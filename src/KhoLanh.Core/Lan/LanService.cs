@@ -724,11 +724,12 @@ public sealed partial class LanService : ISheetSource, IDisposable
     /// <summary>Quyền đọc / ghi một database qua máy chủ (máy chủ kiểm ở mỗi lượt gọi; 1.393: máy con kiểm y hệt trước khi đọc bản trên máy).</summary>
     internal static bool CanAccess(User u, string db, bool write)
     {
-        var key = ModuleBridge.PermKey(db);
+        if (Roles.IsAdmin(u.Role) || db == ModuleBridge.TuyChonDb) return true;
+        var key = ModuleBridge.PermKey(db); var keys = ModuleBridge.WriteKeys(db);
         return write
-            ? (key is not null ? Perm.Has(u, key, Perm.Edit) : Roles.IsAdmin(u.Role))
+            ? keys.Any(k => Perm.Has(u, k, Perm.Edit))
             : db == KhoLanh.Core.Entry.EntryService.GhiChuDb ? Perm.Has(u, KhoLanh.Core.Entry.EntryService.GhiChuPerm)   // 1.461: Ghi chú chỉ theo quyền Ghi chú
-            : (key is not null && Perm.Has(u, key)) || Perm.Has(u, "m1") || Perm.Has(u, "m2")
+            : (key is not null && Perm.Has(u, key)) || keys.Any(k => k != "dkpl" && Perm.Has(u, k)) || Perm.Has(u, "m1") || Perm.Has(u, "m2")
               // Mã hóa sản phẩm / Ánh xạ tên hàng (tong-hop) là danh mục chung: các báo cáo đọc được
               || (db == "tong-hop" && (Perm.Has(u, "m4") || Perm.Has(u, "m5") || Perm.Has(u, "m7")))
               // Tồn theo vị trí đọc nhóm Đặc tính của Tồn kho An An
