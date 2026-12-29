@@ -85,6 +85,7 @@ public sealed partial class LichXuatService
         // Tài khoản có quyền sửa: ghi lại luôn (Mutate gọi AutoDone); chỉ xem: tính trong bộ nhớ để hiển thị đúng.
         if (AutoDone(Rows, Now()) > 0 && CanEdit) { try { Mutate(_ => { }); } catch { /* không ghi được thì vẫn hiển thị đúng */ } }
         LoadPnx();
+        BuXePhieu();
         Reconcile();
     }
 
@@ -1109,7 +1110,7 @@ public sealed partial class LichXuatService
             var xe = (rows ?? EmailRows()).Where(r => r.HanhDong == "xe" && r.TrangThai == "Đã duyệt" && r.NhanLuc >= cut).GroupBy(r => r.Id).Select(g => g.First()).OrderBy(r => r.NhanLuc).ToList();
             if (xe.Count == 0) return notes;
             var pnx = _pnx(); pnx.Load();
-            var targets = pnx.List.Where(p => p.Loai == "xuat_khau" && (targetId is null ? XeTrong(p) : p.Id == targetId)).ToList();
+            var targets = pnx.List.Where(p => p.Loai == "xuat_khau" && (targetId is null ? XeThieu(p) : p.Id == targetId)).ToList();
             foreach (var p in targets)
             {
                 var mine = PhieuKhoCore.LsxList(p.Lsx).Select(PhieuKhoCore.LsxNorm).ToHashSet();
@@ -1118,7 +1119,8 @@ public sealed partial class LichXuatService
                 var its = xe.Where(x => Near(x) && LichXuatEmail.CodesOf(x.Lsx).Any(c => mine.Contains(PhieuKhoCore.LsxNorm(c)))).ToList();
                 if (its.Count == 0) continue;
                 var c = PhieuKhoCore.Clone(p); var n = 0;
-                foreach (var x in its) n += PhieuKhoCore.ApplyXeEmail(c, x.GhiChu).Found.Count;
+                if (targetId is not null || XeTrong(p)) foreach (var x in its) n += PhieuKhoCore.ApplyXeEmail(c, x.GhiChu).Found.Count;
+                else n = BuOTrong(c, its, pnx.List);   // 1.520: phiếu đã có một phần → chỉ điền ô còn trống
                 if (n == 0 || new[] { "taiXe", "sdt", "soXe", "cont", "seal", "booking", "nhietDo" }.All(k => p.Xe.Get(k) == c.Xe.Get(k))) continue;
                 pnx.Save(c, tay: false);
                 notes.Add($"Đã điền thông tin xe vào phiếu {p.SoPhieu} ({p.Lsx}) từ email «Thông tin xe» đã nhận trước đó.");
