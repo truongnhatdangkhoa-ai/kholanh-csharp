@@ -58,7 +58,7 @@ public sealed partial class TrangMauView
 
     private void SkHien(Nhom n, string id)
     {
-        var all = Sk.DocMau(); var edit = Sk.CanEdit; var loai = id == SkChung ? "" : id;
+        var all = Sk.DocMau(); var edit = Sk.CanEdit && App.Services.Session.CanViec("m3sk.cauhinh"); var loai = id == SkChung ? "" : id;
         var rieng = SkTemplate.Rieng(all, loai);
         _loading = true;
         try
@@ -76,7 +76,7 @@ public sealed partial class TrangMauView
 
     private void SkNap(IEnumerable<SkCol> cols)
     {
-        var edit = Sk.CanEdit; var cu = _loading; _loading = true;
+        var edit = Sk.CanEdit && App.Services.Session.CanViec("m3sk.cauhinh"); var cu = _loading; _loading = true;
         try
         {
             _skModel.ReadOnly = false;

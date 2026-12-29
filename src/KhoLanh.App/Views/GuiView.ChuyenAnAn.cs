@@ -45,12 +45,12 @@ public sealed partial class GuiView
         bar.Children.Add(_naHd);
         bar.Children.Add(Btn("↻ Dựng lại bảng xem trước", () => NaBuild(), tip: "Dựng lại từ các phiếu đã tích, bỏ mọi chỉnh tay trên bảng xem trước."));
         if (App.Services.AnAn.CanEdit)
-            bar.Children.Add(Btn("Tạo phiếu nhập An An", async () => await NaCreate(), primary: true, tip: "Cộng thẳng vào Tồn cuối của Tồn kho An An, tạo phiếu nhập chờ đối soát."));
+            bar.Children.Add(Btn("Tạo phiếu nhập An An", async () => await NaCreate(), primary: true, tip: "Cộng thẳng vào Tồn cuối của Tồn kho An An, tạo phiếu nhập chờ đối soát.").Viec("m1.phieu"));
         var hbar = Bar();
         if (App.Services.AnAn.CanEdit)
         {
             hbar.Children.Add(Btn("✓ Đã đối soát", async () => await NaReviewed(), tip: "Bỏ cờ chờ đối soát của phiếu nhập đang chọn."));
-            hbar.Children.Add(Btn("Hoàn tác nhập", async () => await NaUndo(), danger: true, tip: "Trừ lại số đã cộng (dòng An An mới thêm vẫn còn, tồn 0)."));
+            hbar.Children.Add(Btn("Hoàn tác nhập", async () => await NaUndo(), danger: true, tip: "Trừ lại số đã cộng (dòng An An mới thêm vẫn còn, tồn 0).").Viec("m1.phieu"));
         }
         var top = new StackPanel { Margin = new Thickness(0, 0, 0, 4), Children =
         {

@@ -6222,7 +6222,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "quyen482")
 
     s.Auth.Login("khoa", "khoa1234"); main.ClearPageCache(); main.Navigate("lx"); W(20);
     uv = Mo("thang");
-    Check(!nhay.Any(uv.Pickers.ContainsKey) && uv.Pickers.Count == Perm.Items.Length - nhay.Count, "Quản lý không thấy quyền nhạy cảm");
+    Check(!nhay.Any(uv.Pickers.ContainsKey) && uv.Pickers.Count == Perm.Items.Count(i => !i.LaViec && !i.NhayCam), "Quản lý không thấy quyền nhạy cảm");
     uv.Pickers["phone"].BringIntoView(); W(15);
     Snap(main, "v482b-quan-ly-khong-thay");
     var tb = uv.Pickers["m2"].GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => t.Classes.Contains("xem"));
@@ -6245,6 +6245,42 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "quyen482")
     Check(CoNut("m7ck", "Xóa dữ liệu kỳ"), "Quản trị: Cuối kỳ có nút xóa dữ liệu kỳ");
     Check(CoNut("ketnoi", "Đổi nơi lưu dữ liệu"), "Quản trị: Kết nối có nút đổi nơi lưu");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (quyen482): " : "HỎNG (quyen482): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
+// 1.517: SHOTS_ONLY=quyen517 — phân quyền từng việc trong màn hình: ô tích dưới mỗi màn hình, bỏ tích → nút ẩn. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "quyen517")
+{
+    void W(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true;
+    void Check(bool c, string what) { Console.WriteLine((c ? "  ✓ " : "  ✗ ") + what); ok &= c; }
+    void Bam(Control c) { c.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(5); }
+    s.Auth.CreateUser("khoa", "Trương Nhật Khoa", "khoa1234", Roles.Manager, Perm.Serialize(new Dictionary<string, string>(Perm.Defaults(Roles.Manager)) { ["m2"] = Perm.View }));
+    main.Navigate("users"); W(40);
+    var uv = main.PageHost.GetVisualDescendants().OfType<UsersView>().First();
+    Bam(uv.ListButtons["khoa"]); W(15); uv.DetailTabs.SelectedIndex = 1; W(25);
+    Check(uv.Viecs.Count == Perm.Items.Count(i => i.LaViec) && !uv.HasUnsaved, "đủ ô tích từng việc, mở ra chưa báo sửa");
+    Check(uv.Viecs["m7.nap"].IsEffectivelyVisible && !uv.Viecs["m2.nap"].IsEffectivelyVisible, "chỉ hiện việc khi màn hình ở mức Sửa");
+    Bam(uv.Pickers["m2"].GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => t.Classes.Contains("sua")));
+    Check(uv.Viecs["m2.nap"].IsChecked == true && uv.Viecs["m2.phieu"].IsChecked == true, "nâng lên Sửa → tích sẵn mọi việc");
+    foreach (var k in new[] { "m7.nap", "m7.xoa", "lx.them" }) uv.Viecs[k].IsChecked = false;
+    W(10); Snap(main, "v517a-quyen-tung-viec");
+    Bam(uv.SaveButton); W(40);
+    var kh = s.Auth.ListUsers().First(u => u.Username == "khoa");
+    Check(!Perm.Has(kh, "m7.nap", Perm.Edit) && Perm.Has(kh, "m7.phieu", Perm.Edit) && Perm.Has(kh, "m2.nap", Perm.Edit) && !uv.HasUnsaved, "lưu đúng từng việc");
+    main.Width = 1366; main.Height = 768; W(20); uv.Pickers["m7"].BringIntoView(); W(15); Snap(main, "v517b-quyen-tung-viec-1366");
+    main.Width = 1440; main.Height = 900;
+    string Chu(object? o) => o switch { string t => t, TextBlock t => t.Text ?? "", Panel p => string.Concat(p.Children.Select(Chu)), ContentControl c => Chu(c.Content), _ => "" };
+    bool CoNut(string chu) => main.GetVisualDescendants().OfType<Panel>().SelectMany(p => p.Children).OfType<Button>().Any(b => b.IsVisible && Chu(b).Contains(chu));
+    foreach (var (ten, mk, co) in new[] { ("khoa", "khoa1234", false), ("admin", "matkhau1", true) })
+    {
+        s.Auth.Login(ten, mk); main.ClearPageCache(); main.Navigate("m14"); W(15);
+        main.Navigate("lx"); W(40);
+        Check(CoNut("Nhập nhanh") == co && CoNut("+ Thêm lịch") == co, $"{ten}: nút Nhập nhanh / Thêm lịch " + (co ? "có" : "ẩn"));
+        main.Navigate("m7"); W(50);
+        var tab = main.PageHost.GetVisualDescendants().OfType<TabControl>().First(); var thay = false;
+        for (var i = 0; i < tab.ItemCount; i++) { tab.SelectedIndex = i; W(15); thay |= CoNut("Nạp file Tồn vị trí"); }
+        Check(thay == co, $"{ten}: nút Nạp file Tồn vị trí " + (co ? "có" : "ẩn"));
+    }
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (quyen517): " : "HỎNG (quyen517): ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 // 1.437: SHOTS_ONLY=taikhoan437 — Hệ thống › Tài khoản một màn hình (danh sách trái, chi tiết phải, 3 tab con). Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "taikhoan437")

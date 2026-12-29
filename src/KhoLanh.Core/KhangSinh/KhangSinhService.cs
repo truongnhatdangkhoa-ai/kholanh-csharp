@@ -146,7 +146,7 @@ public sealed class KhangSinhService
     /// <summary>Xóa 1 dòng: chế độ Lần 1 = cả bản ghi; Kiểm lại = chỉ lần kiểm lại đó (lần 1 giữ nguyên).</summary>
     public void DeleteRow(Row row)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         if (row.Kl is { } kl) { var id = Lan2Id(kl); RemoveLan2(row.R, l => Lan2Id(l) == id); }
         else Del(row.R.Key);
         Save();
@@ -171,7 +171,7 @@ public sealed class KhangSinhService
     /// <summary>Xóa dữ liệu 1 ngày: Lần 1 = mọi lô có ngày kiểm = ngày đó (lô còn kiểm lại thì giữ phần kiểm lại); Kiểm lại = các lần kiểm lại ngày đó.</summary>
     public int DeleteDay(string mode, string day)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         int n = 0;
         if (mode == ModeKl)
             foreach (var r in Records.Where(r => r.Lan2.Any(l => Str(l["date"]) == day)).ToList()) { RemoveLan2(r, l => Str(l["date"]) == day); n++; }
@@ -206,7 +206,7 @@ public sealed class KhangSinhService
     /// <summary>Xóa đúng phần dữ liệu của 1 phiếu PDF đã nhập (phiếu lần 1 hoặc lần 2), không đụng phiếu kia.</summary>
     public (int Del, int Upd) DeletePhieu(Phieu p)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         int del = 0, upd = 0;
         foreach (var rec in p.Recs)
         {
@@ -245,7 +245,7 @@ public sealed class KhangSinhService
     }
     public int DeleteMonth(string kind, string month)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         int n = 0;
         foreach (var r in Records.ToList())
         {
@@ -259,7 +259,7 @@ public sealed class KhangSinhService
     public int CountBadDates() => Records.Count(r => !IsIso(r.Date));
     public int DeleteBadDates()
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         var bad = Records.Where(r => !IsIso(r.Date)).ToList();
         foreach (var r in bad) Del(r.Key);
         if (bad.Count > 0) { Save(); Log("Xóa dòng lỗi ngày", bad.Count + " dòng"); }
@@ -294,7 +294,7 @@ public sealed class KhangSinhService
     /// <summary>Nạp phiếu tôm nhập khẩu. Cùng INV + Contract + Size: bản mới thay bản cũ, bản cũ giữ ở lịch sử (phiếu "Cập nhật").</summary>
     public NkResult ImportNhapKhau(IEnumerable<KhangSinhNhapKhau.Phieu> list)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         int add = 0, rep = 0, same = 0; var notes = new List<string>(); var now = Iso(); var undo = new List<NkUndo>();
         foreach (var p in list)
             foreach (var r in KhangSinhNhapKhau.ToRecords(p, now))
@@ -322,7 +322,7 @@ public sealed class KhangSinhService
     /// <summary>Hoàn tác 1 lần nạp: xóa các dòng mới nạp, đưa các bản cũ bị thay trở lại (bỏ bản lịch sử tương ứng).</summary>
     public int UndoNhapKhau(NkResult res)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var n = 0;
         foreach (var u in res.Undo ?? new())
         {
@@ -336,7 +336,7 @@ public sealed class KhangSinhService
 
     public int DeleteNhapKhau(IEnumerable<KhangSinhNhapKhau.Nhom> list)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         var n = 0; foreach (var x in list) { Del(x.Key); n++; }
         if (n > 0) { Save(); Log("Xóa tôm nhập khẩu", n + " dòng"); }
         return n;
@@ -346,7 +346,7 @@ public sealed class KhangSinhService
 
     public void SaveRules(IEnumerable<Rule> rules)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".quydinh");
         var list = rules.Where(r => r.Dat.Trim().Length > 0 || r.KyHieu.Trim().Length > 0).ToList();
         if (list.Count == 0) throw new BusinessException("Bảng quy định trống — phải có ít nhất 1 trường hợp.");
         for (var i = 0; i < list.Count; i++)
@@ -367,7 +367,7 @@ public sealed class KhangSinhService
     }
     public void ResetRules()
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".quydinh");
         Del(RulesKey); Save();
         Log("Khôi phục quy định gốc", "83 trường hợp");
     }
@@ -422,7 +422,7 @@ public sealed class KhangSinhService
     /// <summary>Nhập các sheet đã khớp cột. map: khóa mục (date, batch, enro…) → chỉ số cột, -1 = không có.</summary>
     public ImportResult ImportSheets(IEnumerable<SheetIn> sheets, IReadOnlyDictionary<string, int> map, bool skipDup)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         int M(string k) => map.TryGetValue(k, out var v) ? v : -1;
         if (M("batch") < 0) throw new BusinessException("Chưa khớp cột Mã lô hàng.");
         string G(string[] r, int i) => i >= 0 && i < r.Length ? (r[i] ?? "").Trim() : "";
@@ -499,7 +499,7 @@ public sealed class KhangSinhService
     /// Phiếu kiểm lại: mẫu có "Lô: N (ngày)" → thêm vào lô đó; không ghi lô → lưu dòng riêng (nếu keepOthers).</summary>
     public string ImportPdf(IReadOnlyList<KhangSinhPdf.Phieu> list, bool keepOthers)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         if (list.Count == 0) return "";
         if (list.SelectMany(r => r.Samples).Any(KhangSinhPdf.Need) || list.Any(r => KhangSinhPdf.FileFlag(r) && !r.FileOk))
             throw new BusinessException("Còn mục cảnh báo chưa kiểm — hãy so với PDF gốc rồi tick \"Đã so\" trước khi nhập.");

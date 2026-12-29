@@ -63,7 +63,7 @@ public sealed partial class AnAnService
     /// <summary>Tạo phiếu An An từ các nhóm ghép được và trừ tồn ngay. Nhóm không ghép / vượt tồn bị bỏ qua (có trong kết quả để báo).</summary>
     public TruResult TruNhanh(IEnumerable<VtLine> lines, IEnumerable<string> vtSlipIds)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var prev = PreviewTruNhanh(lines);
         var byRow = new Dictionary<int, double>();
         foreach (var r in prev.Where(r => r.Ok)) foreach (var (row, q) in r.Alloc) byRow[row] = byRow.GetValueOrDefault(row) + q;

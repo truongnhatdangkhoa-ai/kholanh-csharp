@@ -51,13 +51,13 @@ public sealed class VtbView : UserControl, IPage, IReloadOnShow
             bar.Children.Add(Btn("📱 Đồng bộ điện thoại", SyncPhone, true));
             bar.Children.Add(Btn("Kết nối điện thoại…", PhoneSettings));
         }
-        if (Svc.CanEdit) { bar.Children.Add(Btn("📄 Nạp Excel…", async () => { if (await VtbExcelUi.Load(this)) { _picks.Clear(); Paint(); PaintSlips(); } })); bar.Children.Add(Btn("Tải file mẫu…", SaveTemplate)); }
+        if (Svc.CanEdit) { bar.Children.Add(Btn("📄 Nạp Excel…", async () => { if (await VtbExcelUi.Load(this)) { _picks.Clear(); Paint(); PaintSlips(); } }).Viec("m1vtb.nap")); bar.Children.Add(Btn("Tải file mẫu…", SaveTemplate)); }
         bar.Children.Add(Btn("Đối chiếu 2 ngăn…", () => VtbExcelUi.Compare(this)));
         bar.Children.Add(_phone);
         var top = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 6) }; top.Children.Add(bar); top.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _cbNxt, _cbXl } }); top.Children.Add(_info);
         var pickBar = new ToolRow { Margin = new Thickness(0, 6, 0, 0) };
         pickBar.Children.Add(_pickInfo);
-        if (Svc.CanEdit) { pickBar.Children.Add(_note); pickBar.Children.Add(Btn("📝 Tạo phiếu xuất (trừ ngay)", CreateSlip, true)); pickBar.Children.Add(Btn("Bỏ chọn", () => { _picks.Clear(); Paint(); })); }
+        if (Svc.CanEdit) { pickBar.Children.Add(_note); pickBar.Children.Add(Btn("📝 Tạo phiếu xuất (trừ ngay)", CreateSlip, true).Viec("m1vtb.phieu")); pickBar.Children.Add(Btn("Bỏ chọn", () => { _picks.Clear(); Paint(); })); }
         var left = new DockPanel(); DockPanel.SetDock(pickBar, Dock.Bottom); left.Children.Add(pickBar); left.Children.Add(new Border { BorderBrush = Line_, BorderThickness = new Thickness(1), Child = _g });
         var right = new DockPanel();
         var rh = new TextBlock { Text = "Phiếu xuất Vị Trí Bột", FontWeight = FontWeight.Bold, Foreground = Dark, FontSize = 14, Margin = new Thickness(0, 0, 0, 4) };
@@ -210,7 +210,7 @@ public sealed class VtbView : UserControl, IPage, IReloadOnShow
             {
                 var bs = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 }; var id = s.Id;
                 if (!locked) bs.Children.Add(Btn(s.Deducted ? "Hủy trừ" : "Trừ lại", async () => { var on = !s.Deducted; var miss = 0; if (await Ui.Run(this, () => miss = Svc.SetDeducted(id, on))) { Paint(); PaintSlips(); if (miss > 0) await Ui.Message(this, $"{miss} dòng của phiếu không còn trong dữ liệu hiện tại — bỏ qua."); } }));
-                bs.Children.Add(Btn("Xóa", async () => { if (!await Ui.Confirm(this, $"Xóa phiếu {id}?" + (s.Deducted && !locked ? " Số lượng sẽ được hoàn lại." : ""), "Xóa phiếu", "Xóa")) return; if (await Ui.Run(this, () => Svc.DeleteSlip(id))) { Paint(); PaintSlips(); } }));
+                bs.Children.Add(Btn("Xóa", async () => { if (!await Ui.Confirm(this, $"Xóa phiếu {id}?" + (s.Deducted && !locked ? " Số lượng sẽ được hoàn lại." : ""), "Xóa phiếu", "Xóa")) return; if (await Ui.Run(this, () => Svc.DeleteSlip(id))) { Paint(); PaintSlips(); } }).Viec("m1vtb.xoa"));
                 st.Children.Add(bs);
             }
             _slips.Children.Add(new Border { Background = AppTheme.Card, BorderBrush = Line_, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6), Child = st });

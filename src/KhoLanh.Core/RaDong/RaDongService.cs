@@ -509,7 +509,7 @@ public sealed class RaDongService
     /// <summary>Nạp file vào Bảng 1 (thay dữ liệu cũ, bỏ số sửa tay cũ) + học nhãn Size + lưu.</summary>
     public void SetBang1(Data d)
     {
-        RequireWrite();
+        RequireWrite(); _session.Viec(PermKey + ".nap");
         LearnSizeLabels(d);
         Bang1 = d;
         _undo2.Clear();
@@ -519,7 +519,7 @@ public sealed class RaDongService
 
     public void ClearBang1()
     {
-        RequireWrite();
+        RequireWrite(); _session.Viec(PermKey + ".nap");
         PushUndo("Xóa dữ liệu đã nhập");
         Bang1 = new Data();
         SaveBang1();
@@ -683,7 +683,7 @@ public sealed class RaDongService
     }
     public string? UndoBang2()
     {
-        RequireWrite();
+        RequireWrite(); _session.Viec(PermKey + ".nap");
         if (_undo2.Count == 0) return null;
         var u = _undo2[^1]; _undo2.RemoveAt(_undo2.Count - 1);
         Bang1.Rows = u.rows; Bang1.Edits = u.edits;
@@ -740,7 +740,7 @@ public sealed class RaDongService
     /// <summary>Xóa nhóm = xóa luôn các dòng gốc thuộc nhóm. Trả về số dòng gốc đã xóa.</summary>
     public int DeleteGroups(IEnumerable<string> keys)
     {
-        RequireWrite();
+        RequireWrite(); _session.Viec(PermKey + ".xoa");
         var set = keys.ToHashSet();
         if (set.Count == 0) return 0;
         var dc = RaDongCot.FindNgay(Bang1.Headers);
@@ -754,7 +754,7 @@ public sealed class RaDongService
 
     public void DeleteRawRows(IEnumerable<Dictionary<string, JsonNode?>> rows)
     {
-        RequireWrite();
+        RequireWrite(); _session.Viec(PermKey + ".xoa");
         var set = rows.ToHashSet();
         if (set.Count == 0) return;
         PushUndo($"Xóa {set.Count} dòng gốc");
@@ -945,7 +945,7 @@ public sealed class RaDongService
     /// <summary>Ghi kế hoạch vào Bảng 3 (giống nút "Lưu" / "Cập nhật" của app cũ) + ghi nhớ file + lưu bản hoàn tác.</summary>
     public ApplyResult Apply(List<DayPlan> plan, string fileName, string fileHash, long fileSize, string defaultMode = "update")
     {
-        RequireWrite();
+        RequireWrite(); _session.Viec(PermKey + ".nap");
         var cs = plan.Select(p => (p, c: Calc(p, defaultMode))).ToList();
         if (cs.Any(x => !IsoOk(x.p.Date) && x.c.Mode != "skip")) throw new BusinessException("Chọn ngày cho dữ liệu chưa có cột Ngày (hoặc chọn Bỏ qua).");
         var now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
@@ -1017,7 +1017,7 @@ public sealed class RaDongService
 
     public void UndoUpdate()
     {
-        RequireWrite();
+        RequireWrite(); _session.Viec(PermKey + ".nap");
         var u = Undo ?? throw new BusinessException("Không có lần cập nhật nào để hoàn tác.");
         var snapshot = SavedRows;
         SavedRows = SavedRows.Where(r => !u.Days.Contains(r.Date)).Concat(u.Before.Select(r => r.Clone())).ToList();
@@ -1079,7 +1079,7 @@ public sealed class RaDongService
 
     private void RemoveWhere(Predicate<Saved> match, string action, string detail)
     {
-        RequireWrite();
+        RequireWrite(); _session.Viec(PermKey + ".xoa");
         var snapshot = SavedRows.ToList();
         if (SavedRows.RemoveAll(match) == 0) return;
         try { SaveSaved(); } catch { SavedRows = snapshot; throw; }

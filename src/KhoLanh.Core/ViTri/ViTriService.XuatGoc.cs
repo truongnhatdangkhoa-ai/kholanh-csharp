@@ -90,7 +90,7 @@ public sealed partial class ViTriService
     /// <summary>Đọc file "Báo cáo - Kho - Nhập xuất chi tiết" (tiêu đề tự tìm trong 30 dòng đầu; cần Mã hàng, Ngày chứng từ, Vị trí, Số lượng tồn).</summary>
     public XuatGocFile ReadXuatGoc(string path)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         using var _perf = KhoLanh.Core.TroLy.Perf.Measure("Đọc file Excel", "Tra cứu đã xuất (kho gốc)");
         SheetText.Book book;
         try { book = SheetText.ReadXlsxFast(path, rawNumbers: true, fromA1: true); }
@@ -143,7 +143,7 @@ public sealed partial class ViTriService
     /// <summary>Cộng dồn vào dữ liệu Excel đã có: mỗi dòng giống hệt (ngày · số lệnh · mã · vị trí · ngày SX · SL · loại) chỉ giữ số lần nhiều hơn giữa 2 bên → nạp lại file chồng nhau không nhân đôi.</summary>
     public XuatGocResult ImportXuatGoc(XuatGocFile f)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var have = XuatGoc.GroupBy(r => r.Key).ToDictionary(g => g.Key, g => g.Count());
         var seen = new Dictionary<string, int>(); var added = 0; var dup = 0;
         var merged = new List<XuatGocRow>(XuatGoc);
@@ -166,7 +166,7 @@ public sealed partial class ViTriService
 
     public void ClearXuatGoc()
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         XuatGoc = new(); XuatGocInfo = new();
         PersistXuatGoc(); InvalidateDaXuat();
         Log("xóa dữ liệu Excel kho gốc (đã xuất)", "");

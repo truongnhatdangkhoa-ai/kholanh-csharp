@@ -354,10 +354,10 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             if (Gc.CanEdit)
             {
                 bar.Children.Add(_edit); bar.Children.Add(_luu);
-                bar.Children.Add(ToolRow.More(Btn("↩ Hoàn xuất…", Hoan, "Chọn (tích hoặc bôi đen) các dòng rồi bấm — xóa SL xuất + Ngày xuất trên trang, LSX trở về như trước khi xuất, bắt buộc nhập lý do")));
+                bar.Children.Add(ToolRow.More(Btn("↩ Hoàn xuất…", Hoan, "Chọn (tích hoặc bôi đen) các dòng rồi bấm — xóa SL xuất + Ngày xuất trên trang, LSX trở về như trước khi xuất, bắt buộc nhập lý do").Viec("m25gc.xuat")));
             }
             if (Gc.CanExport) bar.Children.Add(ToolRow.More(Btn("Xuất Excel", () => Export(this, _m, "Xuat_GiaCong"))));
-            if (Gc.CanEdit) bar.Children.Add(Btn("➕ Chọn dòng xuất…", Pick, "Tích dòng đang tồn, gõ SL xuất, chọn Ngày xuất và LSX → ghi vào trang Gia công và sổ xuất", primary: true));
+            if (Gc.CanEdit) bar.Children.Add(Btn("➕ Chọn dòng xuất…", Pick, "Tích dòng đang tồn, gõ SL xuất, chọn Ngày xuất và LSX → ghi vào trang Gia công và sổ xuất", primary: true).Viec("m25gc.xuat"));
             var note = new StackPanel { Spacing = 4 };
             note.Children.Add(Muted("Chỉ hiện dòng đã xuất (Số lượng xuất > 0) của các trang Gia công. Xuất một phần thì trang tự tách dòng còn lại. Nguyên liệu xuất ghi LSX để tính định mức ở tab Tồn. Bấm đúp dòng để mở trang."));
             note.Children.Add(_msg);

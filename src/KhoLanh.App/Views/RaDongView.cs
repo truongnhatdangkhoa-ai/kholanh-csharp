@@ -108,8 +108,8 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
         _sGrid.RowClicked = r => { if (IsDayHead(r)) { var d = _sRowDay[r]; _dayOpen[d] = !DayOpen(d); ShowBang3(); } };
         _sGrid.FilterChanged += () => { if (_openAll == _sGrid.IsFiltered) return; _openAll = _sGrid.IsFiltered; ShowBang3(); };
         _undoBtn = Btn("↶ Hoàn tác", async () => await Act(() => { var l = Svc.UndoBang2(); if (l is not null) _status.Text = "Đã hoàn tác: " + l; }, b2: true));
-        _undoUpd = Btn("↶ Hoàn tác cập nhật", async () => await UndoUpdate());
-        _delMonth = Btn("Xóa tháng", async () => await DeleteMonth());
+        _undoUpd = Btn("↶ Hoàn tác cập nhật", async () => await UndoUpdate()).Viec("m4.nap");
+        _delMonth = Btn("Xóa tháng", async () => await DeleteMonth()).Viec("m4.xoa");
         _exportYear = Btn("Xuất file tổng", async () => await ExportYear(), primary: true);
         _imgBtn = Btn("🖼 Ảnh ngày đã chọn…", async () => await DayImage());
         _imgClear = Btn("Bỏ tích", () => { _imgSel.Clear(); ShowBang3(); });
@@ -199,13 +199,13 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
         var bar = new ToolRow { Margin = new Thickness(0, 0, 0, 6) };
         if (_edit)
         {
-            bar.Children.Add(Btn("⬆ Nạp file Excel…", async () => await ImportFile(update: false)));
+            bar.Children.Add(Btn("⬆ Nạp file Excel…", async () => await ImportFile(update: false)).Viec("m4.nap"));
             bar.Children.Add(ToolRow.More(Btn("Xóa dữ liệu đã nhập", async () =>
             {
                 if (Svc.Bang1.Rows.Count == 0) return;
                 if (!await Ui.Confirm(this, "Xóa toàn bộ dữ liệu đã nạp và bảng gộp? (Số liệu đã lưu theo ngày KHÔNG bị xóa.) Có thể bấm \"Hoàn tác\".", "Xóa dữ liệu", "Xóa")) return;
                 await Act(Svc.ClearBang1, b2: true);
-            })));
+            }).Viec("m4.nap")));
         }
         if (_edit)
             bar.Children.Add(Btn("＋ Thêm mã hàng", () =>
@@ -229,7 +229,7 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
         bar.Children.Add(ToolRow.Gap());
         if (_edit)
         {
-            bar.Children.Add(Btn("🗑 Xóa dòng đã chọn", async () => await DeleteSelected(), danger: true));
+            bar.Children.Add(Btn("🗑 Xóa dòng đã chọn", async () => await DeleteSelected(), danger: true).Viec("m4.xoa"));
             bar.Children.Add(ToolRow.More(Btn("↺ Hoàn lại số gốc", async () =>
             {
                 var keys = SelectedGroupKeys();
@@ -683,10 +683,10 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
         {
             bar.Children.Add(Btn("⤓ Lấy từ Đối chiếu hàng ngày", async () => await FromDoiChieu()));
             bar.Children.Add(Btn("＋ Thêm dòng", () => { _addBox.IsVisible = !_addBox.IsVisible; if (_addBox.IsVisible && string.IsNullOrEmpty(_addDate.Text)) _addDate.Text = DateTime.Today.ToString("dd/MM/yyyy"); }));
-            bar.Children.Add(ToolRow.More(Btn("⬆ Nạp file cập nhật…", async () => await ImportFile(update: true))));
+            bar.Children.Add(ToolRow.More(Btn("⬆ Nạp file cập nhật…", async () => await ImportFile(update: true)).Viec("m4.nap")));
             bar.Children.Add(ToolRow.More(_undoUpd));
-            bar.Children.Add(ToolRow.More(Btn("Xóa dòng đã chọn", async () => await DeleteSavedRows())));
-            bar.Children.Add(ToolRow.More(Btn("Xóa ngày đã chọn", async () => await DeleteSavedDays())));
+            bar.Children.Add(ToolRow.More(Btn("Xóa dòng đã chọn", async () => await DeleteSavedRows()).Viec("m4.xoa")));
+            bar.Children.Add(ToolRow.More(Btn("Xóa ngày đã chọn", async () => await DeleteSavedDays()).Viec("m4.xoa")));
             bar.Children.Add(ToolRow.More(_delMonth));
         }
         bar.Children.Add(ToolRow.More(Btn("Kiểm ngày thiếu", async () => await CheckMissingDays())));

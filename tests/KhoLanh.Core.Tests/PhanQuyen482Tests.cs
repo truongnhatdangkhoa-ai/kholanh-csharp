@@ -11,7 +11,7 @@ public class PhanQuyen482Tests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-pq482-" + Guid.NewGuid().ToString("N"));
     private readonly AppServices _s;
-    private static readonly string[] Nhay = { "dkpl", "hengio", "khoiphuc", "taikhoan", Perm.NoiLuu, Perm.DuyetThu, Perm.XoaHet };
+    private static readonly string[] Nhay = { "dkpl", "hengio", "khoiphuc", "taikhoan", Perm.NoiLuu, Perm.DuyetThu, Perm.XoaHet, Perm.TroLy };
 
     public PhanQuyen482Tests()
     {
@@ -131,9 +131,9 @@ public class PhanQuyen482Tests : IDisposable
         while (!Directory.Exists(Path.Combine(root, "tests", "apps-script"))) root = Path.GetDirectoryName(root)!;
         var gs = File.ReadAllText(Path.Combine(root, "tests", "apps-script", "Code.gs"));
         var khoi = gs[gs.IndexOf("var TK_PERM_ = [", StringComparison.Ordinal)..]; khoi = khoi[..khoi.IndexOf("];", StringComparison.Ordinal)];
-        var co = System.Text.RegularExpressions.Regex.Matches(khoi, @"^\s*\['(\w+)', '[^']*', [^\[]*\[([^\]]*)\](, true)?\]", System.Text.RegularExpressions.RegexOptions.Multiline)
-            .Select(m => $"{m.Groups[1].Value}:{m.Groups[2].Value.Replace("'", "").Replace(" ", "")}:{m.Groups[3].Success}").ToList();
-        Assert.Equal(Perm.Items.Select(i => $"{i.Key}:{string.Join(",", i.Levels)}:{i.NhayCam}"), co);
+        var co = System.Text.RegularExpressions.Regex.Matches(khoi, @"^\s*\['([\w.]+)', '([^']*)', [^\[]*\[([^\]]*)\](, true)?(?:, false, '(\w+)')?\]", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(m => $"{m.Groups[1].Value}:{m.Groups[3].Value.Replace("'", "").Replace(" ", "")}:{m.Groups[4].Success}:{m.Groups[5].Value}:{(m.Groups[5].Success ? m.Groups[2].Value : "")}").ToList();
+        Assert.Equal(Perm.Items.Select(i => $"{i.Key}:{string.Join(",", i.Levels)}:{i.NhayCam}:{i.Cha}:{(i.LaViec ? i.Label : "")}"), co);
         var thieu = gs[gs.IndexOf("var TK_THIEU_ = {", StringComparison.Ordinal)..]; thieu = thieu[..thieu.IndexOf('}')];
         var t = System.Text.RegularExpressions.Regex.Matches(thieu, @"(\w+): '(\w+)'").ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
         Assert.Equal(Perm.MissingDefault.OrderBy(k => k.Key), t.OrderBy(k => k.Key));

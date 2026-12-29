@@ -59,8 +59,8 @@ public sealed partial class KiemKeView
         _xtBtnSplit = Btn("Xuất tách Kho / Khu / Dãy", async () => await XuatExportSplit(), tip: "1 file, mỗi Kho / Khu / Dãy 1 sheet (kèm Tóm tắt đợt và Đã xuất)");
         _xtBtnExport.IsVisible = _xtBtnSplit.IsVisible = _export;
         var canEntry = App.Services.Session.Can(EntryService.PermKey, Perm.Edit);
-        _xtBtnPick = Btn("➕ Chọn dòng xuất…", async () => await XuatPick(), tip: "Mở Bảng dữ liệu để tích dòng hạ khỏi kệ — dòng vào tab «Chờ xử lý» (chưa trừ vào kiểm kê)");
-        _xtBtnHoan = Btn("↩ Hoàn xuất…", async () => await XuatHoan(), danger: true, tip: "Chọn (bôi đen) các dòng rồi bấm — xóa SL xuất + Ngày xuất, bắt buộc nhập lý do");
+        _xtBtnPick = Btn("➕ Chọn dòng xuất…", async () => await XuatPick(), tip: "Mở Bảng dữ liệu để tích dòng hạ khỏi kệ — dòng vào tab «Chờ xử lý» (chưa trừ vào kiểm kê)").Viec("m6.xuat");
+        _xtBtnHoan = Btn("↩ Hoàn xuất…", async () => await XuatHoan(), danger: true, tip: "Chọn (bôi đen) các dòng rồi bấm — xóa SL xuất + Ngày xuất, bắt buộc nhập lý do").Viec("m6.xuat");
         _xtBtnPick.IsVisible = _xtBtnHoan.IsVisible = canEntry;
         _xtEdit = new CheckBox { Content = "Cho phép sửa", VerticalAlignment = VerticalAlignment.Center, IsVisible = canEntry };
         ToolTip.SetTip(_xtEdit, "Tích để sửa thẳng «Số lượng xuất» và «Ngày xuất» của dòng đã xuất (không cần Hoàn xuất rồi xuất lại). Ô đã sửa tô xanh; bấm «Lưu» và nhập lý do.");

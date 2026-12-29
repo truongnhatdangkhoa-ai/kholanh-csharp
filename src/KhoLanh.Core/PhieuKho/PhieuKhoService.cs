@@ -108,7 +108,7 @@ public sealed partial class PhieuKhoService
 
     public void DeleteList(string lsx)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         var n = Lists.RemoveAll(x => PhieuKhoCore.LsxNorm(x.Lsx) == PhieuKhoCore.LsxNorm(lsx));
         if (n > 0) { SaveLists(); Log("Xóa List sản xuất", "LSX " + lsx); ForgetLog(new[] { lsx }); }
     }
@@ -156,7 +156,7 @@ public sealed partial class PhieuKhoService
 
     public void Delete(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         var p = List.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không tìm thấy phiếu.");
         List.Remove(p);
         SaveAll();

@@ -79,7 +79,7 @@ public sealed class GuiService
 
     public NapPreview Preview(string path, string? sheet = null)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var bytes = File.ReadAllBytes(path);
         var book = SheetText.Read(path);
         if (book.SheetNames.Count == 0) throw new BusinessException("File không có sheet nào.");
@@ -126,7 +126,7 @@ public sealed class GuiService
 
     public void Commit(NapPreview pv, bool keepUndo = true)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         if (pv.Blocking || pv.Extracted is null) throw new BusinessException("File có lỗi nặng — không nạp được.");
         var src = _src(); var id = NapExcel.NewId(); var hasUndo = false;
         if (keepUndo)
@@ -171,7 +171,7 @@ public sealed class GuiService
         CanEdit && NapExcel.LastApplied(log) is { } la && NapExcel.S(la["id"]) == NapExcel.S(entry["id"]) && Undo.Has(GuiStore.Db, NapExcel.S(entry["id"]));
     public void UndoNap(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var log = NapExcel.ReadLog(_src(), GuiStore.Db);
         var x = log.FirstOrDefault(r => NapExcel.S(r["id"]) == id) ?? throw new BusinessException("Không thấy đợt nạp này.");
         if (NapExcel.LastApplied(log) is not { } la || NapExcel.S(la["id"]) != id) throw new BusinessException("Chỉ hoàn tác được đợt nạp mới nhất đang dùng.");
@@ -183,7 +183,7 @@ public sealed class GuiService
 
     public void SetDataDate(string raw)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var v = DataDate.Parse(raw);
         if (JsText.JsTrim(raw).Length > 0 && v.Length == 0) throw new BusinessException("Ngày không hợp lệ — gõ dạng dd/mm/yyyy.");
         if (v == D.DataDate) return;
@@ -327,33 +327,33 @@ public sealed class GuiService
     public void RemoveCustomFilter(string tab, int index) { RequireEdit(); var l = D.CustomFor(tab); if (index >= 0 && index < l.Count) l.RemoveAt(index); Write(new() { [GuiStore.SCustom] = GuiStore.CustomSheet(D) }); }
 
     // ------------------------------------------------------------------ Đặc tính
-    public void SaveManual(IEnumerable<(string MaHang, string DacTinh)> rows) { RequireEdit(); D.DtManual = rows.Where(r => r.DacTinh.Length > 0).ToList(); Write(new() { [GuiStore.SManual] = GuiStore.ManualSheet(D) }); }
+    public void SaveManual(IEnumerable<(string MaHang, string DacTinh)> rows) { _session.Viec(PermKey + ".dactinh"); RequireEdit(); D.DtManual = rows.Where(r => r.DacTinh.Length > 0).ToList(); Write(new() { [GuiStore.SManual] = GuiStore.ManualSheet(D) }); }
     /// <summary>addManualRows: thêm dòng nhập tay (bỏ dòng trùng); trả số dòng thêm được.</summary>
     public int AddManual(IEnumerable<(string MaHang, string DacTinh)> rows)
     {
-        RequireEdit(); var seen = D.DtManual.Select(r => GuiData.Nz(r.MaHang) + "|" + GuiData.Nz(r.DacTinh)).ToHashSet(); var added = 0;
+        RequireEdit(); var seen = D.DtManual.Select(r => GuiData.Nz(r.MaHang) + "|" + GuiData.Nz(r.DacTinh)).ToHashSet(); var added = 0; _session.Viec(PermKey + ".dactinh");
         foreach (var r in rows) { if (r.DacTinh.Length == 0) continue; if (!seen.Add(GuiData.Nz(r.MaHang) + "|" + GuiData.Nz(r.DacTinh))) continue; D.DtManual.Add(r); added++; }
         if (added > 0) Write(new() { [GuiStore.SManual] = GuiStore.ManualSheet(D) });
         return added;
     }
     public void MergeGroup(IEnumerable<string> values, string group)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".dactinh");
         if (!GuiData.DtGroups.Contains(group)) throw new BusinessException("Nhóm không hợp lệ.");
         var vs = values.Where(v => !D.DtGroupMap.ContainsKey(v)).ToList(); if (vs.Count == 0) throw new BusinessException("Chọn ít nhất 1 đặc tính chưa được gộp.");
         foreach (var v in vs) D.DtGroupMap[v] = group;
         Write(new() { [GuiStore.SGroup] = GuiStore.GroupSheet(D) });
     }
-    public void Unmerge(string value) { RequireEdit(); D.DtGroupMap.Remove(value); Write(new() { [GuiStore.SGroup] = GuiStore.GroupSheet(D) }); }
-    public void ClearGroups() { RequireEdit(); D.DtGroupMap = new(); Write(new() { [GuiStore.SGroup] = GuiStore.GroupSheet(D) }); }
+    public void Unmerge(string value) { _session.Viec(PermKey + ".dactinh"); RequireEdit(); D.DtGroupMap.Remove(value); Write(new() { [GuiStore.SGroup] = GuiStore.GroupSheet(D) }); }
+    public void ClearGroups() { _session.Viec(PermKey + ".dactinh"); RequireEdit(); D.DtGroupMap = new(); Write(new() { [GuiStore.SGroup] = GuiStore.GroupSheet(D) }); }
     /// <summary>Chuyển tay Số lô (đặc tính CKQ) sang đặc tính thật.</summary>
     public void MapLot(string lo, string dacTinh)
     {
-        RequireEdit(); var l = JsText.JsTrim(lo); var dt = JsText.JsTrim(dacTinh);
+        RequireEdit(); var l = JsText.JsTrim(lo); var dt = JsText.JsTrim(dacTinh); _session.Viec(PermKey + ".dactinh");
         if (l.Length == 0 || dt.Length == 0) throw new BusinessException("Chọn Số lô và đặc tính đích.");
         D.DtLoMap[GuiData.LoKey(l)] = (l, dt); Write(new() { [GuiStore.SLoMap] = GuiStore.LoMapSheet(D) });
     }
-    public void UnmapLot(string lo) { RequireEdit(); D.DtLoMap.Remove(GuiData.LoKey(lo)); Write(new() { [GuiStore.SLoMap] = GuiStore.LoMapSheet(D) }); }
+    public void UnmapLot(string lo) { _session.Viec(PermKey + ".dactinh"); RequireEdit(); D.DtLoMap.Remove(GuiData.LoKey(lo)); Write(new() { [GuiStore.SLoMap] = GuiStore.LoMapSheet(D) }); }
     public void SaveSeen() => TryWrite(new() { [GuiStore.SSeen] = GuiStore.SeenSheet(D), [GuiStore.SGroup] = GuiStore.GroupSheet(D) });
 
     // ------------------------------------------------------------------ Phiếu xuất
@@ -418,7 +418,7 @@ public sealed class GuiService
     /// <summary>Tạo phiếu từ các dòng (chỉ số trong D.Rows) + số lượng xuất; trừ ngay Số kiện / Trọng lượng.</summary>
     public GuiStore.Slip CreateSlip(IReadOnlyList<(int Row, double Qty)> picks, string? maPhieu = null)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         if (picks.Count == 0) throw new BusinessException("Chưa chọn dòng nào.");
         var msg = QtyProblems(picks.Select(p => { var r = D.Rows[p.Row]; var kg = KgOnly(r); return (Label(r, kg), JsText.JsStr(p.Qty), (double?)(kg ? r.TrongLuong : r.SoKien)); }));
         if (msg.Length > 0) throw new BusinessException(msg);
@@ -447,7 +447,7 @@ public sealed class GuiService
 
     public void DeleteSlip(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var p = Slips.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không thấy phiếu.");
         var active = IsActive(p);
         Slips.Remove(p);
@@ -459,7 +459,7 @@ public sealed class GuiService
     /// <summary>Sửa phiếu: đổi mã phiếu + số lượng từng dòng (hoàn theo số lượng cũ rồi trừ theo số lượng mới).</summary>
     public void UpdateSlip(string id, string newMa, IReadOnlyList<double> newQty)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var p = Slips.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không thấy phiếu.");
         if (!IsActive(p)) throw new BusinessException("Phiếu này đã bị khóa vì số liệu tồn đã được cập nhật lại" + (p.LoadDate.Length > 0 ? " (phiếu tính theo số liệu ngày " + p.LoadDate + ")" : "") + ". Không sửa được — chỉ xem / xuất Excel / xóa.");
         if (newQty.Count != p.Items.Count) throw new BusinessException("Số dòng không khớp.");

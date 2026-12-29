@@ -292,7 +292,7 @@ public sealed class ChungTuService
 
     public void SaveSigners(string mod, List<Dictionary<string, string>> rows)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".ky");
         var k = K(mod);
         var clean = rows.Select(r => k.SignCols.ToDictionary(c => c, c => (r.GetValueOrDefault(c) ?? "").Trim())).Where(r => r.Values.Any(v => v.Length > 0)).ToList();
         if (clean.Count == 0) clean.Add(k.SignCols.ToDictionary(c => c, _ => ""));
@@ -512,7 +512,7 @@ public sealed class ChungTuService
     /// <summary>Nạp file Excel cho loại phiếu đang chọn (thay dữ liệu cũ của loại này). Trả về cảnh báo (nếu có).</summary>
     public string Import(string mod, string path)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var p = Parse(ReadRaw(path), CotNap.Doc(_src(), Db));
         if (p.Error.Length > 0) throw p.Headers.Count > 0 ? new CotThieuException(p.Error, p.Headers) : new BusinessException(p.Error);
         Rows[mod] = p.Rows;
@@ -591,7 +591,7 @@ public sealed class ChungTuService
     /// <summary>Gộp các phiếu đã chọn thành 1 phiếu (không gộp lẫn phiếu tách với phiếu thường).</summary>
     public Group Merge(string mod, IReadOnlyList<Group> sel)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".gop");
         if (sel.Count < 2) throw new BusinessException("Chọn ít nhất 2 ngày để gộp.");
         if (sel.Any(g => g.Tach != sel[0].Tach)) throw new BusinessException("Không gộp lẫn phiếu tách với phiếu thường — hãy chọn các phiếu cùng loại.");
         var all = sel.SelectMany(g => g.Dates).Distinct().ToList();
@@ -604,7 +604,7 @@ public sealed class ChungTuService
 
     public void Unmerge(string mod, Group g)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".gop");
         if (!g.IsMerged) return;
         var set = g.Dates.ToHashSet();
         var i = Merged[mod].FindIndex(s => s.Count == set.Count && s.All(set.Contains));
@@ -615,7 +615,7 @@ public sealed class ChungTuService
 
     public void UnmergeAll(string mod)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".gop");
         Merged[mod] = new();
         Save(null);
     }
@@ -623,7 +623,7 @@ public sealed class ChungTuService
     /// <summary>Tách (true) / gộp lại (false) các dòng sang phiếu riêng cùng ngày.</summary>
     public int SetTach(string mod, IEnumerable<Row> rows, bool v)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".gop");
         var n = 0;
         foreach (var r in rows) if (r.Tach != v) { r.Tach = v; n++; }
         if (n > 0) { Save(mod); Log(v ? "Tách dòng sang phiếu riêng" : "Gộp dòng về phiếu thường", $"{K(mod).Label}: {n} dòng"); }

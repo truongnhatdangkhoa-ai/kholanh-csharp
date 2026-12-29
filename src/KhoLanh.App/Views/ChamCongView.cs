@@ -86,7 +86,7 @@ public sealed partial class ChamCongView : UserControl, IPage, IReloadOnShow
         bar.Children.Add(_thang);
         bar.Children.Add(ToolRow.Gap());
         if (Svc.CanExport) bar.Children.Add(Btn("Xuất Excel", Export, "Bảng công (nhân viên × ngày, tổng giờ) + Chi tiết (cùng cột bảng Excel làm tay)"));
-        if (edit) bar.Children.Add(Btn("Nạp file máy chấm công…", Import, "File \"Chi tiết chấm công\" xuất từ phần mềm máy chấm công (.xlsx / .xls / .csv)", primary: true));
+        if (edit) bar.Children.Add(Btn("Nạp file máy chấm công…", Import, "File \"Chi tiết chấm công\" xuất từ phần mềm máy chấm công (.xlsx / .xls / .csv)", primary: true).Viec("m24cc.nap"));
 
         _tabs.Items.Add(new TabItem { Header = "Bảng công", Content = Pad(BuildBang()) });
         _tabs.Items.Add(new TabItem { Header = "Chi tiết ngày", Content = Pad(BuildChiTiet()) });
@@ -499,7 +499,7 @@ public sealed partial class ChamCongView : UserControl, IPage, IReloadOnShow
     private Control BuildNhanVien()
     {
         var bar = new ToolRow();
-        if (Svc.CanEdit) bar.Children.Add(Btn("Lưu danh sách", SaveNhanVien, primary: true));
+        if (Svc.CanEdit) bar.Children.Add(Btn("Lưu danh sách", SaveNhanVien, primary: true).Viec("m24cc.cauhinh"));
         var hint = Muted("Mã máy = mã nhân viên trên máy chấm công (để trống = người không chấm máy, nhập giờ tay / chép giờ ở tab Chi tiết). Bộ phận quyết định giờ nghỉ trưa (Xuất / Nhập / VP — xem tab Cấu hình). Đang làm: x = hiện trên bảng công mọi tháng; trống = chỉ hiện tháng có dữ liệu. Thứ tự dòng = thứ tự trên bảng công.");
         var top = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 6), Children = { bar, hint } };
         var d = new DockPanel();
@@ -559,7 +559,7 @@ public sealed partial class ChamCongView : UserControl, IPage, IReloadOnShow
             Row("Không đi làm vẫn tính đủ 1 công", _duCong["L"], _duCong["T"], _duCong["CT"], _duCong["P"]),
             Muted("Nghỉ trưa theo bộ phận (phút) ở bảng bên phải; bộ phận không có trong bảng thì không trừ nghỉ. V.Sớm (vào sớm / đi sớm, giờ) nhập từng ngày ở tab Chi tiết — cộng thẳng vào giờ công. Bù giờ dư tháng trước: bật từng tháng ở tab Bảng công."),
         } };
-        if (Svc.CanEdit) left.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Btn("Lưu cấu hình", SaveCauHinh, primary: true), Btn("Về mặc định", async () => { if (await Ui.Confirm(this, "Đưa quy tắc tính giờ về mặc định (theo bảng chấm công kho tháng 10/2026)?", "Về mặc định", "Đồng ý") && await Ui.Run(this, () => Svc.SaveCauHinh(new CcCauHinh()))) { PaintCauHinh(); Compute(); } }) } });
+        if (Svc.CanEdit) left.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Btn("Lưu cấu hình", SaveCauHinh, primary: true).Viec("m24cc.cauhinh"), Btn("Về mặc định", async () => { if (await Ui.Confirm(this, "Đưa quy tắc tính giờ về mặc định (theo bảng chấm công kho tháng 10/2026)?", "Về mặc định", "Đồng ý") && await Ui.Run(this, () => Svc.SaveCauHinh(new CcCauHinh()))) { PaintCauHinh(); Compute(); } }) } });
         var right = new StackPanel { Width = 420, Spacing = 6 };
         right.Children.Add(new TextBlock { Text = "Nghỉ trưa theo bộ phận", Classes = { "section" } });
         right.Children.Add(new Border { Height = 230, Child = Framed(_tg) });

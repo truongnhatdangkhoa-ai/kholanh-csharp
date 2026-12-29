@@ -271,7 +271,7 @@ public sealed class KiemKeService
     /// (cùng chỗ bản chụp tồn), KHÔNG ghi vào module Tồn kho An An.</summary>
     public int LoadStockFile(IReadOnlyList<string> headers, IReadOnlyList<string[]> data, string fileName, string dataDate)
     {
-        RequireEdit(); RequireOpen();
+        RequireEdit(); RequireOpen(); _session.Viec(PermKey + ".nap");
         string[] grp;
         try { grp = PhanLoaiM1.Classify(headers.ToList(), data.ToList(), PhanLoaiM1.MovedOf(headers, data, null, Read(DbAn, KhoLanh.Core.TonKho.ChuyenMa.Sheet)), CustomFilters(), PhanLoaiM1.RulesOf(Read(DbAn, KhoLanh.Core.TonKho.QuyTacPhanBo.Sheet)), KhoLanh.Core.TonKho.QuyTacPhanBo.MaHoaOf(Read("tong-hop", "MaHoa"))).Primary; } catch { grp = Array.Empty<string>(); }
         var stock = MakeStock(headers, data, grp);
@@ -288,7 +288,7 @@ public sealed class KiemKeService
 
     public void SaveKeToan(IEnumerable<KtRow> rows, string src)
     {
-        RequireEdit(); RequireOpen();
+        RequireEdit(); RequireOpen(); _session.Viec(PermKey + ".nap");
         var list = rows.Where(r => (r.Ma + r.Tl + r.Sl + r.Net).Trim().Length > 0).ToList();
         var arr = new JsonArray(list.Select((r, i) => (JsonNode)new JsonObject { ["id"] = "k" + i, ["ma"] = r.Ma.Trim(), ["ten"] = r.Ten.Trim(), ["tl"] = r.Tl.Trim(), ["sl"] = r.Sl.Trim(), ["net"] = r.Net.Trim() }).ToArray());
         var meta = new JsonObject { ["src"] = src, ["at"] = Iso(), ["by"] = UserName, ["n"] = list.Count };
@@ -359,7 +359,7 @@ public sealed class KiemKeService
     /// <summary>Đổi mã của mọi dòng kiểm kê mang khóa <paramref name="key"/> thành <paramref name="to"/> ở trang Nhập liệu nguồn. Trả số dòng đã đổi.</summary>
     public int FixMa(IEnumerable<(string Key, string To)> fixes)
     {
-        RequireEdit(); RequireOpen();
+        RequireEdit(); RequireOpen(); _session.Viec(PermKey + ".ma");
         if (!_entry.CanEdit) throw new BusinessException("Sửa mã ghi vào trang Nhập liệu nên cần thêm quyền Sửa của module Nhập liệu.");
         var map = fixes.GroupBy(f => f.Key).ToDictionary(g => g.Key, g => g.First().To);
         var n = 0; var pages = new List<string>();
@@ -404,7 +404,7 @@ public sealed class KiemKeService
     }
     public Chot DoChot(string lyDo)
     {
-        RequireEdit(); RequireOpen();
+        RequireEdit(); RequireOpen(); _session.Viec(PermKey + ".chot");
         if (lyDo.Trim().Length == 0) throw new BusinessException("Nhập lý do chốt.");
         if (Lines.Count == 0) throw new BusinessException("Chưa có số liệu kiểm kê để chốt.");
         var ver = Chots.Select(c => c.Ver).DefaultIfEmpty(0).Max() + 1;
@@ -574,7 +574,7 @@ public sealed class KiemKeService
     /// <summary>Hoàn tác lần nạp gần nhất của nguồn: đổi chỗ bản hiện tại và bản trước (bấm lại = làm lại).</summary>
     public void UndoNguon(string src)
     {
-        RequireEdit(); RequireOpen();
+        RequireEdit(); RequireOpen(); _session.Viec(PermKey + ".nap");
         var (d, m) = SheetsOf(src);
         var bd = Read(Db, d + Truoc); var bm = Read(Db, m + Truoc);
         if (bd.Count == 0 && bm.Count == 0) throw new BusinessException("Chưa có lần nạp trước để hoàn tác.");
@@ -584,7 +584,7 @@ public sealed class KiemKeService
     /// <summary>Xóa dữ liệu 1 nguồn (giữ bản trước để hoàn tác). Bảng ghép mã giữ nguyên.</summary>
     public void XoaNguon(string src)
     {
-        RequireEdit(); RequireOpen();
+        RequireEdit(); RequireOpen(); _session.Viec(PermKey + ".nap");
         var (d, m) = SheetsOf(src);
         WriteWithBackup(new Dictionary<string, JsonArray?> { [d] = new JsonArray(), [m] = new JsonArray() });
         Load(); Log("xóa nguồn", TenNguon(src));
@@ -613,7 +613,7 @@ public sealed class KiemKeService
     /// <summary>Lưu tồn kho gửi vào nguồn riêng (THAY bản cũ, giữ bản trước để hoàn tác); bật cộng kho gửi vào đối chiếu kế toán.</summary>
     public int SaveGui(IReadOnlyList<KhoGui.Line> rows, string fileName, string dataDate)
     {
-        RequireEdit(); RequireOpen();
+        RequireEdit(); RequireOpen(); _session.Viec(PermKey + ".nap");
         if (rows.Count == 0) throw new BusinessException("Không có dòng tồn kho gửi nào đọc được.");
         var arr = new JsonArray(rows.Select((r, i) => (JsonNode)new JsonObject
         {
@@ -753,7 +753,7 @@ public sealed class KiemKeService
     /// <summary>Ghép tay / sửa / bỏ ghép (To rỗng = bỏ). Mã đích phải đủ 21 ký tự.</summary>
     public int SetGhep(string src, IEnumerable<(string From, string To)> items)
     {
-        RequireEdit(); RequireOpen(); SheetsOf(src);
+        RequireEdit(); RequireOpen(); SheetsOf(src); _session.Viec(PermKey + ".ma");
         if (!Ghep.TryGetValue(src, out var d)) Ghep[src] = d = new();
         var n = 0;
         foreach (var (f0, t0) in items)

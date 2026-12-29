@@ -142,7 +142,7 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             bar.Children.Add(ToolRow.Gap());
             bar.Children.Add(Btn("Kiểm tra", () => { Check(); }, "Kiểm tra lỗi từng dòng, định mức LSX, lô chỉ định"));
             bar.Children.Add(Btn("🖨 In phiếu", Print, "Mở phiếu A4 trong trình duyệt để In / Lưu PDF"));
-            if (Svc.CanEdit) { bar.Children.Add(ToolRow.More(Btn("Xóa phiếu", Delete))); bar.Children.Add(Btn("💾 Lưu phiếu", Save, primary: true)); }
+            if (Svc.CanEdit) { bar.Children.Add(ToolRow.More(Btn("Xóa phiếu", Delete).Viec("m3sk.xoa"))); bar.Children.Add(Btn("💾 Lưu phiếu", Save, primary: true).Viec("m3sk.phieu")); }
             var top = new StackPanel { Spacing = 6 }; top.Children.Add(_head); top.Children.Add(bar);
             // 1.57: phiếu và bảng tồn theo lô thành 2 tab con (màn hình nhỏ không phải xem 2 bảng chồng nhau).
             var editor = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
@@ -410,8 +410,8 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             var bar = new ToolRow { };
             bar.Children.Add(_mode); bar.Children.Add(_fromLb); bar.Children.Add(_from); bar.Children.Add(_toLb); bar.Children.Add(_to); bar.Children.Add(_q);
             if (Svc.CanExport) bar.Children.Add(Btn("Xuất Excel", async () => { var p = await SaveXlsx(this, "TonKho_BotSot_" + IsoOf(_to)); if (p is not null) await Ui.Run(this, () => SoKhoService.ExportTable("Ton kho", _head, _rows.Select(r => r.Select(x => (object?)(double.TryParse(x.Replace(",", ""), NumberStyles.Float, Ic, out var d) && x.Length > 0 && char.IsDigit(x[^1]) && !x.Contains('/') ? d : x)).ToArray()), p)); }));
-            if (Svc.CanEdit) bar.Children.Add(Btn("Chốt tồn đầu kỳ…", Chot, "Tồn cuối ngày trước → dòng Tồn đầu của ngày chọn; các báo cáo sau đó tính từ mốc này"));
-            if (Svc.CanEdit) bar.Children.Add(Btn("📄 Nạp Excel Vị Trí Bột…", async () => { if (await VtbExcelUi.Load(this)) Paint(); }, "Nạp file Excel (Vị trí · Mã bột · Số lượng) vào ngăn Excel của Vị Trí Bột — nạp lại thì THAY ngăn Excel cũ, không cộng dồn; điện thoại xem ở Vị Trí Bột"));
+            if (Svc.CanEdit) bar.Children.Add(Btn("Chốt tồn đầu kỳ…", Chot, "Tồn cuối ngày trước → dòng Tồn đầu của ngày chọn; các báo cáo sau đó tính từ mốc này").Viec("m3sk.chot"));
+            if (Svc.CanEdit) bar.Children.Add(Btn("📄 Nạp Excel Vị Trí Bột…", async () => { if (await VtbExcelUi.Load(this)) Paint(); }, "Nạp file Excel (Vị trí · Mã bột · Số lượng) vào ngăn Excel của Vị Trí Bột — nạp lại thì THAY ngăn Excel cũ, không cộng dồn; điện thoại xem ở Vị Trí Bột").Viec("m1vtb.nap"));
             if (Svc.CanEdit) bar.Children.Add(Btn("📱 Đưa lên Vị Trí Bột…", PushVtb, "Thay dữ liệu Vị Trí Bột (điện thoại xem / xuất) bằng tồn theo vị trí đến ngày đang chọn"));
             var top = new StackPanel { Spacing = 6, Margin = new Thickness(0, 6) }; top.Children.Add(bar); top.Children.Add(_sum);
             var root = new DockPanel(); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top); root.Children.Add(new DetailPane(Framed(_g), _g, "Chi tiết dòng"));   // 1.53
@@ -509,7 +509,7 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             var bar = new ToolRow { };
             bar.Children.Add(Lb("Ngày kiểm kê")); bar.Children.Add(_ngay);
             bar.Children.Add(Btn("Tính chênh lệch", Calc, primary: true));
-            if (Svc.CanEdit) bar.Children.Add(Btn("Ghi điều chỉnh vào sổ", Apply, "Mỗi dòng lệch thành 1 dòng Điều chỉnh (dương = thêm, âm = bớt) ngày kiểm kê"));
+            if (Svc.CanEdit) bar.Children.Add(Btn("Ghi điều chỉnh vào sổ", Apply, "Mỗi dòng lệch thành 1 dòng Điều chỉnh (dương = thêm, âm = bớt) ngày kiểm kê").Viec("m3sk.chot"));
             bar.Children.Add(Btn("Tải lại tồn sổ", Paint));
             var top = new StackPanel { Spacing = 6, Margin = new Thickness(0, 6) }; top.Children.Add(bar);
             top.Children.Add(new TextBlock { Text = "Gõ / dán SỐ ĐẾM thực tế vào cột cuối (để trống = chưa đếm, bỏ qua). Thêm dòng cho hàng có ngoài sổ. Net điều chỉnh tính theo tỷ lệ kg / bao của tồn sổ.", FontSize = 12, TextWrapping = TextWrapping.Wrap, Classes = { "muted" } });
@@ -577,8 +577,8 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             rbar.Children.Add(Lb("Từ")); rbar.Children.Add(_from); rbar.Children.Add(Lb("đến")); rbar.Children.Add(_to);
             Content = Ui.SubTabs(
                 ("Báo cáo định mức", Page("Thực xuất bột / sốt theo LSX so với dự kiến", _rg, rbar)),
-                ("Định mức", Page("LSX để trống = áp cho mọi LSX. Đơn vị: " + string.Join(" · ", DmUnits.Select(u => u.Key)), _ng, Svc.CanEdit ? Btn("💾 Lưu định mức", SaveNorms, primary: true) : null)),
-                ("Sản lượng theo LSX", Page("Sản lượng thành phẩm theo LSX (kg)", _og, Svc.CanEdit ? Btn("💾 Lưu sản lượng", SaveOutputs, primary: true) : null)),
+                ("Định mức", Page("LSX để trống = áp cho mọi LSX. Đơn vị: " + string.Join(" · ", DmUnits.Select(u => u.Key)), _ng, Svc.CanEdit ? Btn("💾 Lưu định mức", SaveNorms, primary: true).Viec("m3sk.cauhinh") : null)),
+                ("Sản lượng theo LSX", Page("Sản lượng thành phẩm theo LSX (kg)", _og, Svc.CanEdit ? Btn("💾 Lưu sản lượng", SaveOutputs, primary: true).Viec("m3sk.cauhinh") : null)),
                 ("LSX chưa có định mức", Page("LSX có xuất nhưng chưa có định mức cho mã đó", _mg, null)));
         }
         public void Paint()
@@ -628,11 +628,11 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             _from.SelectedDateChanged += (_, _) => Paint(); _to.SelectedDateChanged += (_, _) => Paint(); _loai.SelectionChanged += (_, _) => Paint(); _q.TextChanged += (_, _) => Paint();
             var bar = new ToolRow { };
             bar.Children.Add(Lb("Từ")); bar.Children.Add(_from); bar.Children.Add(Lb("đến")); bar.Children.Add(_to); bar.Children.Add(_loai); bar.Children.Add(_q);
-            if (Svc.CanEdit) { bar.Children.Add(Btn("Xóa dòng đang chọn", DelSel)); bar.Children.Add(Btn("📥 Nạp từ Excel…", Import, "File có dòng tiêu đề: Ngày · Loại · Vị trí · Mã hàng · Size · Số lượng · Net · Hợp đồng · Hạn dùng · Ngày nhập · Ghi chú")); }
+            if (Svc.CanEdit) { bar.Children.Add(Btn("Xóa dòng đang chọn", DelSel).Viec("m3sk.xoa")); bar.Children.Add(Btn("📥 Nạp từ Excel…", Import, "File có dòng tiêu đề: Ngày · Loại · Vị trí · Mã hàng · Size · Số lượng · Net · Hợp đồng · Hạn dùng · Ngày nhập · Ghi chú").Viec("m3sk.phieu")); }
             if (Svc.CanExport) bar.Children.Add(Btn("Xuất Excel", async () => { var p = await SaveXlsx(this, $"SoCai_BotSot_{IsoOf(_from)}_{IsoOf(_to)}"); if (p is not null) await Ui.Run(this, () => Svc.ExportLedger(_shown, p)); }));
             var hb = new WrapPanel { ItemSpacing = 8, Margin = new Thickness(0, 8, 0, 4) };
             hb.Children.Add(new TextBlock { Text = "Hoàn tác chỉ khi các dòng chưa bị sửa tiếp", Tag = "keep", Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-            if (Svc.CanEdit) hb.Children.Add(Btn("↶ Hoàn tác thao tác đang chọn", Undo));
+            if (Svc.CanEdit) hb.Children.Add(Btn("↶ Hoàn tác thao tác đang chọn", Undo).Viec("m3sk.xoa"));
             // 1.57: sổ cái và lịch sử thao tác thành 2 tab con.
             var ledger = new DockPanel(); bar.Margin = new Thickness(0, 0, 0, 6); DockPanel.SetDock(bar, Dock.Top);
             ledger.Children.Add(bar); ledger.Children.Add(new DetailPane(Framed(_g), _g, "Chi tiết dòng sổ"));   // 1.53
@@ -768,11 +768,11 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
             s.Children.Add(Lb("Dung sai định mức (%) — chênh trong khoảng này coi là Đạt")); s.Children.Add(_tol);
             s.Children.Add(Lb("Báo hạn dùng trước (ngày)")); s.Children.Add(_hsd);
             s.Children.Add(Lb("Tồn tối thiểu theo mã (bao) — dưới mức hiện vàng ở Tồn kho")); s.Children.Add(Framed(_mg));
-            if (Svc.CanEdit) s.Children.Add(Btn("💾 Lưu cấu hình", Save, primary: true));
+            if (Svc.CanEdit) s.Children.Add(Btn("💾 Lưu cấu hình", Save, primary: true).Viec("m3sk.cauhinh"));
             // 1.504: «Mẫu cột phiếu» chuyển về Hệ thống › Trang mẫu
             s.Children.Add(new TextBlock { Text = "Mẫu cột phiếu", FontSize = 15, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 14, 0, 0) });
             s.Children.Add(Muted("Đổi tên / ẩn / sắp xếp cột của phiếu nhập · xuất · chuyển và thêm cột phụ: ở Hệ thống › Trang mẫu."));
-            s.Children.Add(Btn(Svc.CanEdit ? "Sửa mẫu cột phiếu…" : "Xem mẫu cột phiếu…", () => TrangMauView.Mo(this, TrangMauView.BotSot)));
+            s.Children.Add(Btn(Svc.CanEdit && App.Services.Session.CanViec("m3sk.cauhinh") ? "Sửa mẫu cột phiếu…" : "Xem mẫu cột phiếu…", () => TrangMauView.Mo(this, TrangMauView.BotSot)));
             Content = new ScrollViewer { Content = s };
         }
 
