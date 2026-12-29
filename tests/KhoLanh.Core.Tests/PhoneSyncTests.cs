@@ -137,6 +137,17 @@ public class PhoneSyncTests : IDisposable
         Assert.Equal(2, ps.InstantRuns);
     }
 
+    /// <summary>1.510: máy chủ đang bật và đã tự đồng bộ điện thoại thì máy con thôi chạy hẹn giờ (trước đây hai máy cùng ghi một Google Sheet).</summary>
+    [Theory]
+    [InlineData(false, true, true, "Mỗi 5 phút", true)]     // máy đơn / máy chủ: chạy
+    [InlineData(true, true, true, "Mỗi 5 phút", false)]
+    [InlineData(true, true, true, "Ngay khi có thay đổi", false)]
+    [InlineData(true, true, true, "Tắt", true)]             // máy chủ tắt tự đồng bộ: máy con vẫn chạy như trước
+    [InlineData(true, true, false, "Mỗi 5 phút", true)]     // máy chủ chưa nối Google Sheet
+    [InlineData(true, false, true, "Mỗi 5 phút", true)]     // máy chủ đang tắt
+    public void May_con_nhuong_may_chu_tu_dong_bo_510(bool mayCon, bool online, bool noi, string auto, bool chay) =>
+        Assert.Equal(chay, PhoneSyncService.DuocTuChay(mayCon, online, new KhoLanh.Core.Lan.HtTrangThai { DtNoi = noi, DtAuto = auto }));
+
     private PhoneSyncService Svc() => Seed();
     private List<Dictionary<string, string>> Tab(string n) { var t = _fake.Tabs[n]; return t.Rows.Select(r => t.H.Select((h, i) => (h, v: r[i]?.ToString() ?? "")).ToDictionary(x => x.h, x => x.v)).ToList(); }
 

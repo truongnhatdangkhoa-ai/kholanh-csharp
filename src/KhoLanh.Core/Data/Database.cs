@@ -145,7 +145,8 @@ public class Database
         // chuyển các bảng còn kiểu JSON (tự sao lưu trước; chạy lại an toàn: bảng đã chuyển bị bỏ qua)
         try
         {
-            if (c.ExecuteScalar<long>("SELECT COUNT(*) FROM module_sheets WHERE storage=0 AND row_count > 0") > 0)
+            // 1.510: bảng đã thử mà không chuyển được (ghi ở schema_mig) thì lần đó đã sao lưu rồi — trước đây mỗi lần mở app chép thêm cả database
+            if (c.ExecuteScalar<long>("SELECT COUNT(*) FROM module_sheets s WHERE storage=0 AND row_count > 0 AND NOT EXISTS (SELECT 1 FROM schema_mig m WHERE m.module = s.db_key || '/' || s.sheet)") > 0)
                 SafetyCopy(c);
             KhoLanh.Core.Modules.RowStore.Migrate(c);
         }

@@ -143,6 +143,7 @@ public sealed class VtbService
     }
 
     /// <summary>Khóa dòng (giống app cũ): Mã|VT|NSX|HSD#thứ tự trùng — để phiếu tìm đúng dòng.</summary>
+    internal static List<string> KeysOfStored(IEnumerable<JsonObject> rows) => Keys(rows.Select(FromStored).ToList());
     public static List<string> Keys(IList<VtbRow> rows)
     {
         var seen = new Dictionary<string, int>();

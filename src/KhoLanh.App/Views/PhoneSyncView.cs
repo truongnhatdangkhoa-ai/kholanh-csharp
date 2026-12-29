@@ -188,6 +188,7 @@ public static class PhoneAutoSync
             var m = Minutes; if (m < 0) m = 5; if (m <= 0 || !App.Services.Phone.Enabled || App.Services.Session.CurrentUser is null) return;
             if ((DateTime.Now - _last).TotalMinutes < m) return;
             _last = DateTime.Now;
+            if (!await Task.Run(App.Services.PhoneSync.DuocTuChay)) return;   // 1.510: máy chủ đang lo việc này, hai máy cùng ghi thì đè nhau
             var text = await Exclusive(async () => { var (p, push) = await Task.Run(() => App.Services.PhoneSync.SyncAsync(skipUnchanged: true)); return PhoneSyncView.PullText(p) + " " + PhoneSyncView.PushText(push); });
             Ran?.Invoke(text);
         }

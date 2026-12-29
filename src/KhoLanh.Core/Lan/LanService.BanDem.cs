@@ -132,15 +132,25 @@ public sealed partial class LanService
     /// <summary>Máy chủ: gộp các bản đêm vào database chính. Làm lại lần nữa cũng vô hại (đánh dấu theo phiên bản đêm).</summary>
     internal void GopBanDem(IEnumerable<(BanDem Ban, string? Goc)> ds)
     {
-        foreach (var (b, goc) in ds)
-            lock (_dataLock)
+        var het = ds.OrderBy(x => PhieuMerge.CuaPhieu(x.Ban.Db, x.Ban.Sheet) is null ? 0 : 1).ToList();
+        var tonCho = new HashSet<string>();   // bảng tồn vừa thành «Trùng sửa» → bảng phiếu đi cùng cũng chờ
+        lock (_dataLock)
+        foreach (var (b, goc) in het)
             {
                 if (!Serving || _frozen) throw new BusinessException("Máy này vừa thôi làm máy chủ, chưa gộp phần lưu ban đêm.");
                 var opId = $"dem:{b.Db}/{b.Sheet}:{b.Ver}";
                 if (Applied(opId)) continue;
                 var ai = b.Ai.LastOrDefault() ?? ""; var may = b.May + " (lưu lúc máy chủ tắt)";
                 var cam = b.Ai.Count == 0 ? "?" : b.Ai.FirstOrDefault(x => !DuocSua(x, b.Db));
-                var r = cam is not null ? null : ApplySyncItem(new JsonObject { ["op"] = opId, ["db"] = b.Db, ["sheet"] = b.Sheet, ["bv"] = -1L, ["bd"] = goc, ["d"] = b.Json }, ai, may, false);
+                var cap = PhieuMerge.CuaTon(b.Db, b.Sheet); PhieuMerge.Kem? kem = null;
+                if (cap is not null && het.FirstOrDefault(x => x.Ban.Db == cap.Db && x.Ban.Sheet == cap.Phieu) is { Ban: { } bp } cp && !Applied($"dem:{bp.Db}/{bp.Sheet}:{bp.Ver}"))
+                {
+                    string? Cur(string sh) => Exists(cap.Db, sh) ? _store.ReadVersioned(cap.Db, sh).Json : null;
+                    kem = new(cp.Goc, bp.Json, Cur(cap.Phieu), Cur(cap.Meta));
+                }
+                var cho = PhieuMerge.CuaPhieu(b.Db, b.Sheet) is { } c2 && tonCho.Contains(K(c2.Db, c2.Ton)) && PhieuMerge.CoTru(b.Db, b.Sheet, goc, b.Json);
+                var r = cam is not null ? null : ApplySyncItem(new JsonObject { ["op"] = opId, ["db"] = b.Db, ["sheet"] = b.Sheet, ["bv"] = -1L, ["bd"] = goc, ["d"] = b.Json }, ai, may, false, kem, cho);
+                if (cap is not null && (r is null || r["st"]?.ToString() is "loi" or "xungdot")) tonCho.Add(K(b.Db, b.Sheet));
                 if (r is null || r["st"]?.ToString() == "loi")
                     LogConflict(may, ai, b.Db, b.Sheet, "cho", goc, b.Json, Exists(b.Db, b.Sheet) ? _store.ReadVersioned(b.Db, b.Sheet).Json : null, null,
                         r?["note"]?.ToString() ?? $"tài khoản \"{cam}\" không có quyền sửa bảng này trên máy chủ");

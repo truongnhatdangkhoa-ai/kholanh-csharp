@@ -18,8 +18,7 @@ public sealed partial class LanService
     public List<JsonObject> ApplyExternal(IEnumerable<JsonObject> items, string machine)
     {
         if (!HoldsMainData) throw new BusinessException("Máy này không giữ dữ liệu chính nên không nhận thay đổi từ máy xem từ xa.");
-        var res = new List<JsonObject>();
-        foreach (var it in items) res.Add(ApplySyncItem(it, it["u"]?.ToString() ?? "", machine, false));
+        var res = ApplySyncItems(items, "", machine, false);
         if (res.Count > 0) Log("Nhận thay đổi từ Drive", $"{machine}: {res.Count} bảng");
         return res;
     }

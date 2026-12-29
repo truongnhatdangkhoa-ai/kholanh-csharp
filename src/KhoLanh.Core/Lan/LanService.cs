@@ -681,10 +681,8 @@ public sealed partial class LanService : ISheetSource, IDisposable
             }
             case "sync":
             {
-                var results = new JsonArray();
-                foreach (var it in (req["items"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
-                    results.Add(ApplySyncItem(it, it["u"]?.ToString() ?? user, req["mn"]?.ToString() ?? from, fromRole is RoleServer or RoleStandby));
-                return new JsonObject { ["ok"] = true, ["results"] = results };
+                var results = ApplySyncItems((req["items"] as JsonArray ?? new JsonArray()).OfType<JsonObject>(), user, req["mn"]?.ToString() ?? from, fromRole is RoleServer or RoleStandby);
+                return new JsonObject { ["ok"] = true, ["results"] = new JsonArray(results.Select(x => (JsonNode)x).ToArray()) };
             }
             case "goc":
                 return HandleGoc(req, user);   // 1.436: file Excel gốc của các lần nạp
@@ -744,13 +742,70 @@ public sealed partial class LanService : ISheetSource, IDisposable
         c.Execute("DELETE FROM lan_applied WHERE at < @old", new { old = DateTime.Now.AddDays(-30).ToString("yyyy-MM-dd HH:mm:ss") });
     }
 
-    /// <summary>Gộp một mục trong sổ chờ của máy con vào database chính.</summary>
-    private JsonObject ApplySyncItem(JsonObject it, string user, string machine, bool fromCapable)
+    /// <summary>
+    /// Gộp các mục sổ chờ vào database chính. 1.510: bảng tồn đi cùng bảng phiếu xuất (<see cref="PhieuMerge"/>) → gộp tồn trước, phiếu ngay sau, trong một lần khóa;
+    /// tồn chưa gộp được thì phiếu cũng chưa (nếu không: có phiếu mà tồn chưa trừ, hoặc ngược lại).
+    /// </summary>
+    private List<JsonObject> ApplySyncItems(IEnumerable<JsonObject> items, string user, string machine, bool fromCapable)
     {
-        var opId = it["op"]?.ToString() ?? "";
+        var ds = items.ToList(); var res = new List<JsonObject>(); var xong = new HashSet<JsonObject>();
+        string Ai(JsonObject it) => it["u"]?.ToString() ?? user;
+        foreach (var it in ds.OrderBy(x => PhieuMerge.CuaPhieu(x["db"]?.ToString() ?? "", x["sheet"]?.ToString() ?? "") is null ? 0 : 1))
+        {
+            if (!xong.Add(it)) continue;
+            var cap = PhieuMerge.CuaTon(it["db"]?.ToString() ?? "", it["sheet"]?.ToString() ?? "");
+            var phieu = cap is null ? null : ds.FirstOrDefault(x => x["db"]?.ToString() == cap.Db && x["sheet"]?.ToString() == cap.Phieu);
+            if (cap is null || phieu is null) { res.Add(ApplySyncItem(it, Ai(it), machine, fromCapable)); continue; }
+            xong.Add(phieu);
+            lock (_dataLock)
+            {
+                var opP = phieu["op"]?.ToString() ?? "";
+                PhieuMerge.Kem? kem = null; JsonObject r;
+                JsonObject Hoan(JsonObject x, string st, string note) => new() { ["op"] = x["op"]?.ToString() ?? "", ["db"] = cap.Db, ["sheet"] = x["sheet"]?.ToString(), ["st"] = st, ["note"] = note };
+                if (phieu["dem"]?.GetValue<bool>() == true && DemChoLay?.Invoke() == true) { res.Add(Hoan(it, "cho-dem", "")); res.Add(Hoan(phieu, "cho-dem", "")); continue; }
+                if (!(opP.Length > 0 && Applied(opP)))
+                {
+                    if (MoMuc(phieu) is not { } mp) { res.Add(Hoan(it, "can-day-du", "không dựng lại được từ gói dòng")); res.Add(Hoan(phieu, "can-day-du", "không dựng lại được từ gói dòng")); continue; }
+                    string? Cur(string sh) => Exists(cap.Db, sh) ? _store.ReadVersioned(cap.Db, sh).Json : null;
+                    kem = new(mp.Bd, mp.D, Cur(cap.Phieu), Cur(cap.Meta));
+                }
+                res.Add(r = ApplySyncItem(it, Ai(it), machine, fromCapable, kem));
+                var st = r["st"]?.ToString();
+                res.Add(st is "can-day-du" or "cho-dem" or "loi" ? Hoan(phieu, st, r["note"]?.ToString() ?? "")
+                    : ApplySyncItem(phieu, Ai(phieu), machine, fromCapable, null, st == "xungdot" && kem is not null && PhieuMerge.CoTru(cap.Db, cap.Phieu, kem.Goc, kem.May)));
+            }
+        }
+        return res;
+    }
+
+    /// <summary>Bản gốc + bản máy con của một mục sổ chờ. null = gói dòng không dựng lại được (cần gửi đủ).</summary>
+    private (string? Bd, string? D, long Bv)? MoMuc(JsonObject it)
+    {
         var db = it["db"]?.ToString() ?? ""; var sheet = it["sheet"]?.ToString() ?? "";
         var bv = it["bv"]?.GetValue<long>() ?? -1;
         var bd = it["bd"]?.ToString(); var d = it["d"]?.ToString();
+        // 1.331: mục sổ chờ dạng «gói dòng» (không kèm cả bảng): dựng lại bản gốc của máy con + bản máy con từ gói, kiểm băm; không dựng được → xin gửi đủ
+        if (it["dp"] is JsonArray dp)
+        {
+            var (c0, v0) = _store.ReadVersioned(db, sheet);
+            var b0 = Exists(db, sheet) && v0 == bv ? c0 : _store.DataAtOrBefore(db, sheet, bv);
+            var bh = it["bh"]?.ToString() ?? "";
+            var d2 = b0 is not null && RowPatch.Hash(b0) == bh ? RowPatch.ApplyChecked(b0, bh, dp, it["dh"]?.ToString() ?? "") : null;
+            if (d2 is null) return null;
+            bd = b0; d = d2;
+        }
+        // Lần gửi trước của chính mục này đã được áp (máy con không nhận được trả lời) → bản gốc đúng là nội dung lần đó.
+        if (it["prev"] is JsonArray prev)
+            foreach (var po in prev.OfType<JsonObject>().Reverse())
+                if (po["op"]?.ToString() is { Length: > 0 } pid && Applied(pid)) { bd = po["d"]?.ToString(); bv = -1; break; }
+        return (bd, d, bv);
+    }
+
+    /// <summary>Gộp một mục trong sổ chờ của máy con vào database chính.</summary>
+    private JsonObject ApplySyncItem(JsonObject it, string user, string machine, bool fromCapable, PhieuMerge.Kem? kem = null, bool tonCho = false)
+    {
+        var opId = it["op"]?.ToString() ?? "";
+        var db = it["db"]?.ToString() ?? ""; var sheet = it["sheet"]?.ToString() ?? "";
         JsonObject R(string st, string note = "") => new() { ["op"] = opId, ["db"] = db, ["sheet"] = sheet, ["st"] = st, ["note"] = note };
         try
         {
@@ -764,20 +819,8 @@ public sealed partial class LanService : ISheetSource, IDisposable
             if (opId.Length > 0 && Applied(opId)) return R("trung");
             // 1.491: phần sửa này đã nằm trên bản đêm mà máy chủ chưa lấy bản đêm về → lấy bản đêm trước, gộp hai lần dễ báo trùng nhầm
             if (it["dem"]?.GetValue<bool>() == true && DemChoLay?.Invoke() == true) return R("cho-dem");
-            // 1.331: mục sổ chờ dạng «gói dòng» (không kèm cả bảng): dựng lại bản gốc của máy con + bản máy con từ gói, kiểm băm; không dựng được → xin gửi đủ
-            if (it["dp"] is JsonArray dp)
-            {
-                var (c0, v0) = _store.ReadVersioned(db, sheet);
-                var b0 = Exists(db, sheet) && v0 == bv ? c0 : _store.DataAtOrBefore(db, sheet, bv);
-                var bh = it["bh"]?.ToString() ?? "";
-                var d2 = b0 is not null && RowPatch.Hash(b0) == bh ? RowPatch.ApplyChecked(b0, bh, dp, it["dh"]?.ToString() ?? "") : null;
-                if (d2 is null) return R("can-day-du", "không dựng lại được từ gói dòng");
-                bd = b0; d = d2;
-            }
-            // Lần gửi trước của chính mục này đã được áp (máy con không nhận được trả lời) → bản gốc đúng là nội dung lần đó.
-            if (it["prev"] is JsonArray prev)
-                foreach (var po in prev.OfType<JsonObject>().Reverse())
-                    if (po["op"]?.ToString() is { Length: > 0 } pid && Applied(pid)) { bd = po["d"]?.ToString(); bv = -1; break; }
+            if (MoMuc(it) is not { } mo) return R("can-day-du", "không dựng lại được từ gói dòng");
+            var (bd, d, bv) = mo;
             var (curJson, curV) = _store.ReadVersioned(db, sheet);
             string? cur = Exists(db, sheet) ? curJson : null;
             JsonObject res;
@@ -787,14 +830,19 @@ public sealed partial class LanService : ISheetSource, IDisposable
                 res = R("xungdot", "không có bản chung");
             }
             else if (bv == -2) res = R("ok", "hai bên giống nhau");
-            else if (bv >= 0 && curV == bv)
+            else if (tonCho)
+            {
+                LogConflict(machine, user, db, sheet, "cho", bd, d, cur, null, "bảng tồn đi cùng đang chờ chọn — chọn cùng một bên cho cả hai bảng");
+                res = R("xungdot", "bảng tồn đi cùng đang chờ chọn");
+            }
+            else if (bv >= 0 && curV == bv && kem is null)
             {
                 _store.WriteRaw(db, new Dictionary<string, string?> { [sheet] = d }, null, user);
                 res = R("ok", "không ai sửa trong lúc mất máy chủ");
             }
             else
             {
-                var m = SheetMerge.ThreeWay(bd, d, cur);
+                var m = PhieuMerge.Gop(db, sheet, bd, d, cur, kem);
                 if (m.Clean)
                 {
                     var changed = !SameJson(m.Merged, cur);
@@ -1447,7 +1495,14 @@ public sealed partial class LanService : ISheetSource, IDisposable
         using var _sy = SyncScope();
         if (_server is not { } n) return;
         var tungDem = OpTungGuiDem(); var hoanDem = DateTime.Now < _demGuiLai;
-        var rows = Batch(PendingRows().Where(p => !hoanDem || !tungDem.Contains(p.op_id)).ToList());
+        // 1.510: bảng tồn và bảng phiếu đi cùng nhau trong một lượt (máy chủ gộp cả cặp)
+        var het = PendingRows(); var tatCa = het;
+        bool Hoan((string db_key, string sheet, string op_id, string? data, long base_version, string? base_data, string username, string prev_ops) p) => hoanDem && tungDem.Contains(p.op_id);
+        string Ban(string db, string sheet) => PhieuMerge.CuaTon(db, sheet)?.Phieu ?? PhieuMerge.CuaPhieu(db, sheet)?.Ton ?? "";
+        het = het.Where(p => !Hoan(p) && !tatCa.Any(q => q.db_key == p.db_key && q.sheet == Ban(p.db_key, p.sheet) && Hoan(q))).ToList();
+        var rows = Batch(het);
+        foreach (var p in rows.ToList())
+            foreach (var q in het) if (q.db_key == p.db_key && q.sheet == Ban(p.db_key, p.sheet) && rows.All(x => x.op_id != q.op_id)) rows.Add(q);
         if (rows.Count == 0) return;
         MarkSent(rows.Select(p => p.op_id));
         var results = new List<JsonObject>();
