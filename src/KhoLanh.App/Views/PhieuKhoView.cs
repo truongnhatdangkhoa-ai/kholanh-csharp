@@ -794,7 +794,7 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
         var ok = new Button { Content = "Nhận thông tin xe", Classes = { "primary" }, IsDefault = false };
         var close = new Button { Content = "Đóng", IsCancel = true };
         var body = new StackPanel();
-        body.Children.Add(new TextBlock { Text = "Dán nội dung email “Thông tin xe” — app tách 7 mục (tài xế, SĐT, số xe, cont, seal, booking, nhiệt độ). Mục nào không thấy nhãn thì báo THIẾU (không đoán).", TextWrapping = TextWrapping.Wrap, FontSize = 12.5 });
+        body.Children.Add(new TextBlock { Text = "Dán nội dung email “Thông tin xe” — app tách 7 mục (tài xế, SĐT, số xe, cont, seal, booking, nhiệt độ). Thư viết khác mẫu (Xe:, Cont:, Seal:, TX…) cũng đọc được; mục nào không thấy thì báo THIẾU.", TextWrapping = TextWrapping.Wrap, FontSize = 12.5 });
         body.Children.Add(box); body.Children.Add(msg); body.Children.Add(Ui.Buttons(close, ok));
         var w = Ui.Dialog("Dán email thông tin xe", body, 640);
         var applied = false;

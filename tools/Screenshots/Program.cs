@@ -2066,6 +2066,35 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nhamlsx477")
     if (!ql) { _ = tqv.OpenEmailForTest(); P(30); tqv.EmailWindow!.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 0; P(30); Snap(tqv.EmailWindow!, "477c-cho-duyet"); tqv.EmailWindow!.Close(); P(10); }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (nhamlsx477) — ĐẠT: " : "Xong (nhamlsx477) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.512: SHOTS_ONLY=khacmau512 — thư «Thông tin xe» khác mẫu: chờ duyệt, xem / sửa rồi gán, dán thư → 7 ô → lưu cả seal. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "khacmau512")
+{
+    var ok = true;
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    void Bam(Window w, string t) => w.GetVisualDescendants().OfType<Button>().First(x => x.Content?.ToString() == t && x.IsVisible).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+    var lx = s.LichXuat; var hom = DateTime.Today.ToString("yyyy-MM-dd"); var gio = DateTime.Now;
+    var a = lx.Add(new KhoLanh.Core.LichXuat.LichXuatService.Input { Ngay = hom, Lsx = "26.12.097" });
+    var b = lx.Add(new KhoLanh.Core.LichXuat.LichXuatService.Input { Ngay = hom, Lsx = "26.12.098" });
+    lx.ProcessMessages(new() { new("k1", "c1", gio.AddMinutes(-5), "Người khác <nk@vd.vn>", "Re: AN AN - LSX 26.12.097 - KEO DONG", "Dear All\nCont YMLU1234567\nSeal YMAW111222\nThanks") }, new KhoLanh.Core.LichXuat.MailConfig { Days = 7 });
+    main.Navigate("lx"); P(60);
+    var tqv = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.TongQuanView>().First();
+    _ = tqv.OpenEmailForTest(); P(30); tqv.EmailWindow!.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 0; P(20); Snap(tqv.EmailWindow!, "512c-cho-duyet"); tqv.EmailWindow!.Close(); P(10);
+    _ = tqv.OpenContMailForTest(new() { a.Id }); P(30);
+    var ew = tqv.ContMailWindow!; ew.GetVisualDescendants().OfType<ListBox>().First().SelectedIndex = 0; P(5);
+    Bam(ew, "Xem / sửa rồi gán…"); P(30);
+    var sw = tqv.SuaXeWindow!; Snap(sw, "512b-sua-roi-gan"); Bam(sw, "Gán thông tin này"); P(80);
+    lx.Load(); var d1 = lx.BuildHome(hom).Today.First(x => x.Ids.Contains(a.Id)); if (d1.Cont != "YMLU1234567" || d1.Seal != "YMAW111222") ok = false;
+    ew.Close(); P(10);
+    _ = tqv.OpenContMailForTest(new() { b.Id }); P(30); ew = tqv.ContMailWindow!;
+    var ex = ew.GetVisualDescendants().OfType<Expander>().First(); ex.IsExpanded = true; P(20);
+    var tb = ex.GetVisualDescendants().OfType<TextBox>().First(t => t.AcceptsReturn);
+    tb.Text = "Dear All!\nThông tin xe:\n- Xe: 51c12399\n- ĐT 0900000010\n- TX nguyen van a\n- Cont: TEMU7654321\n- Seal: YMAW333444\n- Nhiệt độ: -18oC\nThanks!"; P(20);
+    Snap(ew, "512a-dan-thu-khac-mau"); Bam(ew, "Lưu thông tin xe"); P(80);
+    lx.Load(); var d2 = lx.BuildHome(hom).Today.First(x => x.Ids.Contains(b.Id)); if (d2.Cont != "TEMU7654321" || d2.Seal != "YMAW333444" || d2.Xe != "51C12399") ok = false;
+    Snap(main, "512d-lich");
+    Console.WriteLine($"[khacmau512] {d1.Cont} / {d1.Seal} · {d2.Cont} / {d2.Seal} / {d2.Xe}");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (khacmau512) — ĐẠT: " : "Xong (khacmau512) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.417: SHOTS_ONLY=loc415 — loi.log 1.408: ô lọc cột đang mở + khung «Chi tiết» mở, đổi trang (bảng gỡ khỏi cây) không văng
 // «Visual is atached to visual tree but root could not be found»; quay lại trang thì khung chi tiết vẫn vẽ đủ. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loc415")

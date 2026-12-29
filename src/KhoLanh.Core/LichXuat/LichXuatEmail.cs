@@ -46,6 +46,8 @@ public static class LichXuatEmail
         public string LsxGoc { get; set; } = "";
         /// <summary>1.477: thư sau CÙNG CHUỖI cũng về <see cref="Lsx"/> của thư này.</summary>
         public bool Nho { get; set; }
+        /// <summary>1.512: thư viết khác mẫu, app chưa chắc đọc đúng → không tự áp, chờ người dùng xem rồi gán.</summary>
+        public bool KhongChac { get; set; }
         /// <summary>1.477: thư «Thông tin xe» đang chờ (không có LSX, hoặc LSX không có lịch / phiếu quanh ngày nhận thư) → chọn lịch rồi gán.</summary>
         public bool ChoLich => HanhDong == "xe" && TrangThai.Length == 0;
         public string HanhDongTen => Act.GetValueOrDefault(HanhDong, HanhDong);
@@ -116,6 +118,24 @@ public static class LichXuatEmail
         return (hd, ngay, gio);
     }
 
+    public enum XeMuc { Khong, ChuaChac, Chac }
+    /// <summary>
+    /// 1.512 — thư có phải «Thông tin xe» không: đúng mẫu → Chac; viết khác mẫu («Cont:», «Xe:», «TX …») mà đọc được ≥ 3 mục, có số cont / số xe → Chac;
+    /// có số cont nhưng chỉ 2 mục, hoặc ≥ 2 số cont khác nhau → ChuaChac (chờ duyệt). Thư gửi list xuất hàng không tính.
+    /// </summary>
+    public static XeMuc DocThongTinXe(string text)
+    {
+        if (LaThongTinXe(text)) return XeMuc.Chac;
+        if (Regex.IsMatch(Norm(text), @"gui list|list xuat hang|nguoi nhan hang")) return XeMuc.Khong;
+        var xe = PhieuKho.PhieuKhoCore.ParseXeEmail(text).Xe; var chinh = new[] { "taiXe", "sdt", "soXe", "cont", "seal" }.Count(xe.ContainsKey);
+        var cont = xe.TryGetValue("cont", out var c) && PhieuKho.XeKhacMau.LaCont(c);
+        var nhieu = PhieuKho.XeKhacMau.SoCont(text).Count > 1;
+        if (!nhieu && xe.Count >= 3 && chinh >= 2 && (cont || xe.ContainsKey("soXe") && chinh >= 3)) return XeMuc.Chac;
+        return (cont || nhieu) && chinh >= 2 ? XeMuc.ChuaChac : XeMuc.Khong;
+    }
+    private const string LyDoChuaChac = "Thư viết khác mẫu, app chưa chắc đọc đúng — xem lại số cont / seal rồi gán";
+    private static string GonThu(string txt) => Cap(Regex.Replace(Regex.Replace(txt, @"[ \t]+", " "), @"\n\s*", "\n"), 900);
+
     public static bool LaThongTinXe(string text)
     {
         var t = Norm(text); var n = 0;
@@ -137,9 +157,11 @@ public static class LichXuatEmail
     /// <summary>Phân loại 1 thư TRẢ LỜI: xe · list (thông báo gửi list, bỏ) · goiy (gợi ý đổi lịch, chờ người chọn ngày) · traloi (đổi / hủy) · none.</summary>
     public static PhanLoaiKq PhanLoai(string txt, DateTime dt)
     {
-        if (LaThongTinXe(txt)) return new("xe", "", "", Cap(Regex.Replace(Regex.Replace(txt, @"[ \t]+", " "), @"\n\s*", "\n"), 900), "xe", "");
-        if (LaThongBaoList(txt)) return new("khac", "", "", "", "list", "");
+        var muc = DocThongTinXe(txt);
+        if (muc == XeMuc.Chac) return new("xe", "", "", GonThu(txt), "xe", "");
         var r = PhanTichTraLoi(txt, dt);
+        if (muc == XeMuc.ChuaChac && r.HanhDong == "khac") return new("xe", "", "", GonThu(txt), "xe?", LyDoChuaChac);
+        if (LaThongBaoList(txt)) return new("khac", "", "", "", "list", "");
         if (r.HanhDong == "khac" && GoiYDoiLich(txt)) return new("doi", "", "", TomTatLich(txt), "goiy", "");
         var gc = Cap(Regex.Replace(txt, @"\s*\n\s*", " "), 300);
         return new(r.HanhDong, r.Ngay, r.Gio, gc, r.HanhDong == "khac" ? "none" : "traloi",
@@ -180,12 +202,13 @@ public static class LichXuatEmail
                     if (m.Date < cutoff) continue;
                     if (allowL.Count > 0 && !allowL.Any(a => m.From.ToLowerInvariant().Contains(a))) continue;
                     var txt = PhanMoi(m.Text);
-                    if (!LaThongTinXe(txt)) continue;
+                    var muc = DocThongTinXe(txt);
+                    if (muc == XeMuc.Khong) continue;
                     rows.Add(new Row
                     {
                         Id = m.Id, ThreadId = g.Key, NhanLuc = m.Date, NguoiGui = m.From.Replace("\"", "").Replace("'", "").Trim(),
                         TieuDe = Cap(Regex.Replace(m.Subject ?? "", @"^\s*((re|fw|fwd|tr)\s*:\s*)+", "", RegexOptions.IgnoreCase).Trim(), 250),
-                        HanhDong = "xe", GhiChu = Cap(Regex.Replace(Regex.Replace(txt, @"[ \t]+", " "), @"\n\s*", "\n"), 900),
+                        HanhDong = "xe", GhiChu = GonThu(txt), KhongChac = muc == XeMuc.ChuaChac,
                         GoiY = string.Join(" + ", EmLsx.Matches(m.Text ?? "").Select(x => x.Value.ToUpperInvariant()).Distinct()),
                         CanCu = "Tiêu đề thư không có số LSX — chọn lịch để gán thông tin xe",
                     });
@@ -193,7 +216,7 @@ public static class LichXuatEmail
                 continue;
             }
             var t = " " + Norm(first) + " ";
-            if (!(kws.Count == 1 && kws[0] == "*") && !kws.Any(k => t.Contains(k))) continue;
+            var coTuKhoa = kws.Count == 1 && kws[0] == "*" || kws.Any(k => t.Contains(k));   // 1.512: tiêu đề có LSX mà thiếu từ khóa → vẫn nhận thư «Thông tin xe»
             var lsx = string.Join(" + ", codes);
             var subj = Regex.Replace(first, @"^\s*((re|fw|fwd|tr)\s*:\s*)+", "", RegexOptions.IgnoreCase).Trim();
             for (var i = 0; i < list.Count; i++)
@@ -202,7 +225,8 @@ public static class LichXuatEmail
                 if (m.Date < cutoff) continue;
                 if (allowL.Count > 0 && !allowL.Any(a => m.From.ToLowerInvariant().Contains(a))) continue;
                 var rec = new Row { Id = m.Id, ThreadId = g.Key, NhanLuc = m.Date, NguoiGui = m.From.Replace("\"", "").Replace("'", "").Trim(), TieuDe = Cap(subj, 250), Lsx = lsx };
-                if (i == 0 && !Regex.IsMatch(m.Subject ?? "", @"^\s*(re|fw|fwd|tr)\s*:", RegexOptions.IgnoreCase))
+                // 1.512: thư ĐẦU chuỗi mà nội dung là «Thông tin xe» (người khác gửi thư mới, không bấm trả lời) → thông tin xe, không phải tạo lịch
+                if (i == 0 && DocThongTinXe(PhanMoi(m.Text)) != XeMuc.Chac && !Regex.IsMatch(m.Subject ?? "", @"^\s*(re|fw|fwd|tr)\s*:", RegexOptions.IgnoreCase))
                 {
                     rec.HanhDong = "tao";
                     var e = Regex.Match(subj, @"ETD\s*:?\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})(?:\s*[\/.\-]\s*(\d{2,4}))?", RegexOptions.IgnoreCase);
@@ -212,9 +236,9 @@ public static class LichXuatEmail
                 else
                 {
                     var c = PhanLoai(PhanMoi(m.Text), m.Date);
-                    rec.HanhDong = c.HanhDong; rec.Ngay = c.Ngay; rec.Gio = c.Gio; rec.GhiChu = c.GhiChu; rec.CanCu = c.CanCu;
+                    rec.HanhDong = c.HanhDong; rec.Ngay = c.Ngay; rec.Gio = c.Gio; rec.GhiChu = c.GhiChu; rec.CanCu = c.CanCu; rec.KhongChac = c.Loai == "xe?";
                 }
-                if (rec.HanhDong != "khac") rows.Add(rec);
+                if (rec.HanhDong != "khac" && (coTuKhoa || rec.HanhDong == "xe")) rows.Add(rec);
             }
         }
         return rows.OrderBy(r => r.NhanLuc).ToList();

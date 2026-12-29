@@ -94,7 +94,7 @@ public sealed partial class LichXuatService
     };
 
     /// <summary>Tự áp 1 thư xe có LSX; LSX không có lịch / phiếu quanh ngày nhận thư → để chờ (Ok = false).</summary>
-    private (int Cont, int Phieu, bool Ok) TuApXe(LichXuatEmail.Row x, DateTime now)
+    private (int Cont, int Phieu, bool Ok) TuApXe(LichXuatEmail.Row x, DateTime now, DateTime? quetTruoc)
     {
         var codes = LichXuatEmail.CodesOf(x.Lsx);
         if (!XeCoCho(codes, x.NhanLuc))
@@ -103,6 +103,8 @@ public sealed partial class LichXuatService
             return (0, 0, false);
         }
         var rd = ReadXeMail(x.GhiChu); var u = new XeUndo(); var keys = codes.Select(Sq).ToList(); var n = 0;
+        // 1.512: thư CŨ (đến trước lần quét trước) nay mới nhận ra — người dùng có thể đã gõ tay số đúng, không đè lên
+        if (quetTruoc is { } q && x.NhanLuc < q.AddMinutes(-30) && KhacDangGhi(codes, keys, rd.Cont, rd.Xe.Seal, x.NhanLuc)) { x.CanCu = CuKhacSo; return (0, 0, false); }
         if (rd.Ok && CanEdit) n = Mutate(l =>
         {
             var k = 0;
@@ -115,6 +117,44 @@ public sealed partial class LichXuatService
         x.TrangThai = "Đã duyệt"; x.XuLyLuc = now; x.TuDong = true; x.CanCu = ""; x.Undo = u.Json();
         x.KetQua = (rd.Ok ? $"Số cont {rd.Cont} → lịch {x.Lsx}" : "Thư xe không có số cont") + KetPhieu(fx);
         return (n, fx.Status == "ok" ? 1 : 0, true);
+    }
+
+    private const string CuKhacSo = "Thư cũ nay mới đọc được, số cont / seal khác với lịch hoặc phiếu đang ghi — chỉ gán nếu thư này đúng";
+    /// <summary>Lịch / phiếu của LSX quanh ngày nhận thư đang ghi số cont hoặc seal KHÁC thư.</summary>
+    private bool KhacDangGhi(List<string> codes, List<string> keys, string cont, string seal, DateTime at)
+    {
+        static bool Khac(string dang, string thu) => dang.Trim().Length > 0 && thu.Length > 0 && !System.Text.RegularExpressions.Regex.Replace(dang, @"\s+", "").Equals(System.Text.RegularExpressions.Regex.Replace(thu, @"\s+", ""), StringComparison.OrdinalIgnoreCase);
+        if (Rows.Any(r => SharesLsx(r, keys) && GanNgay(r.Ngay, at) && Khac(r.ContSo, cont))) return true;
+        try
+        {
+            var pnx = _pnx(); pnx.Load(); var want = codes.Select(PhieuKhoCore.LsxNorm).ToHashSet();
+            return pnx.List.Any(p => p.Loai == "xuat_khau" && GanNgay(p.Ngay, at) && PhieuKhoCore.LsxList(p.Lsx).Any(c => want.Contains(PhieuKhoCore.LsxNorm(c))) && (Khac(p.Xe.Cont, cont) || Khac(p.Xe.Seal, seal)));
+        }
+        catch { return false; }
+    }
+
+    public const string TayId = "tay:";
+    /// <summary>
+    /// 1.512 — lưu 7 mục người dùng đã xem / sửa ở nút «✉ Cont»: ghi như một thư «Thông tin xe» nhập tay rồi gán vào lịch, nên số seal / số xe hiện trên lịch
+    /// kể cả khi chưa có phiếu, phiếu tạo sau tự điền, hoàn tác được. <paramref name="thuId"/> = sửa rồi gán chính thư đã quét.
+    /// Tài khoản chỉ cần quyền sửa Lịch xuất (như dán số cont trước đây); sửa thư đã quét cần <see cref="CanGanXe"/>.
+    /// </summary>
+    public string LuuXeTay(IEnumerable<string> lichIds, Xe xe, string? thuId = null, bool nho = false)
+    {
+        if (!CanEdit) throw new BusinessException("Tài khoản không có quyền sửa Lịch xuất.");
+        if (thuId is not null && !CanGanXe) throw new BusinessException("Gán thư «Thông tin xe» cần tài khoản Quản lý trở lên, có quyền sửa Lịch xuất.");
+        var txt = PhieuKhoCore.XeChuan(xe); var ids = lichIds.ToList();
+        if (new[] { xe.TaiXe, xe.Sdt, xe.SoXe, xe.Cont, xe.Seal, xe.Booking }.All(string.IsNullOrWhiteSpace)) throw new BusinessException("Chưa có mục nào để lưu.");
+        lock (_emLock)
+        {
+            if (thuId is not null) return GanXeCore(thuId, ids, nho, txt);
+            var g = ReadAll().Where(x => ids.Contains(x.Id)).ToList();
+            if (g.Count == 0) throw new BusinessException("Lịch vừa bị xóa ở máy khác.");
+            // số xe / seal trên lịch chỉ lấy từ thư ±3 ngày quanh ngày xuất → nhập sớm / muộn hơn thì ghi theo ngày xuất
+            var now = Now(); var at = IsIso(g[0].Ngay) && Math.Abs((DateOf(g[0].Ngay) - now.Date).TotalDays) > 3 ? DateOf(g[0].Ngay).Add(now.TimeOfDay) : now;
+            var r = new LichXuatEmail.Row { Id = TayId + Guid.NewGuid().ToString("N"), NhanLuc = at, NguoiGui = _session.Username, TieuDe = "Nhập tay ở nút «✉ Cont»", HanhDong = "xe" };
+            return GanXeCore(r.Id, ids, false, txt, r);
+        }
     }
 
     /// <summary>Trả lại những gì thư đã ghi — ô nào người khác / thư sau đã đổi thì giữ nguyên. Ghi các thay đổi vào <paramref name="u"/>.</summary>
@@ -146,23 +186,29 @@ public sealed partial class LichXuatService
     public string GanXe(string id, IEnumerable<string> lichIds, bool nho = false)
     {
         if (!CanGanXe) throw new BusinessException("Gán thư «Thông tin xe» cần tài khoản Quản lý trở lên, có quyền sửa Lịch xuất.");
-        lock (_emLock)
+        lock (_emLock) return GanXeCore(id, lichIds, nho);
+    }
+
+    private string GanXeCore(string id, IEnumerable<string> lichIds, bool nho, string? noiDung = null, LichXuatEmail.Row? moi = null)
+    {
         {
-            var store = EmailRows(); var r = store.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không còn thư này.");
+            var store = EmailRows(); if (moi is not null) store.Add(moi);
+            var r = store.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không còn thư này.");
             if (r.HanhDong != "xe") throw new BusinessException("Chỉ gán được thư «Thông tin xe».");
             var ids = lichIds.ToHashSet();
             var g = ReadAll().Where(x => ids.Contains(x.Id) && !x.IsNhap).ToList();
             if (g.Count == 0) throw new BusinessException("Chưa chọn lịch (hoặc lịch vừa bị xóa ở máy khác).");
             var codes = g.SelectMany(x => LichXuatEmail.CodesOf(x.Lsx)).Distinct().ToList();
             if (codes.Count == 0) throw new BusinessException("Lịch đã chọn không có số LSX.");
-            var rd = ReadXeMail(r.GhiChu);
+            var rd = ReadXeMail(noiDung ?? r.GhiChu);
             if (rd.Found.Count == 0) throw new BusinessException(rd.Error);
             var lsx = string.Join(" + ", codes); var duyet = r.TrangThai == "Đã duyệt"; var lsxCu = r.Lsx;
-            if (duyet && lsxCu == lsx && (!rd.Ok || g.All(x => x.ContSo == rd.Cont))) throw new BusinessException("Thư này đã gán cho lịch này rồi.");
+            if (duyet && noiDung is null && lsxCu == lsx && (!rd.Ok || g.All(x => x.ContSo == rd.Cont))) throw new BusinessException("Thư này đã gán cho lịch này rồi.");
 
             var cu = XeUndo.Doc(r.Undo); var u = new XeUndo();
             if (cu?.Cu is not null) { cu.Cu = null; r.Undo = cu.Json(); }   // không lồng nhiều lần gán: hoàn tác lùi đúng 1 lần
             u.Cu = JsonSerializer.Deserialize<LichXuatEmail.Row>(JsonSerializer.Serialize(r, EmJson), EmJson);
+            if (noiDung is not null) r.GhiChu = noiDung;
             var nhac = new List<string>();
             if (duyet && cu is not null) HoanXe(cu, u);
             var keysMoi = codes.Select(Sq).ToHashSet();
@@ -232,6 +278,11 @@ public sealed partial class LichXuatService
             if (i < 0 || !CoTheHoanXe(store[i])) throw new BusinessException("Thư này không còn lần gán tay để hoàn tác.");
             var u = XeUndo.Doc(store[i].Undo)!;
             HoanXe(u, new XeUndo());
+            if (id.StartsWith(TayId, StringComparison.Ordinal))
+            {
+                store.RemoveAt(i); SaveEmailRows(store); _xeMail = null;
+                return "Đã hoàn tác — bỏ thông tin xe vừa nhập tay.";
+            }
             foreach (var x in store) if (x.TrangThai.Length == 0 && u.Chuoi.TryGetValue(x.Id, out var c)) { x.Lsx = c[0]; x.LsxGoc = c[1]; }
             store[i] = u.Cu!;
             SaveEmailRows(store);

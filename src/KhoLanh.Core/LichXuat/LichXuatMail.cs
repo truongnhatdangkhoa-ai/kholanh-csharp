@@ -100,7 +100,7 @@ public sealed class ImapMailSource : IMailSource
     /// </summary>
     public static string GmailRaw(MailConfig cfg)
     {
-        var q = $"newer_than:{Math.Max(cfg.Days, 1)}d (LSX OR LOADING OR \"kéo đóng\" OR \"keo dong\" OR \"thông tin xe\" OR \"tài xế\" OR \"số cont\" OR \"số seal\")";
+        var q = $"newer_than:{Math.Max(cfg.Days, 1)}d (LSX OR LOADING OR \"kéo đóng\" OR \"keo dong\" OR \"thông tin xe\" OR \"tài xế\" OR \"số cont\" OR \"số seal\" OR seal OR container)";
         var allow = cfg.AllowList;
         if (allow.Count > 0) q += " (" + string.Join(" OR ", allow.Select(a => "from:" + a.Replace("\"", ""))) + ")";
         return q;
@@ -110,7 +110,7 @@ public sealed class ImapMailSource : IMailSource
     private static SearchQuery Query(MailConfig cfg)
     {
         SearchQuery q = SearchQuery.DeliveredAfter(DateTime.Today.AddDays(-Math.Max(cfg.Days, 1)))
-            .And(SearchQuery.SubjectContains("LSX").Or(SearchQuery.SubjectContains("LOADING")).Or(SearchQuery.BodyContains("Thông tin xe")).Or(SearchQuery.BodyContains("tài xế")).Or(SearchQuery.BodyContains("Số cont")));
+            .And(SearchQuery.SubjectContains("LSX").Or(SearchQuery.SubjectContains("LOADING")).Or(SearchQuery.BodyContains("Thông tin xe")).Or(SearchQuery.BodyContains("tài xế")).Or(SearchQuery.BodyContains("Số cont")).Or(SearchQuery.BodyContains("seal")));
         var allow = cfg.AllowList;
         if (allow.Count > 0)
         {
@@ -241,7 +241,7 @@ public sealed class ImapMailSource : IMailSource
     }
 
     private static string HtmlToText(string h) => System.Text.RegularExpressions.Regex.Replace(System.Net.WebUtility.HtmlDecode(
-        System.Text.RegularExpressions.Regex.Replace(h, "<(br|/p|/div)[^>]*>", "\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase)), "<[^>]+>", "");
+        System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(h, "</t[dh]>", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase), "<(br|/p|/div|/tr|/li)[^>]*>", "\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase)), "<[^>]+>", "");
 
     /// <summary>Gmail có mã chuỗi thư; máy chủ khác thì gom theo tiêu đề đã bỏ "Re:/Fw:".</summary>
     private static string ThreadOf(IMessageSummary s) => s.GMailThreadId is { } t ? t.ToString()

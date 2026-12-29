@@ -550,36 +550,41 @@ public static class PhieuKhoCore
 
     public sealed record XeParse(Dictionary<string, string> Xe, List<string> Found, List<string> Missing);
 
-    /// <summary>Tách email "Thông tin xe": mỗi dòng "Nhãn: giá trị" cho 7 mục. Không thấy nhãn → mục đó báo THIẾU (không đoán).</summary>
-    public static XeParse ParseXeEmail(string? text)
+    /// <summary>Tách email "Thông tin xe": mỗi dòng "Nhãn: giá trị" cho 7 mục; mục còn thiếu đọc tiếp theo kiểu viết khác mẫu (<see cref="XeKhacMau"/>, 1.512).
+    /// <paramref name="chuan"/> = chỉ mẫu chuẩn.</summary>
+    public static XeParse ParseXeEmail(string? text, bool chuan = false)
     {
         var src = (text ?? "").Replace(' ', ' ').Replace("\r", "");
         var flat = !src.Trim().Contains('\n');
         if (flat) src = Regex.Replace(src, @"\s+(?=(?:h[oọ]\s*t[eê]n\s*t[aà]i\s*x[eế]|s[oố]\s*(?:đi[eệ]n\s*tho[aạ]i|xe|cont|seal|booking)|nhi[eệ]t\s*đ[oộ])[^:：\n]{0,30}[:：])", "\n", RegexOptions.IgnoreCase);
         var o = new Dictionary<string, string>(); var found = new List<string>(); var missing = new List<string>();
-        foreach (var (k, _, _, lab) in XeFields)
+        foreach (var (k, _, _, _) in XeFields)
         {
             var val = "";
             foreach (var line in src.Split('\n'))
             {
                 var m = Regex.Match(line, @"^\s*[-•*]?\s*([^:：]{2,45})[:：]\s*(.+?)\s*$");
                 if (!m.Success) continue;
-                if (XeLabel[k].IsMatch(m.Groups[1].Value) && !(k == "taiXe" && Regex.IsMatch(m.Groups[1].Value, @"xe\s*$", RegexOptions.IgnoreCase) && Regex.IsMatch(m.Groups[1].Value, "s[oố]", RegexOptions.IgnoreCase)))
-                { val = m.Groups[2].Value.Trim(); break; }
+                if (XeLabel[k].IsMatch(m.Groups[1].Value) && !(k == "taiXe" && Regex.IsMatch(m.Groups[1].Value, @"xe\s*$", RegexOptions.IgnoreCase) && Regex.IsMatch(m.Groups[1].Value, "s[oố]", RegexOptions.IgnoreCase)) && !(k == "taiXe" && XeLabel["sdt"].IsMatch(m.Groups[1].Value)))
+                { val = XeKhacMau.CatMuc(k, m.Groups[2].Value.Trim()); break; }
             }
             if (val.Length > 0)
             {
                 if (k == "nhietDo")
                 {
-                    val = Regex.Replace(Regex.Replace(val, @"\s*°\s*C", "℃", RegexOptions.IgnoreCase), @"\s*độ\s*C", "℃", RegexOptions.IgnoreCase);
+                    val = Regex.Replace(Regex.Replace(Regex.Replace(val, @"(?<=\d)\s*[oº˚]\s*C\b", "℃", RegexOptions.IgnoreCase), @"\s*°\s*C", "℃", RegexOptions.IgnoreCase), @"\s*độ\s*C", "℃", RegexOptions.IgnoreCase);
                     if (flat) { var mt = Regex.Match(val, @"^[-+−]?\s*\d+(?:[.,]\d+)?\s*(?:℃|°\s*C|độ\s*C)?", RegexOptions.IgnoreCase); if (mt.Success) val = mt.Value.Trim(); }
                 }
-                o[k] = Regex.Replace(val, @"\s{2,}", " "); found.Add(lab);
+                o[k] = Regex.Replace(val, @"\s{2,}", " ");
             }
-            else missing.Add(lab);
         }
+        if (!chuan) XeKhacMau.Them(text ?? "", o);
+        foreach (var (k, _, _, lab) in XeFields) (o.ContainsKey(k) ? found : missing).Add(lab);
         return new XeParse(o, found, missing);
     }
+
+    /// <summary>7 mục → nội dung đúng mẫu chuẩn (ô sửa tay ở «✉ Cont»).</summary>
+    public static string XeChuan(Xe x) => string.Join("\n", XeFields.Where(f => x.Get(f.Key).Trim().Length > 0).Select(f => f.Pre + Regex.Replace(x.Get(f.Key), @"\s+", " ").Trim()));
 
     public static XeParse ApplyXeEmail(Phieu p, string? text)
     {
