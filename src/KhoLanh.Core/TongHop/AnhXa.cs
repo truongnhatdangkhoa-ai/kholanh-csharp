@@ -208,21 +208,6 @@ public sealed class AnhXa
     public string ShortPrefix(string code) => Resolve(Up(code), false).Label;
     public string SpFull(string c4) => FullOf(Get("SP", c4));
 
-    /// <summary>Cặp quy tắc kết hợp cùng số điều kiện có thể cùng khớp mà cho tên khác nhau.</summary>
-    public List<(int, int)> Overlaps()
-    {
-        var outp = new List<(int, int)>();
-        for (var a = 0; a < Combos.Count; a++)
-            for (var b = a + 1; b < Combos.Count; b++)
-            {
-                var A = Combos[a]; var B = Combos[b];
-                if (A.When.Count != B.When.Count) continue;
-                if (A.When.Any(k => B.When.TryGetValue(k.Key, out var bv) && bv != k.Value)) continue;
-                if (A.Full == B.Full && A.Short == B.Short) continue;
-                outp.Add((a, b));
-            }
-        return outp;
-    }
 
     // ------------------------------------------------------------------ sheet
 

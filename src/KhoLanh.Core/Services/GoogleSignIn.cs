@@ -38,7 +38,6 @@ public sealed class GoogleSignIn
         _settings.Set(KeyClientId, clientId.Length > 0 ? clientId : DefaultClientId);
         if (clientSecret.Trim().Length > 0) _settings.Set(KeyClientSecret, Secret.Protect(clientSecret.Trim())); // để trống = giữ secret cũ
     }
-    public void ClearSecret() => _settings.Set(KeyClientSecret, "");
 
     public sealed record Result(string Email, string Name);
 

@@ -366,7 +366,6 @@ public sealed class DoiChieuService
         Persist();
         ReloadKey(need.Key);
     }
-    public void SkipNeed(Need need) => Needs.Remove(need);
 
     // ------------------------------------------------------------------ 1.362: xem / sửa / xác nhận cột đã nhận
 

@@ -155,7 +155,35 @@ public class Database
         try { c.Execute("CREATE INDEX IF NOT EXISTS ix_module_sheets_ver ON module_sheets(db_key, version);"); } catch { /* CSDL chỉ đọc / đang khóa: chạy như cũ */ }
     }
 
-    /// <summary>Bản chép an toàn cạnh file CSDL trước khi chuyển kiểu lưu (không xóa tự động).</summary>
+    /// <summary>
+    /// 1.511 — dọn bản dữ liệu cũ giữ lại khi đổi kiểu lưu (1.326): quá 30 ngày thì xóa nội dung <c>module_sheets_cu</c>, và chỉ giữ một bản chép
+    /// <c>sao-luu/truoc-chuan-hoa_*.db</c> mới nhất (bản khác quá 30 ngày thì xóa; các bản sao lưu khác không đụng). Sau đó thu gọn file database khi
+    /// chỗ trống ≥ 20 MB và ≥ nửa phần đang dùng (chạy lúc mở app, trước khi có ai đọc / ghi). Lỗi → bỏ qua, lần mở sau thử lại.
+    /// </summary>
+    public void DonDep(DateTime now)
+    {
+        try
+        {
+            using var c = Open();
+            var luc = c.ExecuteScalar<string?>("SELECT at FROM schema_mig WHERE module='sheet_row'");
+            if (DateTime.TryParse(luc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) && d < now.AddDays(-30))
+                c.Execute("DELETE FROM module_sheets_cu");
+            long trang = c.ExecuteScalar<long>("PRAGMA page_count"), trong = c.ExecuteScalar<long>("PRAGMA freelist_count"), co = c.ExecuteScalar<long>("PRAGMA page_size");
+            if (trong * co >= 20L << 20 && trong * 2 >= trang - trong) c.Execute("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException) { /* đang khóa / hết đĩa */ }
+        try
+        {
+            var dir = ThuMucDuLieu.SaoLuuDir(Path.GetDirectoryName(FilePath)!);
+            if (!Directory.Exists(dir)) return;
+            foreach (var f in Directory.GetFiles(dir, "truoc-chuan-hoa_*.db").OrderByDescending(Path.GetFileName, StringComparer.Ordinal).Skip(1))
+                if (DateTime.TryParseExact(Path.GetFileNameWithoutExtension(f)["truoc-chuan-hoa_".Length..], "yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var t)
+                    && t < now.AddDays(-30)) File.Delete(f);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* file đang mở */ }
+    }
+
+    /// <summary>Bản chép an toàn cạnh file CSDL trước khi chuyển kiểu lưu (dọn theo DonDep).</summary>
     private void SafetyCopy(Microsoft.Data.Sqlite.SqliteConnection c)
     {
         if (string.IsNullOrEmpty(FilePath) || !File.Exists(FilePath)) return;
@@ -293,5 +321,4 @@ public class Database
         };
     }
 
-    public static string D(DateTime d) => d.ToString("yyyy-MM-dd");
 }

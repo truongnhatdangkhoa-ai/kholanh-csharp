@@ -27,9 +27,6 @@ public sealed class LanPlan
     /// <summary>Phân vai Đồng bộ Google Drive theo tài khoản (cùng dòng "#mang-lan", khóa "drive").</summary>
     public DrivePlan Drive = new();
 
-    /// <summary>1.106: quyền "Máy dự phòng LAN" (Hệ thống › Tài khoản › phân quyền) — chỉ tính khi được tích RIÊNG (Quản trị không tự có).</summary>
-
-    public string RoleOf(string username) => Vai.TryGetValue(username, out var r) && r is LanService.RoleServer or LanService.RoleStandby ? r : LanService.RoleClient;
 
     public LanPlan Clone() => Parse(ToJson())!;
 
@@ -145,10 +142,6 @@ public sealed class LanPlan
         ["cap_nhat_boi"] = "",
     };
 
-    public static void CheckRole(string r)
-    {
-        if (r is not (LanService.RoleServer or LanService.RoleStandby or LanService.RoleClient)) throw new BusinessException("Vai không hợp lệ.");
-    }
 }
 
 /// <summary>

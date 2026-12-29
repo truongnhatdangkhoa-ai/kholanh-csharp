@@ -810,7 +810,6 @@ public sealed partial class EntryService
                 var cIn = ColOf(h => h.StartsWith("ngày nhập"));
                 var cOut = ColOf(h => h.StartsWith("ngày xuất"));
                 string Cell(int i, int c) => c >= 0 ? (data[i][c] ?? "") : "";
-                DateTime? D(string t) => DateTime.TryParseExact(t.Trim(), new[] { "dd/MM/yyyy", "d/M/yyyy", "dd/MM/yy" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
                 var cXuat = ColOf(h => h.Contains("số lượng xuất") || h.Contains("sl xuất"));
                 bool Num0(string t, bool pos) => decimal.TryParse(t.Trim().Replace(",", ""), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var q) && (pos ? q > 0 : q <= 0);
                 // 1.322: Số lượng xuất đã nhập tay (> 0) → vị trí đó đã xuất → KHÔNG tính trùng (không xét ngày). Còn lại = 0 khi Số lượng trống không nói lên gì nên không dùng riêng

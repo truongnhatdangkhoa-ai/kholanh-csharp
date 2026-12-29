@@ -324,12 +324,6 @@ public static class SoDoCore
         if (m.Used == m.Nk) return (pct, "full");
         return (pct, pct >= 75 ? "near" : "ok");
     }
-    public static bool ItemHit(Item x, string q, Func<string, string, string>? label)
-    {
-        if (string.IsNullOrEmpty(q)) return false;
-        var s = string.Join(" ", x.Ma, x.Ten, x.Lo, label?.Invoke(x.Ma, x.Ten) ?? "").ToLowerInvariant(); var k = q.ToLowerInvariant();
-        return s.Contains(k) || s.Replace(" ", "").Contains(Regex.Replace(k, @"\s+", ""));
-    }
     public static string TextOf(Pos p, Func<string, string, string>? label)
     {
         var s = (p.Code + " " + string.Join(" ", p.It.Select(x => string.Join(" ", x.Ma, x.Ten, x.Lo, label?.Invoke(x.Ma, x.Ten) ?? "")))).ToLowerInvariant();

@@ -684,5 +684,4 @@ public static class KiemKeCore
         var st = d.NExp == 0 ? "khong-hang" : d.NDone == 0 ? "chua" : d.NDone < d.NExp ? "dang" : d.NLech > 0 || d.NThua > 0 ? "xong-lech" : "xong";
         return new Prog(d.NExp, d.NDone, pct, d.NLech, d.NThua, st);
     }
-    public static string ProgText(string st) => st switch { "khong-hang" => "Không có hàng", "chua" => "Chưa đếm", "dang" => "Đang đếm", "xong-lech" => "Xong — còn lệch", "xong" => "Xong — khớp", _ => st };
 }

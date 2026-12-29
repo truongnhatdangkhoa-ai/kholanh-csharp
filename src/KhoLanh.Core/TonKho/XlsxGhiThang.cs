@@ -210,12 +210,6 @@ public static class XlsxGhiThang
 
     // ------------------------------------------------------------------ luật số nguyên (= XlsxSoNguyen.Apply trên ClosedXML)
 
-    /// <summary>
-    /// Ô số nhận định dạng số nguyên <c>#,##0</c> — cùng luật với <see cref="XlsxSoNguyen.Apply(ClosedXML.Excel.IXLWorksheet)"/>: dòng tiêu đề = dòng mà mọi ô
-    /// có nội dung đều là chữ (không công thức); cột loại «số lượng» theo tiêu đề gần nhất phía trên (chưa có thì tiêu đề gần nhất phía dưới);
-    /// chỉ đổi ô số / công thức đang để định dạng chung hoặc định dạng có phần lẻ.
-    /// </summary>
-    internal static HashSet<(int r, int c)> SoNguyenCells(XlsxOut.Sheet sh) => SoNguyenO(sh).SelectMany(kv => kv.Value.Select(c => (kv.Key, c))).ToHashSet();
 
     private static Dictionary<int, List<int>> SoNguyenO(XlsxOut.Sheet sh)
     {

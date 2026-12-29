@@ -360,7 +360,13 @@ public partial class MainWindow : Window
         _syncConf = lan.Enabled ? lan.ConflictCount() : 0;
         PaintTroLyButton();
         NotifySync(st);
+        if (lan.CanCapNhat && _daNhacBan != lan.BanMayChu)   // 1.511: mỗi bản của máy chủ nhắc 1 lần
+        {
+            _daNhacBan = lan.BanMayChu;
+            Ui.Notify(this, "Máy này đang chạy bản cũ", $"Máy chủ đã lên {lan.BanMayChu}. Bấm vào đây để cập nhật máy này.", Avalonia.Controls.Notifications.NotificationType.Warning, () => OnCheckUpdateMenu(null, new RoutedEventArgs()), 12);
+        }
     }
+    private string _daNhacBan = "";
 
     private string _syncMuc = "info", _syncLabel = "";
     private int _syncConf, _tlDo, _tlVang; private DateTime _tlAt;

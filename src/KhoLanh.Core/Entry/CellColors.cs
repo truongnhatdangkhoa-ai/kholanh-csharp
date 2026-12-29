@@ -115,7 +115,6 @@ public static class CellColors
     /// <summary>1.291: kiểu chữ như Excel — khóa "b." đậm · "i." nghiêng · "u." gạch chân · "s." gạch ngang + mã cột, giá trị "1".</summary>
     public const string Bold = "b.", Italic = "i.", Underline = "u.", Strike = "s.";
     public static bool IsStyle(string key) => key.Length > 2 && key[1] == '.' && "bius".Contains(key[0]);
-    public static bool Has(string? s, string prefix, string colKey) => Codes(s).TryGetValue(prefix + colKey, out var v) && v == "1";
     /// <summary>Bật / tắt 1 kiểu chữ cho các cột <paramref name="keys"/> của một dòng.</summary>
     public static string SetStyle(string? current, IEnumerable<string> keys, string prefix, bool on)
     {

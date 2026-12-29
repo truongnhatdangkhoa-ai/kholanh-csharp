@@ -27,10 +27,8 @@ public sealed class ToolRow : Panel
     public static readonly AttachedProperty<bool> PinProperty = AvaloniaProperty.RegisterAttached<ToolRow, Control, bool>("Pin");
     /// <summary>Luôn nằm trong menu "⋯ Thêm" (việc ít dùng).</summary>
     public static T More<T>(T c) where T : Control { c.SetValue(MoreProperty, true); return c; }
-    public static void SetMore(Control c, bool v) => c.SetValue(MoreProperty, v);
     /// <summary>Dồn sang phải.</summary>
     public static T Right<T>(T c) where T : Control { c.SetValue(RightProperty, true); return c; }
-    public static void SetRight(Control c, bool v) => c.SetValue(RightProperty, v);
     /// <summary>Không bao giờ chuyển vào menu.</summary>
     public static T Pin<T>(T c) where T : Control { c.SetValue(PinProperty, true); return c; }
     /// <summary>Vạch ngăn: mọi phần tử thêm sau nó dồn sang phải.</summary>

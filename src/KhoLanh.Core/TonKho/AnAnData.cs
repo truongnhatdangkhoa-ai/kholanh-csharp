@@ -383,8 +383,6 @@ public sealed class AnAnData
         return f;
     }
 
-    /// <summary>Bảng các bước lọc đã tính (null = chưa) — để giao diện tính nền khi chưa có.</summary>
-    public List<(string Step, int Left, int Removed)>? FunnelCached(string id) { lock (_funnel) return _funnel.GetValueOrDefault(id); }
 
     private List<(string Step, int Left, int Removed)> FunnelCore(string id)
     {
@@ -586,11 +584,6 @@ public sealed class AnAnData
         return s;
     }
 
-    public int? DistinctCountAll(string label)
-    {
-        var ci = Col(label); if (ci == -1) return null;
-        return Rows.Select(r => JsTrim(C(r, ci))).Where(v => v.Length > 0).Distinct().Count();
-    }
 
     /// <summary>Tổng các cột cộng được của 1 tập dòng (filterModuleComputeTotals): null = không có số; cột không cộng = NaN.</summary>
     public double? SumCol(IEnumerable<int> rows, int ci)
@@ -913,11 +906,4 @@ public sealed class AnAnData
         return (StableSort(list, (a, b) => Math.Sign((b.Weight ?? 0) - (a.Weight ?? 0))), gw);
     }
 
-    /// <summary>Tỉ lệ % theo Size (các dòng Size của Bảng Tổng Hợp HLSO).</summary>
-    public (List<(string Label, double Weight)> Rows, double Total)? SizeBreakdown()
-    {
-        var rows = HlsoRows().Where(r => r.Kind == "group-size").Select(r => (r.Display, W: HlsoTotal(r))).Where(x => x.W is not null).Select(x => (x.Display, x.W!.Value)).ToList();
-        if (rows.Count == 0) return null;
-        return (rows, rows.Sum(r => r.Item2));
-    }
 }

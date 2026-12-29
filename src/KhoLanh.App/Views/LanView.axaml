@@ -22,6 +22,7 @@
               <DataGridTextColumn Header="Máy" Binding="{Binding Name}" Width="170"/>
               <DataGridTextColumn Header="Tài khoản" Binding="{Binding User}" Width="120"/>
               <DataGridTextColumn Header="Vai" Binding="{Binding RoleLabel}" Width="140"/>
+              <DataGridTextColumn Header="Bản" Binding="{Binding Ban}" Width="130"/>
               <DataGridTextColumn Header="Địa chỉ" Binding="{Binding Addr}" Width="*"/>
               <DataGridTextColumn Header="Lần cuối" Binding="{Binding At, StringFormat='HH:mm:ss'}" Width="105"/>
               <DataGridTextColumn Header="Sổ chờ" Binding="{Binding Pending}" Width="95"/>
@@ -34,6 +35,7 @@
               <DataGridTextColumn Header="Máy" Binding="{Binding Name}" Width="170"/>
               <DataGridTextColumn Header="Tài khoản" Binding="{Binding User}" Width="120"/>
               <DataGridTextColumn Header="Vai" Binding="{Binding RoleLabel}" Width="140"/>
+              <DataGridTextColumn Header="Bản" Binding="{Binding Ban}" Width="130"/>
               <DataGridTextColumn Header="IP Internet" Binding="{Binding Addr}" Width="*"/>
               <DataGridTextColumn Header="Lần cuối" Binding="{Binding At, StringFormat='HH:mm:ss'}" Width="105"/>
               <DataGridTextColumn Header="Sổ chờ" Binding="{Binding Pending}" Width="95"/>

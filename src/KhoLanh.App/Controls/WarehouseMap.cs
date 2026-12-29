@@ -67,7 +67,6 @@ public sealed class WarehouseMap : Control
         InvalidateMeasure(); InvalidateVisual();
     }
     public void Select(Pos? p) { Selected = p; InvalidateVisual(); }
-    public Rect? CellRect(Pos p) => _cells.FirstOrDefault(c => ReferenceEquals(c.P, p)) is { P: not null } x ? x.R : null;
 
     private static double BlockW(Block b) => LW + b.Nk * CW + 4 + BarW + 2 * Pad;
     private static double BlockH(Block b) => HH + b.Nt * CH + 2 * Pad;

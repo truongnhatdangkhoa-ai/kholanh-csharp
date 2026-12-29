@@ -18,11 +18,6 @@ public static class BoCucList
         return res;
     }
 
-    public static List<string> ParseList(string json)
-    {
-        try { return (JsonNode.Parse(json) as JsonArray)?.Select(n => n?.GetValue<string>() ?? "").Where(x => x.Length > 0).ToList() ?? new(); } catch { return new(); }
-    }
-    public static string ToJson(IEnumerable<string> list) => new JsonArray(list.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()).ToJsonString();
 
     // ---- menu: {"g":[nhóm...], "m":{"nhóm":[khóa module...]}}
     public sealed record MenuLayout(List<string> Groups, Dictionary<string, List<string>> Items)

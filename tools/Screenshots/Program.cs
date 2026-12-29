@@ -2526,6 +2526,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v213")
     var code = s.Lan.ConnectionCode();
     System.Text.Json.Nodes.JsonObject Beat(string id, string name, string user, int pend) => new()
     { ["k"] = KhoLanh.Core.Lan.LanService.ParseCode(code).Item2, ["op"] = "beat", ["m"] = id, ["mn"] = name, ["r"] = KhoLanh.Core.Lan.LanService.RoleClient, ["u"] = user, ["pend"] = pend,
+      ["ver"] = id == "m-kho1" ? typeof(KhoLanh.Core.Lan.LanService).Assembly.GetName().Version!.ToString(3) : id == "m-kho2" ? "1.480.0" : null,
       ["a"] = new System.Text.Json.Nodes.JsonArray(id == "m-kho1" ? "192.168.1.20:47820" : "192.168.1.21:47820") };
     s.Lan.Handle(Beat("m-kho1", "MAY-KHO-1", "thang", 0));
     s.Lan.Handle(Beat("m-kho2", "MAY-KETOAN", "lan", 2));

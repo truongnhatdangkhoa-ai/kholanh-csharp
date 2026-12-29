@@ -44,7 +44,6 @@ public sealed partial class ViTriService
         internal string Search = "", SearchNs = "", Tag = "";
         internal string[] Cells = Array.Empty<string>();
         public double Net => Sl * Tl;
-        public Row Clone() => (Row)MemberwiseClone();
     }
     public sealed class Line
     {

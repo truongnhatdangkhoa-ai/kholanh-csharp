@@ -44,7 +44,6 @@ public sealed class SheetGrid : UserControl
     internal bool KeepExtra;
     internal IEnumerable<CellRange> AllSel() => Extra.Append(VSel);
     internal bool InExtra(int r, int c) { foreach (var x in Extra) if (x.Contains(r, c)) return true; return false; }
-    internal bool InAnySel(int r, int c) => VSel.Contains(r, c) || InExtra(r, c);
     internal void AddCurrentToExtra() { var v = VSel; if (!Extra.Contains(v)) Extra.Add(v); }
     /// <summary>1.273: Ctrl + bấm vào vùng đã chọn (ô / số dòng / tiêu đề cột) khi đang chọn nhiều vùng → bỏ riêng vùng đó; true = đã bỏ.</summary>
     internal bool TryDeselect(int r, int c)

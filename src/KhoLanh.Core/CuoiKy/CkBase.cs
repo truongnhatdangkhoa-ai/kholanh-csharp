@@ -213,5 +213,4 @@ public sealed class CkOptions
     public bool HideBot = true, ShowZero;
     public int MaxCand = 5;
     public string KiemKeNgay = "";
-    public CkOptions Clone() => (CkOptions)MemberwiseClone();
 }

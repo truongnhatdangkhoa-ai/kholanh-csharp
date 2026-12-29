@@ -592,22 +592,6 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         if (_quick.Children.Count == 0) _quick.Children.Add(new TextBlock { Text = "Chưa chọn ô nào — bấm ✎.", Foreground = Muted, FontSize = 12.5 });
     }
 
-    private async Task QuickEdit()
-    {
-        var chosen = QuickChosen().ToHashSet();
-        var boxes = Quicks.Where(q => App.Services.Session.Can(q.Perm)).Select(q => new CheckBox { Content = q.Icon + "  " + q.Label, IsChecked = chosen.Contains(q.Key), Tag = q.Key }).ToList();
-        var ok = new Button { Content = "Lưu", Classes = { "primary" }, IsDefault = true }; var reset = new Button { Content = "Mặc định" }; var no = new Button { Content = "Đóng", IsCancel = true };
-        var body = new StackPanel { Spacing = 4 };
-        body.Children.Add(new TextBlock { Text = "Chọn các ô hiện ở «Thao tác nhanh» (lưu riêng cho tài khoản này):", TextWrapping = TextWrapping.Wrap });
-        foreach (var b in boxes) body.Children.Add(b);
-        body.Children.Add(Ui.Buttons(reset, no, ok));
-        var w = Ui.Dialog("Thao tác nhanh", body, 380);
-        ok.Click += (_, _) => { App.Services.Settings.Set(QuickKey, string.Join(",", boxes.Where(b => b.IsChecked == true).Select(b => (string)b.Tag!))); w.Close(); };
-        reset.Click += (_, _) => { App.Services.Settings.Set(QuickKey, ""); w.Close(); };
-        no.Click += (_, _) => w.Close();
-        await Ui.Show(this, w);
-        PaintQuick();
-    }
 
     // ------------------------------------------------------------------ lịch theo tháng
 

@@ -107,6 +107,7 @@ public class AppServices
         try { KhoLanh.Core.Data.ThuMucDuLieu.ChuyenFileCu(Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? "."); } catch { /* không chặn mở app */ }
         Db = new Database(dbPath);
         Db.Initialize();
+        Db.DonDep(DateTime.Now);
         Audit = new AuditService(Db);
         try { Audit.PurgeNoise(); } catch { /* dọn nhật ký không được chặn mở app */ }
         Settings = new SettingsService(Db);

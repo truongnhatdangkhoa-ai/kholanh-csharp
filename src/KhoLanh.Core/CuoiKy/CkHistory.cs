@@ -104,7 +104,6 @@ public static class CkHistory
         public List<(string? Ma, double Qty, string PairId, string Side)> Adjust = new();
     }
 
-    public static double AdjustmentEffect(CkState st, string ma) => R6(st.Adjustments.Where(a => a.Ma == ma && !a.Cancelled).Sum(a => a.Side == "kt" ? -a.Qty : a.Qty));
 
     public static (bool Ok, string Error, CkEntry? Entry) Commit(CkState state, string ma, Patch p, CkMeta m)
     {
@@ -255,7 +254,6 @@ public static class CkHistory
         return (true, "", bk);
     }
 
-    public static bool CanUndo(CkState s, string? ma) => s.History.Any(e => !e.Undone && e.Action != "hoan-tac" && (ma is null || e.Mas.Contains(ma)));
 
     /// <summary>Gộp trạng thái của máy khác: hợp theo id; quyết định lấy bản mới hơn; cờ hủy / hoàn tác: bên nào đã hủy thì hủy.</summary>
     public static CkState Merge(CkState local, CkState r)

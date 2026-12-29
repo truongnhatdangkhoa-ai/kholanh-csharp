@@ -31,15 +31,7 @@ public static class JsText
     /// <summary>normalize: trim, chữ thường, gộp khoảng trắng.</summary>
     public static string Norm(string? s) => JsCollapse(JsLower(JsTrim(s ?? "")));
 
-    public static string NoSpace(string? s) => Regex.Replace(s ?? "", @"\s+", "");
 
-    /// <summary>normalizeCellForExactFilter: NFC, bỏ ký tự rộng 0, NBSP → cách, gộp khoảng trắng, trim.</summary>
-    public static string Exact(string? s)
-    {
-        var t = (s ?? "").Normalize(NormalizationForm.FormC);
-        t = Regex.Replace(t, "[\u200B-\u200D\uFEFF]", "").Replace('\u00A0', ' ');
-        return JsTrim(JsCollapse(t));
-    }
 
     public static bool HeadersMatch(string? a, string? b)
     {

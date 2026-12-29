@@ -88,5 +88,4 @@ public static class TroLyBaoCao
         return EmailRe.Replace(text, m => MaskEmail(m.Value));
     }
 
-    public static string Num(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 }
