@@ -28,6 +28,7 @@ public sealed partial class SoDoView
         var bar = new ToolRow { Margin = new Thickness(0, 6, 0, 4) };
         if (_export)
         {
+            bar.Children.Add(GopSheet());
             bar.Children.Add(Btn("🖨 In lại (A4)", LtIn, tip: "In đúng phiếu đã lưu (ngày trên phiếu = ngày đã in)"));
             bar.Children.Add(Btn("Xuất Excel lại…", LtExcel, primary: true));
         }
@@ -101,14 +102,16 @@ public sealed partial class SoDoView
     private async Task LtIn()
     {
         if (LtCur() is not { } p || _ltK is not { } k) return;
-        await Ui.PrintVia(this, $"Phiếu in vị trí {KhoLabel(k.Kho)} khu {k.Khu}{KkSuffix(k)}", tmp => Svc.ExportKk(tmp, k, p.Luc));
+        var gop = _gopSheet;
+        await Ui.PrintVia(this, $"Phiếu in vị trí {KhoLabel(k.Kho)} khu {k.Khu}{KkSuffix(k)}", tmp => Svc.ExportKk(tmp, k, p.Luc, gop));
     }
     private async Task LtExcel()
     {
         if (LtCur() is not { } p || _ltK is not { } k) return;
+        var gop = _gopSheet;
         var path = await Ui.SaveFile(this, "Xuất lại phiếu in vị trí ra Excel", Ui.SafeFileName($"Phieu in vi tri {KhoLabel(k.Kho)} khu {k.Khu}{KkSuffix(k)} {p.Luc:dd.MM.yyyy}") + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
-        if (await Ui.RunNen(this, () => Svc.ExportKk(path, k, p.Luc), $"Đang xuất “{Path.GetFileName(path)}”…", "Sơ đồ kho · phiếu in vị trí")) Ui.Exported(this, path);
+        if (await Ui.RunNen(this, () => Svc.ExportKk(path, k, p.Luc, gop), $"Đang xuất “{Path.GetFileName(path)}”…", "Sơ đồ kho · phiếu in vị trí")) Ui.Exported(this, path);
     }
     private async Task LtXoa()
     {

@@ -872,8 +872,9 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         _kSoOnly.AddRange(new Control[] { _bMerge, _bMove, _bMoveAll });
         b2.Children.Add(Btn("+ Thêm dòng", KkAddRow, tip: "Thêm 1 dòng cùng vị trí ngay dưới dòng đang chọn"));
         b2.Children.Add(Btn("− Xóa dòng", KkDelRows, danger: true));
-        if (_export) bar.Children.Add(Btn("🖨 In phiếu (A4)", async () => await KkPrint(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 trang A4 — mở trong trình duyệt rồi bấm In hoặc Lưu PDF"));
-        if (_export) bar.Children.Add(Btn("Xuất Excel (A4)", async () => await KkExport(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 sheet, Times New Roman 15, khổ A4 đứng — mở Excel để in"));
+        if (_export) bar.Children.Add(GopSheet());
+        if (_export) bar.Children.Add(Btn("🖨 In phiếu (A4)", async () => await KkPrint(), primary: true, tip: "Mỗi dãy (hoặc mỗi tầng) 1 trang A4; tích «Gộp 1 sheet» thì in nối tiếp, không sang trang — mở trong trình duyệt rồi bấm In hoặc Lưu PDF"));
+        if (_export) bar.Children.Add(Btn("Xuất Excel (A4)", async () => await KkExport(), primary: true, tip: "Times New Roman 15, khổ A4 đứng. Mỗi dãy (hoặc mỗi tầng) 1 sheet; tích «Gộp 1 sheet» thì nối tiếp nhau trong 1 sheet"));
         // 1.380 / 1.381: bỏ nút «Chuyển sang Nhập liệu» + «Rà soát chênh lệch» — lấy vị trí ngay trong Kiểm kê › Nhập kiểm kê (F4); so với sổ: «Xem kết quả kiểm kê» ở tab Sơ đồ
         const string hint = "Vị trí có hàng: phiếu theo sổ sách (in / xuất kèm cả vị trí không có hàng), sửa thẳng trên bảng (chỉ trên phiếu, không đổi tồn); dòng vàng có đề xuất chuyển (ô lẫn nhiều size) sang ô trống cùng tầng, dòng xanh là dòng đã chuyển. Vị trí trống (ghi tay): phiếu trắng mọi vị trí theo sơ đồ kho để ghi tay. Mỗi lần in / xuất, phiếu tự lưu vào tab Lưu trữ.";
         ToolTip.SetTip(_kInfo, hint);
@@ -1108,12 +1109,29 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         _k.Dirty = true;
         KkRender(picked.Count > 0 ? picked.Min() : 0);
     }
+    // 1.515 (người dùng 29/12/2026: «thêm nút tick, gộp thành 1 sheet hoặc tách riêng»): 1 ô ở Vị trí có hàng / ghi tay, 1 ô ở Lưu trữ, cùng một lựa chọn, nhớ theo tài khoản
+    private bool _gopSheet;
+    private readonly List<CheckBox> _gopO = new();
+    private static string GopKey => "ui_phieuvt_gop:" + (App.Services.Session.Username ?? "").ToLowerInvariant();
+    private CheckBox GopSheet()
+    {
+        if (_gopO.Count == 0) _gopSheet = App.Services.Settings.Get(GopKey) == "1";
+        var o = new CheckBox { Content = "Gộp 1 sheet", IsChecked = _gopSheet, VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(o, "Tích: mọi dãy / tầng đã chọn nối tiếp nhau trong 1 sheet. Bỏ tích: mỗi dãy / tầng 1 sheet riêng. Áp cho cả in phiếu.");
+        o.IsCheckedChanged += (_, _) =>
+        {
+            var on = o.IsChecked == true; if (on == _gopSheet) return;
+            _gopSheet = on; App.Services.Settings.Set(GopKey, on ? "1" : "0");
+            foreach (var x in _gopO) x.IsChecked = on;
+        };
+        _gopO.Add(o); return o;
+    }
     private async Task KkPrint()
     {
         if (_k is null) return;
-        var k = _k;
+        var k = _k; var gop = _gopSheet;
         if (k.Pages.Count == 0) { await Ui.Message(this, "Phiếu chưa có dãy / tầng nào để in."); return; }
-        if (await Ui.PrintVia(this, $"Phiếu in vị trí {KhoLabel(k.Kho)} khu {k.Khu}{KkSuffix(k)}", tmp => Svc.ExportKk(tmp, k))) { KkInfo(); await LtLuu(k, "In"); }
+        if (await Ui.PrintVia(this, $"Phiếu in vị trí {KhoLabel(k.Kho)} khu {k.Khu}{KkSuffix(k)}", tmp => Svc.ExportKk(tmp, k, gop: gop))) { KkInfo(); await LtLuu(k, "In"); }
     }
     private async Task KkExport()
     {
@@ -1121,8 +1139,8 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         var name = $"Phieu in vi tri {KhoLabel(_k.Kho)} khu {_k.Khu}{KkSuffix(_k)} {DateTime.Today:dd.MM.yyyy}";
         var path = await Ui.SaveFile(this, "Xuất phiếu in vị trí ra Excel", Ui.SafeFileName(name) + ".xlsx", "xlsx", "Excel");
         if (path is null || _k is null) return;
-        var k = _k;
-        if (await Ui.RunNen(this, () => Svc.ExportKk(path, k), $"Đang xuất “{Path.GetFileName(path)}”…", "Sơ đồ kho · phiếu in vị trí")) { KkInfo(); await LtLuu(k, "Excel"); Ui.Exported(this, path); }
+        var k = _k; var gop = _gopSheet;
+        if (await Ui.RunNen(this, () => Svc.ExportKk(path, k, gop: gop), $"Đang xuất “{Path.GetFileName(path)}”…", "Sơ đồ kho · phiếu in vị trí")) { KkInfo(); await LtLuu(k, "Excel"); Ui.Exported(this, path); }
     }
     private static string KkSuffix(SoDoService.KkSheet k) => k.Ds.Count + k.Ts.Count == 0 ? k.Tang ? " theo tang" : ""
         : " " + k.PhamVi.ToLowerInvariant().Replace(" · ", " ").Replace("dãy", "day").Replace("tầng", "tang").Replace("mọi", "moi");

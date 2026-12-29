@@ -447,6 +447,16 @@ public class SoDoTests : IDisposable
         Assert.Equal("Dãy 01, 04 · Tầng 2", d.PhamVi);
         var f = Path.Combine(_dir, "nhieu.xlsx"); Sd.ExportKk(f, k);
         using (var wb = new XLWorkbook(f)) { Assert.Equal(2, wb.Worksheets.Count); Assert.EndsWith("Tầng 1 · Dãy 01-03", wb.Worksheet(1).Cell(1, 1).GetString()); }
+        // 1.515: gộp 1 sheet — đủ dòng như 2 sheet riêng, thêm 1 dòng tên mỗi tầng
+        var g = Path.Combine(_dir, "gop.xlsx"); Sd.ExportKk(g, k, gop: true);
+        using (var wb = new XLWorkbook(g)) using (var wt = new XLWorkbook(f))
+        {
+            var ws = Assert.Single(wb.Worksheets); Assert.EndsWith("Tầng 1, 3 · Dãy 01-03", ws.Cell(1, 1).GetString());
+            static List<string> Dong(IXLWorksheet w) => Enumerable.Range(4, w.LastRowUsed()!.RowNumber() - 3).Select(r => string.Join("|", Enumerable.Range(1, 7).Select(c => w.Cell(r, c).GetString()))).ToList();
+            Assert.Equal(new[] { "Tầng 1||||||" }.Concat(Dong(wt.Worksheet(1))).Append("Tầng 3||||||").Concat(Dong(wt.Worksheet(2))), Dong(ws));
+        }
+        Sd.ExportKk(g, Sd.BuildKk("TG1", "A", 1, "so"), gop: true);   // chỉ 1 dãy → như tách riêng
+        using (var wb = new XLWorkbook(g)) Assert.Equal("Day 01", Assert.Single(wb.Worksheets).Name);
         // lưu trữ giữ đúng phạm vi
         var p1 = Sd.LuuTru(Sd.ChupKk(k), "In");
         Assert.Equal("Kho 1 · Khu A · Tầng 1, 3 · Dãy 01-03", Fresh().LuuTruList().Single(x => x.Id == p1.Id).Ten);

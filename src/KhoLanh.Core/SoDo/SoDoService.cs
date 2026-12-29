@@ -633,8 +633,9 @@ public sealed partial class SoDoService
         return lines.Select((x, i) => (x, i)).OrderBy(t => posOrder[t.x.Code]).ThenBy(t => grpOrder[(t.x.Code, TotKey(t.x))]).ThenBy(t => t.i).Select(t => t.x).ToList();
     }
 
-    /// <summary>Excel phiếu in vị trí: mỗi dãy 1 sheet, Times New Roman 15, viền sẵn, A4 đứng vừa 1 trang ngang.</summary>
-    public void ExportKk(string path, KkSheet k, DateTime? ngayPhieu = null)
+    /// <summary>Excel phiếu in vị trí: mỗi dãy / tầng 1 sheet, Times New Roman 15, viền sẵn, A4 đứng vừa 1 trang ngang.
+    /// 1.515: <paramref name="gop"/> = mọi dãy / tầng nối tiếp nhau trong 1 sheet, đầu mỗi phần có 1 dòng ghi tên dãy / tầng.</summary>
+    public void ExportKk(string path, KkSheet k, DateTime? ngayPhieu = null, bool gop = false)
     {
         RequireExport();
         using var wb = new XLWorkbook();
@@ -642,42 +643,48 @@ public sealed partial class SoDoService
         var hasTot = k.Mode == "so";                    // 1.232: phiếu có số liệu thêm cột «Tổng vị trí» (gộp ô theo vị trí); phiếu trắng giữ nguyên
         var nc = hasTot ? 7 : 6; var cTot = hasTot ? 5 : 0; var cKk = nc - 1; var cGh = nc;
         var ngay = (ngayPhieu ?? DateTime.Today).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-        foreach (var pg in k.Pages)
+        // 1.507: in cả vị trí không có hàng · 1.265: cùng vị trí, các dòng cùng mã đứng liền nhau để Tổng VT tính riêng từng mã
+        var phan = k.Pages.Select(pg => (Pg: pg, Lines: hasTot ? GroupForTotal(k.PrintRows(pg)) : k.PrintRows(pg))).Where(x => x.Lines.Count > 0 || k.Pages.Count == 1).ToList();
+        gop = gop && phan.Count > 1;
+        foreach (var sheet in gop ? new[] { phan } : phan.Select(x => new List<(KkPage Pg, List<KkLine> Lines)> { x }))
         {
-            var lines = k.PrintRows(pg);   // 1.507: in cả vị trí không có hàng
-            if (hasTot) lines = GroupForTotal(lines);   // 1.265: cùng vị trí, các dòng cùng mã đứng liền nhau để Tổng VT tính riêng từng mã
-            if (lines.Count == 0 && k.Pages.Count > 1) continue;
-            var name = pg.Tang ? "Tang " + pg.N : "Day " + Two(pg.N); var nm = name; var i = 2; while (!used.Add(nm.ToLowerInvariant())) nm = name + " " + i++;
+            var pg = sheet[0].Pg;
+            var name = gop ? "Phieu in vi tri" : pg.Tang ? "Tang " + pg.N : "Day " + Two(pg.N); var nm = name; var i = 2; while (!used.Add(nm.ToLowerInvariant())) nm = name + " " + i++;
             var ws = wb.AddWorksheet(nm);
             ws.Style.Font.FontName = "Times New Roman"; ws.Style.Font.FontSize = 15;
-            var title = $"PHIẾU IN VỊ TRÍ — {KhoLabel(k.Kho)} · Khu {k.Khu} · {k.TenTrang(pg)}";
+            var title = $"PHIẾU IN VỊ TRÍ — {KhoLabel(k.Kho)} · Khu {k.Khu} · {(gop ? k.PhamVi : k.TenTrang(pg))}";
             var sub = "Ngày: " + ngay + (k.Mode == "rong" ? " · Vị trí trống — ghi tay" : k.Mode == "trong" ? " · Phiếu trống" : "");   // 1.269: bỏ «Theo sổ sách (dữ liệu ngày …)»
             ws.Cell(1, 1).Value = title; ws.Range(1, 1, 1, nc).Merge(); ws.Cell(1, 1).Style.Font.Bold = true; ws.Row(1).Height = 24;
             ws.Cell(2, 1).Value = sub; ws.Range(2, 1, 2, nc).Merge(); ws.Row(2).Height = 21;
             var head = hasTot ? new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "", "Kiểm kê", "Ghi chú" } : new[] { "Vị trí", "Mã hàng", "Tr.lượng", "Số lượng", "Kiểm kê", "Ghi chú" };   // 1.231: Tr.lượng cho gọn + cột Kiểm kê (ghi tay)
             for (var c = 0; c < nc; c++) { var h = ws.Cell(3, c + 1); h.Value = head[c]; h.Style.Font.Bold = true; h.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8E8E8"); h.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center; }
             ws.Row(3).Height = 24;
-            var r = 4;
-            foreach (var x in lines)
+            var r = 4; var dau = new List<int>();   // dau = các dòng ghi tên dãy / tầng khi gộp 1 sheet
+            foreach (var (p, lines) in sheet)
             {
-                ws.Cell(r, 1).SetValue(x.Code); ws.Cell(r, 2).SetValue(x.Ma == "trống" ? "" : x.Ma); ws.Cell(r, 3).SetValue(x.Tl); SetNumOrText(ws.Cell(r, 4), SlKhongDonVi(x.Sl)); ws.Cell(r, cGh).SetValue(x.Ghi);
-                ws.Row(r).Height = k.Blank ? 30 : 26; r++;   // dòng cao hơn một chút để có chỗ ghi tay
-            }
-            if (hasTot)   // mẫu B: gộp ô «Tổng vị trí» theo từng vị trí (các dòng liền nhau cùng vị trí)
-                for (var s0 = 0; s0 < lines.Count;)
+                if (gop) { ws.Cell(r, 1).SetValue(PageName(p)); ws.Row(r).Height = 26; dau.Add(r++); }
+                var r0 = r;
+                foreach (var x in lines)
                 {
-                    var e0 = s0; while (e0 + 1 < lines.Count && lines[e0 + 1].Code == lines[s0].Code && TotKey(lines[e0 + 1]) == TotKey(lines[s0])) e0++;
-                    if (e0 > s0)   // 1.278: chỉ vị trí có nhóm gộp (≥ 2 dòng cùng mã) mới ghi tổng; dòng đơn để trống
-                    {
-                        var (txt, over) = PosTotal(lines.GetRange(s0, e0 - s0 + 1));
-                        var cell = ws.Cell(4 + s0, cTot); SetNumOrText(cell, txt); cell.Style.Font.Bold = true;
-                        if (over) cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2D6");
-                        var m = ws.Range(4 + s0, cTot, 4 + e0, cTot); m.Merge();
-                    }
-                    s0 = e0 + 1;
+                    ws.Cell(r, 1).SetValue(x.Code); ws.Cell(r, 2).SetValue(x.Ma == "trống" ? "" : x.Ma); ws.Cell(r, 3).SetValue(x.Tl); SetNumOrText(ws.Cell(r, 4), SlKhongDonVi(x.Sl)); ws.Cell(r, cGh).SetValue(x.Ghi);
+                    ws.Row(r).Height = k.Blank ? 30 : 26; r++;   // dòng cao hơn một chút để có chỗ ghi tay
                 }
+                if (hasTot)   // mẫu B: gộp ô «Tổng vị trí» theo từng vị trí (các dòng liền nhau cùng vị trí)
+                    for (var s0 = 0; s0 < lines.Count;)
+                    {
+                        var e0 = s0; while (e0 + 1 < lines.Count && lines[e0 + 1].Code == lines[s0].Code && TotKey(lines[e0 + 1]) == TotKey(lines[s0])) e0++;
+                        if (e0 > s0)   // 1.278: chỉ vị trí có nhóm gộp (≥ 2 dòng cùng mã) mới ghi tổng; dòng đơn để trống
+                        {
+                            var (txt, over) = PosTotal(lines.GetRange(s0, e0 - s0 + 1));
+                            var cell = ws.Cell(r0 + s0, cTot); SetNumOrText(cell, txt); cell.Style.Font.Bold = true;
+                            if (over) cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF2D6");
+                            var m = ws.Range(r0 + s0, cTot, r0 + e0, cTot); m.Merge();
+                        }
+                        s0 = e0 + 1;
+                    }
+                if (!p.Tang) for (var q = 0; q < lines.Count; q++) if (SoDoCore.TangShade(lines[q].Code)) ws.Range(r0 + q, 1, r0 + q, nc).Style.Fill.BackgroundColor = XLColor.FromHtml(SoDoCore.TangShadeHex);   // 1.348
+            }
             var last = Math.Max(3, r - 1);
-            if (!pg.Tang) for (var q = 0; q < lines.Count; q++) if (SoDoCore.TangShade(lines[q].Code)) ws.Range(4 + q, 1, 4 + q, nc).Style.Fill.BackgroundColor = XLColor.FromHtml(SoDoCore.TangShadeHex);   // 1.348
             var tbl = ws.Range(3, 1, last, nc);
             tbl.Style.Border.OutsideBorder = XLBorderStyleValues.Thin; tbl.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
             ws.Range(4, 3, last, hasTot ? 5 : 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
@@ -689,6 +696,10 @@ public sealed partial class SoDoService
                 ws.Columns(1, 4).AdjustToContents(3, last); foreach (var col in ws.Columns(1, 4)) col.Width = Math.Max(col.Width * 1.1, 10);
                 if (hasTot) ws.Column(cTot).Width = 7;   // 1.278: cột hẹp, không tiêu đề
                 ws.Column(cKk).Width = 16; ws.Column(cGh).Width = 24;   // 2 cột ghi tay (Kiểm kê, Ghi chú) để trống rộng
+            }
+            foreach (var d in dau)
+            {
+                var c = ws.Range(d, 1, d, nc); c.Merge(); c.Style.Font.Bold = true; c.Style.Fill.BackgroundColor = XLColor.FromHtml("#D9E7F7"); c.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
             }
             ws.SheetView.FreezeRows(3);
             ws.PageSetup.PaperSize = XLPaperSize.A4Paper; ws.PageSetup.PageOrientation = XLPageOrientation.Portrait; ws.PageSetup.FitToPages(1, 0);
