@@ -1460,6 +1460,34 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v228")
     if (bg.Model.Get(2, 1).Length == 0) Bad("chọn gợi ý không điền Size-quy cách");
     hw.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v228) — ĐẠT: " : "Xong (v228) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.513: SHOTS_ONLY=loai513 — Phiếu xuất kho: menu sổ «Loại phiếu» ở 2 tab, chọn từng loại → đúng tab + đúng danh sách, về lại Xuất khẩu. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loai513")
+{
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[loai513] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P();
+    hw.Navigate("m13"); P(40);
+    var top = hw.PageHost.GetVisualDescendants().OfType<TabControl>().First(x => x.IsEffectivelyVisible);
+    KhoLanh.App.Controls.LoaiPhieuMenu Nut() => hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.LoaiPhieuMenu>().First(x => x.IsEffectivelyVisible);
+    MenuFlyout Mo() { var f = (MenuFlyout)typeof(KhoLanh.App.Controls.LoaiPhieuMenu).GetMethod("Mo", bf)!.Invoke(Nut(), null)!; P(8); return f; }
+    void Chon(string k)
+    {
+        var f = Mo(); var mi = f.Items.OfType<MenuItem>().First(x => (string?)x.Tag == k);
+        mi.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); f.Hide(); P(30);
+    }
+    var f0 = Mo(); Check(f0.IsOpen && f0.Items.OfType<MenuItem>().Count() == 5, "menu mở, đủ 5 loại phiếu"); Snap(hw, "513a-menu-loai-phieu"); f0.Hide(); P(5);
+    foreach (var pr in KhoLanh.Core.PhieuKho.CargoCore.Profiles.Reverse())
+    {
+        Chon(pr.Key);
+        var cg = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.CargoView>().FirstOrDefault(x => x.IsEffectivelyVisible);
+        Check(top.SelectedIndex == 1 && cg is not null && typeof(KhoLanh.App.Views.CargoView).GetField("_prof", bf)!.GetValue(cg) == (object)pr && Nut().Dang == pr.Key, "chọn " + KhoLanh.App.Controls.LoaiPhieuMenu.Ten(pr.Key));
+        if (pr.Key == "cargogk") Snap(hw, "513b-noi-dia-gui-kho");
+    }
+    Chon("xk"); Check(top.SelectedIndex == 0 && Nut().Dang == "xk", "về lại Xuất khẩu");
+    Chon("cargo"); Check(top.SelectedIndex == 1 && Nut().Dang == "cargo", "chọn lại đúng loại nội địa đang mở sẵn vẫn sang tab");
+    hw.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (loai513) — ĐẠT: " : "Xong (loai513) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.453: SHOTS_ONLY=cargotp453 — Phiếu xuất nội địa › Thành phẩm: lấy hàng theo LSX từ tồn, chia date, sửa Tổng xuất, cont hỗn hợp (TP + TP tạm + BTP), xem trước + xuất Excel. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cargotp453")
 {
@@ -1483,8 +1511,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cargotp453")
     var top = hw.PageHost.GetVisualDescendants().OfType<TabControl>().First(x => x.IsEffectivelyVisible);
     top.SelectedIndex = 1; P(20);
     var cg = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.CargoView>().First(x => x.IsEffectivelyVisible);
-    var kindBtn = cg.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().FirstOrDefault(b => (string?)b.Tag == "cargotp");
-    Check(kindBtn is not null, "có nút loại «Thành phẩm»");
+    Check(KhoLanh.App.Controls.LoaiPhieuMenu.CacLoai.Contains("cargotp"), "menu loại phiếu có «Thành phẩm»");
     var prof = KhoLanh.Core.PhieuKho.CargoCore.Profiles.Single(p => p.Tp);
     var sw = (Task)T.GetMethod("SwitchProfile", bf)!.Invoke(cg, new object[] { prof })!; for (var i = 0; i < 200 && !sw.IsCompleted; i++) P(1); P(20);
     var nt = (Task)T.GetMethod("NewCont", bf)!.Invoke(cg, null)!; for (var i = 0; i < 100 && !nt.IsCompleted; i++) P(1); P(20);
