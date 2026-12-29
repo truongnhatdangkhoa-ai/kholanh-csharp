@@ -214,11 +214,11 @@ public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved, IReloa
         if (_export) acts.Children.Add(Btn("Xuất Excel (đang lọc)", async () => await ExportAsync()));
         if (_edit)
         {
-            acts.Children.Add(Btn("Xóa dòng đang chọn…", async () => await DeleteSelected(), danger: true));
-            acts.Children.Add(Btn("Xóa dữ liệu ngày này…", async () => await DeleteDay(), danger: true, tip: "Xóa mọi bản ghi của ngày đang xem để nhập lại file ngày đó"));
-            acts.Children.Add(ToolRow.More(Btn("Xóa theo phiếu…", async () => await DeletePhieu(), tip: "Xóa đúng phần dữ liệu đã nhập từ 1 phiếu PDF (lần 1 hoặc lần 2)")));
-            acts.Children.Add(ToolRow.More(Btn("Xóa theo tháng…", async () => await DeleteMonth())));
-            acts.Children.Add(ToolRow.More(Btn("Xóa dòng lỗi ngày", async () => await DeleteBad(), tip: "Xóa các bản ghi có Ngày không hợp lệ")));
+            acts.Children.Add(Btn("Xóa dòng đang chọn…", async () => await DeleteSelected(), danger: true).Viec("m10.xoa"));
+            acts.Children.Add(Btn("Xóa dữ liệu ngày này…", async () => await DeleteDay(), danger: true, tip: "Xóa mọi bản ghi của ngày đang xem để nhập lại file ngày đó").Viec("m10.xoa"));
+            acts.Children.Add(ToolRow.More(Btn("Xóa theo phiếu…", async () => await DeletePhieu(), tip: "Xóa đúng phần dữ liệu đã nhập từ 1 phiếu PDF (lần 1 hoặc lần 2)").Viec("m10.xoa")));
+            acts.Children.Add(ToolRow.More(Btn("Xóa theo tháng…", async () => await DeleteMonth()).Viec("m10.xoa")));
+            acts.Children.Add(ToolRow.More(Btn("Xóa dòng lỗi ngày", async () => await DeleteBad(), tip: "Xóa các bản ghi có Ngày không hợp lệ").Viec("m10.xoa")));
             if (App.Services.Session.CanXoaHet) acts.Children.Add(ToolRow.More(Btn("Xóa toàn bộ dữ liệu…", async () => await ClearAll(), danger: true)));
         }
         var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 6, 0, 6) };
@@ -656,9 +656,9 @@ public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved, IReloa
         var acts = Wrap();
         if (_edit)
         {
-            acts.Children.Add(Btn("Lưu quy định", async () => await SaveRules(), primary: true));
+            acts.Children.Add(Btn("Lưu quy định", async () => await SaveRules(), primary: true).Viec("m10.quydinh"));
             acts.Children.Add(Btn("Bỏ thay đổi", () => { LoadRulesGrid(); }));
-            acts.Children.Add(Btn("Khôi phục 83 trường hợp gốc…", async () => { if (await Ui.Confirm(this, "Bỏ mọi chỉnh sửa và dùng lại bảng quy định gốc (ksinhTT 26.05.25, 83 trường hợp)?", "Khôi phục quy định", "Khôi phục")) { if (await Act(Svc.ResetRules)) LoadRulesGrid(); } }));
+            acts.Children.Add(Btn("Khôi phục 83 trường hợp gốc…", async () => { if (await Ui.Confirm(this, "Bỏ mọi chỉnh sửa và dùng lại bảng quy định gốc (ksinhTT 26.05.25, 83 trường hợp)?", "Khôi phục quy định", "Khôi phục")) { if (await Act(Svc.ResetRules)) LoadRulesGrid(); } }).Viec("m10.quydinh"));
         }
         else _rm.ReadOnly = true;
         acts.Children.Add(_rInfo);

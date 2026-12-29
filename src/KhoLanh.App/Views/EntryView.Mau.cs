@@ -17,7 +17,7 @@ public partial class EntryView
     private void BuildMauMenu()
     {
         Song.Add(new WeakReference<EntryView>(this));
-        var edit = Svc.CanEdit; var truoc = CloseButton;
+        var edit = Svc.CanEdit; var suaMau = edit && App.Services.Session.CanViec(GcMode ? "m25gc.mau" : "m6.mau"); var truoc = CloseButton;
         void Them(string t, string tip, Func<Task> click)
         {
             var b = ToolRow.More(new Button { Content = t }); ToolTip.SetTip(b, tip);
@@ -28,9 +28,9 @@ public partial class EntryView
         if (edit)
         {
             Them("Cột của trang đang mở…", "Thêm / bớt / đổi chỗ cột của riêng trang này, không đổi mẫu", () => TrangMo(() => OnColumns(null, null!)));
-            Them("Lưu trang đang mở thành mẫu…", "Lưu bộ cột của trang này thành mẫu để tạo trang sau", () => TrangMo(() => OnSaveTemplate(null, null!)));
+            if (suaMau) Them("Lưu trang đang mở thành mẫu…", "Lưu bộ cột của trang này thành mẫu để tạo trang sau", () => TrangMo(() => OnSaveTemplate(null, null!)));
         }
-        Them((edit ? "Sửa mẫu " : "Xem mẫu ") + (GcMode ? "Gia công…" : "Kiểm kê…"), "Mở Hệ thống › Trang mẫu",
+        Them((suaMau ? "Sửa mẫu " : "Xem mẫu ") + (GcMode ? "Gia công…" : "Kiểm kê…"), "Mở Hệ thống › Trang mẫu",
             () => TrangMauView.Mo(this, GcMode ? TrangMauView.GiaCong : TrangMauView.KiemKe, _page?.Template ?? (GcMode ? "gia-cong" : "kiem-ke")));
     }
 

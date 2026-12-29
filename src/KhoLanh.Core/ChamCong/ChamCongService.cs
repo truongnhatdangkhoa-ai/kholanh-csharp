@@ -78,7 +78,7 @@ public sealed class ChamCongService
 
     public void SaveNhanVien(List<CcNhanVien> list)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         foreach (var n in list)
         {
             n.Ma = n.Ma.Trim(); n.Ten = n.Ten.Trim(); n.Nhom = CcCore.NormNhom(n.Nhom);
@@ -94,7 +94,7 @@ public sealed class ChamCongService
 
     public void SaveCauHinh(CcCauHinh c)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         Write(new() { ["CauHinh"] = new JsonArray(new JsonObject { ["data"] = "__JSON__" + c.ToJson().ToJsonString() }) });
         CauHinh = c;
         _audit?.Log(_session.Username, "Chấm công: lưu cấu hình", c.ToJson().ToJsonString());
@@ -198,7 +198,7 @@ public sealed class ChamCongService
     /// </summary>
     public KetQuaNap Commit(FileNap f, IEnumerable<string> phongBan)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var pbs = phongBan.Select(CcCoreText.Fold).ToHashSet();
         var byMa = NhanVien.Where(n => n.Ma.Length > 0).ToDictionary(n => n.Ma);
         var keep = f.Rows.Where(r => r.Ngay.ToString("yyyy-MM") == f.Thang && (pbs.Contains(CcCoreText.Fold(r.PhongBan)) || byMa.ContainsKey(r.Ma))).ToList();
@@ -274,7 +274,7 @@ public sealed class ChamCongService
     /// <summary>Ghi các sửa tay (thay bản cũ cùng nhân viên + ngày; sửa rỗng = xóa).</summary>
     public void SaveSua(string thang, IEnumerable<CcSua> changes)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".gio");
         var all = ReadSua(thang).ToDictionary(s => (s.Nv, s.Ngay));
         var n = 0;
         foreach (var c in changes)
@@ -354,7 +354,7 @@ public sealed class ChamCongService
 
     public void SetBuThangTruoc(string ky, bool on)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         var c = CauHinh;
         if (on) c.BuThangTruoc.Add(ky); else c.BuThangTruoc.Remove(ky);
         SaveCauHinh(c);

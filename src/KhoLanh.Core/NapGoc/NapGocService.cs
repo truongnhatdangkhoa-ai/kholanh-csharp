@@ -202,7 +202,8 @@ public sealed class NapGocService
 
     public void Xoa(GocEntry e)
     {
-        _session.RequireAdmin();
+        _session.Require(Perm.XoaGoc);
+        if (!CanSee(_session.CurrentUser!, e)) throw new BusinessException("Tài khoản không có quyền với file của " + e.Ten + ".");
         if (e.St == GocEntry.Cho) { TryDel(Path.Combine(ChoDir, e.Id + ".bin")); TryDel(Path.Combine(ChoDir, e.Id + ".json")); return; }
         if (IsLocal) Store.Delete(e.Id, _session.Username);
         else Call(new JsonObject { ["a"] = "xoa", ["id"] = e.Id }, TimeSpan.FromSeconds(30));
@@ -219,7 +220,7 @@ public sealed class NapGocService
 
     public void LuuCaiDat(GocCaiDat c)
     {
-        _session.RequireAdmin();
+        _session.Require(Perm.XoaGoc);
         if (IsLocal) Store.LuuCaiDat(c);
         else Call(new JsonObject { ["a"] = "cd", ["cfg"] = JsonSerializer.SerializeToNode(c.Valid(), Opt) }, TimeSpan.FromSeconds(30));
     }
@@ -265,14 +266,15 @@ public sealed class NapGocService
                 return Ok(new JsonObject { ["b"] = Convert.ToBase64String(Store.Read(e.Sha)) });
             }
             case "xoa":
-                if (!Roles.IsAdmin(u.Role)) throw new BusinessException("Chỉ Quản trị xóa được file gốc.");
+                if (!Perm.Has(u, Perm.XoaGoc, Perm.Edit)) throw new BusinessException("Tài khoản chưa được cấp quyền xóa file gốc.");
+                if (Store.Entries().FirstOrDefault(x => x.Id == req["id"]?.ToString()) is { } del && !CanSee(u, del)) throw new BusinessException($"Tài khoản \"{u.Username}\" không có quyền với file của {del.Ten}.");
                 Store.Delete(req["id"]?.ToString() ?? "", u.Username);
                 return Ok(new JsonObject());
             case "cd":
             {
                 if (req["cfg"] is { } c)
                 {
-                    if (!Roles.IsAdmin(u.Role)) throw new BusinessException("Chỉ Quản trị đổi được hạn giữ file gốc.");
+                    if (!Perm.Has(u, Perm.XoaGoc, Perm.Edit)) throw new BusinessException("Tài khoản chưa được cấp quyền đổi hạn giữ file gốc.");
                     Store.LuuCaiDat(c.Deserialize<GocCaiDat>(Opt) ?? new());
                 }
                 var (bytes, files) = Store.Usage();

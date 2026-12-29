@@ -30,7 +30,7 @@ public sealed partial class EntryService
     /// </summary>
     public SuaXuatResult SuaXuat(IReadOnlyList<XuatEdit> edits, string lyDo)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xuat");
         if (string.IsNullOrWhiteSpace(lyDo)) throw new BusinessException("Cần nhập lý do sửa số xuất.");
         var all = Pages(false).ToDictionary(p => p.Id);
         var conflicts = new List<string>(); var names = new List<string>(); var detail = new List<string>(); var n = 0;

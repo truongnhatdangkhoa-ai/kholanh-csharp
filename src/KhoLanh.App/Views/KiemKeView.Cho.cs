@@ -41,10 +41,10 @@ public sealed partial class KiemKeView
         _chg.CellTip = (r, c) => r >= 0 && r < _chShown.Count ? ChoTip(_chShown[r]) : null;
         _xtSegDone = Btn("Đã xuất", () => { _xtMode = 0; ApplyMode(); }, tip: "Dòng đã xuất ra khỏi kho");
         _xtSegCho = Btn("⏳ Chờ xử lý", () => { _xtMode = 1; ApplyMode(); }, tip: "Hàng đã hạ khỏi kệ nhưng chưa xuất ra khỏi kho (tạm gửi) — chưa trừ vào kiểm kê");
-        _xtBtnXn = Btn("✓ Xác nhận xuất…", async () => await ChoXacNhan(), primary: true, tip: "Tích các dòng chờ rồi bấm — nhập số thực xuất; phần còn lại ở lại Chờ xử lý");
+        _xtBtnXn = Btn("✓ Xác nhận xuất…", async () => await ChoXacNhan(), primary: true, tip: "Tích các dòng chờ rồi bấm — nhập số thực xuất; phần còn lại ở lại Chờ xử lý").Viec("m6.xuat");
         _xtBtnChoXls = Btn("⤓ Xuất Excel", async () => await ChoExport(), tip: "Xuất danh sách chờ theo khuôn phiếu xuất của Tồn theo vị trí (kèm Ghi chú)");
         _xtBtnTra = Btn("↩ Trả về kệ…", async () => await ChoTra(), tip: "Chọn 1 dòng chờ — chia số kiện ra một hoặc nhiều vị trí đích (đổi vị trí)");
-        _xtBtnHuy = Btn("Hủy chờ", async () => await ChoHuy(), danger: true, tip: "Hàng quay lại kệ cũ — bỏ khỏi Chờ xử lý, số liệu kiểm kê không đổi");
+        _xtBtnHuy = Btn("Hủy chờ", async () => await ChoHuy(), danger: true, tip: "Hàng quay lại kệ cũ — bỏ khỏi Chờ xử lý, số liệu kiểm kê không đổi").Viec("m6.xuat");
     }
 
     private static IBrush? ChoBg(EntryService.ChoRow r) => !r.Valid ? AppTheme.Brush("#FDE8E6") : ChoDays(r.Item.NgayHa) > ChoWarnDays ? AppTheme.Brush("#FFF2D6") : null;

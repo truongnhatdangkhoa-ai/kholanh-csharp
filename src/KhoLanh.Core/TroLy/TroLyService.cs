@@ -48,8 +48,8 @@ public sealed partial class TroLyService
 
     public string StateFile => KhoLanh.Core.Data.ThuMucDuLieu.HeThongFile(_dataDir, "tro-ly-state.json");
     public string ErrorLogFile => Path.Combine(_dataDir, "logs", "loi.log");
-    public bool CanUse => Roles.IsAdmin(_session.Role);
-    private void Require() { if (!CanUse) throw new BusinessException("Trợ lý hệ thống chỉ dành cho Quản trị."); }
+    public bool CanUse => _session.Can(Perm.TroLy, Perm.Edit);   // 1.517: cấp riêng được, mặc định chỉ Quản trị
+    private void Require() { if (!CanUse) throw new BusinessException("Bạn chưa được cấp quyền Trợ lý hệ thống."); }
 
     // ------------------------------------------------------------------ trạng thái
 

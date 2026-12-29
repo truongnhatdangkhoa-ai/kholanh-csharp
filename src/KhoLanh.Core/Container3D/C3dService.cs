@@ -146,7 +146,7 @@ public sealed class C3dService
     /// <summary>Xóa container tự thêm / khôi phục mẫu gốc đã sửa.</summary>
     public string DeleteContainer()
     {
-        if (!CanEdit) throw new BusinessException("Tài khoản chỉ xem — không xóa được.");
+        if (!CanEdit) throw new BusinessException("Tài khoản chỉ xem — không xóa được."); _session.Viec(PermKey + ".xoa");
         var cur = ContList().FirstOrDefault(x => x.Id == St.Cid) ?? throw new BusinessException("Chưa chọn container.");
         if (cur.Builtin && !cur.Edited) throw new BusinessException("Đây là thông số mẫu gốc, chưa sửa.");
         var keep = Saved.ToList(); Saved = Saved.Where(x => x.Id != St.Cid).ToList();
@@ -230,7 +230,7 @@ public sealed class C3dService
 
     public void DeletePlan(string id)
     {
-        if (!CanEdit) throw new BusinessException("Tài khoản chỉ xem — không xóa được.");
+        if (!CanEdit) throw new BusinessException("Tài khoản chỉ xem — không xóa được."); _session.Viec(PermKey + ".xoa");
         var keep = Plans.ToList(); Plans = Plans.Where(p => p.Id != id).ToList();
         try { PersistPlans(); } catch { Plans = keep; throw; }
     }
@@ -284,7 +284,7 @@ public sealed class C3dService
 
     public void DeleteCat(string id)
     {
-        if (!CanEdit) throw new BusinessException("Tài khoản chỉ xem.");
+        if (!CanEdit) throw new BusinessException("Tài khoản chỉ xem."); _session.Viec(PermKey + ".xoa");
         var keep = Cat.ToList(); Cat = Cat.Where(c => c.Id != id).ToList();
         try { PersistCat(); } catch { Cat = keep; throw; }
     }

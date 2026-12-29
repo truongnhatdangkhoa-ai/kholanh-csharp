@@ -106,7 +106,7 @@ public sealed partial class AnAnService
     /// <summary>Bước 1–2: đọc + kiểm tra file (CHƯA đổi gì).</summary>
     public NapPreview Preview(string path)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var bytes = File.ReadAllBytes(path);
         var book = SheetText.Read(path);
         if (book.SheetNames.Count == 0) throw new BusinessException("File không có sheet nào.");
@@ -142,7 +142,7 @@ public sealed partial class AnAnService
     /// <summary>Bước 3–4: người dùng bấm Nạp → chụp bản hoàn tác + ảnh chụp lần trước, thay dữ liệu, ghi nhật ký.</summary>
     public void Commit(NapPreview pv, bool keepUndo = true)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         if (pv.Blocking) throw new BusinessException("File có lỗi nặng — không nạp được.");
         var src = _src();
         var id = NapExcel.NewId();
@@ -195,7 +195,7 @@ public sealed partial class AnAnService
     /// <summary>Đổi sang sheet khác của file vừa nạp (THAY dữ liệu ngay như app cũ).</summary>
     public void SwitchSheet(string name)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         if (Workbook is null || !Workbook.Sheets.TryGetValue(name, out var raw)) throw new BusinessException("Chỉ đổi sheet được với file vừa nạp trong lần mở này.");
         ApplySheet(name, AnAnData.Prepare(raw));
         SaveLoadData();
@@ -224,7 +224,7 @@ public sealed partial class AnAnService
 
     public void UndoNap(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var log = NapExcel.ReadLog(_src(), AnAnStore.Db);
         var x = log.FirstOrDefault(r => NapExcel.S(r["id"]) == id) ?? throw new BusinessException("Không thấy đợt nạp này.");
         if (NapExcel.LastApplied(log) is not { } la || NapExcel.S(la["id"]) != id) throw new BusinessException("Chỉ hoàn tác được đợt nạp mới nhất đang dùng.");
@@ -251,7 +251,7 @@ public sealed partial class AnAnService
 
     public void SetDataDate(string raw)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var v = DataDate.Parse(raw);
         if (JsText.JsTrim(raw).Length > 0 && v.Length == 0) throw new BusinessException("Ngày không hợp lệ — gõ dạng dd/mm/yyyy.");
         if (v == D.DataDate) return;
@@ -432,15 +432,15 @@ public sealed partial class AnAnService
         return n;
     }
 
-    public void SaveDacTinh() { RequireEdit(); Write(new() { [AnAnStore.SDacTinh] = AnAnStore.DacTinhSheet(D) }); }
+    public void SaveDacTinh() { _session.Viec(PermKey + ".dactinh"); RequireEdit(); Write(new() { [AnAnStore.SDacTinh] = AnAnStore.DacTinhSheet(D) }); }
 
-    public void AssignGroup(IEnumerable<string> labels, string group) { RequireEdit(); D.AssignGroup(labels, group); SaveDacTinh(); }
-    public void Ungroup(string key) { RequireEdit(); D.Ungroup(key); SaveDacTinh(); }
-    public void ClearDacTinh() { RequireEdit(); D.ClearDacTinh(); D.DacTinhBreakdown(out _); SaveDacTinh(); }
+    public void AssignGroup(IEnumerable<string> labels, string group) { _session.Viec(PermKey + ".dactinh"); RequireEdit(); D.AssignGroup(labels, group); SaveDacTinh(); }
+    public void Ungroup(string key) { _session.Viec(PermKey + ".dactinh"); RequireEdit(); D.Ungroup(key); SaveDacTinh(); }
+    public void ClearDacTinh() { _session.Viec(PermKey + ".dactinh"); RequireEdit(); D.ClearDacTinh(); D.DacTinhBreakdown(out _); SaveDacTinh(); }
 
     public void SetManualValue(string label, double? kg)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".dactinh");
         D.ManualValues[AnAnData.LabelKey(label)] = kg;
         D.Invalidate();
         Write(new() { [AnAnStore.SNgss] = AnAnStore.NgssSheet(D) });
@@ -505,7 +505,7 @@ public sealed partial class AnAnService
     /// <summary>Tạo phiếu từ các dòng chọn (chỉ ghi nhận, CHƯA trừ tồn).</summary>
     public JsonObject? CreateSlip(string modId, IReadOnlyDictionary<int, double> qtyByRow, string? label = null, Action<JsonObject>? decorate = null)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var cols = D.FilterCols();
         int? Ci(string l) => cols.FirstOrDefault(c => c.Label == l)?.Ci;
         int? cMa = Ci("Mã hàng"), cTen = Ci("Tên hàng"), cSize = Ci("Size"), cHd = Ci("Hợp đồng");
@@ -551,7 +551,7 @@ public sealed partial class AnAnService
 
     public void DeductSlip(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var s = Slips.FirstOrDefault(x => SlipId(x) == id) ?? throw new BusinessException("Không thấy phiếu " + id);
         if (SlipDeducted(s)) return;
         ApplySlip(s, -1);
@@ -563,7 +563,7 @@ public sealed partial class AnAnService
 
     public void UndoSlip(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var s = Slips.FirstOrDefault(x => SlipId(x) == id) ?? throw new BusinessException("Không thấy phiếu " + id);
         if (!SlipDeducted(s)) return;
         ApplySlip(s, +1);

@@ -42,8 +42,8 @@ public sealed partial class KiemKeView
         _nOnly.IsCheckedChanged += (_, _) => { if (!_loading) RenderNguon(); };
         if (_edit)
         {
-            _nGhepBar.Children.Add(Btn("✓ Xác nhận mã tự đoán", async () => await GhepConfirm(), primary: true, tip: "Mã kho gửi app tự đổi theo Mã hóa sản phẩm (tô vàng) → thành mã đã ghép, kỳ sau dùng lại. Có dòng tích thì chỉ xác nhận các dòng đó."));
-            _nGhepBar.Children.Add(Btn("💾 Lưu mã đã sửa", async () => await GhepSave(), tip: "Gõ mã 21 ký tự vào cột «Mã 21 ký tự» (dán được từ Excel) rồi bấm Lưu. Xóa trống ô = bỏ ghép."));
+            _nGhepBar.Children.Add(Btn("✓ Xác nhận mã tự đoán", async () => await GhepConfirm(), primary: true, tip: "Mã kho gửi app tự đổi theo Mã hóa sản phẩm (tô vàng) → thành mã đã ghép, kỳ sau dùng lại. Có dòng tích thì chỉ xác nhận các dòng đó.").Viec("m9.ma"));
+            _nGhepBar.Children.Add(Btn("💾 Lưu mã đã sửa", async () => await GhepSave(), tip: "Gõ mã 21 ký tự vào cột «Mã 21 ký tự» (dán được từ Excel) rồi bấm Lưu. Xóa trống ô = bỏ ghép.").Viec("m9.ma"));
         }
         _nGhepBar.Children.Add(_nOnly);
         _ndFrame = Framed(_ndg);
@@ -90,8 +90,8 @@ public sealed partial class KiemKeView
         {
             if (_nSrc == KiemKeService.NguonKt)
             {
-                _nBar.Children.Add(Btn("📂 Nạp file Kế toán…", async () => await KtFile(), primary: true));
-                _nBar.Children.Add(Btn("💾 Lưu số kế toán", async () => await KtSave(), tip: "Dán thẳng từ Excel (Ctrl+V) vào bảng dữ liệu bên dưới rồi bấm Lưu"));
+                _nBar.Children.Add(Btn("📂 Nạp file Kế toán…", async () => await KtFile(), primary: true).Viec("m9.nap"));
+                _nBar.Children.Add(Btn("💾 Lưu số kế toán", async () => await KtSave(), tip: "Dán thẳng từ Excel (Ctrl+V) vào bảng dữ liệu bên dưới rồi bấm Lưu").Viec("m9.nap"));
             }
             else
             {
@@ -100,12 +100,12 @@ public sealed partial class KiemKeView
                     tip: $"Chép dữ liệu file đang có ở module {name} vào nguồn này (không cần chọn file). Là bản chép một lần — module nạp file mới thì bấm lại.");
                 lay.IsEnabled = mod is not null;
                 _nBar.Children.Add(lay);
-                _nBar.Children.Add(Btn($"📂 Nạp file…", async () => await NguonFile(), tip: $"Chọn file {name} trên máy"));
-                _nBar.Children.Add(Btn("📋 Dán từ Excel", async () => await NguonPaste(), tip: "Chép bảng trong Excel (kể cả dòng tiêu đề) rồi bấm — đọc như nạp file"));
+                _nBar.Children.Add(Btn($"📂 Nạp file…", async () => await NguonFile(), tip: $"Chọn file {name} trên máy").Viec("m9.nap"));
+                _nBar.Children.Add(Btn("📋 Dán từ Excel", async () => await NguonPaste(), tip: "Chép bảng trong Excel (kể cả dòng tiêu đề) rồi bấm — đọc như nạp file").Viec("m9.nap"));
             }
-            if (Svc.CanUndo(_nSrc)) _nBar.Children.Add(Btn("↶ Hoàn tác lần nạp", async () => { if (await Ui.Confirm(this, $"Đưa nguồn «{name}» về bản trước lần nạp / lưu gần nhất? (Bấm lại = làm lại.)", "Hoàn tác lần nạp", "Hoàn tác")) { var s = _nSrc; await Act(() => Svc.UndoNguon(s), "Đã hoàn tác lần nạp " + name); } }));
+            if (Svc.CanUndo(_nSrc)) _nBar.Children.Add(Btn("↶ Hoàn tác lần nạp", async () => { if (await Ui.Confirm(this, $"Đưa nguồn «{name}» về bản trước lần nạp / lưu gần nhất? (Bấm lại = làm lại.)", "Hoàn tác lần nạp", "Hoàn tác")) { var s = _nSrc; await Act(() => Svc.UndoNguon(s), "Đã hoàn tác lần nạp " + name); } }).Viec("m9.nap"));
             _nBar.Children.Add(ToolRow.Gap());
-            _nBar.Children.Add(Btn("Xóa nguồn", async () => { if (await Ui.Confirm(this, $"Xóa dữ liệu nguồn «{name}»? Bảng ghép mã giữ nguyên; hoàn tác được.", "Xóa nguồn", "Xóa")) { var s = _nSrc; await Act(() => Svc.XoaNguon(s), "Đã xóa nguồn " + name); } }, danger: true));
+            _nBar.Children.Add(Btn("Xóa nguồn", async () => { if (await Ui.Confirm(this, $"Xóa dữ liệu nguồn «{name}»? Bảng ghép mã giữ nguyên; hoàn tác được.", "Xóa nguồn", "Xóa")) { var s = _nSrc; await Act(() => Svc.XoaNguon(s), "Đã xóa nguồn " + name); } }, danger: true).Viec("m9.nap"));
         }
         else if (Svc.Locked) _nBar.Children.Add(Muted("Kỳ đã chốt — hủy chốt (tab Chốt kỳ) để nạp lại / ghép mã."));
         _nMeta.Text = _nSrc switch

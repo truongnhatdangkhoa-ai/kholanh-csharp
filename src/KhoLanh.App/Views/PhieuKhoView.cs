@@ -93,7 +93,7 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
         var moreItems = new List<(string, Func<Task>, bool)> { ("Dán email thông tin xe…", PasteXe, false) };
         if (_edit) moreItems.Add(("Nạp List sản xuất…", ListDialog, false));
         moreItems.Add(("Xem nội dung email…", ShowMail, false));
-        if (_edit) { moreItems.Add(("-", () => Task.CompletedTask, false)); moreItems.Add(("Xóa phiếu", DoDelete, true)); }
+        if (_edit && App.Services.Session.CanViec("m13.xoa")) { moreItems.Add(("-", () => Task.CompletedTask, false)); moreItems.Add(("Xóa phiếu", DoDelete, true)); }
 
         // Danh sách phiếu xuất khẩu nhóm theo tháng (lọc / tìm theo từng cột của lưới), bấm đúp / Enter / "Mở phiếu" → khung soạn phiếu.
         var listTools = new WrapPanel { ItemSpacing = 6, LineSpacing = 4, Margin = new Thickness(0, 0, 0, 6) };

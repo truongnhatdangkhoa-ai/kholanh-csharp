@@ -32,7 +32,7 @@ public sealed partial class SoDoView
             bar.Children.Add(Btn("🖨 In lại (A4)", LtIn, tip: "In đúng phiếu đã lưu (ngày trên phiếu = ngày đã in)"));
             bar.Children.Add(Btn("Xuất Excel lại…", LtExcel, primary: true));
         }
-        if (_edit) bar.Children.Add(Btn("Xóa…", LtXoa, danger: true, tip: "Xóa phiếu đang chọn, hoặc các phiếu đã tích, khỏi Lưu trữ"));
+        if (_edit) bar.Children.Add(Btn("Xóa…", LtXoa, danger: true, tip: "Xóa phiếu đang chọn, hoặc các phiếu đã tích, khỏi Lưu trữ").Viec("m8.xoa"));
         bar.Children.Add(ToolRow.Gap()); bar.Children.Add(ToolRow.Pin(_ltSplit.Mode));
         var p = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
         DockPanel.SetDock(bar, Dock.Top);

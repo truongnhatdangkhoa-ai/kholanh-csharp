@@ -211,12 +211,12 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         var bar = Bar();
         if (_edit)
         {
-            bar.Children.Add(Btn("📂 Nạp file Excel…", async () => await PickAndImport(), primary: true, tip: "Chọn file → kiểm tra → xem trước → nạp. Dữ liệu cũ được chụp lại để hoàn tác."));
+            bar.Children.Add(Btn("📂 Nạp file Excel…", async () => await PickAndImport(), primary: true, tip: "Chọn file → kiểm tra → xem trước → nạp. Dữ liệu cũ được chụp lại để hoàn tác.").Viec("m1.nap"));
         }
         bar.Children.Add(_ldQ);
         bar.Children.Add(Label("Ngày số liệu"));
         bar.Children.Add(_ldDate);
-        if (_edit) bar.Children.Add(Btn("Lưu ngày", async () => await Act(() => Svc.SetDataDate(_ldDate.Text ?? ""), "Đã lưu ngày số liệu")));
+        if (_edit) bar.Children.Add(Btn("Lưu ngày", async () => await Act(() => Svc.SetDataDate(_ldDate.Text ?? ""), "Đã lưu ngày số liệu")).Viec("m1.nap"));
         else _ldDate.IsReadOnly = true;
         bar.Children.Add(ToolRow.Gap());
         bar.Children.Add(Btn("⟲ Lịch sử nạp", async () => await ShowHistory(), tip: "Các đợt nạp (ai · máy nào · file nào); hoàn tác đợt mới nhất."));
@@ -391,7 +391,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         var keep = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Label("Giữ bản hoàn tác:"), days } };
         body.Children.Add(keep);
         var close = new Button { Content = "Đóng", IsCancel = true };
-        var undo = new Button { Content = "Hoàn tác đợt đang dùng", Classes = { "danger" }, IsEnabled = la is not null && Svc.CanUndo(la, log) };
+        var undo = new Button { Content = "Hoàn tác đợt đang dùng", Classes = { "danger" }, IsEnabled = la is not null && Svc.CanUndo(la, log) }.Viec("m1.nap");
         var open = new Button { Content = "Mở thư mục" };
         open.Click += (_, _) => { try { Directory.CreateDirectory(Svc.Undo.Root); Ui.OpenExternal(Svc.Undo.Root); } catch { } };
         var tai = NapGocUi.TaiButton(grid, () => grid.Row >= 0 && grid.Row < gm.Count ? gm[grid.Row] : null);
@@ -925,18 +925,18 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
                 var r = await Ui.Choose(this, $"Gộp {labels.Count} đặc tính vào nhóm:", "Gộp đặc tính", AnAnData.HlsoColumns.ToList());
                 if (r is null) return;
                 await Act(() => Svc.AssignGroup(labels, AnAnData.HlsoColumns[r.Value.Index]), $"Đã gộp {labels.Count} đặc tính vào {AnAnData.HlsoColumns[r.Value.Index]}" + (skip > 0 ? $" (bỏ qua {skip} đặc tính đã gộp — đang khóa)" : ""));
-            }, primary: true));
+            }, primary: true).Viec("m1.dactinh"));
             bar.Children.Add(Btn("Bỏ gộp dòng chọn", async () =>
             {
                 var labels = SelectedDt();
                 if (labels.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng (hoặc bôi đen) các đặc tính cần bỏ gộp."); return; }
                 await Act(() => { foreach (var l in labels) Svc.Ungroup(AnAnData.LabelKey(l)); }, $"Đã bỏ gộp {labels.Count} đặc tính");
-            }));
+            }).Viec("m1.dactinh"));
             bar.Children.Add(Btn("Xóa danh sách đặc tính", async () =>
             {
                 if (!await Ui.Confirm(this, "Xóa toàn bộ danh sách đặc tính đã ghi nhận và các nhóm đã gộp? Đặc tính đang có trong dữ liệu sẽ được ghi nhận lại.", "Xóa Đặc Tính", "Xóa")) return;
                 await Act(Svc.ClearDacTinh, "Đã xóa danh sách đặc tính");
-            }, danger: true));
+            }, danger: true).Viec("m1.dactinh"));
         }
         if (_export)
         {
@@ -1015,7 +1015,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
                 var id = XhId;
                 JsonObject? s = null;
                 if (await Act(() => s = Svc.CreateSlip(id, _xhSel)) && s is not null) { _xhSel.Clear(); _status.Text = $"Đã tạo phiếu {AnAnService.SlipId(s)} — chưa trừ tồn (bấm “Trừ tồn kho” ở danh sách phiếu)."; RenderTh(); }
-            }, primary: true));
+            }, primary: true).Viec("m1.phieu"));
         }
         var top = new DockPanel();
         var th = new StackPanel(); th.Children.Add(bar);   // 1.84: dòng "đang chọn…" vào dòng Tổng của bảng, hướng dẫn vào ⓘ
@@ -1024,8 +1024,8 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         var sbar = Bar();
         if (_edit)
         {
-            sbar.Children.Add(Btn("Trừ tồn kho", async () => await SlipAct(true), primary: true));
-            sbar.Children.Add(Btn("Hủy trừ tồn kho", async () => await SlipAct(false)));
+            sbar.Children.Add(Btn("Trừ tồn kho", async () => await SlipAct(true), primary: true).Viec("m1.phieu"));
+            sbar.Children.Add(Btn("Hủy trừ tồn kho", async () => await SlipAct(false)).Viec("m1.phieu"));
         }
         var bottom = new DockPanel();
         DockPanel.SetDock(sbar, Dock.Top); bottom.Children.Add(sbar); bottom.Children.Add(Framed(_xsg));

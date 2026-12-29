@@ -261,13 +261,13 @@ public sealed partial class ViTriService
     public string LoaiNhap(Row r) => Ro.LoaiOf(r.Lo);
 
     /// <summary>1.449: đọc file «Loại chứng từ · Ngày chứng từ · Số lệnh» (chạy nền được, không đụng giao diện).</summary>
-    public NgayNhapRo.DocKq ReadRoFile(string path) { RequireEdit(); return NgayNhapRo.DocFile(path); }
+    public NgayNhapRo.DocKq ReadRoFile(string path) { _session.Viec(PermKey + ".nap"); RequireEdit(); return NgayNhapRo.DocFile(path); }
     /// <summary>So file với bảng đang lưu (xem trước).</summary>
     public NgayNhapRo.Plan PlanRo(NgayNhapRo.DocKq f) => NgayNhapRo.MakePlan(NgayNhapRo.LoadOwn(_src()), f.Phieus);
     /// <summary>Ghi bảng đã gộp + nhật ký; dựng lại chỉ mục tìm.</summary>
     public void ImportRo(NgayNhapRo.DocKq f, NgayNhapRo.Plan p)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         NgayNhapRo.Save(_src(), p.Merged);
         Log("Nạp file ngày nhập (RO)", $"{f.FileName}: {f.Phieus.Count:#,0} số lệnh ({NgayNhapRo.Dmy(f.From)}–{NgayNhapRo.Dmy(f.To)}) · mới {p.Moi:#,0} · đổi ngày/loại {p.Doi.Count:#,0} · tổng {p.SauNap:#,0}");
         try { Ro = NgayNhapRo.Load(_src()); } catch { Ro = new NgayNhapRo.Map(new(p.Merged, StringComparer.Ordinal)); }
@@ -275,7 +275,7 @@ public sealed partial class ViTriService
     }
     public void ClearRo()
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         NgayNhapRo.Clear(_src());
         Log("Xóa bảng ngày nhập (RO)", $"{Ro.Count:#,0} số lệnh");
         try { Ro = NgayNhapRo.Load(_src()); } catch { Ro = NgayNhapRo.Map.Empty; }
@@ -517,7 +517,7 @@ public sealed partial class ViTriService
     /// <summary>Đọc file Excel "Tồn kho theo vị trí": tìm dòng tiêu đề trong 30 dòng đầu của từng sheet (không phân biệt hoa / thường, dấu).</summary>
     public FileData ReadFile(string path)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         _alias = KhoLanh.Core.TonKho.CotNap.Doc(_src(), Db);   // 1.364: tên cột người dùng đã nhận là cột chuẩn
         using var _perf = KhoLanh.Core.TroLy.Perf.Measure("Đọc file Excel", "Tồn theo vị trí (chi tiết)");
         // 1.73 (N4): đọc nhanh thẳng gói xlsx; file lạ / lỗi → cách cũ (ClosedXML)
@@ -629,7 +629,7 @@ public sealed partial class ViTriService
     /// <summary>Thay tồn bằng file mới: đối chiếu phiếu đợt cũ với file mới; phiếu HÔM NAY đang trừ được trừ lại vào file mới (dòng file đã giảm đúng số phiếu thì không trừ lại).</summary>
     public ImportResult Import(FileData f)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         var recon = Reconcile(Rows, f.Rows, Slips.Where(s => s.Deducted && Active(s)).ToList(), Info.FileName, f.FileName);
         var khop = recon?.Items.Where(i => i.Status == "khop").Select(i => i.Base).ToHashSet() ?? new HashSet<string>();
         Rows = f.Rows;
@@ -650,7 +650,7 @@ public sealed partial class ViTriService
     }
     public void SetDataDate(string text)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".nap");
         Info.DataDate = text.Trim(); Persist(meta: true);
     }
     public void Clear()
@@ -848,7 +848,7 @@ public sealed partial class ViTriService
     /// <summary>Lưu phiếu mới và TRỪ tồn đúng các dòng đã chọn.</summary>
     public Slip CreateSlip(List<Pick> picks, bool gop, string loai, DateTime ngay, string title)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var lines = LinesOf(picks, i => Rows[i].Sl);
         var s = new Slip
         {
@@ -874,7 +874,7 @@ public sealed partial class ViTriService
     /// <summary>Mở phiếu (đang hiệu lực) để sửa: SL của phiếu được tính là còn dùng được ở đúng dòng (bonus). Dòng không còn trong file → dựng dòng tạm SL 0.</summary>
     public EditState BeginEdit(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         PruneGhosts();
         var s = Slips.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không thấy phiếu này.");
         if (!Active(s)) throw new BusinessException("Phiếu này đã bị khóa vì số liệu vị trí đã được nạp lại — hãy “Mở khóa” trước khi sửa.");
@@ -907,7 +907,7 @@ public sealed partial class ViTriService
     public void PruneGhosts() { Rows = Rows.Where(r => !(r.Ghost && r.Sl <= 1e-9)).ToList(); foreach (var r in Rows) r.Ghost = false; }
     public Slip SaveEdit(EditState e, List<Pick> picks, bool gop, string loai, DateTime ngay, string title)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var s = Slips.FirstOrDefault(x => x.Id == e.Id) ?? throw new BusinessException("Không tìm thấy phiếu đang sửa.");
         if (!Active(s)) throw new BusinessException("Phiếu đã bị khóa do nạp lại số liệu vị trí — không lưu được.");
         var lines = LinesOf(picks, i => Rows[i].Sl + e.Bonus.GetValueOrDefault(i));
@@ -929,7 +929,7 @@ public sealed partial class ViTriService
     /// <summary>Hủy trừ (hoàn tồn) hoặc trừ lại tồn. Trả số dòng không còn trong tồn hiện tại.</summary>
     public int SetDeducted(string id, bool deducted)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         var s = Find(id);
         if (!Active(s)) throw new BusinessException("Phiếu này đã bị khóa vì số liệu vị trí đã được nạp lại — không hủy trừ / trừ lại được.");
         if (s.Deducted == deducted) return 0;
@@ -942,7 +942,7 @@ public sealed partial class ViTriService
     /// <summary>Phiếu đợt cũ (đã khóa) nhưng thực tế chưa xuất → gắn vào đợt hiện tại và trừ tồn. Trả (dòng thiếu, dòng bị âm).</summary>
     public (int Missing, int Negative) Unlock(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         var s = Find(id); if (Active(s)) return (0, 0);
         var miss = Apply(s, -1); var idx = KeyIndex();
         var neg = s.Lines.Count(l => idx.TryGetValue(l.Key, out var i) && Rows[i].Sl < 0);
@@ -954,7 +954,7 @@ public sealed partial class ViTriService
     /// <summary>Xóa phiếu: đang trừ + còn hiệu lực → cộng lại tồn rồi xóa; đã khóa / đã hoàn → chỉ gỡ khỏi danh sách.</summary>
     public void Delete(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         var s = Find(id);
         if (s.Deducted && Active(s)) Apply(s, +1);
         Slips.Remove(s);
@@ -1010,7 +1010,7 @@ public sealed partial class ViTriService
     /// <summary>Gộp ≥2 phiếu cùng loại (đang trừ, chưa khóa) thành 1 phiếu; tồn không đổi; giữ bản gốc để "Tách phiếu".</summary>
     public Slip Merge(List<string> ids)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var list = Slips.Where(s => ids.Contains(s.Id)).ToList();
         if (list.Count < 2) throw new BusinessException("Chọn từ 2 phiếu trở lên để gộp.");
         if (list.Any(s => !Mergeable(s))) throw new BusinessException("Có phiếu đã khóa / chưa trừ tồn — chỉ gộp được phiếu đang trừ tồn.");
@@ -1053,7 +1053,7 @@ public sealed partial class ViTriService
     /// <summary>Hoàn tác gộp: trả lại các phiếu gốc (tồn không đổi).</summary>
     public void SplitBack(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var s = Find(id);
         if (s.MergedFrom is not { Count: > 0 }) throw new BusinessException("Phiếu này không phải phiếu gộp.");
         if (!Active(s)) throw new BusinessException("Phiếu gộp đã bị khóa vì số liệu vị trí đã được nạp lại — không tách được.");
@@ -1067,7 +1067,7 @@ public sealed partial class ViTriService
     /// <summary>Tách một số dòng (và SL) của phiếu đã lưu ra PHIẾU MỚI với loại + ngày riêng. Tồn không đổi.</summary>
     public Slip SplitLines(List<SplitPick> picks, string loai, DateTime day, string note)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         if (picks.Count == 0) throw new BusinessException("Chưa chọn dòng nào để tách.");
         var srcs = picks.Select(p => p.SlipId).Distinct().Select(Find).ToList();
         foreach (var s in srcs) if (!Mergeable(s)) throw new BusinessException("Phiếu " + s.Id + " đã khóa / chưa trừ tồn.");

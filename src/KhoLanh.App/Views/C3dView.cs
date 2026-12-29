@@ -286,7 +286,7 @@ public sealed class C3dView : UserControl, IPage, IReloadOnShow
                     if (qty is null) return; n.Qty = (int)Math.Max(0, Math.Floor(C3dJson.Num(qty)));
                     St.Skus.Add(n); RenderGoods(); Changed(delay: 1); _status.Text = "Đã thêm " + C3dService.CatLabel(c.V);
                 }));
-                if (Svc.CanEdit) btns.Children.Add(Btn("Xóa", async () => { if (!await Ui.Confirm(this, $"Xóa “{c.Name}” khỏi danh mục?", yes: "Xóa")) return; if (await Ui.Run(this, () => Svc.DeleteCat(c.Id))) Paint(); }));
+                if (Svc.CanEdit && App.Services.Session.CanViec("m14.xoa")) btns.Children.Add(Btn("Xóa", async () => { if (!await Ui.Confirm(this, $"Xóa “{c.Name}” khỏi danh mục?", yes: "Xóa")) return; if (await Ui.Run(this, () => Svc.DeleteCat(c.Id))) Paint(); }));
                 DockPanel.SetDock(btns, Dock.Right); row.Children.Add(btns);
                 var t = new StackPanel();
                 t.Children.Add(new TextBlock { Text = C3dService.CatLabel(c.V), FontWeight = FontWeight.SemiBold });
@@ -411,7 +411,7 @@ public sealed class C3dView : UserControl, IPage, IReloadOnShow
             btns.Children.Add(Btn("Lưu thay đổi", async () => { if (await Ui.Run(this, () => _status.Text = Svc.SaveContainer(false))) RenderCont(); }));
             btns.Children.Add(Btn("Lưu thành cont mới", async () => { if (await Ui.Run(this, () => _status.Text = Svc.SaveContainer(true))) RenderCont(); }));
             var cur = lst.FirstOrDefault(x => x.Id == St.Cid);
-            if (cur is { Builtin: false } || cur is { Edited: true })
+            if (cur is { Builtin: false } or { Edited: true } && App.Services.Session.CanViec("m14.xoa"))
                 btns.Children.Add(Btn(cur.Builtin ? "Khôi phục mẫu gốc" : "Xóa container", async () =>
                 {
                     if (!await Ui.Confirm(this, cur.Builtin ? $"Khôi phục \"{cur.C.Name}\" về thông số mẫu gốc?" : $"Xóa container \"{cur.C.Name}\"?", yes: cur.Builtin ? "Khôi phục" : "Xóa")) return;
@@ -796,7 +796,7 @@ public sealed class C3dView : UserControl, IPage, IReloadOnShow
                 var bs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
                 bs.Children.Add(Btn("Mở", () => { Svc.OpenPlan(pl); _openedAuto = pl.IsAuto ? pl.Id : null; w.Close(); RenderGoods(); RenderCont(); Calc(); _tabs.SelectedIndex = 2; _status.Text = $"Đã mở phương án “{pl.Name}”."; }));
                 if (Svc.CanEdit && pl.IsAuto) bs.Children.Add(Btn(pl.Locked ? "Mở khóa" : "Khóa", async () => { if (await Ui.Run(this, () => Svc.ToggleLock(pl.Id))) Paint(); }));
-                if (Svc.CanEdit) bs.Children.Add(Btn("Xóa", async () => { if (!await Ui.Confirm(this, $"Xóa phương án “{pl.Name}”?", yes: "Xóa")) return; if (await Ui.Run(this, () => Svc.DeletePlan(pl.Id))) Paint(); }));
+                if (Svc.CanEdit && App.Services.Session.CanViec("m14.xoa")) bs.Children.Add(Btn("Xóa", async () => { if (!await Ui.Confirm(this, $"Xóa phương án “{pl.Name}”?", yes: "Xóa")) return; if (await Ui.Run(this, () => Svc.DeletePlan(pl.Id))) Paint(); }));
                 DockPanel.SetDock(bs, Dock.Right); row.Children.Add(bs);
                 var t = new StackPanel();
                 t.Children.Add(new TextBlock { Text = (pl.IsAuto ? (pl.Locked ? "🔒 " : "⚙ ") : "") + pl.Name, FontWeight = FontWeight.SemiBold });

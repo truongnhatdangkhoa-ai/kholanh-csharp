@@ -104,7 +104,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
         _krg = new SheetGrid(_krm) { SpareRows = 0, CellBackground = KBg };
         _hg = new SheetGrid(_hm) { SpareRows = 0 };
         _hg.SelectionChanged += ShowBan;
-        _bChot = Btn("🔒 Chốt kỳ kiểm kê…", async () => await DoChot(), primary: true);
+        _bChot = Btn("🔒 Chốt kỳ kiểm kê…", async () => await DoChot(), primary: true).Viec("m9.chot");
         _bMo = Btn("Hủy chốt…", async () => await MoChot(), danger: true);
 
         if (App.Services.Session.Can(KhoLanh.Core.Entry.EntryService.PermKey)) _entry = new EntryView(kkOnly: true);

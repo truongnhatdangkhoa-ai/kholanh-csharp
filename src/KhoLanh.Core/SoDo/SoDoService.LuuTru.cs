@@ -128,7 +128,7 @@ public sealed partial class SoDoService
 
     public int XoaLuuTru(IReadOnlyCollection<string> ids)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         var xoa = new List<PhieuLuu>();
         LtSua(l => { xoa = l.Where(p => ids.Contains(p.Id)).ToList(); return l.RemoveAll(p => ids.Contains(p.Id)) > 0; });
         if (xoa.Count > 0) Log("xóa phiếu in vị trí đã lưu trữ", string.Join("; ", xoa.Select(p => $"{p.Ten} {p.Luc:dd/MM/yyyy HH:mm}")));

@@ -142,7 +142,7 @@ public sealed partial class LichXuatService
     public string LuuXeTay(IEnumerable<string> lichIds, Xe xe, string? thuId = null, bool nho = false)
     {
         if (!CanEdit) throw new BusinessException("Tài khoản không có quyền sửa Lịch xuất.");
-        if (thuId is not null && !CanGanXe) throw new BusinessException("Gán thư «Thông tin xe» cần tài khoản Quản lý trở lên, có quyền sửa Lịch xuất.");
+        if (thuId is not null && !CanGanXe) throw new BusinessException("Bạn chưa được cấp quyền «Gán thư thông tin xe» của Lịch xuất. Nhờ Quản trị cấp ở Hệ thống › Tài khoản.");
         var txt = PhieuKhoCore.XeChuan(xe); var ids = lichIds.ToList();
         if (new[] { xe.TaiXe, xe.Sdt, xe.SoXe, xe.Cont, xe.Seal, xe.Booking }.All(string.IsNullOrWhiteSpace)) throw new BusinessException("Chưa có mục nào để lưu.");
         lock (_emLock)
@@ -185,7 +185,7 @@ public sealed partial class LichXuatService
     /// </summary>
     public string GanXe(string id, IEnumerable<string> lichIds, bool nho = false)
     {
-        if (!CanGanXe) throw new BusinessException("Gán thư «Thông tin xe» cần tài khoản Quản lý trở lên, có quyền sửa Lịch xuất.");
+        if (!CanGanXe) throw new BusinessException("Bạn chưa được cấp quyền «Gán thư thông tin xe» của Lịch xuất. Nhờ Quản trị cấp ở Hệ thống › Tài khoản.");
         lock (_emLock) return GanXeCore(id, lichIds, nho);
     }
 
@@ -271,7 +271,7 @@ public sealed partial class LichXuatService
     /// <summary>Hoàn tác lần gán tay: lịch, phiếu, thư (và thư cùng chuỗi) trở lại đúng như trước khi gán.</summary>
     public string HoanGanXe(string id)
     {
-        if (!CanGanXe) throw new BusinessException("Gán thư «Thông tin xe» cần tài khoản Quản lý trở lên, có quyền sửa Lịch xuất.");
+        if (!CanGanXe) throw new BusinessException("Bạn chưa được cấp quyền «Gán thư thông tin xe» của Lịch xuất. Nhờ Quản trị cấp ở Hệ thống › Tài khoản.");
         lock (_emLock)
         {
             var store = EmailRows(); var i = store.FindIndex(x => x.Id == id);

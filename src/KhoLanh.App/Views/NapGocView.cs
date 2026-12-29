@@ -77,7 +77,7 @@ public sealed class NapGocView : UserControl, IPage
 
     public NapGocView()
     {
-        _admin = KhoLanh.Core.Models.Roles.IsAdmin(App.Services.Session.Role);
+        _admin = App.Services.Session.CanViec(KhoLanh.Core.Models.Perm.XoaGoc);   // 1.517: cấp được cho từng tài khoản
         _g = new SheetGrid(_m) { SpareRows = 0 };
         var bar = new ToolRow { Margin = new Thickness(0, 0, 0, 6) };
         bar.Children.Add(ToolRow.Pin(_mod)); bar.Children.Add(_khi); bar.Children.Add(_tim);

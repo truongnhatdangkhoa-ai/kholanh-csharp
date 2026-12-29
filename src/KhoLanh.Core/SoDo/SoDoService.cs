@@ -281,7 +281,7 @@ public sealed partial class SoDoService
 
     public void SaveConfig(Cfg c)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         var clean = CleanCfg(CfgJson(c));
         _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetCfg] = new JsonArray(new JsonObject { ["id"] = "cfg", ["json"] = "__JSON__" + CfgJson(clean).ToJsonString() }) });
         Config = clean; Rebuild();
@@ -291,7 +291,7 @@ public sealed partial class SoDoService
     /// <summary>Lưu quy cách cho nhiều mã (đơn vị kiện / gói, gói/kiện). Mã gói cần gói/kiện ≥ 1.</summary>
     public int SaveQc(IEnumerable<(string Ma, string Dv, int Gk)> items)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         var next = QcMap.ToDictionary(k => k.Key, k => k.Value); var n = 0; var ts = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
         foreach (var (ma, dv, gk) in items)
         {
@@ -329,7 +329,7 @@ public sealed partial class SoDoService
     /// <summary>Khóa kiểm kê các phần (kho, khu, dãy — dãy 0 = cả khu): chụp số liệu hiện tại, từ đó phần này giữ nguyên tới khi mở khóa.</summary>
     public List<Lock> AddLocks(IEnumerable<(string Kho, string Khu, int D)> parts, string note)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         var list = parts.Distinct().ToList();
         list = list.Where(p => p.D == 0 || !list.Contains((p.Kho, p.Khu, 0))).ToList();   // đã khóa cả khu thì bỏ dãy lẻ
         list = list.Where(p => !Locks.Any(x => x.Kho == p.Kho && x.Khu == p.Khu && (x.D == 0 || x.D == p.D))).ToList();
@@ -350,7 +350,7 @@ public sealed partial class SoDoService
     }
     public void Unlock(string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         var l = Locks.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không thấy khóa này (vừa mở ở máy khác?).");
         var locks = Locks.Where(x => x.Id != id).ToList(); var snaps = new Dictionary<string, List<StockRow>>(Snaps); snaps.Remove(id);
         SaveLocks(locks, snaps);

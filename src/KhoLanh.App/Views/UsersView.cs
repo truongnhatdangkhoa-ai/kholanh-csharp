@@ -66,6 +66,9 @@ public partial class UsersView : UserControl, IPage, IUnsaved
     private readonly Border _permBanner = new() { Padding = new Thickness(16, 10), BorderThickness = new Thickness(0, 0, 0, 1) };
     private readonly Button _defaultBtn = Icon.Button("Về mặc định vai trò", "undo");
     internal readonly Dictionary<string, LevelPicker> Pickers = new();
+    /// <summary>1.517: việc bên trong màn hình («m7.nap») → ô tích; chỉ hiện khi màn hình đang ở mức cao nhất.</summary>
+    internal readonly Dictionary<string, CheckBox> Viecs = new();
+    private readonly Dictionary<string, Panel> _viecBox = new();
     private readonly Dictionary<string, Control> _diffDots = new();
     private readonly List<Border> _permCards = new();
     private readonly StackPanel _col1 = new() { Spacing = 12 }, _col2 = new() { Spacing = 12 };
@@ -273,7 +276,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
     {
         CustomSwitch.IsCheckedChanged += (_, _) => { if (!_loading) { MarkDirty(); ShowPerms(); } };
         _defaultBtn.Classes.Add("ghost");
-        _defaultBtn.Click += (_, _) => { foreach (var (k, p) in Pickers) p.Value = Perm.Defaults(_role).GetValueOrDefault(k, Perm.None); MarkDirty(); PaintDiff(); };
+        _defaultBtn.Click += (_, _) => { GanMuc(Perm.Defaults(_role)); MarkDirty(); PaintDiff(); };
         var bannerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 10 };
         bannerGrid.Children.Add(CustomSwitch);
         Grid.SetColumn(_permTitle, 1); bannerGrid.Children.Add(_permTitle);
@@ -283,7 +286,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
 
         // 1.482: quyền nhạy cảm chỉ Quản trị thấy (người khác lưu thì AuthService giữ nguyên phần này)
         var laQuanTri = Roles.IsAdmin(App.Services.Session.Role);
-        foreach (var grp in Perm.Items.Where(i => laQuanTri || !i.NhayCam).GroupBy(i => i.Group))
+        foreach (var grp in Perm.Items.Where(i => !i.LaViec && (laQuanTri || !i.NhayCam)).GroupBy(i => i.Group))
         {
             var rows = new StackPanel();
             var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 6) };
@@ -303,13 +306,20 @@ public partial class UsersView : UserControl, IPage, IUnsaved
                 ToolTip.SetTip(dot, "Khác mặc định của vai trò");
                 label.Children.Add(dot); label.Children.Add(text);
                 var picker = new LevelPicker(item);
-                picker.Changed += () => { if (!_loading) { MarkDirty(); PaintDiff(); } };
+                var viec = Perm.ViecCua(item.Key).ToList();
+                picker.Changed += () =>
+                {
+                    if (_loading) return;
+                    // vừa nâng lên mức cao nhất: tích sẵn việc theo vai trò (trước đó các việc đang tắt theo màn hình)
+                    if (viec.Count > 0 && picker.Value == item.Levels[^1] && viec.All(v => Viecs[v.Key].IsChecked != true)) { var def = Perm.Defaults(_role); foreach (var v in viec) DatViec(v.Key, def[v.Key] == Perm.Edit); }
+                    MarkDirty(); PaintDiff();
+                };
                 Grid.SetColumn(picker, 1);
                 g.Children.Add(label); g.Children.Add(picker);
-                rows.Children.Add(new Border { BorderBrush = AppTheme.Brush("#EDF1F6"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 6), Child = g });
+                rows.Children.Add(new Border { BorderBrush = AppTheme.Brush("#EDF1F6"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 6), Child = viec.Count == 0 ? g : new StackPanel { Spacing = 2, Children = { g, ViecPanel(item.Key, viec) } } });
                 Pickers[item.Key] = picker; _diffDots[item.Key] = dot;
             }
-            var card = new Border { Classes = { "card" }, Padding = new Thickness(18, 10, 14, 4), Child = rows, Tag = grp.Count() + 2 };
+            var card = new Border { Classes = { "card" }, Padding = new Thickness(18, 10, 14, 4), Child = rows, Tag = grp.Count() + 2 + grp.Count(i => Perm.ViecCua(i.Key).Any()) };
             _permCards.Add(card);
         }
         LayoutCards(true);
@@ -353,11 +363,9 @@ public partial class UsersView : UserControl, IPage, IUnsaved
                 ? Perm.Effective(_editing)
                 : custom ? CurrentLevels() : Perm.Defaults(role);
         var was = _loading; _loading = true;
-        foreach (var (key, p) in Pickers)
-        {
-            p.Value = map.GetValueOrDefault(key, Perm.None);
-            p.Editable = custom;
-        }
+        GanMuc(map);
+        foreach (var p in Pickers.Values) p.Editable = custom;
+        foreach (var b in _viecBox.Values) { b.IsHitTestVisible = custom; b.Opacity = custom ? 1 : 0.62; }
         _loading = was;
         _defaultBtn.IsVisible = custom;
         _permTitle.Text = admin ? "Toàn quyền" : custom ? "Đang dùng quyền riêng" : "Theo vai trò";
@@ -376,16 +384,52 @@ public partial class UsersView : UserControl, IPage, IUnsaved
             _diffDots[key].IsVisible = d;
             if (d) diff++;
         }
+        foreach (var (key, c) in Viecs)
+        {
+            var i = Perm.Find(key)!; var mo = Pickers[i.Cha].Value == Perm.Find(i.Cha)!.Levels[^1];
+            _viecBox[i.Cha].IsVisible = mo;
+            var d = custom && mo && (c.IsChecked == true) != (def[key] == Perm.Edit);
+            c.FontWeight = d ? FontWeight.SemiBold : FontWeight.Normal;
+            if (d) { diff++; _diffDots[i.Cha].IsVisible = true; }
+        }
         _permHint.Text = admin ? "Quản trị luôn có toàn quyền mọi màn hình."
             : custom ? (diff == 0 ? $"Chưa khác mặc định của vai trò {Roles.Label(_role)}. Chọn mức từng màn hình rồi bấm Lưu."
-                                  : $"{diff} màn hình khác mặc định {Roles.Label(_role)} (chấm vàng). Tắt để quay về quyền theo vai trò.")
+                                  : $"{diff} mục khác mặc định {Roles.Label(_role)} (chấm vàng). Tắt để quay về quyền theo vai trò.")
             : $"Đang dùng quyền mặc định của vai trò {Roles.Label(_role)}. Bật để chỉnh riêng cho tài khoản này.";
         _permBanner.Background = AppTheme.Brush(custom ? "#FFF2D6" : "#F8FAFC");
         _permBanner.BorderBrush = AppTheme.Brush("#E3E8EF");
         _permTitle.Foreground = _permHint.Foreground = custom ? AppTheme.Brush("#9A5B00") : AppTheme.Muted;
     }
 
-    private Dictionary<string, string> CurrentLevels() => Pickers.ToDictionary(p => p.Key, p => p.Value.Value);
+    private Dictionary<string, string> CurrentLevels()
+    {
+        var d = Pickers.ToDictionary(p => p.Key, p => p.Value.Value);
+        // màn hình chưa ở mức cao nhất: không lưu việc (mở lên sau này lấy theo vai trò)
+        foreach (var (k, c) in Viecs) { var cha = Perm.Find(Perm.Find(k)!.Cha)!; if (d[cha.Key] == cha.Levels[^1]) d[k] = c.IsChecked == true ? Perm.Edit : Perm.None; }
+        return d;
+    }
+
+    private void DatViec(string key, bool on) { var cu = _loading; _loading = true; Viecs[key].IsChecked = on; _loading = cu; }
+
+    private void GanMuc(Dictionary<string, string> map)
+    {
+        foreach (var (k, p) in Pickers) p.Value = map.GetValueOrDefault(k, Perm.None);
+        foreach (var k in Viecs.Keys) DatViec(k, map.GetValueOrDefault(k, Perm.None) == Perm.Edit);
+    }
+
+    private Control ViecPanel(string man, List<Perm.Item> viec)
+    {
+        var w = new WrapPanel { ItemSpacing = 14, LineSpacing = 0 };
+        foreach (var v in viec)
+        {
+            var c = new CheckBox { Content = v.Label, FontSize = 12.5, MinHeight = 26, Padding = new Thickness(6, 0, 0, 0) };
+            ToolTip.SetTip(c, (v.Hint.Length > 0 ? v.Hint + ". " : "") + "Bỏ tích = không được làm việc này, các việc khác vẫn làm được");
+            c.IsCheckedChanged += (_, _) => { if (!_loading) { MarkDirty(); PaintDiff(); } };
+            w.Children.Add(c); Viecs[v.Key] = c;
+        }
+        _viecBox[man] = w;
+        return w;
+    }
 
     private string PermissionsToSave() =>
         CustomSwitch.IsChecked == true && _role != Roles.Admin ? Perm.Serialize(CurrentLevels()) : "";

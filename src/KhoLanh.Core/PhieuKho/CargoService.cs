@@ -54,7 +54,7 @@ public sealed class CargoService
 
     public void SaveCfg(CargoCfg cfg)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         var c = CargoCore.NormCfg(cfg);
         _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetCfg] = new JsonArray(new JsonObject { ["id"] = "cfg", ["capNhat"] = DateTime.UtcNow.ToString("o"), ["data"] = "__JSON__" + CargoCore.CfgToJson(c) }) });
         Cfg = c; Log("Lưu danh mục", $"{c.Loai.Count} loại hàng, {c.Qc.Count} quy cách");
@@ -107,7 +107,7 @@ public sealed class CargoService
 
     public void Delete(CargoProfile prof, string id)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         var list = List(prof); var c = list.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không tìm thấy cont.");
         list.Remove(c); SaveAll(prof, list);
         Log("Xóa cont", $"{prof.Ten}: {c.SoPhieu}");

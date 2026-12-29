@@ -13,6 +13,15 @@ namespace KhoLanh.App;
 /// <summary>Hộp thoại, chọn file, định dạng số dùng chung cho mọi màn hình.</summary>
 public static class Ui
 {
+    /// <summary>1.517: nút của một việc phân quyền riêng («m7.nap»). Tài khoản bị bỏ tích việc này → ẩn hẳn, kể cả khi màn hình đặt lại IsVisible.</summary>
+    public static T Viec<T>(this T c, string key) where T : Control
+    {
+        if (App.Services.Session.CanViec(key)) return c;
+        c.IsVisible = false;
+        c.PropertyChanged += (_, e) => { if (e.Property == Visual.IsVisibleProperty && c.IsVisible) c.IsVisible = false; };
+        return c;
+    }
+
     /// <summary>Văn hóa định dạng của app: ngày kiểu Việt, SỐ kiểu 1,500.00 (1.71, <see cref="KhoLanh.Core.Grid.NumFmt"/>).</summary>
     // ------------------------------------------------------------------ 1.136 (hiệu năng): quay lại trang đã giữ sẵn
     /// <summary>Trang MainWindow đang gắn lại từ bộ giữ màn hình (dữ liệu nó đọc chưa đổi) — chỉ có giá trị trong lúc gắn.</summary>

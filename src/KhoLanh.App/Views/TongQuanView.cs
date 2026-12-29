@@ -135,8 +135,8 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         var acts = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
         if (Svc.CanEdit)
         {
-            acts.Children.Add(Btn("+ Thêm lịch", async () => await EditDialog(null, DayKey()), primary: true));
-            acts.Children.Add(Btn("⚡ Nhập nhanh", async () => await QuickDialog(), "Dán kế hoạch dạng \"Ngày 24/11: Xuất LSX 26.07.051 + 26.08.033; LSX 26.10.054\""));
+            acts.Children.Add(Btn("+ Thêm lịch", async () => await EditDialog(null, DayKey()), primary: true).Viec("lx.them"));
+            acts.Children.Add(Btn("⚡ Nhập nhanh", async () => await QuickDialog(), "Dán kế hoạch dạng \"Ngày 24/11: Xuất LSX 26.07.051 + 26.08.033; LSX 26.10.054\"").Viec("lx.them"));
         }
         acts.Children.Add(_email);
         acts.Children.Add(Btn("‹", () => { _dayOff--; PaintDay(); return Task.CompletedTask; }));
@@ -147,7 +147,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         var sub = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 }; sub.Children.Add(_dayLb); sub.Children.Add(_dayCnt); tl.Children.Add(sub);
         dayHead.Children.Add(tl); dayHead.Children.Add(acts);
         var dayBox = new StackPanel(); dayBox.Children.Add(dayHead); dayBox.Children.Add(_day);
-        if (Svc.CanEdit) dayBox.Children.Add(new Button { Content = "＋ Thêm lịch ngày này", Margin = new Thickness(0, 6, 0, 0), FontSize = 12.5, Command = null }.Also(b => b.Click += async (_, _) => await EditDialog(null, DayKey())));
+        if (Svc.CanEdit) dayBox.Children.Add(new Button { Content = "＋ Thêm lịch ngày này", Margin = new Thickness(0, 6, 0, 0), FontSize = 12.5, Command = null }.Viec("lx.them").Also(b => b.Click += async (_, _) => await EditDialog(null, DayKey())));
 
         foreach (var (k, t) in new[] { ("all", "Tất cả"), ("an", "An An"), ("tp", "Thuận Phước") })
             _rCoBar.Children.Add(new ToggleButton { Content = t, Tag = k, FontSize = 12, Padding = new Thickness(8, 2) }.Also(b => b.Click += (_, _) => { _rCo = k; _recentSv.ScrollToHome(); PaintRecent(); }));
@@ -604,7 +604,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         head.Children.Add(Btn("Tháng này", () => { _month = new(DateTime.Today.Year, DateTime.Today.Month, 1); PaintMonth(); return Task.CompletedTask; }));
         if (Svc.CanEdit)
         {
-            head.Children.Add(Btn("+ Thêm lịch", async () => await EditDialog(null, Iso(DateTime.Today)), primary: true));
+            head.Children.Add(Btn("+ Thêm lịch", async () => await EditDialog(null, Iso(DateTime.Today)), primary: true).Viec("lx.them"));
             head.Children.Add(Btn("⟳ Dò lại tồn (lịch chưa xuất)", async () =>
             {
                 int n = 0; if (await Ui.RunAsync(this, async () => n = await Task.Run(() => Svc.Rescan()))) await Ui.Message(this, $"Đã dò lại tồn cho {n} lịch theo Load Data hiện tại.");
@@ -635,7 +635,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
             var (bg, tag) = day.Key == t ? ("#E3F2FB", " · hôm nay") : day.Key == tm ? ("#E6F4EA", " · ngày mai") : string.CompareOrdinal(day.Key, t) < 0 ? ("#F1F5F9", "") : ("#FFF8E1", "");
             var hd = new DockPanel();
             var hv = new TextBlock { Text = DayLabel(day.Key) + tag, FontWeight = FontWeight.Bold, Foreground = Dark, FontSize = 13 };
-            if (Svc.CanEdit) { var add = Btn("+", async () => await EditDialog(null, day.Key), "Thêm lịch ngày này", fs: 11.5); DockPanel.SetDock(add, Dock.Right); hd.Children.Add(add); }
+            if (Svc.CanEdit && App.Services.Session.CanViec("lx.them")) { var add = Btn("+", async () => await EditDialog(null, day.Key), "Thêm lịch ngày này", fs: 11.5); DockPanel.SetDock(add, Dock.Right); hd.Children.Add(add); }
             var nXe = day.GroupBy(ContKey).Count(g => Svc.IsXe(g.ToList())); var cont = day.GroupBy(ContKey).Count() - nXe;
             var dem = string.Join(" · ", new[] { cont > 0 || nXe == 0 ? $"{cont} cont" : "", nXe > 0 ? $"{nXe} xe" : "" }.Where(z => z.Length > 0));
             hd.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { hv, new TextBlock { Text = $"{dem} · {Tan(day.Sum(r => r.Kg))} tấn", Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } } });

@@ -201,7 +201,7 @@ public sealed class VtbService
     /// <summary>Tạo phiếu xuất từ PC: lưu phiếu VÀ trừ ngay cột SL.</summary>
     public VtbSlip CreateSlip(IList<Pick> picks, string ghiChu)
     {
-        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem.");
+        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); _session.Viec(PermKey + ".phieu");
         var keys = Keys(Rows); var lines = new List<VtbLine>();
         foreach (var p in picks)
         {
@@ -228,7 +228,7 @@ public sealed class VtbService
     /// <summary>Hủy trừ (hoàn SL) / trừ lại. Trả số dòng không còn tìm thấy.</summary>
     public int SetDeducted(string id, bool on)
     {
-        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem.");
+        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); _session.Viec(PermKey + ".xoa");
         var s = Slips.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không thấy phiếu.");
         if (Locked(s)) throw new BusinessException("Phiếu thuộc đợt dữ liệu cũ (tồn đã được đưa lại) — đã khóa, không trừ / hoàn được nữa.");
         if (s.Deducted == on) return 0;
@@ -242,7 +242,7 @@ public sealed class VtbService
     /// <summary>Xóa phiếu (đang trừ và chưa khóa → hoàn SL trước).</summary>
     public void DeleteSlip(string id)
     {
-        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem.");
+        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); _session.Viec(PermKey + ".xoa");
         var s = Slips.FirstOrDefault(x => x.Id == id) ?? throw new BusinessException("Không thấy phiếu.");
         var rows = s.Deducted && !Locked(s);
         if (rows) ApplySlip(s, 1);
@@ -350,7 +350,7 @@ public sealed class VtbService
     /// <summary>THAY toàn bộ dữ liệu Vị Trí Bột bằng file "Vị trí Bột" (phiếu đợt cũ bị khóa — giống khi đưa tồn từ NXT Bột/Sốt).</summary>
     public int LoadFile(FileParse p, string fileName)
     {
-        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem.");
+        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); _session.Viec(PermKey + ".nap");
         if (!p.Ok) throw new BusinessException(p.Error);
         Rows = p.Rows;
         ImportedAt = new DateTimeOffset(Now()).ToUnixTimeMilliseconds();
@@ -364,7 +364,7 @@ public sealed class VtbService
     /// <summary>1.177: nạp file Excel vào NGĂN EXCEL — thay toàn bộ ngăn Excel cũ (không cộng dồn), giữ nguyên ngăn NXT. Phiếu của đợt Excel cũ bị khóa.</summary>
     public int LoadExcel(FileParse p, string fileName)
     {
-        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem.");
+        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); _session.Viec(PermKey + ".nap");
         if (!p.Ok) throw new BusinessException(p.Error);
         Rows = Rows.Where(r => !r.IsExcel).Concat(p.Rows.Select(r => { r.Nguon = "excel"; return r; })).ToList();
         ExcelImportedAt = new DateTimeOffset(Now()).ToUnixTimeMilliseconds();

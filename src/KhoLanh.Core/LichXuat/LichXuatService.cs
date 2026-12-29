@@ -47,7 +47,7 @@ public sealed partial class LichXuatService
     private const string CanDuyetLoi = "Hộp Email chỉ dành cho Quản trị, hoặc tài khoản được Quản trị cấp quyền duyệt thư lịch xuất.";
     /// <summary>1.480 (người dùng chốt 23/12/2026): Quản lý trở lên được chọn / gán / hoàn tác thư «Thông tin xe» ở nút «✉ Cont»;
     /// hộp Email (duyệt đổi / hủy lịch, quét tay, cài đặt Gmail) vẫn theo <see cref="CanMail"/>.</summary>
-    public bool CanGanXe => (Roles.CanManage(_session.Role) || CanDuyetThu) && CanEdit;
+    public bool CanGanXe => (_session.CanViec(Perm.GanXe) || CanDuyetThu) && CanEdit;
     /// <summary>
     /// Tự quét nền trên máy đã được Quản trị khai báo Gmail: chạy với mọi tài khoản đang đăng nhập có quyền sửa Lịch xuất
     /// (thư của người tin cậy vẫn tự lên lịch dù người ngồi máy không phải Quản trị); không mở được cài đặt / duyệt thư.
@@ -299,6 +299,7 @@ public sealed partial class LichXuatService
     /// </summary>
     public string ResolveDup(string keepId, IEnumerable<string> dropIds)
     {
+        _session.Viec(PermKey + ".xoa");
         var drop = dropIds.Where(x => x != keepId).ToHashSet();
         return Mutate(l =>
         {
@@ -327,7 +328,7 @@ public sealed partial class LichXuatService
     /// </summary>
     public Lich MoveInto(string moveId, Input inp)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".them");
         if (!IsIso(inp.Ngay)) throw new BusinessException("Chọn ngày xuất.");
         return Mutate(l =>
         {
@@ -352,7 +353,7 @@ public sealed partial class LichXuatService
     /// <summary>Thêm 1 lịch (tự dò Thành Phẩm Chính). Trả về lịch đã lưu.</summary>
     public Lich Add(Input inp)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".them");
         var lsx = NormLsxInput(inp.Lsx);
         if (!IsIso(inp.Ngay)) throw new BusinessException("Chọn ngày xuất.");
         if (lsx.Length == 0) throw new BusinessException("Nhập số LSX.");
@@ -399,6 +400,7 @@ public sealed partial class LichXuatService
 
     public void Delete(IEnumerable<string> ids)
     {
+        _session.Viec(PermKey + ".xoa");
         var s = ids.ToHashSet();
         var del = Rows.Where(r => s.Contains(r.Id)).Select(r => Label(r.Lsx) + " " + Vn(r.Ngay)).ToList();
         Mutate(l => { l.RemoveAll(r => s.Contains(r.Id)); }, "Xóa lịch " + string.Join(", ", del));
@@ -614,7 +616,7 @@ public sealed partial class LichXuatService
     /// </summary>
     public QuickResult AddQuick(IEnumerable<QuickRow> list, bool moveOther = false)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".them");
         var baseMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var want = list.Where(q => IsIso(q.Ngay) && Sq(q.Lsx).Length > 0).GroupBy(q => q.Ngay + "|" + Sq(q.Lsx)).Select(g => g.First()).ToList();
         var fresh = new List<Lich>(); var notFound = new List<string>(); var i = 0;
