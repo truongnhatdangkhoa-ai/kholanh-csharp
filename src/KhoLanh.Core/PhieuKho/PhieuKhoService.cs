@@ -39,6 +39,7 @@ public sealed partial class PhieuKhoService
         if (!CanView) throw new BusinessException("Tài khoản không có quyền xem Phiếu xuất kho.");
         JsonArray rows;
         try { rows = JsonNode.Parse(_src().Read(Db, SheetPhieu)) as JsonArray ?? new JsonArray(); } catch { rows = new JsonArray(); }
+        _goc = Goc(rows);
         List = DocPhieu(rows).OrderByDescending(p => p.CapNhat, StringComparer.Ordinal).ToList();
         JsonArray lrows;
         try { lrows = JsonNode.Parse(_src().Read(Db, SheetLsx)) as JsonArray ?? new JsonArray(); } catch { lrows = new JsonArray(); }
@@ -72,7 +73,43 @@ public sealed partial class PhieuKhoService
             ["id"] = p.Id, ["loai"] = p.Loai, ["ngay"] = p.Ngay, ["soPhieu"] = p.SoPhieu, ["lsx"] = p.Lsx, ["khach"] = p.Khach, ["capNhat"] = p.CapNhat,
             ["data"] = "__JSON__" + PhieuKhoCore.ToJson(p),
         }).ToArray());
+        var goc = Goc(rows);
         _src().Write(Db, new Dictionary<string, JsonArray?> { [SheetPhieu] = rows });
+        _goc = goc;
+    }
+
+    // 1.520: nội dung từng phiếu lúc đọc / ghi gần nhất. Lịch xuất ghi phiếu bằng một PhieuKhoService KHÁC trong cùng máy (điền thông tin xe từ thư, tự tạo phiếu)
+    // nên kiểm phiên bản của LAN không thấy là danh sách ở đây đã cũ → lưu là xóa mất phần vừa điền.
+    private Dictionary<string, string>? _goc;
+    private static Dictionary<string, string> Goc(JsonArray rows)
+    {
+        var d = new Dictionary<string, string>();
+        foreach (var o in rows.OfType<JsonObject>()) if (o["id"]?.ToString() is { Length: > 0 } id) d[id] = o["data"]?.ToString() ?? "";
+        return d;
+    }
+    private static Phieu? DocGoc(string d) => PhieuKhoCore.FromJson(d.StartsWith("__JSON__") ? d[8..] : d);
+
+    /// <summary>Trước khi lưu: phiếu trên đĩa chỉ khác ở thông tin xe → nhận bản mới (với phiếu đang lưu <paramref name="p"/>: ô người dùng không sửa thì lấy ô mới).
+    /// Khác chỗ nào nữa → báo trùng như khi máy khác vừa sửa.</summary>
+    private void NhanXeMoi(Phieu p)
+    {
+        if (_goc is null) return;
+        JsonArray rows;
+        try { rows = JsonNode.Parse(_src().Read(Db, SheetPhieu)) as JsonArray ?? new JsonArray(); } catch { return; }
+        var moi = Goc(rows); var doi = moi.Keys.Union(_goc.Keys).Where(id => moi.GetValueOrDefault(id) != _goc.GetValueOrDefault(id)).ToList();
+        var nhan = new List<(Phieu Cu, Phieu Moi)>();
+        foreach (var id in doi)
+        {
+            if (!moi.TryGetValue(id, out var m) || !_goc.TryGetValue(id, out var g) || DocGoc(m) is not { } pm || DocGoc(g) is not { } pg) throw new SheetConflictException(Db, SheetPhieu);
+            var t = PhieuKhoCore.Clone(pm); t.Xe = PhieuKhoCore.Clone(pg).Xe; t.CapNhat = pg.CapNhat;
+            if (PhieuKhoCore.ToJson(t) != PhieuKhoCore.ToJson(pg)) throw new SheetConflictException(Db, SheetPhieu);
+            nhan.Add((pg, pm));
+        }
+        foreach (var (g, m) in nhan)
+        {
+            if (m.Id == p.Id) { foreach (var k in new[] { "taiXe", "sdt", "soXe", "cont", "seal", "booking", "nhietDo" }) if (p.Xe.Get(k) == g.Xe.Get(k)) p.Xe.Set(k, m.Xe.Get(k)); }
+            else if (List.FindIndex(x => x.Id == m.Id) is >= 0 and var i) List[i] = m;
+        }
     }
 
     private void SaveLists()
@@ -143,6 +180,7 @@ public sealed partial class PhieuKhoService
         RequireEdit();
         p = PhieuKhoCore.Clone(p);
         foreach (var m in p.Mh) foreach (var r in m.DongList) r.Date = PhieuKhoCore.NormDate(r.Date);
+        NhanXeMoi(p);
         var isNew = p.Id.Length == 0;
         if (isNew) p.Id = "px" + DateTimeOffset.Now.ToUnixTimeMilliseconds().ToString("x") + Guid.NewGuid().ToString("N")[..3];
         p.CapNhat = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");

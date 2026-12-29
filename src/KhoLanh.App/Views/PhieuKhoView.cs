@@ -181,9 +181,11 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
     private async Task LoadAsync()
     {
         _status.Text = "Đang tải…";
-        try { await Task.Run(() => { Svc.Load(); try { Svc.LoadAutoLog(); } catch { } }); }
+        try { await Task.Run(() => { try { App.Services.LichXuat.BuXePhieu(); } catch { } Svc.Load(); try { Svc.LoadAutoLog(); } catch { } }); }
         catch (Exception ex) { _status.Text = ""; await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return; }
         _status.Text = "";
+        // 1.520: phiếu đang mở (chưa sửa gì) vừa được điền thêm thông tin xe / máy khác sửa → hiện bản mới
+        if (!_dirty && _cur is { Id.Length: > 0 } cu && Svc.List.FirstOrDefault(p => p.Id == cu.Id) is { } moi && moi.CapNhat != cu.CapNhat) { _cur = Clone(moi); ShowEditor(); }
         RenderList();
         if (_openId is not null && Svc.List.FirstOrDefault(p => p.Id == _openId) is { } op) { _openId = null; await OpenPhieu(op); }
     }
