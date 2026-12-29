@@ -251,9 +251,9 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
         tools.Children.Add(ToolRow.Gap());
         if (_edit)
         {
-            tools.Children.Add(Btn("Gộp ngày chọn", async () => await DoMerge(), tip: "Tích ô đầu các ngày liền nhau (hoặc kéo chuột chọn) rồi bấm"));
-            tools.Children.Add(ToolRow.More(Btn("Bỏ gộp phiếu chọn", async () => await DoUnmerge())));
-            tools.Children.Add(ToolRow.More(Btn("Bỏ gộp tất cả", async () => { if (await Ui.Confirm(this, "Bỏ gộp tất cả các phiếu đã gộp?")) await Act(() => Svc.UnmergeAll(_mod)); })));
+            tools.Children.Add(Btn("Gộp ngày chọn", async () => await DoMerge(), tip: "Tích ô đầu các ngày liền nhau (hoặc kéo chuột chọn) rồi bấm").Viec("m12.gop"));
+            tools.Children.Add(ToolRow.More(Btn("Bỏ gộp phiếu chọn", async () => await DoUnmerge()).Viec("m12.gop")));
+            tools.Children.Add(ToolRow.More(Btn("Bỏ gộp tất cả", async () => { if (await Ui.Confirm(this, "Bỏ gộp tất cả các phiếu đã gộp?")) await Act(() => Svc.UnmergeAll(_mod)); }).Viec("m12.gop")));
         }
         if (_export)
         {
@@ -284,7 +284,7 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
     /// <summary>Nạp file / tải lại — đầu thanh công cụ của cả 2 tab con.</summary>
     private void AddFileButtons(ToolRow tools)
     {
-        if (_edit) tools.Children.Add(Btn("⬆ Nạp file Excel…", async () => await ImportFile()));
+        if (_edit) tools.Children.Add(Btn("⬆ Nạp file Excel…", async () => await ImportFile()).Viec("m12.nap"));
         var re = Btn("⟳", async () => await LoadAsync(), tip: "Tải lại");
         tools.Children.Add(re);
     }
@@ -423,9 +423,9 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
         tools.Children.Add(ToolRow.Gap());
         if (_edit)
         {
-            tools.Children.Add(Btn("✂ Tách dòng chọn sang phiếu riêng", async () => await DoTach(true), tip: "Dòng được tách thành phiếu riêng cùng ngày (nền vàng) — nhãn chỉ hiện trong app, không in"));
-            tools.Children.Add(ToolRow.More(Btn("Gộp lại về phiếu thường", async () => await DoTach(false))));
-            tools.Children.Add(ToolRow.More(Btn("✂ Tách các dòng có ghi chú gợi ý", async () => await TachHints(), tip: "Ghi chú trong file (VD markfood) chỉ để gợi ý, không in ra phiếu")));
+            tools.Children.Add(Btn("✂ Tách dòng chọn sang phiếu riêng", async () => await DoTach(true), tip: "Dòng được tách thành phiếu riêng cùng ngày (nền vàng) — nhãn chỉ hiện trong app, không in").Viec("m12.gop"));
+            tools.Children.Add(ToolRow.More(Btn("Gộp lại về phiếu thường", async () => await DoTach(false)).Viec("m12.gop")));
+            tools.Children.Add(ToolRow.More(Btn("✂ Tách các dòng có ghi chú gợi ý", async () => await TachHints(), tip: "Ghi chú trong file (VD markfood) chỉ để gợi ý, không in ra phiếu").Viec("m12.gop")));
             tools.Children.Add(Btn("Bổ sung tên hàng…", async () => await NamesDialog(), tip: "Ghép lại tên đầy đủ từ mã 21 ký tự theo Mã hóa sản phẩm (tên trong file gốc hay bị cắt ~100 ký tự)"));
         }
         var dock = new DockPanel();
@@ -521,7 +521,7 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
         {
             var rows = SignerRows(); var mod = _mod;
             if (await Act(() => Svc.SaveSigners(mod, rows), "Đã lưu người ký")) { _signDirty = false; _info.Refresh(); }
-        });
+        }).Viec("m12.ky");
         save.IsEnabled = _edit;
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 0, 4) };
         tools.Children.Add(save);

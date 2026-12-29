@@ -145,6 +145,9 @@ public partial class EntryView : UserControl, IPage
         SaveButton.IsVisible = ImportButton.IsVisible = FormatBar.IsVisible = ColorButton.IsVisible = TextColorButton.IsVisible = ColorQuick.IsVisible = TextQuick.IsVisible = edit;
         ExportButton.IsVisible = ExportPagesButton.IsVisible = Svc.CanExport;
         LuuTruButton.IsVisible = !GcMode && Svc.CanExport && App.Services.LuuTru.CanUse;   // 1.423: Gia công không cất vào ngăn «Nhập liệu»
+        // 1.517: việc bị bỏ tích ở bảng phân quyền thì ẩn nút (Kiểm kê «m6.…», Gia công «m25gc.…»)
+        var pk = GcMode ? "m25gc" : "m6";
+        DeleteButton.Viec(pk + ".xoa"); RestoreButton.Viec(pk + ".xoa"); HoanXuatButton.Viec(pk + ".xuat");
         MergeButton.IsEnabled = SplitButton.IsEnabled = OrderButton.IsEnabled = edit;
         _model.ReadOnly = !edit;
         _closed = true;   // 1.256: mở module KHÔNG tự mở trang cũ — hiện bảng trống như Excel (tránh nhập nhầm vào trang đã nhập)

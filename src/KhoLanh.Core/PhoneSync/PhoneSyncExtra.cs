@@ -427,7 +427,7 @@ public sealed partial class PhoneSyncService
                 var grp = codes.Count > 1 ? "y" + gi++ : "";
                 foreach (var c in codes.Count > 0 ? codes : new List<string> { o.Lsx }) rows.Add(new LichXuatCore.QuickRow(o.Ngay, c, st, grp));
             }
-            try { lx.AddQuick(rows); foreach (var o in addX) res[o.Id] = null; }
+            try { Session.MayTuLam(() => lx.AddQuick(rows)); foreach (var o in addX) res[o.Id] = null; }
             catch (BusinessException) { /* lỗi chung → vòng sau */ }
         }
         if (addN.Count > 0)

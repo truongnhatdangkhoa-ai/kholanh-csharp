@@ -141,7 +141,7 @@ public sealed class ListSxView : UserControl
         var ph = Pnx.List.FirstOrDefault(p => p.Loai == "xuat_khau" && PhieuKhoCore.LsxList(p.Lsx).Any(c => LichXuatService.LsxKeyOf(c) == LichXuatService.LsxKeyOf(info.Rec.Lsx)));
         if (ph is not null) acts.Children.Add(Btn("📄 Mở phiếu " + (ph.SoPhieu.Length > 0 ? ph.SoPhieu : ""), () => { _openPhieu(ph.Id); return Task.CompletedTask; }));
         else if (_edit) acts.Children.Add(Btn("➕ Tạo phiếu xuất kho từ List", async () => await MakePhieu(info), primary: true));
-        if (_edit) acts.Children.Add(Btn("Xóa List", async () => await DeleteList(info)));
+        if (_edit) acts.Children.Add(Btn("Xóa List", async () => await DeleteList(info)).Viec("m13.xoa"));
         _detail.Children.Add(acts);
         if (d.Warnings.Count > 0)
             _detail.Children.Add(new Border { Background = Brush("#FFF4CC"), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6), Child = new TextBlock { Text = string.Join("\n", d.Warnings.Select(w => "⚠ " + w)), FontSize = 12, TextWrapping = TextWrapping.Wrap } });

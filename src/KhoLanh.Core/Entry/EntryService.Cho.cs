@@ -136,7 +136,7 @@ public sealed partial class EntryService
     /// <summary>«Chọn dòng xuất» → đưa dòng vào Chờ xử lý. Không đổi số liệu trang kiểm kê. Bỏ qua (ghi vào Skipped) dòng thiếu Mã hàng / Vị trí, SL ≤ 0 hoặc vượt phần chưa xuất / chưa chờ.</summary>
     public XuatResult HaCho(IEnumerable<ChoReq> reqs, string ngay)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xuat");
         var all = Pages(false).ToDictionary(p => p.Id);
         var cur = ChoRaw(); var n = 0; var skipped = new List<string>(); var detail = new List<string>();
         foreach (var g in reqs.GroupBy(r => r.PageId))
@@ -188,7 +188,7 @@ public sealed partial class EntryService
 
     public XuatResult XacNhanXuat(IEnumerable<(string Id, double Sl)> picks, string ngay)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xuat");
         if (string.IsNullOrWhiteSpace(ngay)) throw new BusinessException("Cần nhập ngày xuất.");
         var cur = ChoRaw(); var all = Pages(false).ToDictionary(p => p.Id);
         var n = 0; var skipped = new List<string>(); var detail = new List<string>(); var names = new List<string>(); var soNew = new List<SoItem>();
@@ -250,7 +250,7 @@ public sealed partial class EntryService
     /// </summary>
     public int TraVeKe(string choId, IReadOnlyList<DichTra> dests, string ngay)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xuat");
         var cur = ChoRaw(); var it = cur.FirstOrDefault(c => c.Id == choId) ?? throw new BusinessException("Khoản chờ không còn (đã được xử lý ở máy khác).");
         var ds = dests.Where(d => d.Sl > 0).ToList();
         if (ds.Count == 0) throw new BusinessException("Nhập ít nhất 1 vị trí đích kèm số lượng.");
@@ -302,7 +302,7 @@ public sealed partial class EntryService
     /// <summary>1.356: sửa NGÀY XUẤT của khoản chờ (dd/MM/yyyy, không ở tương lai) trước khi «Xác nhận xuất»; «Xác nhận xuất» dùng đúng ngày này. Trả ngày đã chuẩn hóa.</summary>
     public string SetChoNgay(string id, string ngay)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xuat");
         var cur = ChoRaw(); var i = cur.FindIndex(c => c.Id == id);
         if (i < 0) throw new BusinessException("Khoản chờ không còn (đã xác nhận / hủy).");
         if (!DateTime.TryParseExact((ngay ?? "").Trim(), new[] { "dd/MM/yyyy", "d/M/yyyy" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d))
@@ -319,7 +319,7 @@ public sealed partial class EntryService
     /// Trả số chờ mới.</summary>
     public double SetChoSl(string id, double sl)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xuat");
         var cur = ChoRaw(); var i = cur.FindIndex(c => c.Id == id);
         if (i < 0) throw new BusinessException("Khoản chờ không còn (đã xác nhận / hủy).");
         if (!(sl > 0)) throw new BusinessException("Số lượng chờ phải lớn hơn 0 (muốn bỏ hẳn thì bấm «Hủy chờ»).");
@@ -373,7 +373,7 @@ public sealed partial class EntryService
     /// <summary>«Hủy chờ»: hàng quay lại kệ cũ — chỉ bỏ khoản chờ, không đổi số liệu trang kiểm kê.</summary>
     public int HuyCho(IEnumerable<string> ids)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xuat");
         var set = ids.ToHashSet(); var cur = ChoRaw();
         var gone = cur.Where(c => set.Contains(c.Id)).ToList(); if (gone.Count == 0) return 0;
         ChoWrite(cur.Where(c => !set.Contains(c.Id)));

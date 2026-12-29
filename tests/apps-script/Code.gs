@@ -151,7 +151,7 @@ var M2 = { maHang: 'Mã hàng', tenHang: 'Tên hàng', soLo: 'Số lô', size: '
 function doGet(e) {
   var q = (e && e.parameter) || {};
   // PC 1.110: mở đường dẫn /exec bằng trình duyệt để biết Google đang chạy bản Code.gs nào (dán xong mà vẫn bản cũ = chưa Triển khai › Phiên bản mới).
-  return json_({ ok: true, app: 'Kho Lạnh An An', banCodeGs: 'DT-3.7', dangNhapMayMoi: true, message: 'Web App đang chạy. Ứng dụng điện thoại gọi bằng POST.' });
+  return json_({ ok: true, app: 'Kho Lạnh An An', banCodeGs: 'DT-3.8', dangNhapMayMoi: true, message: 'Web App đang chạy. Ứng dụng điện thoại gọi bằng POST.' });
 }
 
 // PC 1.65 — CHẶN DÒ MÃ PC_TOKEN: link Web App công khai (GitHub Pages) nên ai cũng gửi thử mã được. Sai quá PC_FAIL_MAX lần trong
@@ -2054,38 +2054,85 @@ function dnPbkdf2_(pw, salt, vong, dkLen) {
 // ============================================================================================
 var TK_NHAT_KY_ = 'NhatKyTaiKhoan';
 var TK_TEN_OK_ = /^[A-Za-z0-9._-]{3,40}$/;
-// Mục quyền PC — PHẢI khớp Perm.Items (kholanh-csharp/src/KhoLanh.Core/Models/Permissions.cs): [mã, tên, nhóm, các mức, nhạy cảm]. Nhạy cảm (ĐT 3.7 / PC 1.481) = chỉ Quản trị thấy và cấp.
+// Mục quyền PC — PHẢI khớp Perm.Items (kholanh-csharp/src/KhoLanh.Core/Models/Permissions.cs): [mã, tên, nhóm, các mức, nhạy cảm, màn hình cha]. Có màn hình cha (DT-3.8 / PC 1.517) = một VIỆC bên trong màn hình đó, chỉ có hiệu lực khi màn hình ở mức cao nhất. Nhạy cảm (ĐT 3.7 / PC 1.481) = chỉ Quản trị thấy và cấp.
 var TK_NHAY_ = 'Quyền nhạy cảm (chỉ Quản trị thấy và cấp)';
 var TK_PERM_ = [
   ['lx', 'Tổng quan · Lịch xuất', 'Tổng quan', ['xem', 'sua']],
+  ['lx.them', 'Thêm lịch, Nhập nhanh', 'Tổng quan', ['sua'], false, 'lx'],
+  ['lx.xoa', 'Xóa lịch', 'Tổng quan', ['sua'], false, 'lx'],
+  ['lx.xe', 'Gán thư thông tin xe', 'Tổng quan', ['sua'], false, 'lx'],
   ['m6', 'Nhập kiểm kê', 'Nhập liệu', ['xem', 'xuat', 'sua']],
+  ['m6.xoa', 'Xóa / khôi phục trang', 'Nhập liệu', ['sua'], false, 'm6'],
+  ['m6.xuat', 'Xuất hàng, hoàn xuất', 'Nhập liệu', ['sua'], false, 'm6'],
+  ['m6.mau', 'Sửa mẫu cột', 'Nhập liệu', ['sua'], false, 'm6'],
   ['m1', 'Tồn kho An An', 'Tồn kho gốc', ['xem', 'xuat', 'sua']],
+  ['m1.nap', 'Nạp file, đổi ngày số liệu', 'Tồn kho gốc', ['sua'], false, 'm1'],
+  ['m1.phieu', 'Phiếu xuất, trừ / hoàn tồn', 'Tồn kho gốc', ['sua'], false, 'm1'],
+  ['m1.dactinh', 'Đặc tính, gộp nhóm', 'Tồn kho gốc', ['sua'], false, 'm1'],
   ['m2', 'Tồn kho gửi', 'Tồn kho gốc', ['xem', 'xuat', 'sua']],
+  ['m2.nap', 'Nạp file, đổi ngày số liệu', 'Tồn kho gốc', ['sua'], false, 'm2'],
+  ['m2.phieu', 'Phiếu xuất', 'Tồn kho gốc', ['sua'], false, 'm2'],
+  ['m2.dactinh', 'Đặc tính, gộp nhóm', 'Tồn kho gốc', ['sua'], false, 'm2'],
   ['m7', 'Tồn vị trí', 'Tồn kho gốc', ['xem', 'xuat', 'sua']],
+  ['m7.nap', 'Nạp file tồn, RO, phiếu gốc', 'Tồn kho gốc', ['sua'], false, 'm7'],
+  ['m7.phieu', 'Lập / sửa phiếu xuất', 'Tồn kho gốc', ['sua'], false, 'm7'],
+  ['m7.xoa', 'Xóa, hủy trừ, mở khóa phiếu', 'Tồn kho gốc', ['sua'], false, 'm7'],
   ['m1vtb', 'Vị Trí Bột', 'Tồn kho gốc', ['xem', 'sua']],
+  ['m1vtb.nap', 'Nạp file Excel', 'Tồn kho gốc', ['sua'], false, 'm1vtb'],
+  ['m1vtb.phieu', 'Lập phiếu xuất', 'Tồn kho gốc', ['sua'], false, 'm1vtb'],
+  ['m1vtb.xoa', 'Xóa, hủy trừ phiếu', 'Tồn kho gốc', ['sua'], false, 'm1vtb'],
   ['m3sk', 'NXT Bột/Sốt (Sổ kho)', 'Tồn kho gốc', ['xem', 'xuat', 'sua']],
+  ['m3sk.phieu', 'Lập / sửa phiếu, nạp Excel', 'Tồn kho gốc', ['sua'], false, 'm3sk'],
+  ['m3sk.xoa', 'Xóa, hoàn tác', 'Tồn kho gốc', ['sua'], false, 'm3sk'],
+  ['m3sk.chot', 'Chốt tồn, điều chỉnh kiểm kê', 'Tồn kho gốc', ['sua'], false, 'm3sk'],
+  ['m3sk.cauhinh', 'Định mức, mẫu cột, cấu hình', 'Tồn kho gốc', ['sua'], false, 'm3sk'],
   ['m8', 'Sơ đồ kho', 'Tồn kho gốc', ['xem', 'xuat', 'sua']],
+  ['m8.cauhinh', 'Cấu hình kho, quy cách', 'Tồn kho gốc', ['sua'], false, 'm8'],
+  ['m8.xoa', 'Xóa phiếu lưu trữ', 'Tồn kho gốc', ['sua'], false, 'm8'],
   ['m9vt', 'Kiểm tra vị trí', 'Tồn kho gốc', ['xem', 'xuat']],
   ['m13', 'Phiếu xuất kho', 'Tồn kho gốc', ['xem', 'xuat', 'sua']],
+  ['m13.xoa', 'Xóa phiếu, cont, List', 'Tồn kho gốc', ['sua'], false, 'm13'],
+  ['m13.cauhinh', 'Danh mục Cargo', 'Tồn kho gốc', ['sua'], false, 'm13'],
   ['m4', 'Báo cáo rã đông', 'Chức năng', ['xem', 'xuat', 'sua']],
+  ['m4.nap', 'Nạp file, hoàn tác nạp', 'Chức năng', ['sua'], false, 'm4'],
+  ['m4.xoa', 'Xóa số liệu', 'Chức năng', ['sua'], false, 'm4'],
   ['m5', 'Đối chiếu hàng ngày', 'Chức năng', ['xem', 'xuat', 'sua']],
   ['m9', 'Kiểm kê', 'Chức năng', ['xem', 'xuat', 'sua']],
+  ['m9.nap', 'Nạp số liệu đối chiếu', 'Chức năng', ['sua'], false, 'm9'],
+  ['m9.ma', 'Ghép mã, sửa mã', 'Chức năng', ['sua'], false, 'm9'],
+  ['m9.chot', 'Chốt kỳ', 'Chức năng', ['sua'], false, 'm9'],
   ['m7ck', 'Số liệu cuối kỳ', 'Chức năng', ['xem', 'xuat', 'sua']],
+  ['m7ck.nap', 'Nạp / gỡ file', 'Chức năng', ['sua'], false, 'm7ck'],
   ['m12', 'In chứng từ kho', 'Chức năng', ['xem', 'xuat', 'sua']],
+  ['m12.nap', 'Nạp file', 'Chức năng', ['sua'], false, 'm12'],
+  ['m12.gop', 'Gộp / tách phiếu', 'Chức năng', ['sua'], false, 'm12'],
+  ['m12.ky', 'Người ký', 'Chức năng', ['sua'], false, 'm12'],
   ['m10', 'Kết quả kháng sinh', 'Chức năng', ['xem', 'xuat', 'sua']],
+  ['m10.nap', 'Nạp Excel, PDF', 'Chức năng', ['sua'], false, 'm10'],
+  ['m10.xoa', 'Xóa kết quả', 'Chức năng', ['sua'], false, 'm10'],
+  ['m10.quydinh', 'Sửa quy định', 'Chức năng', ['sua'], false, 'm10'],
   ['m24cc', 'Chấm công', 'Chức năng', ['xem', 'xuat', 'sua']],
+  ['m24cc.nap', 'Nạp file chấm công', 'Chức năng', ['sua'], false, 'm24cc'],
+  ['m24cc.gio', 'Sửa giờ', 'Chức năng', ['sua'], false, 'm24cc'],
+  ['m24cc.cauhinh', 'Nhân viên, quy tắc tính', 'Chức năng', ['sua'], false, 'm24cc'],
   ['m25gc', 'Gia công', 'Chức năng', ['xem', 'xuat', 'sua']],
+  ['m25gc.xoa', 'Xóa / khôi phục trang', 'Chức năng', ['sua'], false, 'm25gc'],
+  ['m25gc.xuat', 'Xuất hàng, hoàn xuất', 'Chức năng', ['sua'], false, 'm25gc'],
+  ['m25gc.mau', 'Sửa mẫu cột', 'Chức năng', ['sua'], false, 'm25gc'],
   ['m3', 'Tổng hợp', 'Chức năng', ['xem', 'xuat', 'sua']],
   ['m3dm', 'Danh mục mã hàng', 'Chức năng', ['xem', 'xuat', 'sua']],
   ['m14', 'Container 3D', 'Công cụ', ['xem', 'xuat', 'sua']],
+  ['m14.xoa', 'Xóa container, phương án', 'Công cụ', ['sua'], false, 'm14'],
   ['m21', 'Xử lý PDF & Excel', 'Công cụ', ['sua']],
   ['m22', 'So sánh & Tra cứu bảng', 'Công cụ', ['sua']],
   ['m15', 'Scan tài liệu', 'Công cụ', ['sua']],
   ['ghichu', 'Ghi chú', 'Công cụ', ['xem', 'xuat', 'sua']],
+  ['julian', 'Ngày Julian', 'Công cụ', ['xem']],
   ['m19', 'Lưu trữ cá nhân', 'Công cụ', ['sua']],
   ['backup', 'Sao lưu và cài đặt', 'Hệ thống', ['sua']],
   ['audit', 'Nhật ký thao tác', 'Hệ thống', ['xem']],
   ['napgoc', 'File đã nạp', 'Hệ thống', ['xem']],
+  ['napgoc.xoa', 'Xóa file, đổi hạn giữ', 'Hệ thống', ['sua'], false, 'napgoc'],
   ['phone', 'Đồng bộ điện thoại', 'Hệ thống', ['sua']],
   ['m11', 'Phiếu xuất hệ thống', 'Hệ thống', ['xem', 'xuat']],
   ['dkpl', 'Điều kiện phân loại', TK_NHAY_, ['xem', 'sua'], true],
@@ -2094,19 +2141,20 @@ var TK_PERM_ = [
   ['taikhoan', 'Tạo / sửa tài khoản', TK_NHAY_, ['sua'], true],
   ['noiluu', 'Đổi nơi lưu dữ liệu, chép dữ liệu app cũ', TK_NHAY_, ['sua'], true],
   ['lxduyet', 'Duyệt thư lịch xuất (hộp Email)', TK_NHAY_, ['sua'], true],
-  ['xoahet', 'Xóa toàn bộ dữ liệu, hủy chốt kỳ', TK_NHAY_, ['sua'], true]
+  ['xoahet', 'Xóa toàn bộ dữ liệu, hủy chốt kỳ', TK_NHAY_, ['sua'], true],
+  ['troly', 'Trợ lý hệ thống', TK_NHAY_, ['sua'], true]
 ];
 // Mục thêm sau mà bảng quyền riêng cũ chưa có — GIỐNG Perm.MissingDefault của PC.
-var TK_THIEU_ = { lx: 'xem', m1vtb: 'xem', m21: 'sua', m22: 'sua', m3dm: 'xem', m19: 'sua', ghichu: 'sua', m25gc: 'xem', dkpl: 'xem', napgoc: 'xem', m9vt: 'xem' };
+var TK_THIEU_ = { lx: 'xem', m1vtb: 'xem', m21: 'sua', m22: 'sua', m3dm: 'xem', m19: 'sua', ghichu: 'sua', m25gc: 'xem', dkpl: 'xem', napgoc: 'xem', m9vt: 'xem', julian: 'xem' };
 var TK_VAI_TRO_ = { admin: 'Quản trị', manager: 'Quản lý', staff: 'Nhân viên' };
 
 /** Quyền mặc định theo vai trò — GIỐNG Perm.Defaults của PC. */
 function tkMacDinh_(role) {
   var d = {};
   TK_PERM_.forEach(function (i) { d[i[0]] = i[3][i[3].length - 1]; });
-  d.khoiphuc = ''; d.hengio = ''; d.dkpl = 'xem'; d.taikhoan = ''; d.noiluu = ''; d.lxduyet = ''; d.xoahet = '';
+  d.khoiphuc = ''; d.hengio = ''; d.dkpl = 'xem'; d.taikhoan = ''; d.noiluu = ''; d.lxduyet = ''; d.xoahet = ''; d.troly = ''; d['napgoc.xoa'] = '';
   if (role === 'staff') {
-    d.backup = ''; d.audit = ''; d.phone = ''; d.m24cc = '';
+    d['lx.xe'] = ''; d.backup = ''; d.audit = ''; d.phone = ''; d.m24cc = '';
     ['m1', 'm2', 'm7', 'm8', 'm3', 'm3dm', 'm4', 'm5', 'm9', 'm7ck', 'm10', 'm11', 'm12', 'm13'].forEach(function (k) { d[k] = 'xuat'; });
   }
   return d;
@@ -2122,6 +2170,11 @@ function tkQuyenSach_(q) {
   });
   return out;
 }
+/** DT-3.8: điền mức đang có hiệu lực cho màn hình chưa có trong bảng quyền riêng → điện thoại hiện đúng, không lấy nhầm mức mặc định của vai trò. */
+function tkDuKhoa_(q) {
+  if (q) TK_PERM_.forEach(function (i) { if (!i[5] && !Object.prototype.hasOwnProperty.call(q, i[0])) q[i[0]] = TK_THIEU_[i[0]] || ''; });
+  return q;
+}
 function tkQuyenDoc_(s) { try { return s ? tkQuyenSach_(JSON.parse(s)) : null; } catch (e) { return null; } }
 /** Mức đang có hiệu lực của 1 tài khoản PC — như Perm.Effective. quyen = object đã sạch hoặc null (theo vai trò). */
 function tkHieuLuc_(role, quyen) {
@@ -2129,9 +2182,15 @@ function tkHieuLuc_(role, quyen) {
   TK_PERM_.forEach(function (i) {
     var k = i[0];
     if (role === 'admin') d[k] = i[3][i[3].length - 1];
-    else if (quyen) d[k] = Object.prototype.hasOwnProperty.call(quyen, k) ? quyen[k] : (TK_THIEU_[k] || '');
+    else if (quyen) d[k] = Object.prototype.hasOwnProperty.call(quyen, k) ? quyen[k] : (i[5] ? d[k] : TK_THIEU_[k] || '');
   });
+  TK_PERM_.forEach(function (i) { if (i[5] && !tkDuViec_(d[i[5]], i[5])) d[i[0]] = ''; });
   return d;
+}
+/** Màn hình cha đang ở mức cao nhất? (việc bên trong mới có hiệu lực) */
+function tkDuViec_(muc, cha) {
+  for (var j = 0; j < TK_PERM_.length; j++) if (TK_PERM_[j][0] === cha) return muc === TK_PERM_[j][3][TK_PERM_[j][3].length - 1];
+  return false;
 }
 function tkMuc_(v) { return { xem: 1, xuat: 2, sua: 3 }[v] || 0; }
 /**
@@ -2220,7 +2279,7 @@ function tkDtList_(me) {
     if (role === 'quantri' && !kho.length) kho = ALL_KHO.slice();
     return {
       ten: ten, hoTen: tkTen_(o.ho_ten), vaiTro: tkTen_(o.vai_tro), dangDung: tkTen_(o.dang_dung) === '1',
-      quyen: an(tkQuyenDoc_(tkTen_(o.quyen))), email: tkTen_(o.email_google), capNhat: tkTen_(o.cap_nhat_luc), capNhatBoi: tkTen_(o.cap_nhat_boi),
+      quyen: an(tkDuKhoa_(tkQuyenDoc_(tkTen_(o.quyen)))), email: tkTen_(o.email_google), capNhat: tkTen_(o.cap_nhat_luc), capNhatBoi: tkTen_(o.cap_nhat_boi),
       khongSua: tkKhongSua_(me, o, p),
       dt: { co: !!p, bat: !!p && p.trangThai === 'Bật', quyen: role, kho: kho, coMk: !!(p && p.tokenHash) }
     };

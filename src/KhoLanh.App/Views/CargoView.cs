@@ -87,7 +87,7 @@ public sealed partial class CargoView : UserControl
         _previewBtn.IsCheckedChanged += (_, _) => ShowMain();
         ToolTip.SetTip(_previewBtn, "Xem phiếu xuất kho sẽ xuất ra (theo thị trường). Bấm lần nữa để về nhập Cargo.");
         var more = new List<(string, Func<Task>, bool)> { ("Dán thông tin xe…", PasteXe, false) };
-        if (_edit) { more.Add(("-", () => Task.CompletedTask, false)); more.Add(("Xóa cont", DoDelete, true)); }
+        if (_edit && App.Services.Session.CanViec("m13.xoa")) { more.Add(("-", () => Task.CompletedTask, false)); more.Add(("Xóa cont", DoDelete, true)); }
 
         // Danh sách: menu sổ chọn loại phiếu + bảng cont nhóm theo tháng; bấm đúp / Enter / "Mở cont" → khung soạn phiếu.
         var listTools = new WrapPanel { ItemSpacing = 6, LineSpacing = 4, Margin = new Thickness(0, 0, 0, 6) };
@@ -825,7 +825,7 @@ public sealed partial class CargoView : UserControl
         _lg.Suggest = (col, text) => col != 2 ? null : KhoLanh.Core.KiemKe.PhanLoaiM1.Order.Select(KhoLanh.Core.KiemKe.PhanLoaiM1.LabelOf).Append(NoNhom)
             .Where(x => text.Trim().Length == 0 || KhoLanh.Core.KiemKe.PhanLoaiM1.Fuzzy(x).Contains(KhoLanh.Core.KiemKe.PhanLoaiM1.Fuzzy(text)))
             .Select(x => new SheetGrid.GridSuggestion(x, x, x == NoNhom ? "Không lọc tồn theo phân loại" : "Phân loại của Tồn kho An An")).ToList();
-        var save = Btn("💾 Lưu danh mục", async () => await SaveCfgAsync(), primary: true); save.IsEnabled = _edit;
+        var save = Btn("💾 Lưu danh mục", async () => await SaveCfgAsync(), primary: true).Viec("m13.cauhinh"); save.IsEnabled = _edit;
         var top = new StackPanel { Spacing = 8, Margin = new Thickness(0, 6, 0, 8) };
         top.Children.Add(new TextBlock { Text = "Mã hàng = tiền tố 13 ký tự (theo Loại + số quy cách) + Size 4 số + Mã gói 4 ký tự + số kết quả kháng sinh 4 số. Mã gói = ký tự 18–21 của mã hàng (trọng lượng + quy cách đóng thùng trong Tổng hợp › Mã hóa sản phẩm).", TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Classes = { "muted" } });
         top.Children.Add(Section("Loại hàng (mã loại gõ ở cột Loại: BTP = HLSO, NL = HOSO…; Phân loại An An = nhóm tồn dùng để gợi ý)", Framed(_lg)));

@@ -277,7 +277,7 @@ public sealed class CkService
     /// <summary>Nạp 1 file nguồn. Trả kết quả (có thể NeedMap → giao diện cho ánh xạ cột tay rồi gọi lại với manual).</summary>
     public CkSource LoadFile(string kind, string path, Dictionary<string, int>? manual = null, string? sheet = null)
     {
-        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem.");
+        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); _session.Viec(PermKey + ".nap");
         var (book, names) = ReadExcel(path);
         return LoadBook(kind, book, names, Path.GetFileName(path), manual, sheet);
     }
@@ -304,7 +304,7 @@ public sealed class CkService
     /// <summary>Dựng lại bảng y như file gốc từ dữ liệu module rồi đi qua ĐÚNG bộ đọc file (như loadFromModule của app cũ).</summary>
     public CkSource LoadFromModule(string kind, Dictionary<string, int>? manual = null)
     {
-        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem.");
+        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); _session.Viec(PermKey + ".nap");
         var ms = ModSrc[kind]; var meta = ModuleMeta(kind);
         JsonArray rows; try { rows = JsonNode.Parse(_src().Read(ms.Db, ms.Rows)) as JsonArray ?? new(); } catch { rows = new(); }
         var nm0 = kind == "anan" ? "Tồn kho An An" : "Tồn kho gửi";
@@ -343,7 +343,7 @@ public sealed class CkService
         return res;
     }
 
-    public void RemoveFile(string kind) { if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); Files.Remove(kind); Result = null; SaveAll(); }
+    public void RemoveFile(string kind) { _session.Viec(PermKey + ".nap"); if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); Files.Remove(kind); Result = null; SaveAll(); }
 
     public void SetPeriod(string from, string to) { Period = new CkPeriod(from, to); if (CanEdit) SaveAll(); }
 

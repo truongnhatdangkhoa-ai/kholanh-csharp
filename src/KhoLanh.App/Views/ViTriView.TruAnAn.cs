@@ -19,7 +19,7 @@ public sealed partial class ViTriView
     /// <summary>1.198: tab riêng "Chuyển sang An An" (trước là mục ẩn trong ⋯ Thêm): giải thích + nút mở hộp trừ nhanh.</summary>
     private Control BuildChuyenAnAn()
     {
-        var go = new Button { Content = "Trừ nhanh tồn An An…", Classes = { "primary" }, IsEnabled = App.Services.AnAn.CanEdit };
+        var go = new Button { Content = "Trừ nhanh tồn An An…", Classes = { "primary" }, IsEnabled = App.Services.AnAn.CanEdit }.Viec("m1.phieu");
         go.Click += async (_, _) => await TruAnAn();
         return new ScrollViewer { Content = new StackPanel { Spacing = 8, Margin = new Thickness(0, 6, 0, 0), MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left, Children =
         {

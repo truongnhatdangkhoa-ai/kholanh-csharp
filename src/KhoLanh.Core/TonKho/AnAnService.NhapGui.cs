@@ -64,7 +64,7 @@ public sealed partial class AnAnService
     /// <summary>Cộng tồn + tạo phiếu nhập (đã cộng, chờ đối soát). <paramref name="nameOf"/>: tên hàng theo mã 21 cho dòng mới (null / rỗng → để trống).</summary>
     public NhapResult NhapGui(IEnumerable<NhapLine> lines, IEnumerable<string> guiSlipIds, Func<string, string?>? nameOf = null)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".phieu");
         var prev = PreviewNhap(lines);
         if (!prev.Any(r => r.Ok)) return new NhapResult(null, prev);
         int cMa = D.Col("Mã hàng"), cTen = D.Col("Tên hàng"), cDt = D.Col("Đặc tính"), cHd = D.Col("Hợp đồng"), cSize = D.Col("Size");

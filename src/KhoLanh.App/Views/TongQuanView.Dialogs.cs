@@ -51,7 +51,7 @@ public sealed partial class TongQuanView
         var probe = Btn("Dò", Probe, "Tìm LSX trong Thành Phẩm Chính của Tồn kho An An (cột Hợp đồng)");
         var save = new Button { Content = id is null ? "Thêm lịch" : "Lưu", Classes = { "primary" }, IsDefault = true };
         var cancel = new Button { Content = "Đóng", IsCancel = true };
-        var del = new Button { Content = "Xóa lịch", IsVisible = id is not null, Foreground = B("#B42318") };
+        var del = new Button { Content = "Xóa lịch", IsVisible = id is not null, Foreground = B("#B42318") }.Viec("lx.xoa");
         var body = new StackPanel { Spacing = 2 };
         var r1 = new WrapPanel { ItemSpacing = 10 };
         r1.Children.Add(new StackPanel { Children = { Lb("Ngày xuất"), ngay } }); r1.Children.Add(new StackPanel { Children = { Lb("Giờ kéo đóng"), gio } }); r1.Children.Add(new StackPanel { Children = { Lb("Trạng thái"), st } });
@@ -188,7 +188,7 @@ public sealed partial class TongQuanView
             }
             if (x.HasPhieu) acts.Children.Add(Btn("📄 Mở phiếu xuất kho", async () => { w.Close(); await OpenPnx(0, Svc.PhieuOf(g)?.Id, null); }));
             if (x.HasList) acts.Children.Add(Btn("📋 Mở List", async () => { w.Close(); await OpenPnx(1, null, x.Codes.FirstOrDefault()); }));
-            if (Svc.CanEdit) acts.Children.Add(Btn("Xóa", async () => { if (await Ui.Confirm(w, $"Xóa {g.Count} lịch {x.Lsx} ngày {Vn(x.Ngay)}?", "Xóa lịch", "Xóa") && await Ui.Run(w, () => Svc.Delete(ids))) w.Close(); }));
+            if (Svc.CanEdit && App.Services.Session.CanViec("lx.xoa")) acts.Children.Add(Btn("Xóa", async () => { if (await Ui.Confirm(w, $"Xóa {g.Count} lịch {x.Lsx} ngày {Vn(x.Ngay)}?", "Xóa lịch", "Xóa") && await Ui.Run(w, () => Svc.Delete(ids))) w.Close(); }));
             body.Children.Add(acts);
 
             foreach (var r in g)

@@ -45,6 +45,22 @@ public class Session
             throw new BusinessException($"Bạn chưa được cấp quyền \"{Perm.LevelLabel(level)}\" cho mục {Perm.Find(key)?.Label ?? key}. Nhờ Quản trị cấp quyền ở Hệ thống › Tài khoản.");
     }
 
+    /// <summary>1.517: được làm một việc của màn hình (khóa «m7.nap»); khóa không có trong bảng = không tách riêng → được.</summary>
+    public bool CanViec(string key) => Perm.Find(key) is null || Can(key, Perm.Edit);
+
+    [ThreadStatic] private static int _boQua;
+    /// <summary>1.517: việc máy tự làm thay người khác (nhận yêu cầu từ điện thoại — quyền đã kiểm ở điện thoại), không xét việc bị bỏ tích của người đang đăng nhập máy này.</summary>
+    public static T MayTuLam<T>(Func<T> f) { _boQua++; try { return f(); } finally { _boQua--; } }
+
+    /// <summary>1.517: chặn khi màn hình có quyền Sửa mà việc này bị bỏ tích. Chưa đủ quyền màn hình thì để chỗ kiểm quyền màn hình báo.</summary>
+    public void Viec(string key)
+    {
+        if (_boQua > 0 || CanViec(key)) return;
+        var i = Perm.Find(key)!; var cha = Perm.Find(i.Cha)!;
+        if (!Can(cha.Key, cha.Levels[^1])) return;
+        throw new BusinessException($"Bạn chưa được cấp quyền «{i.Label}» của {cha.Label}. Nhờ Quản trị cấp ở Hệ thống › Tài khoản.");
+    }
+
     public void RequireAdmin()
     {
         RequireLogin();

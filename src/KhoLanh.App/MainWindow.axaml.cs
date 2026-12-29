@@ -53,8 +53,8 @@ public partial class MainWindow : Window
     /// <summary>Mục "users" chỉ Quản trị; các mục khác theo phân quyền tài khoản (mức Xem trở lên).</summary>
     private static bool Allowed(NavItem i) => i.Key is "users" ? App.Services.Session.CanManageAccounts   // 1.110: Quản trị hoặc quyền "Tạo / sửa tài khoản"
         : i.Key is TrangMauView.Key ? TrangMauView.DuocXem   // 1.504: theo quyền từng module có mẫu, không có mục quyền riêng
-        : i.Key is "troly" ? Roles.IsAdmin(App.Services.Session.Role)
-        : i.Key is "dongbo" or "capnhat" or "julian" ? App.Services.Session.CurrentUser is not null   // 1.121 / 1.387: mọi tài khoản (nội dung theo quyền) · 1.463: julian = bảng tra ngày, không có dữ liệu kho
+        : i.Key is "troly" ? App.Services.TroLy.CanUse
+        : i.Key is "dongbo" or "capnhat" ? App.Services.Session.CurrentUser is not null   // 1.121 / 1.387: mọi tài khoản (nội dung theo quyền)
         : i.Key is "ketnoi" ? Roles.IsAdmin(App.Services.Session.Role) || App.Services.Session.Can("backup") || App.Services.Session.Can("phone") || App.Services.Session.Can(Perm.NoiLuu)
         : App.Services.Session.Can(i.Key);
 
@@ -296,7 +296,7 @@ public partial class MainWindow : Window
         // 1.179: máy chủ ghi tình trạng hệ thống dùng chung (máy khác chỉ xem); thoát app → ghi dấu thoát / tắt theo lịch
         s.HeThong.Start(TimeSpan.FromSeconds(30)); Closed += (_, _) => { s.HeThong.Stop(); s.HeThong.PublishOnExit(); };
         // Trợ lý hệ thống: chỉ Quản trị — quét nhanh tự động 90 giây sau khi đăng nhập rồi mỗi 6 giờ; có cảnh báo Nặng thì hiện nút trên thanh menu.
-        if (Roles.IsAdmin(s.Session.Role))
+        if (s.TroLy.CanUse)
         {
             s.TroLy.Scanned += OnTroLyScanned;
             Closed += (_, _) => { s.TroLy.Scanned -= OnTroLyScanned; s.TroLy.StopAuto(); };
@@ -374,7 +374,7 @@ public partial class MainWindow : Window
     /// <summary>Nút Trợ lý trên thanh menu (chỉ Quản trị): số cảnh báo nặng + số xung đột đồng bộ; hiện «!» khi mất máy chủ.</summary>
     private void PaintTroLyButton()
     {
-        var admin = Roles.IsAdmin(App.Services.Session.Role);
+        var admin = App.Services.TroLy.CanUse;
         var total = _tlDo + _syncConf;
         var off = _syncMuc == "bad";
         TroLyButton.IsVisible = admin && (total > 0 || off);

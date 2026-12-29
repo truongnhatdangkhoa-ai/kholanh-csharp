@@ -152,7 +152,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         _ag = new SheetGrid(_am) { SpareRows = 0, RowChecks = true, CellBackground = (r, _) => r == _arcShown ? ShownBg : null };
         _adg = new SheetGrid(_adm) { SpareRows = 0 };
         _ag.SelectionChanged += ShowArcDetail; _ag.ChecksChanged += ShowArcDetail;
-        _save = Btn("💾 Lưu phiếu (trừ tồn)", async () => await SaveDraft(), primary: true);
+        _save = Btn("💾 Lưu phiếu (trừ tồn)", async () => await SaveDraft(), primary: true).Viec("m7.phieu");
         _cancelEdit = Btn("Hủy sửa", CancelEdit);
 
         _tabs = new TabControl
@@ -361,8 +361,8 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
         bar.Children.Add(_xq); bar.Children.Add(_xNguon); bar.Children.Add(_xTon); bar.Children.Add(_xChua); bar.Children.Add(_xInfo); bar.Children.Add(_xMore);
         bar.Children.Add(ToolRow.Gap());
-        bar.Children.Add(Btn("📂 Nạp Excel kho gốc…", async () => await ImportXuatGoc(), primary: true, tip: "Báo cáo “Kho - Nhập xuất chi tiết” của phần mềm kho gốc. Lưu riêng, nạp nhiều lần thì cộng dồn (không nhân đôi)."));
-        bar.Children.Add(ToolRow.More(Btn("Xóa dữ liệu Excel đã nạp", async () => await ClearXuatGoc(), danger: true, tip: "Chỉ xóa phần nạp từ Excel; phiếu do app tạo giữ nguyên")));
+        bar.Children.Add(Btn("📂 Nạp Excel kho gốc…", async () => await ImportXuatGoc(), primary: true, tip: "Báo cáo “Kho - Nhập xuất chi tiết” của phần mềm kho gốc. Lưu riêng, nạp nhiều lần thì cộng dồn (không nhân đôi).").Viec("m7.nap"));
+        bar.Children.Add(ToolRow.More(Btn("Xóa dữ liệu Excel đã nạp", async () => await ClearXuatGoc(), danger: true, tip: "Chỉ xóa phần nạp từ Excel; phiếu do app tạo giữ nguyên").Viec("m7.nap")));
         bar.Children.Add(Btn("Mở phiếu của dòng đang chọn", async () => await OpenXuat(), tip: "Hoặc bấm đúp vào dòng"));
         var dock = new DockPanel();
         DockPanel.SetDock(bar, Dock.Top); dock.Children.Add(bar);
@@ -848,16 +848,16 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         var act = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
         if (_edit)
         {
-            act.Children.Add(Btn("✎ Sửa phiếu", async () => await EditSlip(), primary: true, tip: "Mở phiếu ở tab Tồn theo vị trí để sửa số lượng / thêm bớt dòng."));
-            act.Children.Add(Btn("Hủy trừ / Trừ lại", async () => await ToggleSlip(), tip: "Hủy trừ = cộng trả lại tồn (phiếu vẫn giữ); Trừ lại = trừ tồn lần nữa."));
-            act.Children.Add(Btn("Mở khóa", async () => await UnlockSlip(), tip: "Phiếu của lần nạp file trước (đã khóa) nhưng thực tế chưa xuất → gắn vào số liệu hiện tại và trừ tồn."));
-            act.Children.Add(Btn("Gộp phiếu", async () => await MergeSlips(), tip: "Bôi đen từ 2 phiếu cùng loại (liền nhau) rồi bấm."));
+            act.Children.Add(Btn("✎ Sửa phiếu", async () => await EditSlip(), primary: true, tip: "Mở phiếu ở tab Tồn theo vị trí để sửa số lượng / thêm bớt dòng.").Viec("m7.phieu"));
+            act.Children.Add(Btn("Hủy trừ / Trừ lại", async () => await ToggleSlip(), tip: "Hủy trừ = cộng trả lại tồn (phiếu vẫn giữ); Trừ lại = trừ tồn lần nữa.").Viec("m7.xoa"));
+            act.Children.Add(Btn("Mở khóa", async () => await UnlockSlip(), tip: "Phiếu của lần nạp file trước (đã khóa) nhưng thực tế chưa xuất → gắn vào số liệu hiện tại và trừ tồn.").Viec("m7.xoa"));
+            act.Children.Add(Btn("Gộp phiếu", async () => await MergeSlips(), tip: "Bôi đen từ 2 phiếu cùng loại (liền nhau) rồi bấm.").Viec("m7.phieu"));
             act.Children.Add(Btn("Đưa vào Lưu trữ", async () => await DuaVaoLuuTru(), tip: "Chuyển các phiếu đang chọn / đã tích sang tab Lưu trữ theo ngày ngay, không chờ qua ngày. Tồn và ngày phiếu không đổi; đưa về lại được."));
-            act.Children.Add(Btn("Tách phiếu gộp", async () => await SplitBack()));
-            act.Children.Add(Btn("Tách mã ra phiếu mới…", async () => await SplitLines()));
+            act.Children.Add(Btn("Tách phiếu gộp", async () => await SplitBack()).Viec("m7.phieu"));
+            act.Children.Add(Btn("Tách mã ra phiếu mới…", async () => await SplitLines()).Viec("m7.phieu"));
             act.Children.Add(Btn("Đổi loại…", async () => await ChangeLoai()));
             act.Children.Add(Btn("Đổi ngày…", async () => await ChangeDay()));
-            act.Children.Add(Btn("🗑 Xóa phiếu", async () => await DeleteSlip(), danger: true));
+            act.Children.Add(Btn("🗑 Xóa phiếu", async () => await DeleteSlip(), danger: true).Viec("m7.xoa"));
         }
         if (_export)
         {
@@ -1207,7 +1207,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         var btns = new ToolRow { Margin = new Thickness(0, 6, 0, 0) };
         if (_edit)
         {
-            btns.Children.Add(Btn("📂 Nạp file Tồn vị trí…", async () => await ImportFile(), primary: true));
+            btns.Children.Add(Btn("📂 Nạp file Tồn vị trí…", async () => await ImportFile(), primary: true).Viec("m7.nap"));
             if (Svc.Rows.Count > 0) btns.Children.Add(Btn("Sửa ngày dữ liệu…", async () => await EditDataDate()));
         }
         btns.Children.Add(Btn("Tải file mẫu…", async () =>
@@ -1250,13 +1250,13 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         var b = new ToolRow { Margin = new Thickness(0, 6, 0, 0) };
         if (_edit)
         {
-            b.Children.Add(Btn("📂 Nạp file ngày nhập (RO)…", async () => await ImportRo(), tip: "File của phần mềm kho gốc có 3 cột: Loại chứng từ, Ngày chứng từ, Số lệnh (5RO-…). Nạp nhiều lần thì cộng dồn; số RO đã có mà ngày khác → lấy file mới."));
+            b.Children.Add(Btn("📂 Nạp file ngày nhập (RO)…", async () => await ImportRo(), tip: "File của phần mềm kho gốc có 3 cột: Loại chứng từ, Ngày chứng từ, Số lệnh (5RO-…). Nạp nhiều lần thì cộng dồn; số RO đã có mà ngày khác → lấy file mới.").Viec("m7.nap"));
             if (ro.Count > 0) b.Children.Add(Btn("Xóa bảng ngày nhập", async () =>
             {
                 if (!await Ui.Confirm(this, $"Xóa {ro.Count:#,0} số RO + ngày nhập đã nạp? (Tồn vị trí không đổi; nạp lại file là có lại.)", "Xóa bảng ngày nhập", "Xóa")) return;
                 try { await Ui.Busy(this, "Đang xóa…", () => Svc.ClearRo()); } catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex), "Không xóa được"); }
                 RenderFile(); RenderStock();
-            }, danger: true));
+            }, danger: true).Viec("m7.nap"));
         }
         st.Children.Add(b);
         st.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Classes = { "muted" },

@@ -108,6 +108,7 @@ public sealed class SoKhoService
     /// <summary>Lưu phiếu (nhập / xuất / chuyển): <paramref name="replacingIds"/> = các dòng cũ của phiếu đang sửa.</summary>
     public CommitResult SavePhieu(IList<SkLine> draft, IEnumerable<string>? replacingIds, string loai, string ct)
     {
+        _session.Viec(PermKey + ".phieu");
         var rep = replacingIds?.ToList() ?? new();
         var chk = CheckDraft(draft, rep);
         if (chk.HasError) throw new BusinessException("Phiếu còn lỗi: " + string.Join("; ", chk.Rows.Where(r => r.Check.Level == "err").Take(5).Select(r => $"dòng {r.Row + 1}: {string.Join(", ", r.Check.Errs)}")));
@@ -118,22 +119,22 @@ public sealed class SoKhoService
         return Commit(add, rep.Where(id => !keepIds.Contains(id)), upd, loai, $"{(rep.Count > 0 ? "Sửa" : "Lưu")} phiếu {LoaiTen.GetValueOrDefault(loai, loai).ToLower()} {ct}");
     }
 
-    public CommitResult DeleteLines(IEnumerable<string> ids, string moTa) => Commit(Array.Empty<SkLine>(), ids, Array.Empty<SkLine>(), "xoa", moTa);
+    public CommitResult DeleteLines(IEnumerable<string> ids, string moTa) { _session.Viec(PermKey + ".xoa"); return Commit(Array.Empty<SkLine>(), ids, Array.Empty<SkLine>(), "xoa", moTa); }
 
     public (CommitResult? R, int Dropped, bool Exists) Snapshot(string date)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".chot");
         var (ls, dropped, exists) = SoKhoCore.Snapshot(Lines, date, _session.Username);
         if (exists || ls.Count == 0) return (null, dropped, exists);
         return (Commit(ls, Array.Empty<string>(), Array.Empty<SkLine>(), "chot", $"Chốt tồn ngày {Dmy(date)} ({ls.Count} lô)"), dropped, false);
     }
 
-    public CommitResult ApplyKiemKe(IList<SkLine> adj, string ngay) => Commit(adj, Array.Empty<string>(), Array.Empty<SkLine>(), "kiemke", $"Kiểm kê ngày {Dmy(ngay)}: {adj.Count} dòng điều chỉnh");
+    public CommitResult ApplyKiemKe(IList<SkLine> adj, string ngay) { _session.Viec(PermKey + ".chot"); return Commit(adj, Array.Empty<string>(), Array.Empty<SkLine>(), "kiemke", $"Kiểm kê ngày {Dmy(ngay)}: {adj.Count} dòng điều chỉnh"); }
 
     /// <summary>Hoàn tác 1 thao tác (chỉ dòng chưa bị sửa tiếp). Trả số dòng đã đưa về + danh sách xung đột.</summary>
     public (int Done, List<(string Id, string Why)> Conflicts) Undo(string opId)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".xoa");
         lock (_lock)
         {
             var hist = Read(SHist).OfType<JsonObject>().ToList();
@@ -176,6 +177,7 @@ public sealed class SoKhoService
     /// <summary>1.504: lưu mẫu của một loại phiếu ("" = mẫu chung) vào danh sách MỚI NHẤT — mẫu loại khác (máy khác vừa sửa) giữ nguyên.</summary>
     public void LuuMau(string loai, IReadOnlyList<SkCol> cols, IEnumerable<string> removed)
     {
+        _session.Viec(PermKey + ".cauhinh");
         var all = DocMau(); var cu = SkTemplate.Rieng(all, loai);
         var ten = loai switch { "nhap" => "Mẫu phiếu nhập", "xuat" => "Mẫu phiếu xuất", "chuyen" => "Mẫu chuyển vị trí", _ => "Mẫu cơ bản" };
         var js = cols.Select(c => { var o = new JsonObject { ["key"] = c.Key, ["label"] = c.Label, ["type"] = c.Type, ["hidden"] = c.Hidden, ["w"] = c.W }; if (c.Type == "number") o["formula"] = c.Formula?.DeepClone(); return o; })
@@ -185,7 +187,7 @@ public sealed class SoKhoService
     }
     public void SaveTemplates(IEnumerable<SkTemplate> list)
     {
-        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem.");
+        if (!CanEdit) throw new BusinessException("Bạn chỉ có quyền xem."); _session.Viec(PermKey + ".cauhinh");
         var l = list.ToList(); if (l.Count == 0) l.Add(SkTemplate.Default());
         _src().Write(Db, new Dictionary<string, JsonArray?> { [STemplates] = new JsonArray(l.Select(t => (JsonNode)t.ToStore()).ToArray()) });
         Templates = l;
@@ -193,21 +195,21 @@ public sealed class SoKhoService
 
     public void SaveNorms(IEnumerable<Norm> rows)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         _src().Write(Db, new Dictionary<string, JsonArray?> { [SNorms] = new JsonArray(rows.Where(r => r.MaHang.Trim().Length > 0).Select(r => (JsonNode)new JsonObject
         { ["id"] = r.Id.Length > 0 ? r.Id : NewId(), ["hopDong"] = r.HopDong.Trim(), ["maHang"] = r.MaHang.Trim(), ["size"] = r.Size.Trim(), ["dinhMuc"] = r.DinhMuc is { } d ? d : "", ["donVi"] = Unit(r.DonVi).Key, ["ghiChu"] = r.GhiChu }).ToArray()) });
         _audit.Log(_session.Username, "NXT Bột/Sốt", "Lưu định mức"); Load();
     }
     public void SaveOutputs(IEnumerable<Output> rows)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         _src().Write(Db, new Dictionary<string, JsonArray?> { [SOutputs] = new JsonArray(rows.Where(r => r.HopDong.Trim().Length > 0).Select(r => (JsonNode)new JsonObject
         { ["id"] = r.Id.Length > 0 ? r.Id : NewId(), ["hopDong"] = r.HopDong.Trim(), ["thanhPham"] = r.ThanhPham is { } d ? d : "", ["khach"] = r.Khach.Trim(), ["ghiChu"] = r.GhiChu }).ToArray()) });
         _audit.Log(_session.Username, "NXT Bột/Sốt", "Lưu sản lượng thành phẩm"); Load();
     }
     public void SaveConfig(double tol, int hsdDays, Dictionary<string, double> min)
     {
-        RequireEdit();
+        RequireEdit(); _session.Viec(PermKey + ".cauhinh");
         var mo = new JsonObject(); foreach (var (k, v) in min) mo[k] = v;
         _src().Write(Db, new Dictionary<string, JsonArray?> { [SConfig] = new JsonArray(
             new JsonObject { ["key"] = "tol", ["value"] = tol.ToString(CultureInfo.InvariantCulture) },
@@ -385,6 +387,7 @@ public sealed class SoKhoService
     /// <summary>Ghi các dòng đã đọc vào sổ cái — còn dòng lỗi thì không ghi gì.</summary>
     public CommitResult ImportDoc(NapDoc d)
     {
+        _session.Viec(PermKey + ".phieu");
         var bad = d.Loi(this);
         if (bad.Count > 0) throw new BusinessException($"File có {bad.Count} dòng lỗi — chưa nạp gì. Ví dụ: " + string.Join("; ", bad.Take(5).Select(b => $"dòng Excel {b.Row}: {string.Join(", ", b.Errs)}")));
         return Commit(d.Lines, Array.Empty<string>(), Array.Empty<SkLine>(), "nap", $"Nạp Excel {d.FileName}: {d.Lines.Count} dòng");

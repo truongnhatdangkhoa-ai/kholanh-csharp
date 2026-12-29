@@ -237,7 +237,7 @@ public sealed partial class TrangMauView : UserControl, IPage, IUnsaved, IReload
 
     private void CotHien(Nhom n, EntryService.Template t, bool isNew)
     {
-        var edit = n.Svc!.CanEdit;
+        var tao = n.Svc!.CanEdit; var edit = tao && App.Services.Session.CanViec(n.Id == GiaCong ? "m25gc.mau" : "m6.mau");
         _loading = true;
         try
         {
@@ -247,7 +247,7 @@ public sealed partial class TrangMauView : UserControl, IPage, IUnsaved, IReload
             _model.ReadOnly = false; ColumnTable.Load(_model, t.Columns); _model.ReadOnly = !edit;
             _grid.Refresh();
             _kind.Text = isNew ? "Mẫu mới — bấm Lưu mẫu" : KindText(t) + (edit && _locked.Count > 0 ? $" · {_locked.Count} cột hệ thống khóa (nền xám, chỉ đổi tên / độ rộng)" : "") + (edit ? "" : " · chỉ xem");
-            _new.IsVisible = _copy.IsVisible = _use.IsVisible = _apply.IsVisible = _undo.IsVisible = _save.IsVisible = edit;
+            _use.IsVisible = tao; _new.IsVisible = _copy.IsVisible = _apply.IsVisible = _undo.IsVisible = _save.IsVisible = edit;
             _del.IsVisible = edit && !isNew && (!t.BuiltIn || t.Edited);
             _del.Content = t.BuiltIn ? "Về mặc định" : "Xóa mẫu";
             var dung = EntryView.DungDuoc(t, n.Id == GiaCong);

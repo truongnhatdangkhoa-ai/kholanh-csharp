@@ -278,7 +278,7 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
                 if (CkService.HasModuleSource(k))
                 {
                     var info = Svc.ModuleInfo(k);
-                    var mb = Btn("🗄 Lấy từ module", async () => await LoadModule(kk), info is null ? "Module chưa có dữ liệu đã nạp" : "File đang nạp trong module: " + info + ". Số liệu được chụp lúc lấy, không tự đổi khi module đổi.");
+                    var mb = Btn("🗄 Lấy từ module", async () => await LoadModule(kk), info is null ? "Module chưa có dữ liệu đã nạp" : "File đang nạp trong module: " + info + ". Số liệu được chụp lúc lấy, không tự đổi khi module đổi.").Viec("m7ck.nap");
                     mb.IsEnabled = info is not null; bs.Children.Add(mb);
                 }
                 if (f is not null) bs.Children.Add(Btn("Bỏ", async () => { if (await Ui.Confirm(this, $"Bỏ file {title} khỏi kỳ đối chiếu?", yes: "Bỏ")) { await Ui.Run(this, () => Svc.RemoveFile(kk)); RenderSources(); if (Svc.Ready) RunSilent(); else RenderAll(); } }));

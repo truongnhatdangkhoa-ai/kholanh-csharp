@@ -365,7 +365,7 @@ public sealed partial class EntryService
     /// <summary>Đưa vào thùng rác (khôi phục được) hoặc xóa hẳn nếu đã ở thùng rác.</summary>
     public void Delete(string id, bool forever = false)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xoa");
         CheckPage(id, forever ? CanPurgePage : CanDeletePage, "xóa");
         string name = "";
         SaveList(l =>
@@ -379,7 +379,7 @@ public sealed partial class EntryService
 
     public void Restore(string id)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xoa");
         CheckPage(id, CanDeletePage, "khôi phục");
         SaveList(l => l.Select(p => p.Id == id ? p with { Deleted = false, UpdatedAt = Now } : p).ToList());
     }
@@ -472,7 +472,7 @@ public sealed partial class EntryService
     /// </summary>
     public Template SaveTemplate(string name, IEnumerable<GridColumn> columns, string? id = null)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".mau");
         if (string.IsNullOrWhiteSpace(name)) throw new BusinessException("Đặt tên cho mẫu.");
         var cols = columns.Select(Clone).ToList();
         if (cols.Count == 0) throw new BusinessException("Mẫu phải có ít nhất một cột.");
@@ -500,7 +500,7 @@ public sealed partial class EntryService
     /// <summary>Xóa mẫu tự làm; với mẫu có sẵn đã sửa → trở về mặc định.</summary>
     public void DeleteTemplate(string id)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".mau");
         var arr = ReadArr(TplSheet);
         foreach (var o in arr.OfType<JsonObject>().Where(o => S(o["id"]) == id).ToList()) arr.Remove(o);
         _src().Write(Db, new Dictionary<string, JsonArray?> { [TplSheet] = arr });
@@ -559,7 +559,7 @@ public sealed partial class EntryService
     /// <summary>Áp dụng bộ cột mẫu cho các trang đã chọn (chỉ đổi danh sách cột; dữ liệu theo mã cột nên giữ nguyên). Lưu bản cũ để hoàn tác.</summary>
     public int ApplyTemplate(Template tpl, IEnumerable<string> pageIds)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".mau");
         var ids = pageIds.ToHashSet();
         var undo = new JsonArray(); var n = 0;
         SaveList(l =>
@@ -602,7 +602,7 @@ public sealed partial class EntryService
     /// <summary>Hoàn tác lần áp dụng gần nhất: trả bộ cột cũ cho các trang (trang đã xóa hẳn thì bỏ qua). Trả số trang.</summary>
     public int UndoApplyTemplate()
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".mau");
         var o = ReadApplyUndo();
         if (o?["trang"] is not JsonArray arr || arr.Count == 0) throw new BusinessException("Không có lần áp dụng mẫu nào để hoàn tác.");
         var old = arr.OfType<JsonObject>().ToDictionary(x => S(x["id"]), x => ParseCols(S(x["cot"])));
@@ -869,7 +869,7 @@ public sealed partial class EntryService
     /// </summary>
     public int HoanXuat(IEnumerable<(string PageId, int Row)> rows, string lyDo)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xuat");
         if (string.IsNullOrWhiteSpace(lyDo)) throw new BusinessException("Cần nhập lý do hoàn xuất.");
         var all = Pages(false).ToDictionary(p => p.Id);
         var n = 0; var names = new List<string>(); var detail = new List<string>(); var uu = new List<(string PageId, string Vt, string Ma, string Ngay)>();
@@ -925,7 +925,7 @@ public sealed partial class EntryService
     /// </summary>
     public XuatResult XuatDong(IEnumerable<XuatItem> items, string ngay)
     {
-        Require(Perm.Edit);
+        Require(Perm.Edit); _session.Viec(_perm + ".xuat");
         if (string.IsNullOrWhiteSpace(ngay)) throw new BusinessException("Cần nhập ngày xuất.");
         var all = Pages(false).ToDictionary(p => p.Id);
         var n = 0; var skipped = new List<string>(); var names = new List<string>(); var detail = new List<string>();

@@ -195,10 +195,10 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     private Control BuildLoadBar()
     {
         var bar = Bar();
-        if (_edit) bar.Children.Add(Btn("📂 Nạp file Excel…", async () => await PickAndImport(), primary: true, tip: "Chọn file → kiểm tra → xem trước → nạp. Dữ liệu cũ được chụp lại để hoàn tác. File báo cáo NXT của kho: dòng tiêu đề có “Mã hàng”, “Tên hàng”, “Số lô”, “Size”, “Quy cách”; lấy nhóm Số kiện / Trọng lượng TỒN CUỐI KỲ (hoặc cặp cuối cùng)."));
+        if (_edit) bar.Children.Add(Btn("📂 Nạp file Excel…", async () => await PickAndImport(), primary: true, tip: "Chọn file → kiểm tra → xem trước → nạp. Dữ liệu cũ được chụp lại để hoàn tác. File báo cáo NXT của kho: dòng tiêu đề có “Mã hàng”, “Tên hàng”, “Số lô”, “Size”, “Quy cách”; lấy nhóm Số kiện / Trọng lượng TỒN CUỐI KỲ (hoặc cặp cuối cùng).").Viec("m2.nap"));
         bar.Children.Add(Btn("⟲ Lịch sử nạp", async () => await ShowHistory(), tip: "Các đợt nạp (ai · máy nào · file nào); hoàn tác đợt mới nhất."));
         bar.Children.Add(Label("Ngày số liệu")); bar.Children.Add(_ldDate);
-        if (_edit) bar.Children.Add(Btn("Lưu ngày", async () => await Act(() => Svc.SetDataDate(_ldDate.Text ?? ""), "Đã lưu ngày số liệu"))); else _ldDate.IsReadOnly = true;
+        if (_edit) bar.Children.Add(Btn("Lưu ngày", async () => await Act(() => Svc.SetDataDate(_ldDate.Text ?? ""), "Đã lưu ngày số liệu")).Viec("m2.nap")); else _ldDate.IsReadOnly = true;
         _ldDate.KeyDown += async (_, e) => { if (e.Key == Avalonia.Input.Key.Enter && _edit) await Act(() => Svc.SetDataDate(_ldDate.Text ?? ""), "Đã lưu ngày số liệu"); };
         return bar;
     }
@@ -312,7 +312,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         body.Children.Add(Muted("Chỉ hoàn tác được đợt nạp mới nhất đang dùng, trên đúng máy đã nạp. Hoàn tác đưa dữ liệu về như TRƯỚC khi nạp file đó."));
         body.Children.Add(Muted("File Excel gốc của mỗi lần nạp được lưu chung trên máy chủ (xem thêm ở Hệ thống › File đã nạp) — chọn dòng rồi bấm «Tải file gốc»."));
         var close = new Button { Content = "Đóng", IsCancel = true };
-        var undo = new Button { Content = "Hoàn tác đợt đang dùng", Classes = { "danger" }, IsEnabled = la is not null && Svc.CanUndo(la, log) };
+        var undo = new Button { Content = "Hoàn tác đợt đang dùng", Classes = { "danger" }, IsEnabled = la is not null && Svc.CanUndo(la, log) }.Viec("m2.nap");
         var tai = NapGocUi.TaiButton(grid, () => grid.Row >= 0 && grid.Row < gm.Count ? gm[grid.Row] : null);
         body.Children.Add(Ui.Buttons(tai, undo, close));
         var w = Ui.Dialog("Lịch sử nạp Excel · Tồn kho gửi", body, 1000);
@@ -353,7 +353,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         if (_edit)
         {
             bar.Children.Add(_pxMa);
-            bar.Children.Add(Btn("Tạo phiếu xuất", async () => await CreateSlip(), primary: true));
+            bar.Children.Add(Btn("Tạo phiếu xuất", async () => await CreateSlip(), primary: true).Viec("m2.phieu"));
             bar.Children.Add(Btn("Bỏ chọn", () => { _pxSel.Clear(); _pxOnly.IsChecked = false; RenderPx(); }));
             ToolTip.SetTip(_pxOnly, "Chỉ hiện các dòng đã chọn (mọi nhóm / size) — bỏ bộ lọc cột để thấy đủ");
             _pxOnly.IsCheckedChanged += (_, _) => { if (_loading) return; if (_pxOnly.IsChecked == true) _pxg.ClearFilters(); RenderPx(); };
@@ -363,7 +363,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         var lbar = Bar();
         lbar.Children.Add(Btn("👁 Xem / Sửa phiếu", async () => await OpenSlip(), primary: true));
         if (_export) lbar.Children.Add(Btn("⬇ Xuất Excel phiếu", async () => await ExportSlip()));
-        if (_edit) lbar.Children.Add(Btn("🗑 Xóa phiếu", async () => await DeleteSlip(), danger: true));
+        if (_edit) lbar.Children.Add(Btn("🗑 Xóa phiếu", async () => await DeleteSlip(), danger: true).Viec("m2.phieu"));
         var list = Page(new StackPanel { Children = { lbar, Muted("Phiếu tô đỏ = thuộc đợt số liệu cũ (đã khóa: chỉ xem / xuất Excel / xóa, không hoàn tồn).") }, Margin = new Thickness(0) }, Framed(_plg));
         _pxTabs = new TabControl { Items = { new TabItem { Header = "Tạo phiếu xuất", Content = create }, new TabItem { Header = "Danh sách phiếu xuất", Content = list } } };
         _pxTabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, _pxTabs) && !_loading) RenderPx(); };
@@ -497,7 +497,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Label("Mã phiếu:"), maBox } });
         body.Children.Add(Framed(new SheetGrid(m) { SpareRows = 0, Height = 320 }));
         if (canEdit) body.Children.Add(Muted("Sửa số lượng rồi bấm Lưu: hệ thống hoàn lại số cũ rồi trừ theo số mới; không được trống, ≤ 0 hoặc vượt tồn."));
-        var close = new Button { Content = "Đóng", IsCancel = true }; var save = new Button { Content = "Lưu thay đổi", Classes = { "primary" }, IsVisible = canEdit };
+        var close = new Button { Content = "Đóng", IsCancel = true }; var save = new Button { Content = "Lưu thay đổi", Classes = { "primary" }, IsVisible = canEdit }.Viec("m2.phieu");
         body.Children.Add(Ui.Buttons(save, close));
         var w = Ui.Dialog("Phiếu xuất · " + p.MaPhieu, body, 1000);
         close.Click += (_, _) => w.Close();
@@ -634,12 +634,12 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
                 var rows = GuiData.ParsePasted(_dtPaste.Text ?? ""); if (rows.Count == 0) { await Ui.Message(this, "Không có dòng nào đọc được (cần cột Đặc tính)."); return; }
                 var n = 0; if (await Act(() => n = Svc.AddManual(rows), null)) { _dtPaste.Text = ""; _status.Text = $"Đã thêm {n} dòng đặc tính nhập tay ({rows.Count - n} dòng trùng bị bỏ)."; }
             }, primary: true));
-            mbar.Children.Add(Btn("📂 Nạp từ file Excel…", async () => await LoadManualFile()));
+            mbar.Children.Add(Btn("📂 Nạp từ file Excel…", async () => await LoadManualFile()).Viec("m2.dactinh"));
             mbar.Children.Add(Btn("Xóa danh sách nhập tay", async () =>
             {
                 if (!await Ui.Confirm(this, "Xóa toàn bộ danh sách đặc tính nhập tay?", "Xóa", "Xóa")) return;
                 await Act(() => Svc.SaveManual(Array.Empty<(string, string)>()), "Đã xóa danh sách nhập tay");
-            }, danger: true));
+            }, danger: true).Viec("m2.dactinh"));
         }
         if (_export) mbar.Children.Add(Btn("⬇ Xuất Excel", async () => { var d = D; await SaveXlsx(() => GuiExport.DacTinhManual(d), "dac-tinh-nhap-tay.xlsx"); }));
         var manual = Page(new StackPanel { Children = { mbar, _dtPaste, Muted("Bảng này dùng để đổi mã đặc tính trong Tên hàng: “0083” → “83.EU-H-M” (khớp phần trước dấu chấm, bỏ số 0 đầu). Không có trong bảng thì giữ nguyên.") } }, Framed(_dmg));
@@ -662,19 +662,19 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
                 if (vs.Count == 0) { await Ui.Message(this, "Các đặc tính đã chọn đều ĐÃ GỘP (đang khóa, hiện mờ). Muốn gộp lại vào nhóm khác: bấm “Bỏ gộp dòng chọn” trước."); return; }
                 var skip = sel.Count - vs.Count;
                 await Act(() => Svc.MergeGroup(vs, GuiData.DtGroups[Math.Max(0, _dtGroup.SelectedIndex)]), $"Đã gộp {vs.Count} đặc tính" + (skip > 0 ? $" (bỏ qua {skip} đặc tính đã gộp — đang khóa)" : ""));
-            }, primary: true, tip: "Tích (hoặc bôi đen) các dòng chưa gộp rồi chọn nhóm"));
+            }, primary: true, tip: "Tích (hoặc bôi đen) các dòng chưa gộp rồi chọn nhóm").Viec("m2.dactinh"));
             gbar.Children.Add(Btn("Bỏ gộp dòng chọn", async () =>
             {
                 var vs = _dtg.PickedRows.Where(r => r < _dtVals.Count).Select(r => _dtVals[r]).ToList();
                 if (vs.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng (hoặc bôi đen) các đặc tính cần bỏ gộp."); return; }
                 await Act(() => { foreach (var v in vs) Svc.Unmerge(v); }, $"Đã bỏ gộp {vs.Count} đặc tính");
-            }));
-            gbar.Children.Add(Btn("⇄ Chuyển Số lô (CKQ) → Đặc tính…", async () => await MapLotDialog(), tip: "Đặc tính CKQ lấy Số lô làm đặc tính — chuyển từng Số lô sang đặc tính thật"));
+            }).Viec("m2.dactinh"));
+            gbar.Children.Add(Btn("⇄ Chuyển Số lô (CKQ) → Đặc tính…", async () => await MapLotDialog(), tip: "Đặc tính CKQ lấy Số lô làm đặc tính — chuyển từng Số lô sang đặc tính thật").Viec("m2.dactinh"));
             gbar.Children.Add(Btn("Xóa toàn bộ gộp", async () =>
             {
                 if (!await Ui.Confirm(this, "Xóa toàn bộ dữ liệu gộp đặc tính đã lưu? Không thể hoàn tác.", "Xóa toàn bộ", "Xóa toàn bộ")) return;
                 await Act(Svc.ClearGroups, "Đã xóa toàn bộ gộp");
-            }, danger: true));
+            }, danger: true).Viec("m2.dactinh"));
         }
         if (_export) { gbar.Children.Add(Btn("⬇ Xuất đặc tính", async () => { var d = D; await SaveXlsx(() => GuiExport.DacTinhList(d), "dac-tinh.xlsx"); })); gbar.Children.Add(Btn("⬇ Xuất gộp", async () => { var d = D; await SaveXlsx(() => GuiExport.DacTinhGroups(d), "gop-dac-tinh.xlsx"); })); }
         var left = Page(new StackPanel { Children = { gbar, _dtInfo } }, Framed(_dtg));

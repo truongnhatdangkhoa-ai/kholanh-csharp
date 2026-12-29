@@ -166,7 +166,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
         tools.Children.Add(new Border { Width = 1, Height = 22, Background = Line, Margin = new Thickness(2, 0), VerticalAlignment = VerticalAlignment.Center });
         tools.Children.Add(_rut);
         tools.Children.Add(Btn("⟳ Tải lại", async () => await LoadAsync()));
-        if (_edit) tools.Children.Add(Btn("⚙ Cấu hình kho…", async () => await ConfigDialog()));
+        if (_edit) tools.Children.Add(Btn("⚙ Cấu hình kho…", async () => await ConfigDialog()).Viec("m8.cauhinh"));
         tools.Children.Add(_lockBar);   // 1.507: bỏ nút «Khóa kiểm kê…» (người dùng 28/12/2026) — dòng này chỉ còn hiện khi có phần khóa từ trước, để mở khóa
         _rut.VerticalAlignment = VerticalAlignment.Center;
         var top = new StackPanel { Spacing = 4 };
@@ -702,7 +702,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
             btns.Children.Add(Btn("Điền theo tên (dòng đang chọn)", () => QcFill(goiY: true), tip: "Tên có “(1.8 kg x 6 gói)” → đơn vị gói, 6 gói/kiện"));
             btns.Children.Add(Btn("Điền = kiện (dòng đang chọn)", () => QcFill(goiY: false)));
             btns.Children.Add(Btn("Điền theo tên cho mọi dòng chưa có", () => QcFill(goiY: true, all: true)));
-            btns.Children.Add(Btn("💾 Lưu quy cách", async () => await QcSave(), primary: true));   // 1.258: nút chính cuối hàng
+            btns.Children.Add(Btn("💾 Lưu quy cách", async () => await QcSave(), primary: true).Viec("m8.cauhinh"));   // 1.258: nút chính cuối hàng
         }
         var hint = Muted(_edit
             ? "Gõ thẳng vào cột “Đơn vị ✎” (kiện / gói) và “Gói/kiện ✎” rồi bấm Lưu. Chọn nhiều dòng (kéo chuột / Shift) để điền hàng loạt. Quy cách dùng để quy số lượng ra kiện và hiện đơn vị trên sơ đồ, phiếu."
