@@ -73,12 +73,12 @@ public class DuPhongLuuDem491Tests : IDisposable
     private AppServices _chu = null!, _a = null!, _b = null!, _c = null!, _d = null!; private string _pc = "";
 
     /// <summary>Máy chủ + máy A (admin, được lưu ban đêm) + máy B (bLuu = false: đăng nhập «quanly», không được lưu), rồi tắt máy chủ. Bảng T = x,y,z.</summary>
-    private void DenDem(bool bLuu = true, bool tatCa = false)
+    private void DenDem(bool bLuu = true, bool tatCa = false, Action? truocKhiTat = null)
     {
         _pc = Cai("chu", LanService.RoleServer, null);
         _chu = Mo(_pc); Cho(() => _chu.Lan.Serving, "máy chủ lên");
         _dp[_chu].Luu(Url, KhoaCk, true);
-        Ghi(_chu, "T", "x", "y", "z");
+        Ghi(_chu, "T", "x", "y", "z"); truocKhiTat?.Invoke();
         _dp[_chu].DatTaiKhoanGhi(new[] { tatCa ? DuPhongService.MoiTk : "Admin" });   // không phân biệt hoa thường; đặt trước khi máy con nối lần đầu
         var ma = _chu.Lan.ConnectionCode();
         _a = Mo(Cai("may-a", LanService.RoleClient, ma)); _b = Mo(Cai("may-b", LanService.RoleClient, ma));
@@ -234,6 +234,46 @@ public class DuPhongLuuDem491Tests : IDisposable
         Cho(() => bon.All(m => m.Lan.Online && m.Lan.PendingCount() == 0), "bốn máy gửi hết");
         Assert.Equal(cuoi, Doc(_chu, "T").Split(',').Order(StringComparer.Ordinal)); Assert.Equal(0, _chu.Lan.ConflictCount()); Assert.Empty(_g.Dem);
         Cho(() => bon.All(m => Doc(m, "T") == Doc(_chu, "T")), "năm máy giống nhau");
+    }
+
+    // ---------------------------------------------------------------- 1.510: hai máy cùng lập phiếu Tồn vị trí lúc máy chủ tắt
+    private static KhoLanh.Core.ViTri.ViTriService VtMoi(AppServices s) { var v = new KhoLanh.Core.ViTri.ViTriService(() => s.Lan, s.Session, s.Audit); v.Load(); return v; }
+    private static double TonVt(AppServices s) => VtMoi(s).Rows.Single().Sl;
+    private static string Phieu(AppServices s) => string.Join(" ", VtMoi(s).Slips.Select(x => x.Id + "=" + x.TongSl).Order(StringComparer.Ordinal));
+    private static void Lap(AppServices s, double q) => VtMoi(s).CreateSlip(new() { new(0, q) }, false, "", DateTime.Now, "");
+    private void ChoVt()
+    {
+        const string db = KhoLanh.Core.ViTri.ViTriService.Db;
+        _chu.Lan.Write(db, new Dictionary<string, JsonArray?>
+        {
+            ["ViTriMeta"] = KhoLanh.Core.TonKho.AnAnStore.JsonCell(new JsonObject { ["importedAt"] = 1.0 }),
+            ["ViTri"] = new JsonArray(new JsonObject { ["Mã hàng"] = "M1", ["Tên hàng"] = "T", ["ĐVT"] = "Thùng", ["Lô (Batch)"] = "L", ["Vị trí"] = "A.01.01", ["SL Tồn"] = 50.0, ["T.Lượng"] = 1.0 }),
+        });
+        Lap(_chu, 1);
+    }
+
+    [Theory]
+    [InlineData(true, 5, 5)]    // qua Supabase, cùng dòng cùng số lượng
+    [InlineData(true, 6, 7)]
+    [InlineData(false, 5, 5)]   // không có Supabase: hai máy chờ máy chủ mở lại
+    [InlineData(false, 6, 7)]
+    public async Task Hai_may_cung_lap_phieu_vi_tri_510(bool supabase, double qa, double qb)
+    {
+        DenDem(truocKhiTat: ChoVt);
+        Cho(() => TonVt(_a) == 49 && TonVt(_b) == 49, "máy con có tồn vị trí");
+        _g.DutMang = true;
+        Lap(_a, qa); Lap(_b, qb);
+        if (supabase)
+        {
+            _g.DutMang = false; _a.Lan.RetryNow(); _b.Lan.RetryNow();
+            Cho(() => _a.Lan.ChuaGui() == 0 && _b.Lan.ChuaGui() == 0 && Phieu(_a) == Phieu(_b), "gộp ban đêm");
+            Assert.Equal(49 - qa - qb, TonVt(_a)); Assert.Equal(3, VtMoi(_a).Slips.Count);
+        }
+        _g.DutMang = false;
+        await Sang();
+        Assert.Equal(0, _chu.Lan.ConflictCount());
+        Assert.Equal(49 - qa - qb, TonVt(_chu)); Assert.Equal(3, VtMoi(_chu).Slips.Select(x => x.Id).Distinct().Count());
+        Cho(() => TonVt(_a) == TonVt(_chu) && TonVt(_b) == TonVt(_chu) && Phieu(_a) == Phieu(_chu) && Phieu(_b) == Phieu(_chu), "ba máy giống nhau");
     }
 
     [Fact]

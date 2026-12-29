@@ -115,6 +115,20 @@ public class RowStore326Tests : IDisposable
         Assert.Equal("a,b,c", Names(st.ReadSheetJson("d", "s")));
     }
 
+    /// <summary>1.510: bảng không chuyển được sang kiểu dòng từng làm mỗi lần mở app chép thêm một bản database.</summary>
+    [Fact]
+    public void Bang_khong_chuyen_duoc_chi_sao_luu_mot_lan_510()
+    {
+        var (db, _) = Open();
+        using (var c = db.Open()) c.Execute("INSERT INTO module_sheets(db_key, sheet, data, row_count, version, storage) VALUES('d','la', '[1,2]', 2, 3, 0)");
+        int So() => Directory.Exists(Path.Combine(_dir, "sao-luu")) ? Directory.GetFiles(Path.Combine(_dir, "sao-luu"), "truoc-chuan-hoa_*.db").Length : 0;
+        Open(); Assert.Equal(1, So());
+        Thread.Sleep(1100);   // tên bản sao lưu theo giây
+        Open(); Assert.Equal(1, So());
+        using (var c = db.Open()) c.Execute("INSERT INTO module_sheets(db_key, sheet, data, row_count, version, storage) VALUES('d','moi', @j, 1, 4, 0)", new { j = Rows(new[] { "a" }).ToJsonString() });
+        Open(); Assert.Equal(2, So());   // có bảng mới cần chuyển thì vẫn sao lưu trước
+    }
+
     [Fact]
     public void Sua_1_dong_trong_bang_lon_nhanh()
     {

@@ -572,6 +572,10 @@ public sealed partial class PhoneSyncService
     private static readonly AsyncLocal<bool> InSync = new();
     private readonly HashSet<string> _dirty = new();
     private CancellationTokenSource? _instCts;
+    /// <summary>1.510: hẹn giờ đồng bộ có được chạy ở máy này không — xem <see cref="DuocTuChay(bool, bool, Lan.HtTrangThai?)"/>.</summary>
+    public bool DuocTuChay() => !_s.HeThong.ChiXem || DuocTuChay(true, _s.Lan.Online, _s.HeThong.Read());
+    internal static bool DuocTuChay(bool mayCon, bool online, Lan.HtTrangThai? mayChu) =>
+        !(mayCon && online && mayChu is { DtNoi: true } t && t.DtAuto is not ("" or "Tắt"));   // máy chủ đang bật và đang tự đồng bộ
     private bool _instHooked;
     public string LastInstant { get; private set; } = "";
     /// <summary>Số lần đẩy ngay đã chạy (thử nghiệm).</summary>

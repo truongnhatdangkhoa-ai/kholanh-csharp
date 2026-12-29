@@ -63,9 +63,11 @@ public sealed partial class DuPhongService
         if (cho.Count == 0) { LoiDem = choChu; return; }
         if (!tt.Dong) { LoiDem = "Máy chủ vừa mất tín hiệu, chờ tối đa 3 phút cho chắc là đã tắt rồi mới gửi."; return; }
         var trung = new List<string>(); var cam = new List<string>();
-        foreach (var x in cho)
+        foreach (var x in cho.OrderBy(x => PhieuMerge.CuaPhieu(x.Db, x.Sheet) is null ? 0 : 1))
         {
             if (lan.Online || lan.Serving) return;
+            // 1.510: bảng tồn đi cùng chưa gửi được thì phiếu cũng khoan gửi
+            if (PhieuMerge.CuaPhieu(x.Db, x.Sheet) is { } cap && lan.HangChoDem().Any(y => y.Db == cap.Db && y.Sheet == cap.Ton && y.DemOp != y.Op)) { trung.Add(x.Sheet); continue; }
             if (!lan.DuocSua(x.Ai, x.Db)) { cam.Add(x.Sheet); continue; }
             if (!await GuiBang(lan, khoa, noi, tt, x, ct).ConfigureAwait(false)) trung.Add(x.Sheet);
         }
@@ -113,10 +115,17 @@ public sealed partial class DuPhongService
             var dau = _dem.GetValueOrDefault(ma);
             if (dau is not null && dau.Ops.Contains(x.Op)) { lan.DatLop(dau); return true; }   // lần trước gửi tới nơi mà mất câu trả lời
             if (_trung.TryGetValue(ma, out var t) && t == (x.Op, dau?.Ver ?? 0)) return false;
-            string? cur;
-            if (dau is not null) cur = dau.Json;
-            else cur = (await Tai(khoa, noi, new List<string> { ma }, ct).ConfigureAwait(false)) is { Count: > 0 } g ? khoa.Mo(ma, g[0].Khoi).Json : null;
-            var m = SheetMerge.ThreeWay(BanGoc(x, dau), x.Data, cur);
+            async Task<string?> DangCo(string sheet)
+            {
+                var ms = khoa.Ma(x.Db, sheet);
+                if (_dem.GetValueOrDefault(ms) is { } d0) return d0.Json;
+                return (await Tai(khoa, noi, new List<string> { ms }, ct).ConfigureAwait(false)) is { Count: > 0 } g ? khoa.Mo(ms, g[0].Khoi).Json : null;
+            }
+            var cur = await DangCo(x.Sheet).ConfigureAwait(false);
+            PhieuMerge.Kem? kem = null;
+            if (PhieuMerge.CuaTon(x.Db, x.Sheet) is { } cap && lan.HangChoDem().FirstOrDefault(y => y.Db == cap.Db && y.Sheet == cap.Phieu && y.DemOp != y.Op) is { } p)
+                kem = new(BanGoc(p, _dem.GetValueOrDefault(khoa.Ma(p.Db, p.Sheet))), p.Data, await DangCo(cap.Phieu).ConfigureAwait(false), await DangCo(cap.Meta).ConfigureAwait(false));
+            var m = PhieuMerge.Gop(x.Db, x.Sheet, BanGoc(x, dau), x.Data, cur, kem);
             if (!m.Clean) { _trung[ma] = (x.Op, dau?.Ver ?? 0); return false; }
             var moi = new LanService.BanDem(x.Db, x.Sheet, 0, m.Merged, (dau?.Ops ?? new()).Append(x.Op).TakeLast(GiuOp).ToList(),
                 (dau?.Ai ?? new()).Where(a => a != x.Ai).Append(x.Ai).ToList(), lan.MachineName);
