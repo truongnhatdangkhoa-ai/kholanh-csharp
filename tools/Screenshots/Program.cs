@@ -6706,13 +6706,15 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "luutru507")
     Check(cd.Bang is { IsOpen: true }, "bấm chuột mở bảng chọn dãy"); BamTen(cd, 1); BamTen(cd, 2); BamTen(cd, 3); Snap(main, "507d-chon-nhieu-day");
     foreach (var t in main.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.OverlayPopupHost>()) Console.WriteLine("  popup " + t.Bounds);
     Bam(cd.Xong, 10); W(); k = F<KhoLanh.Core.SoDo.SoDoService.KkSheet>("_k");
-    Check(k.PhamVi == "Tầng 3, 4 · Dãy 01-03" && k.Pages.Count == 2, "phiếu: " + k.PhamVi); Snap(main, "507e-nhieu-day-nhieu-tang"); Luu("In");
+    Check(k.PhamVi == "Tầng 3, 4 · Dãy 01-03" && k.Pages.Count == 2, "phiếu: " + k.PhamVi); var gs = main.PageHost.GetVisualDescendants().OfType<CheckBox>().First(x => x.IsEffectivelyVisible && x.Content as string == "Gộp 1 sheet");
+    Bam(gs, gs.Bounds.Width - 8); Check(gs.IsChecked == true && F<bool>("_gopSheet"), "tích «Gộp 1 sheet»"); Snap(main, "507e-nhieu-day-nhieu-tang"); Luu("In");
+    s.SoDo.ExportKk(Path.Combine(outDir, "515-gop.xlsx"), k, gop: true); File.Copy(KhoLanh.Core.Services.XlsxHtml.WritePage(Path.Combine(outDir, "515-gop.xlsx"), "Phiếu", outDir), Path.Combine(outDir, "515-gop.html"), true);
     var sub = F<TabControl>("_kSub");
     sub.SelectedIndex = 1; W(); Luu("In");
     sub.SelectedIndex = 2; W(40);
     var ds = F<KhoLanh.App.Controls.SheetGrid>("_ltg");
     Check(ds.Model.RowCount == 3, $"Lưu trữ có 3 phiếu (thấy {ds.Model.RowCount})");
-    ds.Select(1, 0); W(8); Snap(main, "507b-luu-tru");
+    ds.Select(1, 0); W(8); Check(F<List<CheckBox>>("_gopO").All(x => x.IsChecked == true), "Lưu trữ cũng đang tích Gộp 1 sheet"); Snap(main, "507b-luu-tru");
     Check(F<KhoLanh.App.Controls.SheetGrid>("_ltdg").Model.RowCount == k.Pages.Sum(p => k.PrintRows(p).Count), "chi tiết đủ dòng như lúc in, gồm vị trí trống");
     F<KhoLanh.App.Controls.DanhSachChiTiet>("_ltSplit").SetMode(0); W(8); Snap(main, "507c-luu-tru-danh-sach"); F<KhoLanh.App.Controls.DanhSachChiTiet>("_ltSplit").SetMode(1);
     sub.SelectedIndex = 0; W(); Check(F<KhoLanh.App.Controls.SheetGrid>("_kg").IsEffectivelyVisible && F<KhoLanh.Core.SoDo.SoDoService.KkSheet>("_k").Mode == "so", "về lại tab Vị trí có hàng");
