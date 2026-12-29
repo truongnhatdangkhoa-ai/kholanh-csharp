@@ -23,7 +23,7 @@ public static class PhoneNotify
     public static List<JsonObject> Build(IEnumerable<LichXuatEmail.Row> email, IEnumerable<KeyValuePair<string, TroLyQueue.Item>> troly, DateTime now)
     {
         var o = new List<JsonObject>();
-        foreach (var r in email.Where(r => r.HanhDong == "xe" && r.NhanLuc >= now.AddDays(-XeDays)).OrderBy(r => r.NhanLuc))
+        foreach (var r in email.Where(r => r.HanhDong == "xe" && !r.Id.StartsWith(KhoLanh.Core.LichXuat.LichXuatService.TayId, StringComparison.Ordinal) && r.NhanLuc >= now.AddDays(-XeDays)).OrderBy(r => r.NhanLuc))
         {
             var lsx = r.Lsx.Trim().Length > 0 ? r.Lsx.Trim() : r.GoiY.Trim().Length > 0 ? "chưa rõ LSX (gợi ý " + r.GoiY.Trim() + ")" : "chưa rõ LSX";
             var tt = r.TrangThai.Length == 0 ? (r.ChoLich ? "Chờ duyệt gán lịch" : "Chờ duyệt") : r.TrangThai;

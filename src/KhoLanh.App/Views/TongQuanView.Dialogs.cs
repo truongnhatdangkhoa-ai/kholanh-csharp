@@ -332,20 +332,22 @@ public sealed partial class TongQuanView
     {
         var g = Svc.Group(ids); if (g.Count == 0) return;
         var now = g.Select(z => z.ContSo).FirstOrDefault(c => c.Length > 0) ?? "";
-        var text = new TextBox { AcceptsReturn = true, Height = 170, TextWrapping = TextWrapping.Wrap, Watermark = "Họ tên tài xế: …\nSố điện thoại: …\nSố xe: …\nSố cont: ABCD1234567\nSố seal: …" };
+        var text = new TextBox { AcceptsReturn = true, Height = 78, TextWrapping = TextWrapping.Wrap, Watermark = "Dán nội dung thư vào đây, viết kiểu nào cũng được. Ví dụ:\nXe: 51C-12345 · Cont: ABCD1234567 · Seal: …" };
         var view = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
-        var ok = new Button { Content = "Cập nhật số cont", Classes = { "primary" }, IsEnabled = false }; var close = new Button { Content = "Đóng", IsCancel = true };
-        string cont = "";
+        var ok = new Button { Content = "Lưu thông tin xe", Classes = { "primary" }, IsEnabled = false }; var close = new Button { Content = "Đóng", IsCancel = true };
+        // 1.512: 7 ô đọc được từ thư, sửa / gõ thẳng được; lưu cả seal, số xe, tài xế (trước chỉ lưu số cont)
+        var oXe = new XeO(() => ok.IsEnabled = true);
         text.TextChanged += (_, _) =>
         {
-            var r = LichXuatService.ReadXeMail(text.Text ?? ""); ok.IsEnabled = r.Ok; cont = r.Cont;
-            view.Foreground = r.Ok ? AppTheme.Text : B("#B42318");
-            view.Text = (text.Text ?? "").Trim().Length == 0 ? "" : r.Ok ? $"Số cont: {r.Cont}{(now.Length > 0 && now != r.Cont ? " (thay cho " + now + ")" : "")}\n" + string.Join(" · ", new[] { r.Xe.SoXe.Length > 0 ? "Xe " + r.Xe.SoXe : "", r.Xe.Seal.Length > 0 ? "Seal " + r.Xe.Seal : "", r.Xe.TaiXe.Length > 0 ? "Tài xế " + r.Xe.TaiXe : "" }.Where(s => s.Length > 0)) : r.Error;
+            var t = text.Text ?? ""; if (t.Trim().Length == 0) { view.Text = ""; return; }
+            var r = LichXuatService.ReadXeMail(t); oXe.Dien(r.Found.Count == 0 ? null : KhoLanh.Core.PhieuKho.PhieuKhoCore.ParseXeEmail(t).Xe); ok.IsEnabled = oXe.CoGi;
+            view.Foreground = r.Ok ? AppTheme.Text : B("#9A5B00");
+            view.Text = r.Ok ? "Xem lại các ô bên dưới, sai thì sửa rồi lưu." : r.Found.Count == 0 ? "Không đọc được mục nào — gõ thẳng vào các ô bên dưới." : "Không thấy số cont trong thư — gõ thêm vào ô bên dưới nếu có.";
         };
         var ten = string.Join(", ", g.Select(z => Label(z.Lsx)).Distinct());
         var dan = new StackPanel { Spacing = 6 };
-        dan.Children.Add(new TextBlock { Text = $"Dán nội dung email «Thông tin xe» cho {ten} (không cần tạo List / phiếu trước{(now.Length > 0 ? " · đang ghi cont " + now : "")}).", TextWrapping = TextWrapping.Wrap });
-        dan.Children.Add(text); dan.Children.Add(view);
+        dan.Children.Add(new TextBlock { Text = $"Dán thư hoặc gõ thẳng thông tin xe cho {ten} (không cần tạo List / phiếu trước{(now.Length > 0 ? " · đang ghi cont " + now : "")}).", TextWrapping = TextWrapping.Wrap });
+        dan.Children.Add(text); dan.Children.Add(view); dan.Children.Add(oXe);
         Window w = null!;
         // 1.477: chọn thẳng thư đã quét (tiêu đề ghi nhầm / thiếu LSX cũng thấy) — khỏi dán tay
         var body = new StackPanel { Spacing = 8 };
@@ -353,17 +355,23 @@ public sealed partial class TongQuanView
         {
             body.Children.Add(ChonThuXe(ids, ten, now, () => w));
             ok.Classes.Remove("primary"); dan.Children.Add(Ui.Buttons(ok));
-            body.Children.Add(new Expander { Header = "Không thấy thư? Dán nội dung email", Content = dan, HorizontalAlignment = HorizontalAlignment.Stretch, IsExpanded = Svc.XeMails(ids).Count == 0 });
+            var ex = new Expander { Header = "Không thấy thư? Dán nội dung hoặc gõ tay", Content = dan, HorizontalAlignment = HorizontalAlignment.Stretch, IsExpanded = Svc.XeMails(ids).Count == 0 };
+            // mở phần gõ tay thì danh sách thư thu thấp lại — vừa màn hình 768
+            var dsThu = ((StackPanel)body.Children[0]).Children.OfType<ListBox>().First();
+            void Cao() => dsThu.Height = ex.IsExpanded ? 88 : 290;
+            ex.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) Cao(); }; Cao();
+            body.Children.Add(ex);
             body.Children.Add(Ui.Buttons(close));
         }
         else { body.Children.Add(dan); body.Children.Add(Ui.Buttons(close, ok)); }
-        w = ContMailWindow = Ui.Dialog(Svc.CanGanXe ? "Thông tin cont / xe từ email" : "Số cont từ email", body, Svc.CanGanXe ? 780 : 560);
+        w = ContMailWindow = Ui.Dialog(Svc.CanGanXe ? "Thông tin cont / xe từ email" : "Thông tin cont / xe", body, Svc.CanGanXe ? 780 : 620);
         close.Click += (_, _) => w.Close();
         ok.Click += async (_, _) =>
         {
-            if (!await Ui.Run(w, () => Svc.SetContSo(ids, cont))) return;
+            var xe = oXe.Lay(); var cont = System.Text.RegularExpressions.Regex.Replace(xe.Cont, @"\s+", "").ToUpperInvariant(); var m = "";
+            if (!await Ui.RunAsync(w, async () => m = await Task.Run(() => Svc.LuuXeTay(ids, xe)))) return;
             var ph = Svc.StateOf(g).Cont;
-            if (ph.Length > 0 && ph != cont) await Ui.Message(w, $"Đã ghi cont {cont} vào lịch, nhưng Phiếu xuất kho của LSX này đang ghi cont {ph} nên lịch vẫn hiện số của phiếu — sửa số cont trong phiếu để đồng bộ.");
+            if (cont.Length > 0 && ph.Length > 0 && ph != cont) await Ui.Message(w, $"Đã ghi cont {cont} vào lịch, nhưng Phiếu xuất kho của LSX này đang ghi cont {ph} nên lịch vẫn hiện số của phiếu — sửa số cont trong phiếu để đồng bộ.");
             w.Close();
         };
         if (!Svc.CanGanXe) w.Opened += (_, _) => text.Focus();
@@ -374,6 +382,43 @@ public sealed partial class TongQuanView
     /// <summary>Hộp «✉ Cont» đang / vừa mở (công cụ chụp màn hình kiểm tra).</summary>
     internal Window? ContMailWindow;
     internal Task OpenContMailForTest(List<string> ids) => ContMailDialog(ids);
+
+    /// <summary>1.512: 7 ô thông tin xe sửa tay được (3 cột).</summary>
+    private sealed class XeO : Grid
+    {
+        private readonly Dictionary<string, TextBox> _o = new();
+        public XeO(Action doi)
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*"); RowDefinitions = new RowDefinitions("Auto,Auto,Auto");
+            var ds = new[] { ("cont", "Số cont"), ("seal", "Số seal"), ("soXe", "Số xe"), ("taiXe", "Họ tên tài xế"), ("sdt", "Số điện thoại"), ("booking", "Số booking"), ("nhietDo", "Nhiệt độ") };
+            for (var i = 0; i < ds.Length; i++)
+            {
+                var tb = new TextBox(); _o[ds[i].Item1] = tb; tb.TextChanged += (_, _) => { if (CoGi) doi(); };
+                var f = new StackPanel { Spacing = 2, Margin = new Thickness(0, 0, 0, 6), Children = { new TextBlock { Text = ds[i].Item2, FontSize = 12, Foreground = Muted }, tb } };
+                SetColumn(f, i % 3 * 2); SetRow(f, i / 3); Children.Add(f);
+            }
+        }
+        public bool CoGi => _o.Any(x => x.Key != "nhietDo" && !string.IsNullOrWhiteSpace(x.Value.Text));
+        public void Dien(Dictionary<string, string>? xe) { foreach (var (k, tb) in _o) tb.Text = xe?.GetValueOrDefault(k, "") ?? ""; }
+        public KhoLanh.Core.PhieuKho.Xe Lay() { var x = new KhoLanh.Core.PhieuKho.Xe(); foreach (var (k, tb) in _o) x.Set(k, (tb.Text ?? "").Trim()); return x; }
+    }
+
+    /// <summary>1.512: xem nguyên văn thư, sửa các mục đọc sai rồi gán. Trả kết quả gán, "" = đóng không gán.</summary>
+    private async Task<string> SuaXeDialog(Window owner, LichXuatEmail.Row r, List<string> ids, string ten, bool nho)
+    {
+        var ok = new Button { Content = "Gán thông tin này", Classes = { "primary" } }; var close = new Button { Content = "Đóng", IsCancel = true };
+        var o = new XeO(() => { }); o.Dien(KhoLanh.Core.PhieuKho.PhieuKhoCore.ParseXeEmail(r.GhiChu).Xe);
+        var body = new StackPanel { Spacing = 8 };
+        body.Children.Add(new TextBlock { Text = $"Thư của {r.NguoiGui} lúc {r.NhanLuc:HH:mm dd/MM}, gán cho {ten}. Mục nào đọc sai thì sửa ở dưới.", TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new TextBox { Text = r.GhiChu, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 150 });
+        body.Children.Add(o); body.Children.Add(Ui.Buttons(close, ok));
+        var w = SuaXeWindow = Ui.Dialog("Sửa thông tin xe rồi gán", body, 620); var kq = "";
+        close.Click += (_, _) => w.Close();
+        ok.Click += async (_, _) => { var xe = o.Lay(); if (await Ui.RunAsync(w, async () => kq = await Task.Run(() => Svc.LuuXeTay(ids, xe, r.Id, nho)))) w.Close(); };
+        await Ui.Show(owner, w);
+        return kq;
+    }
+    internal Window? SuaXeWindow;
 
     private static string XeTomTat(string ghiChu)
     {
@@ -395,6 +440,7 @@ public sealed partial class TongQuanView
         var kq = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, IsVisible = false };
         var gan = new Button { Content = "Gán thư này", Classes = { "primary" }, IsEnabled = false };
         var hoan = new Button { Content = "Hoàn tác", IsVisible = false };
+        var sua = new Button { Content = "Xem / sửa rồi gán…", IsEnabled = false };
         List<LichXuatService.XeThu> ds = new(); var ganId = "";
         void Ve()
         {
@@ -405,6 +451,7 @@ public sealed partial class TongQuanView
                 var h = new WrapPanel { ItemSpacing = 6 };
                 var (bg, fg) = x.Diem switch { >= 3 => ("#FFF2D6", "#9A5B00"), 2 => ("#E3F4EA", "#1E7B4A"), _ => ("#EEF1F5", "#4B5565") };
                 h.Children.Add(Pill(x.Nhan, bg, fg));
+                if (r.KhongChac && r.ChoLich) h.Children.Add(Pill("Khác mẫu, xem lại", "#FFF2D6", "#9A5B00"));
                 h.Children.Add(new TextBlock { Text = r.Lsx.Length > 0 ? "LSX " + r.Lsx + (x.LichRieng.Length > 0 ? " (lịch " + x.LichRieng + ")" : "") : r.GoiY.Length > 0 ? "nội dung ghi " + r.GoiY : "", FontWeight = FontWeight.Bold, Foreground = Dark, VerticalAlignment = VerticalAlignment.Center });
                 h.Children.Add(new TextBlock { Text = r.NhanLuc.ToString("dd/MM HH:mm") + " · " + r.NguoiGui, FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center });
                 c.Children.Add(h);
@@ -418,7 +465,7 @@ public sealed partial class TongQuanView
         lb.SelectionChanged += (_, _) =>
         {
             var x = lb.SelectedIndex >= 0 && lb.SelectedIndex < ds.Count ? ds[lb.SelectedIndex] : null;
-            gan.IsEnabled = x is not null; nho.IsVisible = x is not null && x.Diem != 2 && x.Thu.Lsx.Length > 0; nho.IsChecked = x?.NenNho == true;
+            gan.IsEnabled = sua.IsEnabled = x is not null; nho.IsVisible = x is not null && x.Diem != 2 && x.Thu.Lsx.Length > 0; nho.IsChecked = x?.NenNho == true;
             if (x is not null) { ganId = x.Thu.Id; hoan.IsVisible = LichXuatService.CoTheHoanXe(x.Thu); }   // 1.480: mở lại hộp vẫn hoàn tác được lần gán trước
         };
         gan.Click += async (_, _) =>
@@ -427,7 +474,14 @@ public sealed partial class TongQuanView
             var x = ds[lb.SelectedIndex]; var id = x.Thu.Id; var ca = nho.IsVisible && nho.IsChecked == true; var m = "";
             if (x.LichRieng.Length > 0 && !await Ui.Confirm(win(), $"Thư này ghi LSX {x.Thu.Lsx}, đang có lịch ngày {x.LichRieng}. Chuyển thư sang {ten}?", "Thư của LSX khác", "Chuyển")) return;
             if (!await Ui.RunAsync(win(), async () => m = await Task.Run(() => Svc.GanXe(id, ids, ca)))) return;
-            ganId = id; Ve(); lb.SelectedIndex = -1; kq.Text = "✓ " + m; kq.Foreground = B("#1E7B4A"); kq.IsVisible = true; hoan.IsVisible = true;
+            Xong(id, m);
+        };
+        void Xong(string id, string m) { ganId = id; Ve(); lb.SelectedIndex = -1; kq.Text = "✓ " + m; kq.Foreground = B("#1E7B4A"); kq.IsVisible = true; hoan.IsVisible = true; }
+        sua.Click += async (_, _) =>
+        {
+            if (lb.SelectedIndex < 0 || lb.SelectedIndex >= ds.Count) return;
+            var x = ds[lb.SelectedIndex]; var m = await SuaXeDialog(win(), x.Thu, ids, ten + (x.LichRieng.Length > 0 ? $" (thư đang của LSX {x.Thu.Lsx}, lịch {x.LichRieng})" : ""), nho.IsVisible && nho.IsChecked == true);
+            if (m.Length > 0) Xong(x.Thu.Id, m);
         };
         hoan.Click += async (_, _) =>
         {
@@ -436,7 +490,7 @@ public sealed partial class TongQuanView
             Ve(); kq.Text = m; kq.Foreground = Muted; hoan.IsVisible = false;
         };
         s.Children.Add(lb); s.Children.Add(nho); s.Children.Add(kq);
-        s.Children.Add(Ui.Buttons(hoan, gan));
+        s.Children.Add(Ui.Buttons(hoan, sua, gan));
         Ve();
         return s;
     }
@@ -469,7 +523,13 @@ public sealed partial class TongQuanView
             if (await Ui.RunAsync(win()!, async () => m = await Task.Run(() => Svc.GanXe(id, ids, nho)))) { status.Text = "✓ " + m; paint(); PaintAll(); }
         }, primary: true);
         act.Children.Add(ok);
-        if (r.Lsx.Length > 0 && Svc.CanEdit) act.Children.Add(Btn($"LSX đúng, thêm lịch {r.NhanLuc:dd/MM}", async () =>
+        act.Children.Add(Btn("Xem / sửa rồi gán…", async () =>
+        {
+            if (cb.SelectedIndex < 0 || cb.SelectedIndex >= cands.Count) { status.Text = "Chọn lịch trước."; return; }
+            var x = cands[cb.SelectedIndex]; var m = await SuaXeDialog(win()!, r, x.Ids, Label(x.Lsx), nho && !string.Equals(x.Lsx, r.Lsx));
+            if (m.Length > 0) { status.Text = "✓ " + m; paint(); PaintAll(); }
+        }));
+        if (r.Lsx.Length > 0 && !r.KhongChac && Svc.CanEdit) act.Children.Add(Btn($"LSX đúng, thêm lịch {r.NhanLuc:dd/MM}", async () =>
         {
             string m = "";
             if (await Ui.RunAsync(win()!, async () => m = await Task.Run(() => Svc.TaoLichXe(id)))) { status.Text = "✓ " + m; paint(); PaintAll(); }
@@ -510,6 +570,7 @@ public sealed partial class TongQuanView
                 if (r.NhanLuc.Date == DateTime.Today) h.Children.Add(Pill("Hôm nay", "#E3F4EA", "#1E7B4A"));
                 if (r.CanGan) h.Children.Add(Pill("Chưa rõ LSX", "#FFF2D6", "#9A5B00"));
                 else h.Children.Add(new TextBlock { Text = "LSX " + r.Lsx, FontWeight = FontWeight.Bold, Foreground = Dark, VerticalAlignment = VerticalAlignment.Center });
+                if (r.KhongChac) h.Children.Add(Pill("Khác mẫu, xem lại", "#FFF2D6", "#9A5B00"));
                 h.Children.Add(new TextBlock { Text = r.NguoiGui + " · " + r.NhanLuc.ToString("dd/MM HH:mm"), FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center });
                 c.Children.Add(h);
                 c.Children.Add(new TextBlock { Text = r.TieuDe, FontSize = 12.5, TextWrapping = TextWrapping.Wrap });
