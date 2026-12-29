@@ -6697,11 +6697,15 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "luutru507")
     F<ComboBox>("_kTheo").SelectedIndex = 1; W();
     var cd = F<KhoLanh.App.Controls.ChonNhieu>("_kDay"); var ct = F<KhoLanh.App.Controls.ChonNhieu>("_kTang");
     Check(cd.Chon.Count == 0, "sang «In theo tầng» → mọi dãy");
-    ct.MoBang(); W(8); ct.Tich(3, 4); ct.Bang!.Hide(); W();
+    // 1.514: bấm chuột thật vào TÊN từng mục (không gán IsChecked) → bảng không đóng, chọn được nhiều
+    void Bam(Control c, double x) { var top = TopLevel.GetTopLevel(c)!; var pt = c.TranslatePoint(new Avalonia.Point(x, c.Bounds.Height / 2), top)!.Value; top.MouseDown(pt, Avalonia.Input.MouseButton.Left); top.MouseUp(pt, Avalonia.Input.MouseButton.Left); W(6); }
+    void BamTen(KhoLanh.App.Controls.ChonNhieu c, int n) { var o = c.O.First(x => (int)x.Tag! == n); Bam(o, o.Bounds.Width - 8); Check(c.Bang is { IsOpen: true } && o.IsChecked == true, $"bấm chữ «{o.Content}» → tích, bảng vẫn mở"); }
+    Bam(ct, ct.Bounds.Width / 2); BamTen(ct, 3); BamTen(ct, 4); Bam(ct.Xong, 10); W();
+    Check(ct.Chon.SequenceEqual(new[] { 3, 4 }), "chọn 2 tầng: " + ct.Text);
     var q = cd.TranslatePoint(new Avalonia.Point(cd.Bounds.Width / 2, cd.Bounds.Height / 2), main)!.Value; main.MouseDown(q, Avalonia.Input.MouseButton.Left); main.MouseUp(q, Avalonia.Input.MouseButton.Left); W(12);
-    Check(cd.Bang is { IsOpen: true }, "bấm chuột mở bảng chọn dãy"); cd.Tich(1, 2, 3); W(5); Snap(main, "507d-chon-nhieu-day");
+    Check(cd.Bang is { IsOpen: true }, "bấm chuột mở bảng chọn dãy"); BamTen(cd, 1); BamTen(cd, 2); BamTen(cd, 3); Snap(main, "507d-chon-nhieu-day");
     foreach (var t in main.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.OverlayPopupHost>()) Console.WriteLine("  popup " + t.Bounds);
-    cd.Bang!.Hide(); W(); k = F<KhoLanh.Core.SoDo.SoDoService.KkSheet>("_k");
+    Bam(cd.Xong, 10); W(); k = F<KhoLanh.Core.SoDo.SoDoService.KkSheet>("_k");
     Check(k.PhamVi == "Tầng 3, 4 · Dãy 01-03" && k.Pages.Count == 2, "phiếu: " + k.PhamVi); Snap(main, "507e-nhieu-day-nhieu-tang"); Luu("In");
     var sub = F<TabControl>("_kSub");
     sub.SelectedIndex = 1; W(); Luu("In");

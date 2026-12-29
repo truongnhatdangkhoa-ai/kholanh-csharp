@@ -7,7 +7,7 @@ using Avalonia.Media;
 namespace KhoLanh.App.Controls;
 
 /// <summary>
-/// 1.507: ô chọn được NHIỀU số (dãy, tầng…). Bấm mở bảng: tích ô = chọn nhiều, bấm tên = chỉ chọn mục đó rồi đóng.
+/// 1.507: ô chọn được NHIỀU số (dãy, tầng…). Bấm mở bảng: tích 1 hoặc nhiều mục (bấm ô hay bấm tên đều được), không tích mục nào = tất cả.
 /// Đóng bảng (Xong, bấm ra ngoài, Esc) mới báo <see cref="Changed"/> một lần. <see cref="Chon"/> rỗng = tất cả.
 /// </summary>
 public sealed class ChonNhieu : UserControl
@@ -54,23 +54,17 @@ public sealed class ChonNhieu : UserControl
     private void Mo()
     {
         if (_items.Count == 0 || _fly is { IsOpen: true }) return;
-        _boxes = _items.Select(n => new CheckBox { IsChecked = _chon.Count == 0 || _chon.Contains(n), MinWidth = 0, Tag = n, VerticalAlignment = VerticalAlignment.Center }).ToList();
+        // 1.514: bấm ô hay bấm tên đều là tích / bỏ tích, bảng không tự đóng (1.507 bấm tên = chỉ chọn mục đó rồi đóng → người dùng không chọn được nhiều).
+        // Đang «Tất cả» thì các ô để trống: tích mục nào lấy mục đó, không phải bỏ tích từng ô.
+        _boxes = _items.Select(n => new CheckBox { Content = _ten(n), IsChecked = _chon.Contains(n), Tag = n, MinWidth = 0, Margin = new Thickness(0, 0, 14, 0) }).ToList();
         _all = new CheckBox { Content = "Tất cả " + _loai, FontWeight = FontWeight.SemiBold };
         _xong = new Button { Content = "Xong", Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Right };
         var grid = new UniformGrid { Columns = _items.Count > 24 ? 4 : _items.Count > 8 ? 3 : 2 };
-        foreach (var cb in _boxes)
-        {
-            var n = (int)cb.Tag!;
-            var only = new Button { Content = _ten(n), Classes = { "ghost" }, Padding = new Thickness(6, 3), VerticalAlignment = VerticalAlignment.Center };
-            ToolTip.SetTip(only, "Chỉ chọn " + _ten(n));
-            only.Click += (_, _) => { _dangDat = true; foreach (var x in _boxes) x.IsChecked = ReferenceEquals(x, cb); _dangDat = false; _fly?.Hide(); };
-            cb.IsCheckedChanged += (_, _) => { if (!_dangDat) Dem(); };
-            grid.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { cb, only } });
-        }
-        _all.Click += (_, _) => { var on = _all.IsChecked == true; _dangDat = true; foreach (var x in _boxes) x.IsChecked = on; _dangDat = false; Dem(); };
+        foreach (var cb in _boxes) { cb.IsCheckedChanged += (_, _) => { if (!_dangDat) Dem(); }; grid.Children.Add(cb); }
+        _all.Click += (_, _) => { _dangDat = true; foreach (var x in _boxes) x.IsChecked = false; _dangDat = false; Dem(); };
         _xong.Click += (_, _) => _fly?.Hide();
         Dem();
-        var hint = new TextBlock { Text = $"Tích ô để chọn nhiều {_loai}. Bấm tên để chỉ chọn {_loai} đó.", Classes = { "muted" }, FontSize = 12, Tag = "keep" };
+        var hint = new TextBlock { Text = $"Tích 1 hoặc nhiều {_loai}, rồi bấm Xong.", Classes = { "muted" }, FontSize = 12, Tag = "keep" };
         var body = new StackPanel { Spacing = 6, Children = { hint, _all, new ScrollViewer { Content = grid, MaxHeight = 340 }, _xong } };
         _fly = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft, Content = body };
         _fly.Closed += (_, _) => Nhan();
@@ -78,14 +72,11 @@ public sealed class ChonNhieu : UserControl
     }
     private void Dem()
     {
-        var n = _boxes.Count(x => x.IsChecked == true);
-        _dangDat = true; _all.IsChecked = n == _boxes.Count ? true : n == 0 ? false : null; _dangDat = false;
-        _xong.IsEnabled = n > 0;
+        _dangDat = true; _all.IsChecked = !_boxes.Any(x => x.IsChecked == true); _dangDat = false;
     }
     private void Nhan()
     {
         var l = _boxes.Where(x => x.IsChecked == true).Select(x => (int)x.Tag!).ToList();
-        if (l.Count == 0) return;   // bỏ hết tích rồi đóng → giữ lựa chọn cũ
         var moi = Chuan(l);
         if (moi.SequenceEqual(_chon)) return;
         _chon = moi; Ve(); Changed?.Invoke();
@@ -93,6 +84,8 @@ public sealed class ChonNhieu : UserControl
 
     // --- công cụ chụp / tự kiểm
     internal void MoBang() => Mo();
+    internal IReadOnlyList<CheckBox> O => _boxes;
+    internal Button Xong => _xong;
     internal Flyout? Bang => _fly;
     internal void Tich(params int[] ds) { foreach (var x in _boxes) x.IsChecked = ds.Contains((int)x.Tag!); }
 }
