@@ -267,32 +267,9 @@ public sealed partial class AnAnService
         _settings?.Set(KeyTpcThreshold, D.TpcThreshold.ToString(CultureInfo.InvariantCulture));
     }
 
-    public void MoveRows(IEnumerable<int> rows, string modId)
-    {
-        RequireEdit();
-        if (!AnAnData.FilterOrder.Contains(modId)) return;
-        foreach (var i in rows) D.ManualAssign[i] = modId;
-        D.Invalidate(); SaveLoadData();
-    }
 
-    public void RevertRows(IEnumerable<int> rows)
-    {
-        RequireEdit();
-        foreach (var i in rows) D.ManualAssign.Remove(i);
-        D.Invalidate(); SaveLoadData();
-    }
 
-    public static string NewCfId() => "cf_" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + "_" + Guid.NewGuid().ToString("N")[..5];
 
-    public void AddCustomFilter(string modId, JsonObject cf)
-    {
-        RequireEdit();
-        var raw = D.CustomRaw.ToDictionary(k => k.Key, k => k.Value.ToList());
-        if (!raw.TryGetValue(modId, out var list)) raw[modId] = list = new();
-        list.Add(cf);
-        D.SetCustom(raw);
-        Write(new() { [AnAnStore.SCustom] = AnAnStore.CustomSheet(D) });
-    }
 
     public void RemoveCustomFilter(string modId, int index)
     {

@@ -49,7 +49,6 @@ public sealed class Lich
         return o;
     }
 
-    public Lich Clone() { var x = From(ToJson()); return x; }
 }
 
 /// <summary>Một việc cần xử lý của lịch (cột viec — JSON [{i, t, h, d, dt}]). Hạn mặc định = trước ngày xuất 1 ngày.</summary>
@@ -159,7 +158,6 @@ public static class LichXuatCore
 
     /// <summary>Các LSX chung container: cùng ngày + cùng mã `cont`; trống = mỗi dòng 1 container.</summary>
     public static string ContKey(Lich x) => x.Ngay + "|" + (!x.IsNhap && x.Cont.Length > 0 ? x.Cont : x.Id);
-    public static int ById(Lich a, Lich b) => string.CompareOrdinal(a.Id, b.Id);
 
     public static string CoOf(Lich x) =>
         x.LoaiLich == "xuat_khau_tp" || Regex.IsMatch(x.LoaiLich + " " + x.Khach, @"thuận\s*phước|thuan\s*phuoc", RegexOptions.IgnoreCase) || FirstCode(x).StartsWith('P') ? "tp" : "an";

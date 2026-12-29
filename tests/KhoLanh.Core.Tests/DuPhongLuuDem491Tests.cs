@@ -276,6 +276,17 @@ public class DuPhongLuuDem491Tests : IDisposable
         Cho(() => TonVt(_a) == TonVt(_chu) && TonVt(_b) == TonVt(_chu) && Phieu(_a) == Phieu(_chu) && Phieu(_b) == Phieu(_chu), "ba máy giống nhau");
     }
 
+    /// <summary>1.511: máy con cũ hơn máy chủ thì được nhắc; máy chủ thấy bản của từng máy.</summary>
+    [Fact]
+    public void May_con_biet_minh_chay_ban_cu_511()
+    {
+        _pc = Cai("chu", LanService.RoleServer, null); _chu = Mo(_pc); Cho(() => _chu.Lan.Serving, "máy chủ lên");
+        _a = Mo(Cai("may-a", LanService.RoleClient, _chu.Lan.ConnectionCode())); Cho(() => _a.Lan.Online && _a.Lan.BanMayChu == _chu.Lan.BanApp, "biết bản máy chủ");
+        Assert.False(_a.Lan.CanCapNhat); Assert.Equal(_a.Lan.BanApp, _chu.Lan.BanCua(_chu.Lan.Machines().Single()));
+        _a.Lan.BanApp = "1.400.0"; Assert.True(_a.Lan.CanCapNhat);
+        Cho(() => _chu.Lan.BanCua(_chu.Lan.Machines().Single()) == "1.400.0 · bản cũ", "máy chủ thấy máy cũ");
+    }
+
     [Fact]
     public async Task Mat_cau_tra_loi_mo_lai_app_va_may_chu_khong_co_mang_deu_khong_mat_khong_nhan_doi()
     {

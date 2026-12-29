@@ -44,7 +44,6 @@ public static class AppTheme
             Cache[key] = e; return e.B;
         }
     }
-    public static SolidColorBrush Brush(Color c) => Brush(c.ToString());
 
     // Các màu hay dùng
     public static SolidColorBrush Card => Brush("#FFFFFF");

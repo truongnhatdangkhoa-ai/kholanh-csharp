@@ -308,8 +308,6 @@ public sealed class ChamCongService
         public double NgayPhep(CcNhanVien n) => Ngays.Sum(d => Dong[(n.Id, d)].NgayPhep);
         public int NgayLoai(CcNhanVien n, params string[] loai) => Ngays.Count(d => loai.Contains(Dong[(n.Id, d)].Loai));
         public double GioLe(CcNhanVien n) => Math.Round(Ngays.Sum(d => Dong[(n.Id, d)].GioLe), 2);
-        /// <summary>Tổng giờ tăng ca buổi trưa trong tháng (đã nằm trong giờ công / chốt).</summary>
-        public double GioTcTrua(CcNhanVien n) => Math.Round(Ngays.Sum(d => Dong[(n.Id, d)].GioTcTrua), 2);
         // ---- 1.200: "Quy ra công để trả lương" (mẫu bảng làm tay của kho): giờ lấy từ Chốt (giờ công thực tế) hoặc SauSang (đã sang công)
         private double Hh(CcDong d, bool sau) => sau ? d.SauSang : d.Chot;
         private IEnumerable<CcDong> Of(CcNhanVien n) => Ngays.Select(d => Dong[(n.Id, d)]);

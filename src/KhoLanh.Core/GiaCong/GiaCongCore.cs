@@ -15,7 +15,6 @@ public sealed class GcItem
     public bool Tinh = true;
     public double Kien, Kg;
     public string Key => GiaCongCore.KeyOf(Ma, Dt, Hd);
-    public GcItem Clone() => (GcItem)MemberwiseClone();
 }
 
 /// <summary>1 lần xuất nguyên liệu (1 dòng nhật ký): ngày · LSX · dòng nguyên liệu · kiện / kg.</summary>
@@ -201,7 +200,6 @@ public static class GiaCongCore
         }).OrderByDescending(d => d.NgayDen, StringComparer.Ordinal).ThenBy(d => d.Lsx, StringComparer.Ordinal).ToList();
     }
 
-    public static bool SameLsx(string? a, string? b) => Low(a) == Low(b);
 
     private static double R(double v) => Math.Round(v, 4);
 }

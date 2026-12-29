@@ -292,8 +292,6 @@ public sealed class SoKhoService
         return null;
     }
 
-    /// <summary>Đọc file Excel (dòng tiêu đề có "Mã hàng") → các dòng sổ (chưa lưu). Thiếu cột Loại thì dùng <paramref name="loaiMacDinh"/>.</summary>
-    public static List<SkLine> ReadExcel(string path, string loaiMacDinh) => Doc(path, loaiMacDinh).Lines;
 
     /// <summary>
     /// Đọc file sổ kho: tìm dòng tiêu đề (≤ 15 dòng đầu) có cột Mã hàng, nhận cột theo tên / tên đồng nghĩa / tên gọi khác đã nhớ.

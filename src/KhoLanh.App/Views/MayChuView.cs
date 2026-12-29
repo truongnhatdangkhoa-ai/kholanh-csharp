@@ -58,7 +58,8 @@ public sealed partial class MayChuView : UserControl
     public MayChuView()
     {
         _mach = new SheetGrid(_machM) { SpareRows = 0, RowChecks = false, MinRows = 0 };
-        _mach.CellBackground = (r, c) => c == 2 && r < _machM.RowCount ? AppTheme.Brush(_machM.Get(r, 2) == "Internet" ? "#EEEBFC" : "#E6F0FC") : null;
+        _mach.CellBackground = (r, c) => c == 2 && r < _machM.RowCount ? AppTheme.Brush(_machM.Get(r, 2) == "Internet" ? "#EEEBFC" : "#E6F0FC")
+            : c == 6 && r < _machM.RowCount && _machM.Get(r, 6).Contains("bản cũ") ? AppTheme.Brush("#FFF2D6") : null;   // 1.511: máy chưa cập nhật
         _mach.CellForeground = (r, c) => c == 2 && r < _machM.RowCount ? AppTheme.Brush(_machM.Get(r, 2) == "Internet" ? "#5B4BC4" : "#1F6FD6") : null;
         _pend = new SheetGrid(_pendM) { SpareRows = 0, RowChecks = false, MinRows = 0 };
         _machSeg.Changed += _ => FillMachines();
@@ -205,12 +206,13 @@ public sealed partial class MayChuView : UserControl
         {
             x.M.Name, x.M.User.Length > 0 ? x.M.User : "—", x.Net ? "Internet" : "Trong kho",
             x.Net ? (x.M.NetIp.Length > 0 ? x.M.NetIp : "(không rõ)") : NoPort(x.M.Addr),
-            x.M.At.ToString("HH:mm:ss"), x.M.Pending > 0 ? x.M.Pending.ToString() : "0",
+            x.M.At.ToString("HH:mm:ss"), x.M.Pending > 0 ? x.M.Pending.ToString() : "0", lan.BanCua(x.M),
         }).ToList();
         _machM.Load(new[]
         {
             new GridColumn("may", "Máy", 190), new GridColumn("tk", "Tài khoản", 130), new GridColumn("qua", "Nối qua", 110),
             new GridColumn("dc", "Địa chỉ", 170), new GridColumn("luc", "Lần cuối", 100), new GridColumn("cho", "Chờ gửi", 90),
+            new GridColumn("ban", "Bản", 150),
         }, rows);
         _mach.Height = SheetGrid.FitHeight(Math.Max(3, rows.Count), 340);
         _mach.Status = rows.Count == 0 ? "Chưa có máy nào nối trong 5 phút gần nhất" : $"{rows.Count} máy";

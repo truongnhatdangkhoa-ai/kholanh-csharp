@@ -284,7 +284,6 @@ public partial class EntryView : UserControl, IPage
 
     // ------------------------------------------------------------------ 1.117: ô tích danh sách trang
 
-    private List<Item> Shown() => _shown;
     private List<Item> Ticked() => _pg.ShownRows.Where(r => r < _shown.Count && _pg.IsChecked(r)).Select(r => _shown[r]).ToList();
 
     private void BuildPageGrid()
@@ -1080,7 +1079,6 @@ public partial class EntryView : UserControl, IPage
 
     // 1.461: tô màu / kiểu chữ chuyển sang Controls/DinhDangO (dùng chung với Ghi chú)
     private readonly DinhDangO _fmt;
-    private void PaintSelection(string code, bool fg = false) => _fmt.PaintSelection(code, fg);
 
     // ------------------------------------------------------------------ 1.72: chuột phải — thêm mã lạ vào Danh mục · xem vị trí trên Sơ đồ kho
 

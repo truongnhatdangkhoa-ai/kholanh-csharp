@@ -478,7 +478,6 @@ public static class DcxEngine
     {
         ["khop"] = "Khớp", ["lech"] = "Lệch", ["chi_kho"] = "Chỉ có ở Kho", ["chi_xuong"] = "Chỉ có ở Xưởng", ["zero"] = "Xưởng/Kho ghi 0", ["xk"] = "Xuất kiểm",
     };
-    private static int Ord(string a, string b) => string.CompareOrdinal(a, b);
 
     public static Result Compare(List<Row> khoRows, List<Row> xuongRows, CompareOptions? opt = null)
     {

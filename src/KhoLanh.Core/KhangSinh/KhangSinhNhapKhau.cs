@@ -391,7 +391,6 @@ public static class KhangSinhNhapKhau
 
     // ================================================================== bản ghi
 
-    public static string KeyFor(string so, string invoice, string size) => Regex.Replace($"{so}|{invoice}|{size}".ToUpperInvariant(), @"\s+", "");
 
     /// <summary>Mỗi Size một bản ghi.</summary>
     public static List<JsonObject> ToRecords(Phieu p, string savedAt)

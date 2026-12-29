@@ -158,7 +158,6 @@ public sealed class NapGocStore
             return File.Exists(p) ? File.ReadAllBytes(p) : throw new Services.BusinessException("File gốc này không còn trên máy chủ (đã quá hạn giữ hoặc đã bị xóa).");
     }
 
-    public bool Has(string sha) => ValidSha(sha) && File.Exists(Path.Combine(TepDir, sha));
 
     /// <summary>Quản trị xóa file của 1 lần nạp (file dùng chung với lần nạp khác cùng nội dung thì các dòng đó cũng thành «Đã xóa file»).</summary>
     public void Delete(string id, string user, DateTime? nowUtc = null)

@@ -12,7 +12,7 @@ namespace KhoLanh.Core.Modules;
 /// thay cho một ô văn bản JSON chứa cả bảng. Giao diện <see cref="ModuleStore"/> / <see cref="ISheetSource"/> giữ nguyên (đọc / ghi
 /// theo mảng dòng JSON) nên mọi module chạy như cũ; khác là khi ghi chỉ các dòng THỰC SỰ đổi mới bị ghi (so với bản đang lưu),
 /// lịch sử bản trước cũng chỉ lưu các dòng bị đổi (<c>sheet_rlog</c>) thay cho 3 bản sao đầy đủ của cả bảng.
-/// Bản JSON cũ của bảng được giữ nguyên trong <c>module_sheets_cu</c> (chỉ đọc) để quay lui.
+/// Bản JSON cũ của bảng được giữ trong <c>module_sheets_cu</c> (chỉ đọc) 30 ngày rồi <see cref="KhoLanh.Core.Data.Database.DonDep"/> dọn.
 /// </summary>
 public static class RowStore
 {
@@ -269,7 +269,7 @@ public static class RowStore
                 skip++; Note(c, db, sheet, 0, 0, "loi", e.Message);
             }
         }
-        if (todo.Count > 0)
+        if (conv > 0)
             c.Execute("INSERT OR REPLACE INTO schema_mig(module, at, rows_old, rows_new, state, note) VALUES('sheet_row', @at, @ro, @rn, 'ok', @note)",
                 new { at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), ro = rows, rn = rows, note = $"{conv} bảng chuyển, {skip} bảng giữ kiểu cũ" });
         return new MigResult(conv, skip, rows);
@@ -298,8 +298,7 @@ public static class RowStore
     {
         var n = InsertAll(c, tx, db, sheet, json, version);
         if (n < 0) return false;
-        c.Execute("INSERT OR REPLACE INTO module_sheets_cu(db_key, sheet, data) VALUES(@db,@sheet,@json)", new { db, sheet, json }, tx);
-        c.Execute("UPDATE module_sheets SET data='', storage=1 WHERE db_key=@db AND sheet=@sheet", new { db, sheet }, tx);
+        c.Execute("UPDATE module_sheets SET data='', storage=1 WHERE db_key=@db AND sheet=@sheet", new { db, sheet }, tx);   // bản cũ nằm ở sheet_history (1.511: thôi chép vào module_sheets_cu)
         return true;
     }
 

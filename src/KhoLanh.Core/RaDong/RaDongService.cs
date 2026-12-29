@@ -129,7 +129,6 @@ public sealed class RaDongService
     public static string DmyToIso(string dmy) { var m = Regex.Match((dmy ?? "").Trim(), @"^(\d{2})/(\d{2})/(\d{4})$"); return m.Success ? $"{m.Groups[3]}-{m.Groups[2]}-{m.Groups[1]}" : ""; }
     /// <summary>1479.6 → "1,479.60" (giống toLocaleString en-US 2 số lẻ của app cũ).</summary>
     public static string Fmt2(double n) => n.ToString("#,##0.00", CultureInfo.InvariantCulture);
-    public static string FmtNum(double n) => Math.Round(n, 2).ToString("#,##0.##", CultureInfo.InvariantCulture);
     /// <summary>Số cho ảnh / hiển thị: 1479.6 → "1,479.60" (1.71: 1 kiểu duy nhất cho toàn app — trước là kiểu Việt "1.479,60").</summary>
     public static string FmtNetVn(double n) => Math.Round(n, 2).ToString("#,##0.00", CultureInfo.InvariantCulture);
     public static string FmtSlVn(double? n) => n is null ? "" : Math.Round(n.Value, 2).ToString("#,##0.##", CultureInfo.InvariantCulture);
@@ -383,7 +382,6 @@ public sealed class RaDongService
         return s.Trim();
     }
 
-    private static bool IsCodeHeader(string? h) { var n = Norm(h); return n is "ma hang" or "mahang" || n.Contains("ma hang"); }
 
     public static string FindTenHangColumn(List<string> headers) => headers.FirstOrDefault(h => { var n = Norm(h); return n == "ten hang" || n.Contains("ten hang"); }) ?? "";
 
@@ -837,13 +835,6 @@ public sealed class RaDongService
         return new AddRawResult(code, product, FormatSize(SegmentRaw(code, 8, "—")), w, net, note);
     }
 
-    /// <summary>Bỏ sửa tay không còn khớp nhóm nào (sau khi nạp lại / xóa dòng).</summary>
-    public void PruneEdits()
-    {
-        if (Bang1.Edits.Count == 0) return;
-        var ks = Compute(noEdits: true).ByKey.Keys.ToHashSet();
-        foreach (var k in Bang1.Edits.Keys.Where(k => !ks.Contains(k)).ToList()) Bang1.Edits.Remove(k);
-    }
 
     // ------------------------------------------------------------------ Bảng 3: lưu theo ngày
 

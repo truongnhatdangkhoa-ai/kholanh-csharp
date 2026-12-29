@@ -221,19 +221,6 @@ public static class CargoStock
         return (size, qc?.Label ?? "", loai, sn, ks, dt);
     }
 
-    /// <summary>Kiện đã có trong cont theo khóa gộp (mọi mục hàng, cả mục "khác" — khớp theo Size + Quy cách gõ tay).</summary>
-    public static Dictionary<string, double> HaveByGroup(CargoCfg cfg, CargoRec rec, CargoCore.KsIndex? ks)
-    {
-        var o = new Dictionary<string, double>();
-        foreach (var b in rec.Blocks)
-            foreach (var ln in b.Lines)
-            {
-                var r = CargoCore.ResolveLine(cfg, b, ln, ks); if (r.Kien <= 0) continue;
-                var k = r.Other ? GroupKey(r.Size, r.Pack, 0, "") : GroupKey(r.Size, r.Pack, r.Ks?.Stt ?? 0, "");
-                o[k] = o.GetValueOrDefault(k) + r.Kien;
-            }
-        return o;
-    }
 
     /// <summary>
     /// Tồn Tồn kho An An gộp theo Size + Đặc tính + Quy cách (KHÔNG tách lô) + phân loại An An (1.128) + HỢP ĐỒNG (1.458: mỗi hợp đồng / LSX 1 dòng — lọc cột Hợp đồng ra đúng LSX),

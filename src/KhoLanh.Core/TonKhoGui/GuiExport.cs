@@ -9,7 +9,6 @@ namespace KhoLanh.Core.TonKhoGui;
 public static class GuiExport
 {
     private const string White = "FFFFFFFF", Navy = "FF1F4E78", TotalFill = "FFDDEBF7", GroupFill = "FFD6EAD3";
-    public static string Stamp(DateTime t) => $"{t:yyyyMMdd}_{t:HHmm}";
 
     private static XlsxOut Table(string sheet, List<object?[]> aoa, int cols)
     {

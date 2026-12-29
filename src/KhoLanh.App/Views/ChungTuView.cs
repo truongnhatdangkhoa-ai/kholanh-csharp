@@ -159,7 +159,6 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
         b.Click += (_, _) => { _ = click(); };
         return b;
     }
-    private static TextBlock Label(string t, bool bold = false, double size = 12.5) => new() { Text = t, FontSize = size, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     private static Border Framed(Control c) => new() { BorderBrush = Line_, BorderThickness = new Thickness(1), Child = c };
 
     private async Task LoadAsync()

@@ -220,7 +220,6 @@ public sealed class TheoDoiTon
     }
 
     public bool Confirm(string key) { var n = NoteOf(key); if (n is null) return false; n["confirmedAt"] = NowIso(); return true; }
-    public bool DeleteNote(string key) => Notes.RemoveAll(n => n.Key == key) > 0;
 
     // ------------------------------------------------------------------ xuất Excel
 

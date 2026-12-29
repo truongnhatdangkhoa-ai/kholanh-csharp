@@ -15,7 +15,7 @@ LAN của app; các máy trong kho vẫn là app Windows bình thường, chỉ 
 - Firewall (VPC network → Firewall): cho phép TCP **47820**, nguồn = IP công khai các kho (không để 0.0.0.0/0 nếu tránh được).
 
 ## 2. Cài đặt
-Trên máy dev (có .NET 8 SDK):
+Trên máy dev (có .NET 10 SDK):
 ```bash
 dotnet publish src/KhoLanh.Server -c Release -r linux-x64 --self-contained -o publish
 scp -r publish/* USER@IP-VPS:/tmp/kholanh/

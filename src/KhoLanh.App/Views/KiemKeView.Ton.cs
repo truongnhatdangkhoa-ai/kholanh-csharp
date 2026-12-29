@@ -96,7 +96,6 @@ public sealed partial class KiemKeView
 
     private DateTime TonDay() => TonKk.ParseDay(_tnDate.Text, out var d) ? d.Date : DateTime.Today;
 
-    private static string TonCol(IReadOnlyList<GridColumn> cols, string[] row, Func<string, bool> f) { var c = ColBy(cols, f); return c >= 0 && c < row.Length ? row[c] ?? "" : ""; }
 
     private void TonShow()
     {

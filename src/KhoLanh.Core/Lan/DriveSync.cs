@@ -42,12 +42,8 @@ public sealed class DriveSyncService
         set => _intervalOverride = value;
     }
     private int? _intervalOverride;
-    public void SetInterval(int seconds) { _settings.Set("drive_every", Math.Max(0, seconds).ToString()); _intervalOverride = null; }
     public static readonly (int Sec, string Label)[] Intervals = { (45, "45 giây"), (300, "5 phút"), (900, "15 phút"), (1800, "30 phút"), (3600, "60 phút"), (0, "Chỉ khi mở app / bấm Đồng bộ ngay / thoát app") };
 
-    /// <summary>MÁY Ở NHÀ: luôn là máy xem từ xa, không bao giờ tự nhận làm máy chính (trừ khi Quản trị bấm "Chiếm quyền" lúc máy công ty hỏng).</summary>
-    // 1.98: bỏ chế độ "máy ở nhà" (đã có Drive cá nhân) — cờ cũ settings "drive_home" không còn tác dụng, xóa khi lưu chu kỳ đồng bộ.
-    public void ClearOldHomeFlag() { if (_settings.Get("drive_home").Length > 0) _settings.Set("drive_home", ""); }
 
     /// <summary>Tạo file sao lưu .db (BackupService.BackupTo) — máy chính dùng để sao lưu hằng ngày lên Drive.</summary>
     public Func<string, string>? MakeBackup { get; set; }

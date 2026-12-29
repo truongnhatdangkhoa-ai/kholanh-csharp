@@ -89,7 +89,6 @@ public static class SoKhoCore
         if (sign == "-") x = -x;
         return neg ? -x : x;
     }
-    private static double? Num(JsonNode? n) { var x = ParseNum(n); return x is { } d && double.IsNaN(d) ? null : x; }
 
     /// <summary>Ngày → yyyy-mm-dd ("" nếu không đọc được): dd/mm/yyyy (năm 2 số = 20yy, kèm giờ được), yyyy-mm-dd, số ngày Excel.</summary>
     public static string ParseDate(JsonNode? n)
@@ -462,9 +461,6 @@ public static class SoKhoCore
         return t;
     }
 
-    /// <summary>Dòng phát sinh (chi tiết) trong kỳ, không gồm Tồn đầu.</summary>
-    public static List<SkLine> Detail(IEnumerable<SkLine> lines, string from, string to, string? loai = null) =>
-        SortLines(lines.Where(l => string.CompareOrdinal(l.Ngay, from) >= 0 && string.CompareOrdinal(l.Ngay, to) <= 0 && l.Loai != "tondau" && (string.IsNullOrEmpty(loai) || loai == "all" || l.Loai == loai)));
 
     public static List<SkLot> Negatives(IList<SkLine> lines, string? upTo = null) => Compute(lines, upTo).Lots.Where(l => l.Sl < -Eps || l.Net < -Eps).ToList();
 
@@ -674,9 +670,6 @@ public static class SoKhoCore
     // ------------------------------------------------------------------ phiếu nhập / xuất (gom sổ cái)
 
     public sealed record PnMonth(string Thang, int Phieu, int Dong, double Sl, double Net);
-    public static List<PnMonth> PnThang(IEnumerable<SkLine> lines) =>
-        lines.Where(l => l.Loai == "nhap" && l.Ngay.Length > 0).GroupBy(l => l.Ngay[..7]).OrderByDescending(g => g.Key, StringComparer.Ordinal)
-            .Select(g => new PnMonth(g.Key, g.Select(l => l.ChungTu.Length > 0 ? l.ChungTu : "#" + l.Ngay).Distinct().Count(), g.Count(), R4(g.Sum(l => l.SoLuong ?? 0)), R4(g.Sum(l => l.Net ?? 0)))).ToList();
 
     public sealed record PGroup(string Key, string Ct, string Ngay, string HopDong, int Dong, double Sl, double Net, string Nguon, List<SkLine> Lines);
     /// <summary>Phiếu = các dòng cùng loại gom theo số chứng từ (trống → theo ngày). Mới nhất trước.</summary>

@@ -70,7 +70,6 @@ public sealed partial class KiemKeView
         _xtg.CellBackground = (r, c) => XuatCellDirty(r, c) ? AppTheme.Brush(XuatVuot(r) ? "#FDE8E6" : "#DCEAFB") : null;
         _xtm.Changed += () => { if (!_xtSync) XuatEditState(); };
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
-        TextBlock L(string t) => new() { Text = t, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center };
         foreach (var c in new Control[] { _xtTpl, _xtKho, _xtKhu, _xtDay }) bar.Children.Add(c);
         BuildChoUi(canEntry);
         bar.Children.Add(_xtSegDone); bar.Children.Add(_xtSegCho);
@@ -91,11 +90,6 @@ public sealed partial class KiemKeView
         return root;
     }
 
-    private bool XuatRowAt(int r)
-    {
-        var a = XuatCur(); if (a is null || r >= _xtShown.Count) return false;
-        return XuatKk.IsXuat(a.Columns, _xtShown[r]);
-    }
     private EntryService.Aggregated? XuatCur() => _xtAgg.Count == 0 ? null : (_xtTpl.SelectedItem as ComboBoxItem)?.Tag is string id ? _xtAgg.FirstOrDefault(a => a.TemplateId == id) ?? _xtAgg[0] : _xtAgg[0];
 
     private void RenderXuat()

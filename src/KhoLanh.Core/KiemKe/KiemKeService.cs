@@ -182,12 +182,6 @@ public sealed class KiemKeService
         Recompute();
         Loaded = true;
     }
-    private static Dictionary<int, string> ManualAssign(JsonObject? meta)
-    {
-        var d = new Dictionary<int, string>();
-        if (meta?["manualAssign"] is JsonObject mo) foreach (var kv in mo) if (int.TryParse(kv.Key, out var i) && S(kv.Value).Length > 0) d[i] = S(kv.Value);
-        return d;
-    }
     private Dictionary<string, List<PhanLoaiM1.CustomFilter>> CustomFilters()
     {
         var d = new Dictionary<string, List<PhanLoaiM1.CustomFilter>>();
@@ -262,12 +256,6 @@ public sealed class KiemKeService
         GuiFile = S(mj?["file"]); GuiDate = S(mj?["date"]);
         GuiInfo = GuiRows.Count == 0 ? "Chưa nạp file Tồn kho gửi (tab Nguồn dữ liệu)." : $"{GuiFile} · {GuiRows.Count:#,0} dòng" + (GuiDate.Length > 0 ? $" · số liệu ngày {GuiDate}" : "") + (mj is null ? "" : $" · nạp {AtText(S(mj["at"]))}{(S(mj["by"]).Length > 0 ? " · " + S(mj["by"]) : "")}");
     }
-    public void SetGuiOn(bool on)
-    {
-        RequireEdit(); RequireOpen();
-        LoadGui(); GuiOn = on; SaveState(); Recompute(); Log(on ? "bật tồn kho gửi" : "tắt tồn kho gửi", GuiInfo);
-    }
-    public void ReloadGui() { LoadGui(); Recompute(); }
     public void SetChotDate(string iso)
     {
         RequireEdit(); RequireOpen();

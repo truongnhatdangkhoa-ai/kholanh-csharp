@@ -96,7 +96,18 @@ public sealed partial class LanService : ISheetSource, IDisposable
     public string? ServerAddress => _server is { } sv ? (_goodEp.TryGetValue(string.Join(";", sv.Addrs), out var g) ? g : sv.Addrs.FirstOrDefault()) : null;
     /// <summary>Máy vừa gọi tới. <paramref name="ViaNet"/> = nối qua Internet (đường hầm Cloudflare, 1.118) — <paramref name="NetIp"/> là IP công khai
     /// của nó (có thể trống); false = nối trong mạng LAN.</summary>
-    public record Seen(string Id, string Name, string Role, string Addr, DateTime At, bool ServerDown, int Pending, string User = "", bool ViaNet = false, string NetIp = "", DateTime? PendingSince = null);
+    public record Seen(string Id, string Name, string Role, string Addr, DateTime At, bool ServerDown, int Pending, string User = "", bool ViaNet = false, string NetIp = "", DateTime? PendingSince = null, string Ver = "");
+
+    // 1.511: các máy báo bản app đang chạy cho nhau (máy chưa cập nhật lâu ngày thì thiếu sửa lỗi gộp / đồng bộ mà không ai biết)
+    internal string BanApp = typeof(LanService).Assembly.GetName().Version?.ToString(3) ?? "";
+    /// <summary>Bản app của máy chủ đang nối ("" = máy chủ chưa báo, còn trước 1.511).</summary>
+    public string BanMayChu { get; private set; } = "";
+    /// <summary>Bản a cũ hơn bản b. Chưa báo bản ("") = trước 1.511 = cũ hơn.</summary>
+    internal static bool CuHon(string a, string b) => Version.TryParse(b, out var vb) && (!Version.TryParse(a, out var va) || va < vb);
+    /// <summary>Máy này đang chạy bản cũ hơn máy chủ.</summary>
+    public bool CanCapNhat => Enabled && !Serving && Online && BanMayChu.Length > 0 && CuHon(BanApp, BanMayChu);
+    /// <summary>Chữ ở cột «Bản» của danh sách máy đang nối.</summary>
+    public string BanCua(Seen m) => (m.Ver.Length > 0 ? m.Ver : "trước 1.511") + (CuHon(m.Ver, BanApp) ? " · bản cũ" : "");
 
     public LanService(Database db, ModuleStore store, SettingsService settings, Session session, AuditService audit)
     {
@@ -579,7 +590,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
             var pendSince = pendNow > 0 ? (prev is { Pending: > 0, PendingSince: { } ps } ? ps : DateTime.Now) : (DateTime?)null;   // 1.208: từ lúc nào máy con liên tục còn bảng chờ
             _seen[from] = new Seen(from, req["mn"]?.ToString() ?? "", fromRole, string.Join(";", addrs), DateTime.Now,
                 op == "beat" ? req["down"]?.GetValue<bool>() ?? false : prev?.ServerDown ?? false,
-                pendNow, req["u"]?.ToString() ?? "", netIp is not null, netIp ?? "", pendSince);
+                pendNow, req["u"]?.ToString() ?? "", netIp is not null, netIp ?? "", pendSince, req["ver"]?.ToString() ?? prev?.Ver ?? "");
         }
         if (op == "hello") return Hello();
         if (op == "beat") return new JsonObject { ["ok"] = true };
@@ -654,7 +665,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
                 var items = _store.ChangesSince(since);
                 var res = new JsonObject
                 {
-                    ["ok"] = true, ["seq"] = seq, ["epoch"] = Epoch, ["epochStart"] = _epochStart,
+                    ["ok"] = true, ["ver"] = BanApp, ["seq"] = seq, ["epoch"] = Epoch, ["epochStart"] = _epochStart,
                     ["items"] = new JsonArray(items.Select(r => since == 0 && req["have"] is JsonObject have ? DoiChieuItem(r, have, ClientPx(req)) : ChangeItem(r, since, ClientPx(req))).ToArray()),
                     ["nodes"] = NodesInfo(),
                 };
@@ -693,7 +704,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
 
     private JsonObject Hello() => new()
     {
-        ["ok"] = true, ["serving"] = Serving && !_frozen, ["epoch"] = Epoch, ["epochStart"] = _epochStart, ["id"] = MachineId,
+        ["ok"] = true, ["ver"] = BanApp, ["serving"] = Serving && !_frozen, ["epoch"] = Epoch, ["epochStart"] = _epochStart, ["id"] = MachineId,
         ["name"] = MachineName, ["role"] = Role, ["seq"] = _store.CurrentSeq(), ["nodes"] = NodesInfo(),
     };
 
@@ -918,7 +929,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         {
             ["k"] = _key, ["op"] = op, ["m"] = MachineId, ["mn"] = MachineName, ["r"] = Role, ["u"] = _session.Username,
             ["a"] = Capable ? new JsonArray(MyAddrs().Select(a => (JsonNode)a).ToArray()) : null, ["pend"] = PendingCount(),
-            ["ep"] = Math.Max(Epoch, _maxSeenEpoch), ["px"] = NoPatches ? 1 : ProtoRows,
+            ["ep"] = Math.Max(Epoch, _maxSeenEpoch), ["px"] = NoPatches ? 1 : ProtoRows, ["ver"] = BanApp,
         };
     }
 
@@ -1255,6 +1266,7 @@ public sealed partial class LanService : ISheetSource, IDisposable
         SetNeuDoi("lan_last_seq", seq.ToString());
         SetNeuDoi("lan_sync_epoch", ep.ToString());
         BoLop();   // 1.491: đã so đủ mọi bảng với máy chủ
+        BanMayChu = r["ver"]?.ToString() ?? "";
         Interlocked.Increment(ref _pullsApplied);   // 1.470: đếm SAU khi ghi mốc — đếm trước thì test tưởng máy con đã nhận đủ, lần đọc nhanh lại phải chờ (CI đỏ chập chờn)
         if (burst) { _freshSrv = n.Id; Interlocked.Exchange(ref _freshAtTicks, sentAt); }
         GhiLucDongBo();   // 1.121

@@ -111,11 +111,6 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         RenderAll(); return false;
     }
 
-    private async Task SaveXlsx(XlsxOut? x, string fileName)
-    {
-        if (x is null) { await Ui.Message(this, "Không có gì để xuất."); return; }
-        await SaveXlsx(() => x, fileName);
-    }
 
     /// <summary>
     /// 1.440: dựng + ghi file Excel đều trên LUỒNG NỀN (như Tồn kho An An) — trước đây phần dựng chạy trên luồng giao diện.

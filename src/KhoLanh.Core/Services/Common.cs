@@ -23,11 +23,6 @@ public class Session
         if (CurrentUser is null) throw new BusinessException("Bạn cần đăng nhập.");
     }
 
-    public void RequireManager()
-    {
-        RequireLogin();
-        if (!Roles.CanManage(Role)) throw new BusinessException("Chức năng này cần quyền Quản lý trở lên.");
-    }
 
     public bool Can(string key, string level = Perm.View) => Perm.Has(CurrentUser, key, level);
 

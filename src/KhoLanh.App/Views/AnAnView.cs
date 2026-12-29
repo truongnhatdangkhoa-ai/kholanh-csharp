@@ -488,10 +488,6 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         return null;
     }
 
-    private List<int> SelectedPlRows()
-    {
-        return _plg.PickedRows.Where(r => r < _plRows.Count).Select(r => _plRows[r]).ToList();
-    }
 
 
     private bool _plInit;

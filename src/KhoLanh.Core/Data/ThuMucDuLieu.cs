@@ -27,7 +27,6 @@ public static class ThuMucDuLieu
     public const string SaoLuuCu = "SaoLuu", DoiChieuCu = "dcx-backup", InChungTuCu = "in-chung-tu";
     public const string NhatKy = "chuyen-thu-muc.log";
 
-    public static string HeThongDir(string dataDir) => Path.Combine(dataDir, HeThong);
     public static string HeThongFile(string dataDir, string name) => Path.Combine(dataDir, HeThong, name);
     public static string SaoLuuDir(string dataDir) => Path.Combine(dataDir, SaoLuu);
     public static string SaoLuuCuDir(string dataDir) => Path.Combine(dataDir, SaoLuuCu);

@@ -132,18 +132,6 @@ public sealed partial class EntryService
     /// <summary>1.452: nguồn cột đối chiếu ở các bảng chọn dòng xuất — bảng số RO (Ngày nhập / Loại nhập) + Tồn vị trí (Đặc tính / Hợp đồng khi trang thiếu).</summary>
     public KiemKe.DoiChieuXuat.Nguon DcNguon() { try { return KiemKe.DoiChieuXuat.Nguon.Load(_src()); } catch { return KiemKe.DoiChieuXuat.Nguon.Empty; } }
 
-    /// <summary>Số lượng đang chờ theo (mã trang, dòng) — dùng tô «Chờ xử lý» ở Bảng dữ liệu. Chỉ tính khoản còn khớp với dòng.</summary>
-    public Dictionary<(string PageId, int Row), double> ChoQty(IReadOnlyDictionary<string, (IReadOnlyList<GridColumn> Cols, IReadOnlyList<string[]> Data)> pages)
-    {
-        var d = new Dictionary<(string, int), double>();
-        foreach (var it in ChoRaw())
-        {
-            if (!pages.TryGetValue(it.PageId, out var pg)) continue;
-            var ri = ChoFindRow(pg.Cols, pg.Data, it); if (ri < 0) continue;
-            d[(it.PageId, ri)] = d.GetValueOrDefault((it.PageId, ri)) + it.Sl;
-        }
-        return d;
-    }
 
     /// <summary>«Chọn dòng xuất» → đưa dòng vào Chờ xử lý. Không đổi số liệu trang kiểm kê. Bỏ qua (ghi vào Skipped) dòng thiếu Mã hàng / Vị trí, SL ≤ 0 hoặc vượt phần chưa xuất / chưa chờ.</summary>
     public XuatResult HaCho(IEnumerable<ChoReq> reqs, string ngay)

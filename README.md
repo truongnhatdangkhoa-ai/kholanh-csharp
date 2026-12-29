@@ -1,6 +1,6 @@
 # Kho Lạnh C#
 
-Phần mềm quản lý kho lạnh chạy trên Windows, viết bằng C# (.NET 8, giao diện Avalonia), dữ liệu SQLite cục bộ.
+Phần mềm quản lý kho lạnh chạy trên Windows, viết bằng C# (.NET 10, giao diện Avalonia), dữ liệu SQLite cục bộ.
 Đây là phần mềm **mới, tách riêng**: không dùng chung dữ liệu và không ảnh hưởng tới phần mềm kho cũ.
 
 ![Tổng quan](docs/anh/05-tong-quan.png)

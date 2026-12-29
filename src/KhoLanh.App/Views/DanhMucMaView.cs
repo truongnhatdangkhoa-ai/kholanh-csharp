@@ -306,7 +306,6 @@ public sealed class DanhMucMaView : UserControl, IPage, IReloadOnShow
     }
     private TabControl? _xlSub;
     private void XlHead(int i, string t, int n) { if (_xlSub?.Items[i] is TabItem ti) ti.Header = n > 0 ? $"{t} ({n:#,0})" : t; }
-    private static Border Box(Control c, double h) => new() { BorderBrush = Line_, BorderThickness = new Thickness(1), Height = h, Child = c };
     private void Pick(SheetGrid g, List<string> codes) { var r = g.Row; if (r >= 0 && r < codes.Count) Go(codes[r]); }
 
     private void PaintXl()

@@ -223,7 +223,6 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
         var months = _groups.RowKey.Distinct().Count();
         _listInfo.Text = $"{_shown.Count:#,0} phiếu · {months} tháng · bấm dòng tháng để mở / thu · bấm đúp phiếu để mở";
     }
-    private static string StripLower(string s) => KhoLanh.Core.ChungTu.ChungTuService.StripAccents(s);
 
     private async Task OpenSelected()
     {
