@@ -226,7 +226,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Chỉ xóa file quá 2 giờ: lượt khác có thể đang chạy song song và còn cần file của nó (1.519 dọn mất file của 1.520 → 1.520 không phát hành được)
+          MOC=$(date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           gh api --paginate "repos/${{ github.repository }}/actions/artifacts?per_page=100" \
-            --jq '.artifacts[] | select(.workflow_run.id != ${{ github.run_id }}) | .id' |
+            --jq ".artifacts[] | select(.workflow_run.id != ${{ github.run_id }} and .created_at < \"$MOC\") | .id" |
           while read -r id; do gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" >/dev/null || true; done
           echo "Đã dọn file kiểm tra của các lượt chạy trước."
