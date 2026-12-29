@@ -97,6 +97,9 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
 
         // Danh sách phiếu xuất khẩu nhóm theo tháng (lọc / tìm theo từng cột của lưới), bấm đúp / Enter / "Mở phiếu" → khung soạn phiếu.
         var listTools = new WrapPanel { ItemSpacing = 6, LineSpacing = 4, Margin = new Thickness(0, 0, 0, 6) };
+        var cargo = new CargoView { FullHost = ShowFull, VeXuatKhau = () => _outer!.SelectedIndex = TabIndex(TabXk) };
+        // 1.513: menu sổ chọn loại phiếu — chọn loại nội địa thì nạp loại đó xong mới sang tab (không hiện thoáng danh sách loại cũ)
+        listTools.Children.Add(new LoaiPhieuMenu(LoaiPhieuMenu.XuatKhau, async k => { if (await cargo.ChonLoai(k)) _outer!.SelectedIndex = TabIndex(TabNd); }));
         if (_edit) listTools.Children.Add(Btn("➕ Phiếu xuất khẩu mới", async () => await NewPhieu(), primary: true));
         listTools.Children.Add(Btn("Mở phiếu đang chọn", async () => await OpenSelected()));
         if (_export) listTools.Children.Add(Btn("📊 Thống kê xuất khẩu theo tháng…", async () => await DoThongKe()));
@@ -119,7 +122,6 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
         _autoView = new PnxAutoView(OpenFromList, lsx => { _outer!.SelectedIndex = TabIndex(TabLsx); _lsxView.SelectLsx(lsx); });
         _autoView.UnseenChanged += n => _autoTab.Header = n > 0 ? $"⚡ Tự động đã tạo ({n} mới)" : "⚡ Tự động đã tạo";
         _autoTab.Content = _autoView;
-        var cargo = new CargoView { FullHost = ShowFull };
         _outer = new TabControl
         {
             Items =
@@ -221,7 +223,8 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
         var r = i >= 0 ? _groups.RowOf(i) : -1;
         if (r >= 0) _lg.Select(r, 0);
         var months = _groups.RowKey.Distinct().Count();
-        _listInfo.Text = $"{_shown.Count:#,0} phiếu · {months} tháng · bấm dòng tháng để mở / thu · bấm đúp phiếu để mở";
+        _listInfo.Text = $"{_shown.Count:#,0} phiếu · {months} tháng";   // 1.513: cách mở để ở chú thích — thêm menu loại phiếu thì màn 1366 vẫn đủ 1 hàng
+        ToolTip.SetTip(_listInfo, "Bấm dòng tháng để mở / thu · bấm đúp phiếu để mở");
     }
 
     private async Task OpenSelected()

@@ -50,7 +50,7 @@ public sealed partial class CargoView : UserControl
     private readonly TextBlock _stockInfo = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _ksInfo = new() { Classes = { "muted" }, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Tag = "keep" };
     private readonly Border _probBox, _stockBox;
-    private readonly StackPanel _kindBar = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
+    private readonly LoaiPhieuMenu _loai;   // 1.513: menu sổ chọn loại phiếu, thay 4 nút loại
     private readonly GridModel _pm = new() { ReadOnly = true };
     private readonly SheetGrid _pg;
     private readonly ToggleButton _previewBtn = new() { Content = "Xem trước", Padding = new Thickness(10, 4), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
@@ -65,6 +65,9 @@ public sealed partial class CargoView : UserControl
     /// <summary>Nơi hiện khung soạn phiếu chiếm cả trang (PhieuKhoView gán); null = tự thay nội dung của chính view này.</summary>
     public Action<Control?>? FullHost { get; set; }
 
+    /// <summary>1.513: chọn «Xuất khẩu» ở menu loại phiếu (PhieuKhoView gán: về tab Phiếu xuất khẩu).</summary>
+    public Action? VeXuatKhau { get; set; }
+
     public CargoView()
     {
         _edit = Svc.CanEdit; _export = Svc.CanExport;
@@ -77,12 +80,7 @@ public sealed partial class CargoView : UserControl
         _probBox = new Border { Background = AppTheme.Brush("#FDE8E6"), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6), Margin = new Thickness(0, 0, 0, 6), Child = _problems };
         _stockBox = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6), Margin = new Thickness(0, 0, 0, 6), Child = _stockInfo };
 
-        foreach (var p in Profiles)
-        {
-            var b = new ToggleButton { Content = p.Key switch { "cargo" => "Thuận Phước", "cargogc" => "Gia công", "cargotp" => "Thành phẩm", _ => "Gửi kho" }, Padding = new Thickness(14, 5), FontSize = 13, Tag = p.Key };
-            b.Click += async (_, _) => { if (!_loading) await SwitchProfile(p); };
-            _kindBar.Children.Add(b);
-        }
+        _loai = new LoaiPhieuMenu(_prof.Key, async k => { if (k == LoaiPhieuMenu.XuatKhau) VeXuatKhau?.Invoke(); else await ChonLoai(k); });
         _save = PhieuShell.Btn("Lưu cont", async () => await DoSave(), primary: true); _save.IsEnabled = _edit;
         _exp = PhieuShell.Btn("Xuất Excel", async () => await DoExport()); _exp.IsEnabled = _export; ToolTip.SetTip(_exp, "Xuất Excel (Cargo list + phiếu xuất kho)");
         var ks = PhieuShell.Btn("Tra lại KS", async () => await ReloadRefs()); ToolTip.SetTip(ks, "Tra lại kết quả kháng sinh (sau khi nhập ở module Kết quả kháng sinh)");
@@ -91,9 +89,9 @@ public sealed partial class CargoView : UserControl
         var more = new List<(string, Func<Task>, bool)> { ("Dán thông tin xe…", PasteXe, false) };
         if (_edit) { more.Add(("-", () => Task.CompletedTask, false)); more.Add(("Xóa cont", DoDelete, true)); }
 
-        // Danh sách: chọn loại (Thuận Phước · Gia công · Gửi kho) + bảng cont nhóm theo tháng; bấm đúp / Enter / "Mở cont" → khung soạn phiếu.
+        // Danh sách: menu sổ chọn loại phiếu + bảng cont nhóm theo tháng; bấm đúp / Enter / "Mở cont" → khung soạn phiếu.
         var listTools = new WrapPanel { ItemSpacing = 6, LineSpacing = 4, Margin = new Thickness(0, 0, 0, 6) };
-        listTools.Children.Add(_kindBar);
+        listTools.Children.Add(_loai);
         if (_edit) listTools.Children.Add(Btn("➕ Cont mới", async () => await NewCont(), primary: true));
         listTools.Children.Add(Btn("Mở cont đang chọn", async () => await OpenSelected()));
         foreach (var b in _groups.ToolButtons(() => RenderList())) listTools.Children.Add(b);
@@ -162,7 +160,7 @@ public sealed partial class CargoView : UserControl
         try { await Task.Run(() => { Svc.LoadRefs(); _list = Svc.List(_prof); }); }
         catch (Exception ex) { _status.Text = ""; await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return; }
         _status.Text = "";
-        RefreshKindBar(); RenderList(); RenderCfg();
+        RenderList(); RenderCfg();
     }
 
     private async Task ReloadRefs()
@@ -171,13 +169,19 @@ public sealed partial class CargoView : UserControl
         RefreshAll(); _status.Text = $"Đã tra lại kết quả kháng sinh lúc {DateTime.Now:HH:mm:ss}.";
     }
 
-    private void RefreshKindBar() { _loading = true; foreach (var b in _kindBar.Children.OfType<ToggleButton>()) b.IsChecked = (string?)b.Tag == _prof.Key; _loading = false; }
+    /// <summary>1.513: chuyển danh sách sang loại phiếu nội địa <paramref name="key"/>; false = người dùng ở lại (cont đang soạn chưa lưu).</summary>
+    internal async Task<bool> ChonLoai(string key)
+    {
+        if (Profiles.FirstOrDefault(p => p.Key == key) is not { } prof) return false;
+        await SwitchProfile(prof);
+        return _prof == prof;
+    }
 
     private async Task SwitchProfile(CargoProfile p)
     {
-        if (p == _prof) { RefreshKindBar(); return; }
-        if (_dirty && !await Ui.Confirm(this, "Cont đang soạn chưa lưu. Bỏ thay đổi và chuyển loại?", "Chưa lưu", "Bỏ thay đổi")) { RefreshKindBar(); return; }
-        _prof = p; _cur = null; _dirty = false;
+        if (p == _prof) return;
+        if (_dirty && !await Ui.Confirm(this, "Cont đang soạn chưa lưu. Bỏ thay đổi và chuyển loại?", "Chưa lưu", "Bỏ thay đổi")) return;
+        _prof = p; _loai.Dang = p.Key; _cur = null; _dirty = false;
         await LoadAsync(); ShowEditor();
     }
 
