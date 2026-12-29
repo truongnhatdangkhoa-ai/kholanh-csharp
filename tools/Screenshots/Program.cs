@@ -5705,6 +5705,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
         Check(ch.Contains("Đặc tính") && ch.Contains("Hợp đồng") && ch.Contains("Ngày nhập") && ch.Contains("Loại nhập") && chg.Model.RowCount >= 1, "Chờ xử lý có cột đối chiếu");
         Check(chg.Model.RowCount >= 1 && chg.Model.Get(0, ch.IndexOf("Ngày nhập")).Length > 0, "Chờ xử lý: Ngày nhập có giá trị");
         Snap(main, "452b-cho-xu-ly-doi-chieu");
+        Check(!main.PageHost.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text is "Khoảng xuất" or "Tệp Excel gồm") && chg.Bounds.Width > kv.Bounds.Width - 60, $"1.519 bỏ khung Khoảng xuất, bảng hết bề ngang ({chg.Bounds.Width:0}/{kv.Bounds.Width:0})");
         {   // 1.502: hộp «Xác nhận đã xuất» — tích dòng = hết số chờ, sửa tay giữ nguyên, bỏ nút Hết / ½
             chg.SetChecked(Enumerable.Range(0, chg.Model.RowCount), true); W(200);
             main.PageHost.GetVisualDescendants().OfType<Button>().First(b => (KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").StartsWith("Xác nhận xuất")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(1500);
