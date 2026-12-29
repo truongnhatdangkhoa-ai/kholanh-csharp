@@ -327,8 +327,33 @@ public static class ModuleBridge
         "so-lieu-cuoi-ky" => "m7ck",
         "gia-cong" or "gia-cong-nxt" => "m25gc",
         "ghi-chu" => "ghichu",
+        "lichxuat" => "lx",
+        "nxt-bot-sot" => "m3sk",
+        "cham-cong" => "m24cc",
+        "xuat-kiem" => "m5",
         _ => null,
     };
+
+    /// <summary>1.516: bảng tùy chọn giao diện theo tài khoản (ghim, thứ tự menu) — tài khoản nào cũng ghi được.</summary>
+    public const string TuyChonDb = "cai-dat-tai-khoan";
+
+    /// <summary>
+    /// 1.516: các mục quyền mà mức Sửa được GHI database này qua máy chủ = mục của module + module khác cùng ghi vào database đó
+    /// (Vị Trí Bột nằm trong ton-kho-an-an, Danh mục mã hàng nằm trong tong-hop…). Trống = chỉ Quản trị.
+    /// Module mới có database riêng PHẢI thêm vào <see cref="PermKey"/>, nếu không Quản lý ở máy con bị máy chủ từ chối (kiểm: QuyenMayChu516Tests).
+    /// </summary>
+    public static string[] WriteKeys(string db)
+    {
+        if (db == "dien-thoai") return new[] { "phone", "taikhoan" };
+        if (PermKey(db) is not { } k) return Array.Empty<string>();
+        return k switch
+        {
+            "m1" => new[] { "m1", "m1vtb", "m3sk", "dkpl" },   // Vị Trí Bột + đẩy tồn từ NXT Bột/Sốt + quy tắc phân loại
+            "m2" => new[] { "m2", "dkpl" },
+            "m3" => new[] { "m3", "m3dm" },                     // Danh mục mã hàng ghi MaDaTao
+            _ => new[] { k },
+        };
+    }
 }
 
 /// <summary>Bảng vừa bị máy khác (hoặc trang khác) sửa sau lúc mình đọc: không ghi đè, báo người dùng làm mới.</summary>

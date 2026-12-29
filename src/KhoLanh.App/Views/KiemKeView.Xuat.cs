@@ -396,7 +396,7 @@ public sealed partial class KiemKeView
         var parts = a.Rows.Select(r => cVt >= 0 ? SoDoCore.Parse(G(r, cVt)) : null).ToList();
         double Num(int i, int c) => c >= 0 && Ui.TryParseNumber(G(a.Rows[i], c), out var v) ? v : 0;
         var cXq = EntryRules.XuatQtyCol(cols); var cNx = XuatKk.NgayCol(cols);
-        string NgayDaXuat(int i) => XuatKk.IsXuat(cols, a.Rows[i]) ? G(a.Rows[i], cNx).Trim() : "";   // 1.516: chỉ dòng đã xuất (chờ xử lý thì để trống)
+        string NgayDaXuat(int i) => XuatKk.IsXuat(cols, a.Rows[i]) ? G(a.Rows[i], cNx).Trim() : "";   // 1.518: chỉ dòng đã xuất (chờ xử lý thì để trống)
         double Avail(int i) => Num(i, cSl) - Num(i, cXq) - (i < a.Cho.Count ? a.Cho[i] : 0);   // 1.339: chưa xuất, chưa chờ
         var done = a.Rows.Select((r, i) => Avail(i) <= 1e-9).ToList();
         var sx = new Dictionary<int, string>();     // dòng của a → SL xuất đang gõ
@@ -467,7 +467,7 @@ public sealed partial class KiemKeView
         top.Children.Add(new TextBlock { Text = "Ngày xuất", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }); top.Children.Add(ngayX); top.Children.Add(anDa);
         var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(go, Dock.Right); foot.Children.Add(go);
-        // 1.516: chú thích tự xuống dòng — cửa sổ hẹp không đè lên nút
+        // 1.518: chú thích tự xuống dòng — cửa sổ hẹp không đè lên nút
         var note = Muted("Dòng mờ đã xuất / đã chờ hết — không chọn được. Tích ô đầu dòng = hạ hết, hoặc gõ số kiện. Dòng vào tab «Chờ xử lý», CHƯA trừ vào kiểm kê.");
         note.TextWrapping = TextWrapping.Wrap; note.VerticalAlignment = VerticalAlignment.Center; note.Margin = new Thickness(14, 0);
         DockPanel.SetDock(info, Dock.Left); foot.Children.Add(info); foot.Children.Add(note);

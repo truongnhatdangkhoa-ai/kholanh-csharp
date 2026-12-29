@@ -12,7 +12,7 @@ namespace KhoLanh.Core.Services;
 /// </summary>
 public sealed class UserPrefs
 {
-    public const string Db = "cai-dat-tai-khoan", Sheet = "GiaoDien";
+    public const string Db = ModuleBridge.TuyChonDb, Sheet = "GiaoDien";
     private readonly Func<ISheetSource> _src;
     private readonly SettingsService _settings;
     public UserPrefs(Func<ISheetSource> src, SettingsService settings) { _src = src; _settings = settings; }

@@ -5667,7 +5667,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
         if (pc.TryGetValue("lo", out var lc) && n < 60) rws[i][lc] = $"5RO-0102{n % 3 + 8:00} NSX/{n + 1}/C1/";
         if (pc.TryGetValue("dt", out var dc) && n < 60) rws[i][dc] = n % 2 == 0 ? "IME" : "IMF";
         if (pc.TryGetValue("hd", out var hc) && rws[i][hc].Trim().Length == 0) rws[i][hc] = $"HD{25 + n % 3}/2026";
-        // 1.516: 3 dòng đầu đã xuất hết, dòng 4 xuất 1 kiện (còn lại chọn được)
+        // 1.518: 3 dòng đầu đã xuất hết, dòng 4 xuất 1 kiện (còn lại chọn được)
         var xq = KhoLanh.Core.Entry.EntryRules.XuatQtyCol(kkp.Columns); var nxc = KhoLanh.Core.Entry.XuatKk.NgayCol(kkp.Columns); var slc = kkp.Columns.FindIndex(c => c.Header.Trim() == "Số lượng");
         if (n < 4 && xq >= 0 && nxc >= 0 && slc >= 0) { rws[i][xq] = n < 3 ? rws[i][slc] : "1"; rws[i][nxc] = $"0{n + 3}/12/2026"; }
         n++;
@@ -5691,9 +5691,9 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
         Check(hs.SequenceEqual(new[] { "Vị trí", "Mã hàng", "Size", "Ngày xuất", "Đặc tính", "Hợp đồng", "Lô", "Ngày nhập", "Loại nhập", "Số lượng", "Net(kg)", "SL hạ chờ" }), "đủ 5 cột đối chiếu, SL hạ chờ ở cuối");
         Check(pg.CheckCol == 11, "ô tích điền cột SL hạ chờ");
         var coNx = Enumerable.Range(0, pg.Model.RowCount).Where(r => pg.Model.Get(r, 3).Length > 0).ToList();
-        Check(new[] { "03/12/2026", "04/12/2026", "05/12/2026" }.All(d => coNx.Any(r => pg.Model.Get(r, 3) == d && pg.RowLocked?.Invoke(r) == true)), $"1.516 dòng đã xuất hết có Ngày xuất ({coNx.Count} dòng có ngày)");
-        Check(coNx.Any(r => pg.Model.Get(r, 3) == "06/12/2026"), "1.516 dòng xuất một phần có Ngày xuất");
-        Check(Enumerable.Range(0, pg.Model.RowCount).Any(r => pg.RowLocked?.Invoke(r) != true && pg.Model.Get(r, 3).Length == 0), "1.516 dòng chưa xuất để trống Ngày xuất");
+        Check(new[] { "03/12/2026", "04/12/2026", "05/12/2026" }.All(d => coNx.Any(r => pg.Model.Get(r, 3) == d && pg.RowLocked?.Invoke(r) == true)), $"1.518 dòng đã xuất hết có Ngày xuất ({coNx.Count} dòng có ngày)");
+        Check(coNx.Any(r => pg.Model.Get(r, 3) == "06/12/2026"), "1.518 dòng xuất một phần có Ngày xuất");
+        Check(Enumerable.Range(0, pg.Model.RowCount).Any(r => pg.RowLocked?.Invoke(r) != true && pg.Model.Get(r, 3).Length == 0), "1.518 dòng chưa xuất để trống Ngày xuất");
         var withNn = Enumerable.Range(0, pg.Model.RowCount).Count(r => pg.Model.Get(r, 7).Length > 0);
         Console.WriteLine($"[DC452] {withNn}/{pg.Model.RowCount} dòng có Ngày nhập");
         Console.WriteLine($"[DC452] (thông tin) RO đã nạp: {s.Entry.DcNguon().Ro.Count} · lô mẫu: " + string.Join(", ", Enumerable.Range(0, Math.Min(pg.Model.RowCount, 400)).Select(r => pg.Model.Get(r, 6)).Where(x => x.Length > 0).Distinct().Take(5)) + $" · đã sửa {n} dòng");
@@ -5702,7 +5702,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dc452")
         if (r0 >= 0) { pg.SetChecked(Enumerable.Range(r0, pg.Model.RowCount - r0).Where(i => pg.RowLocked?.Invoke(i) != true).Take(3), true); pg.Select(Math.Min(pg.Model.RowCount - 1, r0 + 25), 0); W(200); pg.Select(r0, 0); }
         W(300);
         Snap(pw, "452a-chon-dong-xuat-doi-chieu");
-        pw.Width = 1066; pw.Height = 566; W(300); if (coNx.Count > 0) pg.Select(coNx[0], 1); W(200); Snap(pw, "516-chon-dong-xuat-ngay-xuat");
+        pw.Width = 1066; pw.Height = 566; W(300); if (coNx.Count > 0) pg.Select(coNx[0], 1); W(200); Snap(pw, "518-chon-dong-xuat-ngay-xuat");
         var go = pw.GetVisualDescendants().OfType<Button>().First(b => KhoLanh.App.Controls.Icon.TextOf(b.Content).StartsWith("Đưa"));
         go.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         for (var i = 0; i < 80 && !task.IsCompleted; i++) { Thread.Sleep(50); Pump(); }
@@ -7328,7 +7328,7 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
             if (pw is null) { Console.WriteLine("[XUAT331] LỖI: không mở được cửa sổ chọn dòng xuất"); Environment.ExitCode = 1; }
             else
             {
-                var pg = pw.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.Model.ColCount == 12);   // 1.379: thêm cột Size · 1.452: + 5 cột đối chiếu · 1.516: + Ngày xuất
+                var pg = pw.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.Model.ColCount == 12);   // 1.379: thêm cột Size · 1.452: + 5 cột đối chiếu · 1.518: + Ngày xuất
                 var r0 = Enumerable.Range(0, pg.Model.RowCount).FirstOrDefault(i => pg.RowLocked?.Invoke(i) != true && pg.Model.Get(i, 1).Trim().Length > 0, -1);
                 if (r0 < 0) { Console.WriteLine("[XUAT331] LỖI: không có dòng chưa xuất để chọn"); Environment.ExitCode = 1; }
                 else
