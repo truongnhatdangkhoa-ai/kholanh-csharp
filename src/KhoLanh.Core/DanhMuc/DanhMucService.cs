@@ -49,7 +49,7 @@ public sealed class DanhMucService
     {
         if (!_session.Can(PermKey)) throw new BusinessException("Tài khoản không có quyền xem Danh mục mã hàng.");
         Errors.Clear();
-        Rows = Read(TongHopService.Db, Sheet).OfType<JsonObject>().Select((r, i) => new Row { Id = "m" + i, Code = NormCode(Str(r["Mã"])), Note = r["Ghi chú"] is null ? "" : Str(r["Ghi chú"]) }).ToList();
+        Rows = Read(TongHopService.Db, Sheet).OfType<JsonObject>().Select((r, i) => new Row { Id = "m" + i, Code = NormCode(Str(r["Mã"])), Note = r["Ghi chú"] is null ? "" : TenHang.Phay(Str(r["Ghi chú"])) }).ToList();
         var fixed1 = TongHopService.FixedCatalog().TryGetValue(1, out var l) ? l.Select(e => (e.Code, e.Name)) : Enumerable.Empty<(string, string)>();
         Seg = SegMap.Build(fixed1, Read(TongHopService.Db, "MaHoa"));
         UseMap = CountUse(UseSources.Select(u => (u.Tag, (JsonArray?)Read(u.Db, u.Sheet))));

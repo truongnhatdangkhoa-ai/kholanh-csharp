@@ -202,7 +202,7 @@ public sealed class DoiChieuService
         foreach (var r in Read(TongHopService.Db, "MaDaTao").OfType<JsonObject>())
         {
             var code = NormMa(S(r["Mã"]).Trim()); if (code.Length == 0 || m.ContainsKey(code)) continue;
-            var note = S(r["Ghi chú"]).Trim(); m[code] = (note, WeightFromNote(note));
+            var note = TenHang.Phay(S(r["Ghi chú"])).Trim(); m[code] = (note, WeightFromNote(note));
         }
         _m8 = m;
         // Tồn kho An An (Load Data): tên + trọng lượng theo mã — nguồn bổ sung khi Danh sách mã hàng chưa có
@@ -1043,7 +1043,7 @@ public sealed class DoiChieuService
             if (ten.Length == 0 && a.Ten.Length > 0) { ten = a.Ten; srcTen = "Tồn kho An An"; }
             if (tl is null && a.Tl is > 0) { tl = a.Tl; srcTl = "Tồn kho An An"; }
         }
-        return new Lookup(ten, srcTen, tl, srcTl, inList);
+        return new Lookup(TenHang.Phay(ten), srcTen, tl, srcTl, inList);
     }
     /// <summary>Gợi ý mã khi gõ: mã có trong 2 file Kho + Danh sách mã hàng (Tổng hợp).</summary>
     public List<string> CodeCandidates()

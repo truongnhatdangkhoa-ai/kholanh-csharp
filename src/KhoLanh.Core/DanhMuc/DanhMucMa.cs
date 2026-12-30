@@ -64,9 +64,9 @@ public static class DanhMucMa
         }
         return o;
     }
-    /// <summary>Diễn giải tự dựng: tên các đoạn đã khai báo, ghép bằng " • " (mã không đủ 21 ký tự → rỗng).</summary>
+    /// <summary>Diễn giải tự dựng: tên các đoạn đã khai báo, viết như file gốc (<see cref="TongHop.TenHang"/>; mã không đủ 21 ký tự → rỗng).</summary>
     public static string NoteOf(SegMap seg, string code) =>
-        NormCode(code).Length != Len ? "" : string.Join(" • ", Decode(seg, code).Select(x => x.Name).Where(x => !string.IsNullOrEmpty(x)));
+        NormCode(code).Length != Len ? "" : TongHop.TenHang.Ghep(code, (s, c) => seg.Map[s].GetValueOrDefault(c));
 
     /// <summary>Kết quả kiểm tra toàn danh mục.</summary>
     public sealed class Checks

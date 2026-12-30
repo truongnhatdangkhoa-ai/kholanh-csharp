@@ -32,7 +32,7 @@ public static class MaGoiY
         try
         {
             return (JsonNode.Parse(src.Read("tong-hop", "MaDaTao")) as JsonArray ?? new JsonArray()).OfType<JsonObject>()
-                .Select(o => (Code: Gs.MaKey(o["Mã"]?.ToString()), Note: o["Ghi chú"]?.ToString() ?? "")).Where(x => x.Code.Length > 0).ToList();
+                .Select(o => (Code: Gs.MaKey(o["Mã"]?.ToString()), Note: TongHop.TenHang.Phay(o["Ghi chú"]?.ToString()))).Where(x => x.Code.Length > 0).ToList();
         }
         catch { return new(); }
     }
@@ -46,7 +46,7 @@ public static class MaGoiY
         foreach (var g in stock.Where(r => Gs.MaKey(r.Ma).Length > 0).GroupBy(r => Gs.MaKey(r.Ma)))
         {
             string First(Func<GsRow, string> f) => g.Select(f).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim() ?? "";
-            var ten = First(r => r.Ten); if (ten.Length == 0 && cat.TryGetValue(g.Key, out var note)) ten = note;
+            var ten = TongHop.TenHang.Phay(First(r => r.Ten)); if (ten.Length == 0 && cat.TryGetValue(g.Key, out var note)) ten = note;
             // trọng lượng 1 thùng = kg / số thùng của từng dòng tồn, lấy giá trị gặp nhiều nhất
             var tl = g.Where(r => r.Ton is > 0 && r.Kg is > 0).Select(r => Math.Round(r.Kg!.Value / r.Ton!.Value, 3))
                 .GroupBy(x => x).OrderByDescending(x => x.Count()).ThenBy(x => x.Key).Select(x => x.Key).FirstOrDefault();

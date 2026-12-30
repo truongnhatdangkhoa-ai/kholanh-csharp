@@ -98,7 +98,7 @@ public sealed class TongHopService
         SegmentData = seg;
         Results = Read("MaDaTao").OfType<JsonObject>().Select((r, i) => new Result
         {
-            Stt = int.TryParse(S(r["STT"]), out var st) ? st : i + 1, Code = S(r["Mã"]), Note = S(r["Ghi chú"]),
+            Stt = int.TryParse(S(r["STT"]), out var st) ? st : i + 1, Code = S(r["Mã"]), Note = TenHang.Phay(S(r["Ghi chú"])),
             Complete = S(r["Đủ mã"]) is "1" or "true",
         }).ToList();
         _resSig = SigOf(Results);
@@ -252,18 +252,11 @@ public sealed class TongHopService
         return parts;
     }
 
-    /// <summary>Diễn giải ghép từ tên các tổ hợp (giống buildNoteFromCode).</summary>
+    /// <summary>Diễn giải ghép từ tên các tổ hợp (1.522: viết như file gốc, dấu phẩy).</summary>
     public string BuildNote(string code)
     {
         if (string.IsNullOrEmpty(code) || code.Length != CodeLength) return "";
-        var parts = new List<string>(); var pos = 0;
-        foreach (var d in Segs)
-        {
-            var m = Find(d.Seg, code.Substring(pos, d.Length));
-            pos += d.Length;
-            if (m is not null && m.Name.Length > 0) parts.Add(m.Name);
-        }
-        return string.Join(" • ", parts);
+        return TenHang.Ghep(code, (seg, piece) => Find(seg, piece)?.Name);
     }
 
     /// <summary>Điền diễn giải cho dòng chưa có. True nếu có đổi.</summary>
