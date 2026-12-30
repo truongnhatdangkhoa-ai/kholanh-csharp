@@ -115,11 +115,62 @@ public sealed partial class DoiChieuView
     {
         DoiChieuService.Goc? g = null;
         if (!await Ui.RunAsync(this, () => Task.Run(() => g = Svc.PlanKiem(res, file)))) return false;
+        // 1.521: đã «Cập nhật tên hàng» trong bảng → mã có sẵn trong file (kể cả đúng số, không cần ghi số) cũng phải đổi tên theo
+        var ten = ReferenceEquals(res, _xk) ? res.Groups.Where(x => _xkRenamed.Contains(x.Ngay + "|" + x.Ma)).ToDictionary(x => x.Ngay + "|" + DcxEngine.NormMa(x.Ma), x => x.Ten) : new();
+        (string, string)? TenBang(string ngay, string ma) => ten.TryGetValue(ngay + "|" + ma, out var t) ? (t, "Bảng Xuất kiểm") : null;
+        if (ten.Count > 0 && !g!.Plan.Days.Any(d => d.Kiem.Actionable))
+        {
+            List<XuatKiem.TenChange>? doi = null;
+            if (!await Ui.RunAsync(this, () => Task.Run(() => doi = Svc.TenKhacKiem(TenBang)))) return false;
+            if (doi!.Count > 0) return await HoiGhiTen(doi, "Số lượng trong file đã đúng, chỉ còn khác tên. ");
+        }
         var dlg = new GocDialog(g!);
         await Ui.Show(this, dlg);
         if (dlg.Picks is not { Count: > 0 } picks) return false;
         var del = dlg.AllowDelete;
-        return await Act(() => Svc.ApplyGoc(g!, picks, del).Message);
+        if (!await Act(() => Svc.ApplyGoc(g!, picks, del).Message)) return false;
+        if (ten.Count > 0) await TenVaoFile(TenBang);
+        return true;
+    }
+
+    /// <summary>1.521: file Xuất kiểm đã liên kết còn mã khác tên thì cho xem trước rồi ghi. Chưa liên kết / không có gì khác → không hỏi, trả false.</summary>
+    private async Task<bool> TenVaoFile(Func<string, string, (string Ten, string Src)?> tenMoi)
+    {
+        if (!Svc.CanEdit || !Svc.IsLinked(Svc.P3)) return false;
+        List<XuatKiem.TenChange>? doi = null;
+        if (!await Ui.RunAsync(this, () => Task.Run(() => doi = Svc.TenKhacKiem(tenMoi)))) return false;
+        if (doi!.Count == 0) return false;
+        await HoiGhiTen(doi, ""); return true;
+    }
+    private async Task<bool> HoiGhiTen(List<XuatKiem.TenChange> doi, string dau)
+    {
+        var pick = await ChonTen("Ghi tên hàng vào file Xuất kiểm", doi, "Tên trong file", "Ghi vào file",
+            $"{dau}{doi.Count:#,0} mã trong file Excel Xuất kiểm đang khác tên. Xóa chữ x ở cột “Đổi” của dòng nào không muốn đổi.",
+            "Chỉ đổi ô Tên hàng, số lượng giữ nguyên. File được sao lưu trước khi ghi; hoàn tác được ở Lịch sử ghi file.");
+        if (pick is null) { _status.Text = "Chưa ghi tên hàng vào file Xuất kiểm."; return false; }
+        if (pick.Count == 0) { _status.Text = "Chưa chọn dòng nào."; return false; }
+        return await Act(() => Svc.GhiTenKiem(pick).Message);
+    }
+    /// <summary>Bảng xem trước tên cũ → tên mới, bỏ chữ x dòng không đổi. null = đóng, không làm gì.</summary>
+    private async Task<List<XuatKiem.TenChange>?> ChonTen(string title, List<XuatKiem.TenChange> list, string cotCu, string nut, string dau, string cuoi)
+    {
+        var gm = new GridModel();
+        gm.Load(new[]
+        {
+            new GridColumn("do", "Đổi (x)", 60), new GridColumn("ngay", "Ngày", 95) { ReadOnly = true }, new GridColumn("ma", "Mã hàng", 190) { ReadOnly = true },
+            new GridColumn("cu", cotCu, 330) { ReadOnly = true }, new GridColumn("moi", "Tên mới", 330) { ReadOnly = true }, new GridColumn("src", "Nguồn", 130) { ReadOnly = true },
+        }, list.Select(x => new[] { "x", XuatKiem.Dmy(x.Ngay), x.Ma, x.Cu.Length > 0 ? x.Cu : "(trống)", x.Moi, x.Src }));
+        var grid = new SheetGrid(gm) { SpareRows = 0, Height = 340 };
+        var ok = new Button { Content = nut, Classes = { "primary" } }; var close = new Button { Content = "Đóng", IsCancel = true };
+        var body = new StackPanel { Spacing = 6 };
+        body.Children.Add(new TextBlock { Text = dau, TextWrapping = TextWrapping.Wrap, FontSize = 12.5 });
+        body.Children.Add(new Border { BorderBrush = AppTheme.Brush("#D0D7E2"), BorderThickness = new Thickness(1), Child = grid });
+        body.Children.Add(new TextBlock { Text = cuoi, Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(Ui.Buttons(close, ok));
+        var w = Ui.Dialog(title, body, 1180); var apply = false;
+        ok.Click += (_, _) => { apply = true; w.Close(); }; close.Click += (_, _) => w.Close();
+        await Ui.Show(this, w);
+        return apply ? list.Where((_, i) => gm.Get(i, 0).Trim().Length > 0).ToList() : null;
     }
 
     /// <summary>Mã đang nằm ở file Excel nào: đã chuyển sang 2 file Kho, hoặc có trong file Xuất kiểm (khác số thì ghi số trong file).</summary>
@@ -148,14 +199,13 @@ public sealed partial class DoiChieuView
         var cols = new[]
         {
             new GridColumn("stt", "STT", 45, "number"), new GridColumn("ngay", "Ngày chứng từ", 105), new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 430),
-            new GridColumn("tlg", "TLg Net", 75, "number"), new GridColumn("sl", "Số lượng tồn", 100, "number"), new GridColumn("net", "Net", 90, "number"), new GridColumn("size", "SIZE", 75), new GridColumn("hd", "Hợp đồng", 110), new GridColumn("sang", "Đã ghi vào", 170),
+            new GridColumn("tlg", "TLg Net", 75, "number"), new GridColumn("sl", "Số lượng tồn", 100, "number"), new GridColumn("net", "Net", 90, "number"), new GridColumn("size", "SIZE", 75), new GridColumn("hd", "Hợp đồng", 110), new GridColumn("gop", "Dòng gộp", 80, "number"), new GridColumn("sang", "Đã ghi vào", 170),
         };
         var rows = r.Groups.Select((g, i) => new[]
         {
-            (i + 1).ToString(), XuatKiem.Dmy(g.Ngay), g.Ma, g.Ten, N(g.Tlg), N(g.Sl) + (g.NDong > 1 ? $" ({g.NDong})" : ""), N(g.Net), g.Size, g.Hopdong,
-            XkDaGhi(g),
+            (i + 1).ToString(), XuatKiem.Dmy(g.Ngay), g.Ma, g.Ten, N(g.Tlg), N(g.Sl), N(g.Net), g.Size, g.Hopdong,
+            g.NDong > 1 ? g.NDong.ToString() : "", XkDaGhi(g),   // 1.521: số dòng gộp ra cột riêng (trước ghi «2 (2)» ở cột số lượng nên dòng Tổng cuối bảng bỏ sót)
         }).ToList();
-        if (r.Groups.Count > 0) rows.Add(new[] { "", "Tổng", "", "", "", N(r.TotSl), N(r.TotNet), "", "", "" });
         _xkm.Load(cols, rows); _xkg!.Refresh();
     }
 
@@ -212,41 +262,26 @@ public sealed partial class DoiChieuView
     private async Task XkTen()
     {
         var r = _xk; if (r is null || r.Groups.Count == 0) return;
-        XuatKiem.TenPlan plan;
-        try { plan = await Task.Run(() => { Svc.LoadDictionaries(); return XuatKiem.PlanTen(r.Groups, XkLookup()); }); }
+        XuatKiem.TenPlan plan; Func<string, (string Ten, string Src)?> look = _ => null;
+        try { plan = await Task.Run(() => { Svc.LoadDictionaries(); look = XkLookup(); return XuatKiem.PlanTen(r.Groups, look); }); }
         catch (Exception e) { await Ui.Message(this, Ui.Describe(e), "Lỗi"); return; }
         if (plan.List.Count == 0)
         {
+            if (await TenVaoFile((_, ma) => look(ma))) return;   // bảng đã đúng tên nhưng file liên kết còn tên cũ
             await Ui.Message(this, $"Không có dòng nào cần cập nhật: {plan.Same:#,0} dòng đã đúng tên" + (plan.NoName > 0 ? $", {plan.NoName:#,0} dòng không tra được tên theo mã (giữ nguyên)." : ".")
                 + (plan.NoName == r.Groups.Count ? "\n\nKhông tra được tên của mã nào — kiểm tra Tổng hợp › Danh sách mã hàng và Mã hóa sản phẩm đã có dữ liệu chưa." : ""), "Tên hàng đã khớp");
             return;
         }
         const int Max = 300; var shown = plan.List.Take(Max).ToList();
-        var gm = new GridModel();
-        gm.Load(new[]
-        {
-            new GridColumn("do", "Đổi (x)", 60), new GridColumn("ngay", "Ngày", 95) { ReadOnly = true }, new GridColumn("ma", "Mã hàng", 190) { ReadOnly = true },
-            new GridColumn("cu", "Tên hiện có", 330) { ReadOnly = true }, new GridColumn("moi", "Tên mới", 330) { ReadOnly = true }, new GridColumn("src", "Nguồn", 130) { ReadOnly = true },
-        }, shown.Select(x => new[] { "x", XuatKiem.Dmy(x.Ngay), x.Ma, x.Cu.Length > 0 ? x.Cu : "(trống)", x.Moi, x.Src }));
-        var grid = new SheetGrid(gm) { SpareRows = 0, Height = 340 };
-        var ok = new Button { Content = "Áp dụng", Classes = { "primary" } }; var close = new Button { Content = "Đóng", IsCancel = true };
-        var body = new StackPanel { Spacing = 6 };
-        body.Children.Add(new TextBlock
-        {
-            Text = $"{plan.List.Count:#,0} dòng khác tên" + (plan.Same > 0 ? $" · {plan.Same:#,0} dòng đã đúng" : "") + (plan.NoName > 0 ? $" · {plan.NoName:#,0} dòng không tra được tên (giữ nguyên)" : "")
+        var coFile = Svc.CanEdit && Svc.IsLinked(Svc.P3);
+        var pick = await ChonTen("Cập nhật tên hàng — Xuất kiểm", shown, "Tên hiện có", "Áp dụng",
+            $"{plan.List.Count:#,0} dòng khác tên" + (plan.Same > 0 ? $" · {plan.Same:#,0} dòng đã đúng" : "") + (plan.NoName > 0 ? $" · {plan.NoName:#,0} dòng không tra được tên (giữ nguyên)" : "")
                 + ". Tra tên theo MÃ HÀNG từ Danh sách mã hàng rồi Mã hóa sản phẩm; tên mới KHÔNG có phần đuôi “ - đặc tính - hợp đồng-lô”. Xóa chữ x ở cột “Đổi” của dòng nào không muốn đổi.",
-            TextWrapping = TextWrapping.Wrap, FontSize = 12.5,
-        });
-        body.Children.Add(new Border { BorderBrush = AppTheme.Brush("#D0D7E2"), BorderThickness = new Thickness(1), Child = grid });
-        if (plan.List.Count > Max) body.Children.Add(new TextBlock { Text = $"Chỉ hiện {Max} dòng đầu; {plan.List.Count - Max:#,0} dòng còn lại không đổi (bấm lại sau khi áp để làm tiếp).", Classes = { "muted" }, FontSize = 12 });
-        body.Children.Add(new TextBlock { Text = "Chỉ đổi tên trong bảng này (chưa ghi file nào). Tên mới có trong file khi bấm “Xuất file rút gọn”.", Classes = { "muted" }, FontSize = 12 });
-        body.Children.Add(Ui.Buttons(close, ok));
-        var w = Ui.Dialog("Cập nhật tên hàng — Xuất kiểm", body, 1180); var apply = false;
-        ok.Click += (_, _) => { apply = true; w.Close(); }; close.Click += (_, _) => w.Close();
-        await Ui.Show(this, w);
-        if (!apply) return;
-        var pickKeys = shown.Where((_, i) => gm.Get(i, 0).Trim().Length > 0).ToDictionary(x => x.Key);
-        if (pickKeys.Count == 0) { _status.Text = "Chưa chọn dòng nào."; return; }
+            (plan.List.Count > Max ? $"Chỉ hiện {Max} dòng đầu; {plan.List.Count - Max:#,0} dòng còn lại không đổi (bấm lại sau khi áp để làm tiếp). " : "")
+                + (coFile ? "Áp dụng đổi tên trong bảng này, sau đó app cho xem trước các mã khác tên trong file Xuất kiểm đã liên kết để ghi luôn." : "Chỉ đổi tên trong bảng này (chưa liên kết file Xuất kiểm). Tên mới có trong file khi bấm “Xuất file rút gọn”."));
+        if (pick is null) return;
+        if (pick.Count == 0) { _status.Text = "Chưa chọn dòng nào."; return; }
+        var pickKeys = pick.ToDictionary(x => x.Key);
         _xkUndo ??= new();
         foreach (var g in r.Groups)
         {
@@ -255,7 +290,10 @@ public sealed partial class DoiChieuView
             if (!_xkUndo.ContainsKey(k)) _xkUndo[k] = g.Ten;
             g.Ten = x.Moi; _xkRenamed.Add(k);
         }
-        XkRender(); _status.Text = $"Đã cập nhật tên hàng {pickKeys.Count:#,0} dòng.";
+        XkRender(); _status.Text = $"Đã cập nhật tên hàng {pickKeys.Count:#,0} dòng trong bảng.";
+        // 1.521: file Xuất kiểm đã liên kết đổi tên theo (dòng người dùng bỏ chữ x thì không đề nghị)
+        var bo = shown.Where(x => !pickKeys.ContainsKey(x.Key)).Select(x => x.Ngay + "|" + DcxEngine.NormMa(x.Ma)).ToHashSet();
+        await TenVaoFile((ngay, ma) => bo.Contains(ngay + "|" + ma) ? null : look(ma));
     }
 
     private void XkUndo()

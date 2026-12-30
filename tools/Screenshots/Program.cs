@@ -5776,6 +5776,16 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xk509")
     }
     Check(t.IsCompleted && t.Result && s.DoiChieu.KhoHas(3, "2026-11-20", m3) == 20 && s.DoiChieu.KhoHas(3, "2026-11-18", m2) == 15, "đã ghi vào file Excel Xuất kiểm");
     Snap(main, "509d-da-ghi"); tabs.SelectedIndex = 3; W(300); Snap(main, "509e-lich-su");
+    {   // 1.521: đổi tên trong bảng rồi «Ghi vào file» — số giống hết vẫn ghi được tên
+        tabs.SelectedIndex = 1; W(300);
+        foreach (var g in res.Groups) { g.Ten = "Tôm TCT PTO tẩm bột (An An), IQF, Chính, Có HC, EU, " + g.Size; g.NDong = 2; }
+        var rn = (HashSet<string>)typeof(KhoLanh.App.Views.DoiChieuView).GetField("_xkRenamed", bf)!.GetValue(v)!; foreach (var g in res.Groups) rn.Add(g.Ngay + "|" + g.Ma); Goi("XkRender"); W(400);
+        var t2 = (Task<bool>)typeof(KhoLanh.App.Views.DoiChieuView).GetMethod("GhiKiem", bf)!.Invoke(v, new object[] { res, "Nhap xuat chi tiet.xlsx" })!; W(900);
+        var dt2 = main.OwnedWindows.LastOrDefault(); Check(dt2?.Title == "Ghi tên hàng vào file Xuất kiểm", "số giống hết → mở thẳng hộp ghi tên hàng");
+        if (dt2 is not null) { Snap(dt2, "521a-ghi-ten"); dt2.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("primary")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(1200); }
+        Check(t2.IsCompleted && t2.Result && s.DoiChieu.P3.Kho!.Res.Rows.All(x => x.Ten.StartsWith("Tôm TCT PTO")), "tên mới đã nằm trong file Excel");
+        Snap(main, "521b-tab-xuat-kiem");
+    }
     {   // file gốc chung có đủ 3 loại → hộp xem trước 3 cột
         var gp = Path.Combine(data, "goc-3-loai.xlsx");
         using (var wb = new ClosedXML.Excel.XLWorkbook())

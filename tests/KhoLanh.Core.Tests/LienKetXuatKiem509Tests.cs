@@ -137,4 +137,20 @@ public class LienKetXuatKiem509Tests : IDisposable
         Assert.Equal(9, dc.Movable(dc.P3, "2026-12-06", MC)); Assert.Equal(2, dc.Movable(dc.P1, "2026-12-06", MA)); Assert.Equal(3, dc.Movable(dc.P2, "2026-12-06", MB));
         Assert.DoesNotContain(dc.Pairs, x => x.Id == 3);     // không đối chiếu Xưởng
     }
+
+    [Fact]
+    public void Doi_ten_hang_ghi_vao_file_du_so_luong_giong_va_hoan_tac_521()
+    {
+        var dc = _s.DoiChieu; var p = RutGon("XK.xlsx", G(5, MA, 10, 2), G(6, MA, 3, 2), G(9, MB, 4, 3)); dc.LinkFile("kho3", p);
+        string[] Ten() { using var wb = new XLWorkbook(new MemoryStream(File.ReadAllBytes(p))); var ws = wb.Worksheet(1); return new[] { 2, 3, 4 }.Select(r => ws.Cell(r, 3).GetString()).ToArray(); }
+        var cu = Ten();
+        (string, string)? Moi(string ngay, string ma) => ma == MA && ngay != "2026-12-06" ? ("Tôm TCT vỏ (An An), 19", "DS") : null;
+        Assert.Equal("giong", dc.PlanKiem(R(G(5, MA, 10, 2)), "goc.xlsx").Plan.Days.Single().Kiem.State);   // so số lượng thì không có gì để ghi
+        var doi = dc.TenKhacKiem(Moi); var x = Assert.Single(doi); Assert.Equal((cu[0], "Tôm TCT vỏ (An An), 19"), (x.Cu, x.Moi)); Assert.Equal(cu, Ten());
+        dc.GhiTenKiem(doi);
+        Assert.Equal(new[] { "Tôm TCT vỏ (An An), 19", cu[1], cu[2] }, Ten());
+        Assert.Empty(dc.TenKhacKiem(Moi)); Assert.Equal(17, dc.P3.Kho!.Res.Rows.Sum(r => r.Sl));
+        dc.UndoLog(dc.St.Log[^1].Id); Assert.Equal(cu, Ten());
+        dc.Unlink("kho3"); Assert.Throws<BusinessException>(() => dc.TenKhacKiem(Moi));
+    }
 }
