@@ -243,7 +243,7 @@ public sealed partial class TroLyService
             if (c.Length == 0 || have.Contains(c)) continue;
             if (x.Near.Length > 0) { skip++; continue; }
             have.Add(c);
-            add.Add(new JsonObject { ["STT"] = cur.Count + add.Count + 1, ["Mã"] = c, ["Ghi chú"] = x.Ten, ["Đủ mã"] = c.Length == 21 ? 1 : 0 });
+            add.Add(new JsonObject { ["STT"] = cur.Count + add.Count + 1, ["Mã"] = c, ["Ghi chú"] = TenHang.Phay(x.Ten), ["Đủ mã"] = c.Length == 21 ? 1 : 0 });
         }
         if (add.Count == 0) return new(0, skip);
         foreach (var a in add) cur.Add(a);
@@ -389,7 +389,7 @@ public sealed partial class TroLyService
         }
         foreach (var r in Read("ton-vi-tri-an-an", "ViTri").OfType<JsonObject>()) rows.Add(new("M01VT", S(r["Mã hàng"]), RawStr(r["Tên hàng"])));
         foreach (var r in Read("ton-kho-gui", "DuLieuChinh").OfType<JsonObject>()) rows.Add(new("M02", S(r["Mã hàng"]), RawStr(r["Tên hàng"])));
-        var master = Read(TongHopService.Db, "MaDaTao").OfType<JsonObject>().Select(o => new TroLyMaHang.Master(S(o["Mã"]), S(o["Ghi chú"]))).Where(m => m.Ma.Length > 0).ToList();
+        var master = Read(TongHopService.Db, "MaDaTao").OfType<JsonObject>().Select(o => new TroLyMaHang.Master(S(o["Mã"]), TenHang.Phay(S(o["Ghi chú"])))).Where(m => m.Ma.Length > 0).ToList();
         var maHoa = new List<TroLyMaHang.SegCode>();
         foreach (var r in Read(TongHopService.Db, "MaHoa").OfType<JsonObject>())
             if (int.TryParse(S(r["Tổ hợp"]), out var k)) maHoa.Add(new(k, S(r["Mã"])));

@@ -653,10 +653,7 @@ public sealed class ChungTuService
         }
         if (p[1].Length == 0) return (false, "", $"Không giải được sản phẩm \"{ma[..4]}\"");
         var head = string.Join(", ", Enumerable.Range(1, 8).Select(i => p[i]).Where(x => x.Length > 0));
-        var w = Regex.Replace(Regex.Replace(p[9], @"\s*/\s*gói\s*$", "", RegexOptions.IgnoreCase), @"^(\d+)\.0+(?=\s|$)", "$1").Trim();
-        var q = Regex.Replace(p[10], @"\s*/\s*thùng.*$", "", RegexOptions.IgnoreCase).Trim();
-        var tail = w.Length > 0 && q.Length > 0 ? $" ({w} x {q})" : w.Length > 0 ? $" ({w})" : "";
-        return (true, head + tail, "");
+        return (true, head + TenHang.Duoi(p[9], p[10]), "");
     }
 
     /// <summary>'thieu' (ô trống) | 'cut' (bị cắt) | 'dung' | 'khac'.</summary>

@@ -32,7 +32,8 @@ public class DanhMucTests : IDisposable
                 Assert.Equal(Str(e[1]), got[j].Code); Assert.Equal(e[2] is null ? null : Str(e[2]), got[j].Name); Assert.Equal(e[3]!.GetValue<bool>(), got[j].Ok);
             }
         }
-        Assert.Equal(g["note"]!.AsArray().Select(x => Str(x)), codes.Select(c => NoteOf(seg, c)));
+        // 1.522: cùng nội dung app cũ nhưng viết như file gốc (dấu phẩy); đoạn toàn X bỏ qua kể cả khi có tên (dữ liệu mẫu: thị trường X = «Xuất khẩu»)
+        Assert.Equal(g["note"]!.AsArray().Select(x => KhoLanh.Core.TongHop.TenHang.Phay(Str(x).Replace(" • Xuất khẩu", ""))), codes.Select(c => NoteOf(seg, c)));
         var chk = Check(seg, codes);
         var st = g["status"]!.AsArray();
         for (var i = 0; i < codes.Count; i++)

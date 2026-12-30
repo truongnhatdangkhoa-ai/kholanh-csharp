@@ -175,7 +175,7 @@ public sealed class KiemKeService
         _tenMap = new();
         foreach (var o in Read("tong-hop", "MaDaTao").OfType<JsonObject>())
         {
-            var code = NormKey(S(o["Mã"])); var ten = S(o["Ghi chú"]).Trim();
+            var code = NormKey(S(o["Mã"])); var ten = TongHop.TenHang.Phay(S(o["Ghi chú"])).Trim();
             if (code.Length > 0 && ten.Length > 0) _tenMap.TryAdd(code, ten);
         }
         try { _sodo.LoadForRead(); } catch { /* chưa có dữ liệu vị trí → bỏ phần theo vị trí */ }

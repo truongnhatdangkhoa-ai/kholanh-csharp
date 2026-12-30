@@ -397,6 +397,10 @@ public sealed partial class EntryService
     /// <summary>1.71: trang kiểm kê cũ vừa được thêm cột công thức (Số lượng còn lại…) → tính sẵn khi mở, không phải đợi lưu lại.</summary>
     private static List<string[]> Fill(PageInfo p, List<string[]> rows)
     {
+        // 1.522: tên hàng các bản trước tự điền bằng « • » → viết lại như file gốc
+        for (var i = 0; i < p.Columns.Count; i++)
+            if (p.Columns[i] is var col && (col.Auto == EntryRules.Ten || GridFilter.Fold(col.Header).Trim() == "ten hang"))
+                foreach (var r in rows) if (i < r.Length) r[i] = TongHop.TenHang.Phay(r[i]);
         if (p.Template is not ("kiem-ke" or "gia-cong") || rows.Count == 0) return rows;
         foreach (var (r, c, v) in EntryRules.RecomputeAll(p.Columns, rows)) if (c < rows[r].Length) rows[r][c] = v;
         return rows;

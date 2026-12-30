@@ -82,6 +82,9 @@ public static class AnAnStore
                 }
                 d.Rows.Add(arr);
             }
+            // 1.522: dòng app tự thêm (chuyển từ kho gửi) từng mang tên ghép bằng « • »
+            var ti = d.Headers.FindIndex(h => JsText.Fuzzy(h) == "ten hang");
+            if (ti >= 0) foreach (var r in d.Rows) r[ti] = TongHop.TenHang.Phay(r[ti]);
             // giống main.js m1StripTpcRows: bỏ "TPC-" còn sót ở Mã hàng
             var mi = d.Headers.FindIndex(h => JsText.Fuzzy(h) == "ma hang");
             if (mi >= 0) foreach (var r in d.Rows) if (System.Text.RegularExpressions.Regex.IsMatch(r[mi], @"^\s*TPC-", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) r[mi] = System.Text.RegularExpressions.Regex.Replace(r[mi], @"^\s*TPC-", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
