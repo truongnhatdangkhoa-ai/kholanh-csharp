@@ -1164,6 +1164,23 @@ public sealed class DoiChieuService
             throw new BusinessException($"Nạp nhầm file — “{fileName}” là dữ liệu {MonthLabel(goc.GocMonth.Value)} ({MonthsTxt(goc.GocMonth)}), còn file Xuất kiểm đã liên kết là {MonthLabel(goc.LinkedMonth)}.\n\nMỗi tháng dùng một file riêng nên app không nạp để khỏi ghi nhầm. Chưa ghi gì vào file Excel.");
         return goc;
     }
+    /// <summary>1.521: mã trong file Xuất kiểm đang mang tên khác tên mới. tenMoi(ngày, mã) = null → giữ nguyên. Chỉ xem, chưa ghi; ghi bằng <see cref="GhiTenKiem"/>.</summary>
+    public List<XuatKiem.TenChange> TenKhacKiem(Func<string, string, (string Ten, string Src)?> tenMoi)
+    {
+        RequireEdit(); SyncLinks(true);
+        if (!IsLinked(P3)) throw new BusinessException("Cần liên kết file Excel Xuất kiểm (tab Liên kết file) mới ghi được tên hàng.");
+        var o = new List<XuatKiem.TenChange>();
+        foreach (var g in P3.Kho!.Res.Rows.Where(r => r.Sl > 0).GroupBy(r => (r.Ngay, r.Ma)))
+        {
+            if (tenMoi(g.Key.Ngay, g.Key.Ma) is not { } t || t.Ten.Trim().Length == 0) continue;
+            var moi = t.Ten.Trim();
+            if (g.FirstOrDefault(r => r.Ten.Trim() != moi) is { } khac) o.Add(new(g.Key.Ngay + "|" + g.Key.Ma, g.Key.Ngay, g.Key.Ma, khac.Ten.Trim(), moi, t.Src));
+        }
+        return o;
+    }
+    /// <summary>1.521: ghi tên hàng mới vào file Xuất kiểm (chỉ ô Tên hàng; sao lưu, hoàn tác ở Lịch sử ghi file).</summary>
+    public ApplyResult GhiTenKiem(IReadOnlyCollection<XuatKiem.TenChange> doi) =>
+        ApplyOps(new() { new Op { Type = "rename", Slot = 3, Items = doi.Select(x => new RenameItem(x.Ngay, x.Ma, x.Moi)).ToList() } }, $"Cập nhật tên hàng {doi.Count:#,0} mã trong file Xuất kiểm");
     /// <summary>Ghi các ô (ngày, loại) đã chọn. Ô «mới» → thêm dòng; ô «khác số» → chỉnh theo file. Loại vắng trong file không bao giờ bị đụng; xóa mã file gốc không còn chỉ khi <paramref name="allowDelete"/>.</summary>
     public ApplyResult ApplyGoc(Goc g, IEnumerable<(string Ngay, int Slot)> picks, bool allowDelete)
     {
