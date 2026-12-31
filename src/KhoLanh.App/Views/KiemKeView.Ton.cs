@@ -66,7 +66,9 @@ public sealed partial class KiemKeView
         bar.Children.Add(ToolRow.Gap());
         bar.Children.Add(new TextBlock { Text = "Tồn đến ngày", Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center });
         bar.Children.Add(_tnDate); bar.Children.Add(_tnBtnXls); bar.Children.Add(_tnBtnDb);
-        var cap = new StackPanel { Spacing = 2, Margin = new Thickness(8, 4) }; cap.Children.Add(_tnCap); cap.Children.Add(_tnInfo);
+        var cap = new StackPanel { Spacing = 2, Margin = new Thickness(8, 4) }; cap.Children.Add(_tnCap); cap.Children.Add(_tnTatBox); cap.Children.Add(_tnInfo);
+        _tnTatBox.Children.Add(_tnTatText);
+        if (_entry is not null) _tnTatBox.Children.Add(Btn("Xem trang tắt", () => { Ui.MoTab(_tabs, TNhap); _entry.MoTrangTat(); }));
         var box = new DockPanel(); DockPanel.SetDock(cap, Dock.Top); box.Children.Add(cap); box.Children.Add(_tng);
         var root = new DockPanel();
         DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar); root.Children.Add(Framed(box));
@@ -94,6 +96,19 @@ public sealed partial class KiemKeView
     /// <summary>Cùng cách so với sổ xuất (<see cref="TonKk"/>): bỏ dấu cách, không phân biệt hoa thường.</summary>
     private static string SoKey(string? x) => (x ?? "").Replace(" ", "").ToUpperInvariant();
 
+    // 1.531: trang tắt «Tồn» ở Danh sách trang — chỉ bỏ khỏi tab này, Xuất kiểm kê vẫn dùng đủ _xtAgg / _xtPages
+    private readonly WrapPanel _tnTatBox = new() { ItemSpacing = 8, IsVisible = false };
+    private readonly TextBlock _tnTatText = new() { FontSize = 12.5, Tag = "keep", TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = AppTheme.Brush("#9A5B00") };
+    private HashSet<string> TonTatIds() => _xtPages.Where(p => p.TonTat).Select(p => p.Id).ToHashSet();
+    private List<EntryService.PageInfo> TonPages() => _xtPages.Where(p => !p.TonTat).ToList();
+    /// <summary>Như <see cref="XuatCur"/> nhưng đã bỏ dòng của trang tắt; mẫu đang chọn không còn dòng nào thì lấy mẫu khác còn hàng.</summary>
+    private EntryService.Aggregated? TonCur()
+    {
+        var tat = TonTatIds(); if (tat.Count == 0) return XuatCur();
+        if (XuatCur()?.BoTrang(tat) is { Rows.Count: > 0 } a) return a;
+        return _xtAgg.Select(x => x.BoTrang(tat)).Where(x => x.Rows.Count > 0).MaxBy(x => x.Rows.Count);
+    }
+
     private DateTime TonDay() => TonKk.ParseDay(_tnDate.Text, out var d) ? d.Date : DateTime.Today;
 
 
@@ -102,12 +117,16 @@ public sealed partial class KiemKeView
         if (!_tnBuilt) return;
         _tnSegTon.Classes.Set("primary", _tnMode == 0); _tnSegSo.Classes.Set("primary", _tnMode == 1);
         _tnAn.IsVisible = _tnMode == 0; _tnAn.Classes.Set("primary", _tnAnOn);
-        _tnSegSo.Content = $"Sổ xuất ({_xtSo.Count})";
-        var a = XuatCur();
+        var tatPg = _xtPages.Where(p => p.TonTat).ToList(); var tatId = tatPg.Select(p => p.Id).ToHashSet();
+        var so = tatId.Count == 0 ? _xtSo : _xtSo.Where(s => !tatId.Contains(s.PageId)).ToList();
+        _tnSegSo.Content = $"Sổ xuất ({so.Count})";
+        _tnTatBox.IsVisible = tatPg.Count > 0;
+        _tnTatText.Text = $"Không tính {tatPg.Count} trang đang tắt: " + string.Join(", ", tatPg.Take(6).Select(p => p.Name)) + (tatPg.Count > 6 ? "…" : "");
+        var a = TonCur();
         _tnBtnXls.IsEnabled = _tnMode == 0 && a is not null && a.Rows.Count > 0;
         if (a is null)
         {
-            _tnSrc = new(); _tnm.Load(new[] { new GridColumn("x", "Không có trang kiểm kê nào trong đợt này", 380) }, new List<string[]>()); _tng.Refresh();
+            _tnSrc = new(); _tnm.Load(new[] { new GridColumn("x", tatPg.Count > 0 ? "Mọi trang kiểm kê đều đang tắt «Tồn»" : "Không có trang kiểm kê nào trong đợt này", 380) }, new List<string[]>()); _tng.Refresh();
             _tnCap.Text = "Không có dữ liệu"; _tnInfo.Text = ""; return;
         }
         var cols = a.Columns;
@@ -115,7 +134,7 @@ public sealed partial class KiemKeView
         string Vt(string[] r) => vtc >= 0 && vtc < r.Length ? r[vtc] : "";
         var ids = a.Origin; var day = TonDay();
         // Kho / Khu / Dãy theo dòng (tồn) hoặc theo dòng sổ
-        var pool = _tnMode == 0 ? a.Rows.Select(r => SoDoCore.Parse(Vt(r))).ToList() : _xtSo.Select(s => SoDoCore.Parse(s.Vt)).ToList();
+        var pool = _tnMode == 0 ? a.Rows.Select(r => SoDoCore.Parse(Vt(r))).ToList() : so.Select(s => SoDoCore.Parse(s.Vt)).ToList();
         var kho = Tag(_tnKho); var khu = Tag(_tnKhu); var dy = Tag(_tnDay); var hien = Tag(_tnHien);
         _tnSync = true;
         try
@@ -144,7 +163,7 @@ public sealed partial class KiemKeView
         bool Loc(SoDoCore.VtParts? p) => p is { } q ? (kho.Length == 0 || q.Kho == kho) && (khu.Length == 0 || q.Khu == khu) && (dy.Length == 0 || SoDoCore.Two(q.D) == dy) : kho.Length == 0 && khu.Length == 0 && dy.Length == 0;
         if (_tnMode == 1)
         {
-            var pg = _xtPages.ToDictionary(p => p.Id, p => p.Name);
+            var pg = TonPages().ToDictionary(p => p.Id, p => p.Name);
             var list = _xtSo.Where(s => pg.ContainsKey(s.PageId) && Loc(SoDoCore.Parse(s.Vt)))
                 .OrderByDescending(s => TonKk.ParseDay(s.Ngay, out var d) ? d : DateTime.MinValue).ThenByDescending(s => s.At, StringComparer.Ordinal).ToList();
             var sc = new List<GridColumn> { new("n", "Ngày", 100) { ReadOnly = true }, new("v", "Vị trí", 130) { ReadOnly = true }, new("m", "Mã hàng", 240) { ReadOnly = true }, new("s", "SL (+xuất / −hoàn)", 130, "number") { ReadOnly = true },
@@ -189,7 +208,7 @@ public sealed partial class KiemKeView
         _tnm.Load(tcols, _tnShown);
         _tng.CellBackground = (r, c) => r >= 0 && r < shown.Count && cX >= 0 && Ui.TryParseNumber(G(res.Rows[shown[r]], cX), out var v) && v > 0 ? AppTheme.Brush("#E6F0FC") : null;
         _tng.Refresh();
-        _tnCap.Text = $"Tồn kiểm kê đến hết ngày {day:dd/MM/yyyy}  ·  {shown.Count:#,0} dòng  ·  {_xtPages.Count} trang kiểm kê" + (soAn > 0 ? $"  ·  đang ẩn {soAn:#,0} dòng đã xuất hết" : "");
+        _tnCap.Text = $"Tồn kiểm kê đến hết ngày {day:dd/MM/yyyy}  ·  {shown.Count:#,0} dòng  ·  {TonPages().Count} trang kiểm kê" + (soAn > 0 ? $"  ·  đang ẩn {soAn:#,0} dòng đã xuất hết" : "");
         _tnInfo.Text = res.FallbackRows > 0 ? $"⚠ {res.FallbackRows} dòng đã xuất nhưng chưa có trong sổ — tạm tính theo Ngày xuất trên trang. Bấm «Đối chiếu sổ» để ghi vào sổ." : "Tồn = Số lượng trên trang − số đã xuất đến hết ngày chọn. Hàng chờ xử lý (tạm gửi) vẫn nằm trong tồn. Nhấn đúp 1 dòng = mở trang gốc để sửa.";
     }
 
@@ -218,7 +237,7 @@ public sealed partial class KiemKeView
 
     private async Task TonExport()
     {
-        var a = XuatCur();
+        var a = TonCur(); var tatId = TonTatIds();
         if (a is null || a.Rows.Count == 0 || _xtRange is null) { await Ui.Message(this, "Chưa có dữ liệu để xuất."); return; }
         var day = TonDay(); var res = TonKk.AsOf(a.Columns, a.Rows, a.Origin, _xtSo, day);
         var loc = string.Join(" · ", new[] { Tag(_tnKho).Length > 0 ? SoDoCore.KhoLabel(Tag(_tnKho)) : "", Tag(_tnKhu).Length > 0 ? "Khu " + Tag(_tnKhu) : "", Tag(_tnDay).Length > 0 ? "Dãy " + Tag(_tnDay) : "" }.Where(x => x.Length > 0));
@@ -233,11 +252,12 @@ public sealed partial class KiemKeView
             var q1 = cX >= 0 && cX < res.Rows[i].Length && Ui.TryParseNumber(res.Rows[i][cX], out var v1) ? v1 : 0;
             if (q0 - q1 > 1e-9) { later++; laterQ += q0 - q1; }
         }
-        var choQ = _xtCho.Where(c => !TonKk.ParseDay(c.Item.NgayHa, out var d) || d.Date <= day).ToList();
+        var choQ = _xtCho.Where(c => !tatId.Contains(c.Item.PageId) && (!TonKk.ParseDay(c.Item.NgayHa, out var d) || d.Date <= day)).ToList();
         var sumRows = new List<(string, string)>
         {
             ("Tồn đến hết ngày", day.ToString("dd/MM/yyyy")), ("Đợt kiểm kê", _xtRange.Chot ? $"Đã chốt bản v{_xtRange.Ver}" : $"Đang kiểm kê (từ {_xtRange.From:dd/MM/yyyy})"),
-            ("Phạm vi", (loc.Length > 0 ? loc : "Tất cả") + (_tnAnOn ? " · đã ẩn dòng xuất hết" : "")), ("Số trang kiểm kê", _xtPages.Count.ToString(CultureInfo.InvariantCulture)),
+            ("Phạm vi", (loc.Length > 0 ? loc : "Tất cả") + (_tnAnOn ? " · đã ẩn dòng xuất hết" : "")), ("Số trang kiểm kê", TonPages().Count.ToString(CultureInfo.InvariantCulture)),
+            ("Trang tắt «Tồn» (không tính)", tatId.Count == 0 ? "không có" : string.Join(", ", _xtPages.Where(p => p.TonTat).Select(p => p.Name))),
             ("Tổng Số lượng (kiểm kê, không tính dòng đã xuất hết)", FmtNum(ColSumRows(a, res, h => h == "so luong", false))), ("Tổng SL xuất (đến hết ngày)", FmtNum(res.Xuat)), ("Tổng Còn lại", FmtNum(res.ConLai)),
             ("Tổng Net còn lại (kg)", res.Net.ToString("#,0.00", CultureInfo.InvariantCulture)),
             ("Đang chờ xử lý (tạm gửi)", $"{choQ.Count} khoản · {FmtNum(choQ.Sum(c => c.Item.Sl))} kiện (vẫn tính trong tồn)"),

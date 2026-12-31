@@ -51,6 +51,9 @@ public sealed partial class EntryService
         /// <summary>1.461 (Ghi chú): người tạo trang và mức chia sẻ (<see cref="ShareAll"/> / <see cref="ShareXem"/> / <see cref="ShareRieng"/>); trang module khác để trống.</summary>
         public string Owner { get; init; } = "";
         public string Share { get; init; } = "";
+        /// <summary>1.531 (người dùng 31/12): cột «Tồn» ở Kiểm kê › Danh sách trang — true = người dùng đã TẮT, trang không tính vào Tồn kiểm kê
+        /// (PC + điện thoại). Mặc định mở. Chỗ khác (Số liệu tổng hợp, Đối chiếu, Chốt kỳ, Xuất kiểm kê, chống nhập trùng…) KHÔNG xét cờ này.</summary>
+        public bool TonTat { get; init; }
     }
     /// <summary>Mẫu cột. <paramref name="Edited"/> = mẫu có sẵn đã được sửa (lưu đè trong sheet "Mau", "Về mặc định" để bỏ).</summary>
     public record Template(string Id, string Name, List<GridColumn> Columns, bool BuiltIn, bool Edited = false);
@@ -241,7 +244,7 @@ public sealed partial class EntryService
         return new(S(o["id"]), S(o["ten"]), S(o["mau"]), S(o["tao"]), S(o["sua"]), S(o["nguoi"]),
             int.TryParse(S(o["dong"]), out var n) ? n : 0, S(o["xoa"]) == "1", cols) { DoneAt = S(o["xong"]), DoneBy = S(o["xongBoi"]),
               Order = double.TryParse(S(o["thuTu"]), NumberStyles.Float, CultureInfo.InvariantCulture, out var tt) ? tt : null,
-              Owner = S(o["chu"]), Share = S(o["chiaSe"]) };
+              Owner = S(o["chu"]), Share = S(o["chiaSe"]), TonTat = S(o["tonTat"]) == "1" };
     }
 
     private static JsonObject ToRow(PageInfo p)
@@ -249,6 +252,7 @@ public sealed partial class EntryService
         var o = BaseRow(p);
         if (p.Owner.Length > 0) o["chu"] = p.Owner;   // 1.461: chỉ trang Ghi chú có
         if (p.Share.Length > 0) o["chiaSe"] = p.Share;
+        if (p.TonTat) o["tonTat"] = "1";   // 1.531: chỉ ghi khi tắt
         return o;
     }
     private static JsonObject BaseRow(PageInfo p) => new()
@@ -273,6 +277,20 @@ public sealed partial class EntryService
             return done ? p with { DoneAt = Now, DoneBy = _session.Username } : p with { DoneAt = "", DoneBy = "" };
         }).ToList());
         _audit.Log(_session.Username, done ? _ten + ": đánh dấu đã nhập xong" : _ten + ": bỏ đánh dấu đã nhập", string.Join(", ", names));
+    }
+
+    /// <summary>1.531: mở / tắt trang vào Tồn kiểm kê (dùng chung mọi máy, không đổi giờ sửa trang). Gọi qua <see cref="KiemKe.KiemKeService.SetTon"/> để xét kỳ đã chốt.</summary>
+    internal int SetTon(IEnumerable<string> ids, bool mo)
+    {
+        Require(Perm.Edit);
+        var set = ids.ToHashSet(); var names = new List<string>();
+        SaveList(l =>
+        {
+            names.Clear();
+            return l.Select(p => { if (!set.Contains(p.Id) || p.TonTat == !mo) return p; names.Add(p.Name); return p with { TonTat = !mo }; }).ToList();
+        });
+        if (names.Count > 0) _audit.Log(_session.Username, _ten + (mo ? ": đưa trang vào Tồn kiểm kê" : ": bỏ trang khỏi Tồn kiểm kê"), string.Join(", ", names));
+        return names.Count;
     }
 
     public List<PageInfo> Pages(bool deleted = false)
@@ -454,7 +472,7 @@ public sealed partial class EntryService
         _src().Write(Db, new Dictionary<string, JsonArray?> { [DataSheet(p.Id)] = arr });
         var updated = p with { Columns = columns.Select(Clone).ToList(), Rows = n, UpdatedAt = Now, UpdatedBy = _session.Username };
         PageInfo? stored = null;
-        SaveList(l => l.Select(x => x.Id == p.Id ? (stored = updated with { Name = x.Name, DoneAt = x.DoneAt, DoneBy = x.DoneBy, Order = x.Order, Owner = x.Owner, Share = x.Share }) : x).ToList());   // 1.250: giữ «đã nhập» theo bản trong danh sách
+        SaveList(l => l.Select(x => x.Id == p.Id ? (stored = updated with { Name = x.Name, DoneAt = x.DoneAt, DoneBy = x.DoneBy, Order = x.Order, Owner = x.Owner, Share = x.Share, TonTat = x.TonTat }) : x).ToList());   // 1.250: giữ «đã nhập» theo bản trong danh sách
         return stored ?? updated;
     }
 
@@ -744,6 +762,18 @@ public sealed partial class EntryService
         public int DupPositions { get; init; }
         /// <summary>1.339: số lượng đang CHỜ XỬ LÝ (hàng đã hạ, chưa xuất) của từng dòng (song song <see cref="Rows"/>; 0 = không chờ).</summary>
         public List<double> Cho { get; init; } = new();
+
+        /// <summary>1.531: bỏ các dòng thuộc trang đang tắt «Tồn». Lọc SAU khi gộp nên dòng của trang nguồn đã tắt không bị tính lại qua trang gộp.</summary>
+        public Aggregated BoTrang(IReadOnlySet<string> tat)
+        {
+            if (tat.Count == 0 || !Origin.Any(o => tat.Contains(o.PageId))) return this;
+            var giu = Enumerable.Range(0, Rows.Count).Where(i => i >= Origin.Count || !tat.Contains(Origin[i].PageId)).ToList();
+            return this with
+            {
+                Rows = giu.Select(i => Rows[i]).ToList(), PageCount = giu.Where(i => i < Origin.Count).Select(i => Origin[i].PageId).Distinct().Count(),
+                Origin = giu.Where(i => i < Origin.Count).Select(i => Origin[i]).ToList(), Cho = giu.Where(i => i < Cho.Count).Select(i => Cho[i]).ToList(),
+            };
+        }
     }
     public const string SrcCol = "_trang", WarnCol = "_canhbao";
 
