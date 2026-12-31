@@ -49,7 +49,7 @@ public sealed partial class KhangSinhView
         SheetGrid grid = null!;
         var head = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13.5, Margin = new Thickness(0, 0, 0, 6) };
         var hint = new TextBlock { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
-            Text = "Bấm đúp ô để sửa Phiếu / Ngày / Nước / INVOICE / Contract / TP / Hàng / Size (ô đã sửa tô xanh dương; rê chuột xem giá trị đọc từ PDF). \"Mở mẫu\" sửa từng mẫu. Dòng xanh được tích sẵn; dòng vàng phải xem rồi tự tích; dòng đỏ thiếu thông tin cốt lõi — sửa xong mới nạp được." };
+            Text = "Bấm đúp ô để sửa Phiếu / Ngày / Nước / INVOICE / Contract / TP / Hàng / Size (ô đã sửa tô xanh dương; rê chuột xem giá trị trong file). \"Mở mẫu\" sửa từng mẫu. Dòng xanh được tích sẵn; dòng vàng phải xem rồi tự tích; dòng đỏ thiếu thông tin cốt lõi — sửa xong mới nạp được." };
         var warnTxt = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
         var warnBox = new Border
         {
@@ -61,7 +61,7 @@ public sealed partial class KhangSinhView
         var no = new Button { Content = "Đóng", IsCancel = true };
         var btnMau = new Button { Content = "Mở mẫu…" };
         var btnPdf = new Button { Content = "Xem file gốc" };
-        var btnUndo = new Button { Content = "Hoàn lại dòng đọc từ PDF" };
+        var btnUndo = new Button { Content = "Hoàn lại như trong file" };
         var building = false;
 
         string[] Cells(NkRow r, List<(Nk.Nhom Old, string NewSo, string Size)> cf)
@@ -69,7 +69,7 @@ public sealed partial class KhangSinhView
             var p = r.P;
             var n = Nk.Nhom.Parse("x", Nk.ToRecords(p.Clone(m => r.Mau.Contains(m)), "").FirstOrDefault()?.ToJsonString() ?? "{}");
             var t = n is null ? null : Nk.Summarize(n);
-            var old = cf.FirstOrDefault(c => c.NewSo == p.So && c.Size == r.Size);
+            var old = cf.FirstOrDefault(c => c.NewSo == p.So && c.Size == r.Size && Nk.Fold(c.Old.Invoice) == Nk.Fold(p.Invoice) && Nk.Fold(c.Old.Hang) == Nk.Fold(r.Hang));
             return new[]
             {
                 (r.Lv == 0 ? "✔ " : r.Lv == 1 ? "⚠ " : "✖ ") + r.Why, p.File, p.So, Dmy(p.Date), p.Country, p.Invoice, p.Contract, p.Tp, r.Hang, r.Size,
@@ -124,14 +124,14 @@ public sealed partial class KhangSinhView
             int xanh = rows.Count(r => r.Lv == 0), vang = rows.Count(r => r.Lv == 1), @do = rows.Count(r => r.Lv == 2);
             var mau = rows.Where(r => approved.GetValueOrDefault(r.Key)).Sum(r => r.Mau.Count);
             var nhiem = rows.Count(r => approved.GetValueOrDefault(r.Key) && r.Mau.Any(m => m.IsNhiem));
-            head.Text = $"{work.Count} file · {rows.Count} dòng (mỗi Size 1 dòng): {xanh} đọc đủ · {vang} cần xem · {@do} thiếu thông tin · đã duyệt {tick} dòng / {mau:#,0} mẫu"
+            head.Text = (work.Any(p => p.TuExcel) ? $"{work.Count} phiếu trong file Excel" : $"{work.Count} file") + $" · {rows.Count} dòng (mỗi Size 1 dòng): {xanh} đọc đủ · {vang} cần xem · {@do} thiếu thông tin · đã duyệt {tick} dòng / {mau:#,0} mẫu"
                 + (nhiem > 0 ? $" · {nhiem} dòng có mẫu nhiễm" : "");
             ok.Content = $"Nạp {tick} dòng đã duyệt";
             ok.IsEnabled = tick > 0;
             var w = new System.Text.StringBuilder();
             foreach (var p in work.Where(p => p.Issues.Count > 0 || p.Edits.Count > 0))
             {
-                w.AppendLine("■ " + p.File);
+                w.AppendLine("■ " + (p.TuExcel ? $"INV {p.Invoice} · ngày {Dmy(p.Date)}" + (p.So.Length > 0 ? $" · phiếu {p.So}" : "") : p.File));
                 foreach (var i in p.Issues) w.AppendLine("   " + i);
                 foreach (var e in p.Edits) w.AppendLine("   ✎ đã sửa tay: " + e);
             }
@@ -158,7 +158,7 @@ public sealed partial class KhangSinhView
                 if (r < 0 || r >= vis.Count) return null;
                 var v = vis[r];
                 if (c == CTt) return v.Why;
-                if (c is >= CSo and <= CSize && origCells.TryGetValue(v.Key, out var oc) && oc[c] != model.Get(r, c)) return $"Đã sửa tay — đọc từ PDF: \"{oc[c]}\"";
+                if (c is >= CSo and <= CSize && origCells.TryGetValue(v.Key, out var oc) && oc[c] != model.Get(r, c)) return $"Đã sửa tay — trong file: \"{oc[c]}\"";
                 return null;
             },
         };
@@ -221,7 +221,7 @@ public sealed partial class KhangSinhView
             try
             {
                 var f = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KhoLanh_xem_" + System.IO.Path.GetFileName(r.P.File));
-                if (!f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) f += ".pdf";
+                if (!r.P.TuExcel && !f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) f += ".pdf";
                 File.WriteAllBytes(f, r.P.Bytes); Ui.OpenExternal(f);
             }
             catch (Exception ex) { warnTxt.Text = "Không mở được file gốc: " + ex.Message; }
