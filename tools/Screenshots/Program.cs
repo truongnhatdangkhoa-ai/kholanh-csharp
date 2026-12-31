@@ -2342,6 +2342,31 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v181")
     }
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v181) — ĐẠT: " : "Xong (v181) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.526: SHOTS_ONLY=nutx526 — dấu X trên mọi nút đóng / bỏ màu đỏ, cả nút viết bằng chữ «✕» / «×» (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "nutx526")
+{
+    void W(int ms = 450) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[X526] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    int Dem(Visual v, string ten)
+    {
+        var dau = v.GetVisualDescendants().OfType<Button>().SelectMany(b => b.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>()).Where(p => p.Width == 24 && p.Data is not null && p.Data.Bounds == new Rect(6, 6, 12, 12)).ToList();
+        var mauDo = Avalonia.Application.Current!.TryGetResource("Danger", null, out var r) ? ((Avalonia.Media.ISolidColorBrush)r!).Color : default;
+        var con = v.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).SelectMany(b => b.GetVisualDescendants().OfType<TextBlock>()).Count(t => t.Text is { } s2 && (s2.Contains('✕') || s2.Trim() == "×"));
+        Check(dau.Count > 0 && dau.All(p => p.Stroke is Avalonia.Media.ISolidColorBrush b && b.Color == mauDo) && con == 0, $"{ten}: {dau.Count} dấu X đều đỏ {mauDo}, {con} dấu X còn dạng chữ");
+        return dau.Count;
+    }
+    MainWindow.CacheEnabled = true; main.Close();
+    var mw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; mw.Show(); W();
+    foreach (var k in new[] { "m1", "m7", "m9" }) { mw.Navigate(k); W(900); }
+    Dem(mw.TabBand, "thanh tab"); Snap(mw, "526a-thanh-tab");
+    var pn = new StackPanel { Margin = new Thickness(16), Spacing = 8 };
+    foreach (var t in new[] { "✕ Đóng phiếu", "✕ Đóng trang", "✕", "×", "LSX 26.11.097  ✕" }) pn.Children.Add(new Button { Content = t });
+    var d = new Window { Width = 260, Height = 230, Content = pn }; d.Show(); W();
+    Check(Dem(d, "các kiểu nút") == 5, "đủ 5 kiểu nút"); 
+    Check(pn.Children.OfType<Button>().Select(b => KhoLanh.App.Controls.Icon.TextOf(b.Content)).SequenceEqual(new[] { "Đóng phiếu", "Đóng trang", null, null, "LSX 26.11.097" }), "chữ trên nút giữ nguyên");
+    Snap(d, "526b-cac-kieu-nut"); d.Close();
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (nutx526): " : "HỎNG (nutx526): ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.476: SHOTS_ONLY=tab476 — thanh tab module: mở / đổi / đóng, giữ việc đang làm, hỏi khi chưa lưu, tối đa 8 tab, nhớ tab. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tab476")
 {

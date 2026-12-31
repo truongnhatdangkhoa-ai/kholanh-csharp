@@ -305,7 +305,7 @@
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
   </Style>
   <Style Selector="Button.wtabx:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Background" Value="{DynamicResource BadSoft}"/>
     <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
   </Style>
   <Style Selector="Border.wtab.on Button.wtab">

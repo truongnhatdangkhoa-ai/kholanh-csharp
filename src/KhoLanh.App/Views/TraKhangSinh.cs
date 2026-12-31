@@ -89,7 +89,7 @@ public sealed class TraKhangSinh : Border
 
         foreach (var b in new[] { _tabLo, _tabCt }) b.Classes.Add("trakstab");
         _tabLo.Click += (_, _) => DoiKieu(true); _tabCt.Click += (_, _) => DoiKieu(false);
-        var x = new Button { Content = Icon.Make("x", 15, Brushes.White), Padding = new Thickness(6, 2), Classes = { "trakstab" } };
+        var x = new Button { Content = Icon.Make("x", 15), Padding = new Thickness(6, 2), Classes = { "trakstab", "on" } };
         ToolTip.SetTip(x, "Đóng (Esc)"); x.Click += (_, _) => Dong();
         var phai = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _q, x } };
         DockPanel.SetDock(phai, Dock.Right);
