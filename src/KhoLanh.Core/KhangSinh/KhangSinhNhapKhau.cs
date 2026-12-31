@@ -146,11 +146,13 @@ public static class KhangSinhNhapKhau
         public byte[] Bytes = Array.Empty<byte>();
         /// <summary>1.183: các chỗ người dùng sửa tay trước khi nạp (ghi vào bản ghi để biết dữ liệu không hoàn toàn từ PDF).</summary>
         public List<string> Edits = new();
+        /// <summary>1.524: đọc từ Excel — thiếu số phiếu / Contract (phiếu cũ không in) chỉ là cảnh báo, không chặn nạp.</summary>
+        public bool TuExcel;
         /// <summary>Bản sao sâu (dùng giữ bản "đọc từ PDF" và tạo phiếu con chỉ gồm các Size đã duyệt).</summary>
         public Phieu Clone(Func<Mau, bool>? keep = null) => new()
         {
             File = File, So = So, Date = Date, Title = Title, Country = Country, Invoice = Invoice, InvDate = InvDate, Contract = Contract, Tp = Tp,
-            Lod = new(Lod), Issues = new(Issues), Bytes = Bytes, Edits = new(Edits),
+            Lod = new(Lod), Issues = new(Issues), Bytes = Bytes, Edits = new(Edits), TuExcel = TuExcel,
             Mau = Mau.Where(m => keep is null || keep(m)).Select(m => m.Clone()).ToList(),
         };
         /// <summary>Số mẫu lớn nhất ghi trong phiếu (so với số mẫu đọc được).</summary>
@@ -313,7 +315,7 @@ public static class KhangSinhNhapKhau
         p.Issues.RemoveAll(i => i.StartsWith("•"));
         void Add(string s) => p.Issues.Add("• " + s);
         if (p.Invoice.Length == 0) Add("Không đọc được số INVOICE.");
-        if (p.Contract.Length == 0) Add("Không đọc được số CONTRACT.");
+        if (p.Contract.Length == 0) Add(p.TuExcel ? "Chưa có số CONTRACT." : "Không đọc được số CONTRACT.");
         if (p.Date.Length == 0) Add("Không đọc được ngày phân tích.");
         if (p.Mau.Count == 0) { Add("Không đọc được mẫu nào."); return; }
         var stts = p.Mau.Select(m => m.Stt).ToList();
@@ -321,12 +323,14 @@ public static class KhangSinhNhapKhau
         if (miss.Count > 0) Add("Thiếu mẫu số: " + string.Join(", ", miss.Take(10)) + (miss.Count > 10 ? "…" : "") + ".");
         var dup = stts.GroupBy(x => x).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         if (dup.Count > 0) Add("Trùng mẫu số: " + string.Join(", ", dup) + ".");
+        var khongKien = p.Mau.Count > 1 && p.Mau.All(m => m.Kien == 0);     // 1.524: cả phiếu không ghi số kiện → báo 1 dòng
+        if (khongKien) Add("Phiếu không có số kiện.");
         foreach (var m in p.Mau)
         {
             if (m.Ten.Length == 0 || HangSize(m.Ten).Size.Length == 0) Add($"Mẫu {m.Stt}: không đọc được tên hàng / Size.");
             if (m.DatTinh.Length == 0) Add($"Mẫu {m.Stt}: không đọc được Đặc tính.");
             if (m.Inputs.Values.Any(v => v.Length == 0)) Add($"Mẫu {m.Stt}: thiếu giá trị chỉ tiêu.");
-            if (m.Kien == 0) Add($"Mẫu {m.Stt}: không đọc được số kiện.");
+            if (m.Kien == 0 && !khongKien) Add($"Mẫu {m.Stt}: không đọc được số kiện.");
             if (m.DatTinh.Length > 0)
             {
                 int.TryParse(Regex.Match(m.DatTinh, @"^\d+").Value, out var stt);
@@ -348,23 +352,27 @@ public static class KhangSinhNhapKhau
     public static (int Level, string Text) Status(Phieu p, string hang, string size, List<Mau> mau)
     {
         var bad = new List<string>();
-        if (p.So.Length == 0) bad.Add("thiếu số phiếu");
+        if (p.So.Length == 0 && !p.TuExcel) bad.Add("thiếu số phiếu");
         if (p.Invoice.Length == 0) bad.Add("thiếu INVOICE");
-        if (p.Contract.Length == 0) bad.Add("thiếu Contract");
+        if (p.Contract.Length == 0 && !p.TuExcel) bad.Add("thiếu Contract");
         if (p.Date.Length == 0) bad.Add("thiếu ngày phân tích");
         if (size.Length == 0) bad.Add("thiếu Size");
         if (hang.Length == 0) bad.Add("thiếu tên hàng");
         if (mau.Count == 0) bad.Add("không có mẫu");
         if (bad.Count > 0) return (2, string.Join(", ", bad));
         var warn = new List<string>();
+        if (p.So.Length == 0) warn.Add("thiếu số phiếu");
+        if (p.Contract.Length == 0) warn.Add("thiếu Contract");
+        var khongKien = p.Mau.Count > 1 && p.Mau.All(m => m.Kien == 0);
+        if (khongKien) warn.Add("không có số kiện");
         foreach (var m in mau)
         {
             var tag = $"Mẫu {m.Stt}:";
             var n = p.Issues.Count(i => i.StartsWith("•") && i.Contains(tag));
             if (n > 0) warn.Add($"mẫu {m.Stt}");
-            else if (m.Kien == 0 || m.DatTinh.Length == 0) warn.Add($"mẫu {m.Stt}");
+            else if ((m.Kien == 0 && !khongKien) || m.DatTinh.Length == 0) warn.Add($"mẫu {m.Stt}");
         }
-        if (p.Issues.Any(i => i.StartsWith("•") && (i.Contains("Thiếu mẫu số") || i.Contains("Trùng mẫu số") || i.Contains("Không đọc được"))))
+        if (p.Issues.Any(i => i.StartsWith("•") && (i.Contains("Thiếu mẫu số") || i.Contains("Trùng mẫu số") || (i.Contains("Không đọc được") && !i.Contains("CONTRACT")))))
             warn.Add("phiếu thiếu / trùng mẫu hoặc thiếu thông tin");
         var w = warn.Distinct().ToList();
         return w.Count > 0 ? (1, "Cần xem: " + string.Join("; ", w.Take(4)) + (w.Count > 4 ? "…" : "")) : (0, "Đọc đủ");
@@ -416,10 +424,11 @@ public static class KhangSinhNhapKhau
             .Select(r => Nhom.Parse(r.Key, r.Value)).Where(n => n is not null).Cast<Nhom>()
             .OrderByDescending(n => n.Date, StringComparer.Ordinal).ThenBy(n => n.Invoice, StringComparer.Ordinal).ThenBy(n => n.Size, StringComparer.Ordinal).ToList();
 
-    /// <summary>Phiếu mới thay bản cũ khi cùng INV + Contract + Size (phiếu "Cập nhật").</summary>
+    /// <summary>Phiếu mới thay bản cũ khi cùng INV + Contract + Size (phiếu "Cập nhật"). 1.524: và cùng Hàng — phiếu kiểm «Vỏ block» của cùng INV + Size
+    /// không được đẩy kết quả «Tôm HLSO» vào lịch sử.</summary>
     public static bool Replaces(Nhom old, JsonObject neu) =>
         Fold(old.Invoice) == Fold(KhangSinhCore.Str(neu["invoice"])) && Fold(old.Contract) == Fold(KhangSinhCore.Str(neu["contract"]))
-        && Fold(old.Size) == Fold(KhangSinhCore.Str(neu["size"]));
+        && Fold(old.Size) == Fold(KhangSinhCore.Str(neu["size"])) && Fold(old.Hang) == Fold(KhangSinhCore.Str(neu["hang"]));
 
     // ================================================================== tra cứu
 

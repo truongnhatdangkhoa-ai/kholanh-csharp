@@ -46,6 +46,18 @@ public class DongBoNhe488Tests : IDisposable
     private static void W(AppServices s, string sheet, JsonArray rows) => s.Lan.Write(Db, new Dictionary<string, JsonArray?> { [sheet] = rows });
     private static string Raw(AppServices s, string sheet) => s.Modules.ReadVersioned(Db, sheet).Json;
 
+    /// <summary>1.524: máy con ghi thẳng → máy chủ lưu đúng từng ký tự như máy con (trước đó là JSON có xuống dòng: cùng dữ liệu, khác mã băm).</summary>
+    [Fact]
+    public void Ghi_tu_may_con_may_chu_luu_dung_chuoi_524()
+    {
+        var srv = Boot("chu", LanService.RoleServer, null);
+        Until(() => srv.Lan.Serving, "máy chủ lên");
+        var json = KhoLanh.Core.Modules.ModuleStore.CleanRows(Rows(4, "mới \"<&> "));
+        var res = srv.Lan.Handle(new JsonObject { ["k"] = KhoLanh.Core.Services.Secret.Unprotect(srv.Settings.Get("lan_key")), ["op"] = "write", ["m"] = "may-con", ["u"] = "admin", ["db"] = Db, ["opId"] = "op1", ["sheets"] = new JsonObject { ["B"] = JsonNode.Parse(json) } });
+        Assert.True(res["ok"]!.GetValue<bool>(), res.ToJsonString());
+        Assert.Equal(json, Raw(srv, "B"));
+    }
+
     [Fact]
     public void May_chu_mo_lai_chi_tai_bang_khac()
     {

@@ -296,7 +296,8 @@ public sealed class KhangSinhService
     {
         RequireEdit(); _session.Viec(PermKey + ".nap");
         int add = 0, rep = 0, same = 0; var notes = new List<string>(); var now = Iso(); var undo = new List<NkUndo>();
-        foreach (var p in list)
+        // 1.524: trong một lần nạp có 2 phiếu cùng INV + Contract + Hàng + Size → phiếu ngày sau thay phiếu ngày trước (trước đây cả hai cùng nằm trong danh sách)
+        foreach (var p in list.OrderBy(p => p.Date, StringComparer.Ordinal))
             foreach (var r in KhangSinhNhapKhau.ToRecords(p, now))
             {
                 var olds = NhapKhau.Where(n => KhangSinhNhapKhau.Replaces(n, r)).ToList();
@@ -313,6 +314,7 @@ public sealed class KhangSinhService
                 }
                 var nk = KhangSinhNhapKhau.Prefix + NewId();
                 Set(nk, r); undo.Add(new NkUndo(nk, rep1));
+                NhapKhau = KhangSinhNhapKhau.ParseRows(_rows);
                 if (olds.Count > 0) rep++; else add++;
             }
         if (add + rep > 0) { Save(); Log("Nạp phiếu tôm nhập khẩu", $"{add} mới · {rep} thay thế"); }
@@ -324,7 +326,7 @@ public sealed class KhangSinhService
     {
         RequireEdit(); _session.Viec(PermKey + ".nap");
         var n = 0;
-        foreach (var u in res.Undo ?? new())
+        foreach (var u in Enumerable.Reverse(res.Undo ?? new()))
         {
             Del(u.NewKey);
             foreach (var (ok, hk, oj) in u.Replaced) { Del(hk); Set(ok, oj); }
@@ -407,7 +409,7 @@ public sealed class KhangSinhService
         }
         return o;
     }
-    private static string CellText(IXLCell c)
+    internal static string CellText(IXLCell c)
     {
         try
         {

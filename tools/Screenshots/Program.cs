@@ -1735,6 +1735,36 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v253")
         dlg.Close(); P(10);
     }
     if (!pend.IsCompleted || pend.Result is not null) Bad("đóng hộp phải trả về không nạp");
+    // 1.524: nạp Excel ngay ở tab Tôm nhập khẩu
+    box!.Text = ""; tabs.SelectedIndex = 6; for (var i = 0; i < 20; i++) P(3);
+    var napX = w.PageHost.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && (b.Content as string ?? KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").Contains("Nạp Excel"));
+    if (napX is null) Bad("tab Tôm nhập khẩu không thấy nút Nạp Excel");
+    Snap(w, "v523-tom-nhap-khau-nut-nap-excel");
+    var fx = Path.Combine(Path.GetTempPath(), "tom-nhap-khau-523.xlsx");
+    KhoLanh.Core.KhangSinh.KhangSinhNhapKhauExcel.GhiMau(fx);
+    using (var wbx = new ClosedXML.Excel.XLWorkbook(fx))
+    {
+        var dich = wbx.Worksheet("Tôm nhập khẩu");
+        for (var i = 0; i < 6; i++) { wbx.Worksheet("Hướng dẫn").Range("A2:V2").CopyTo(dich.Cell(i + 2, 1)); dich.Cell(i + 2, 10).Value = i % 3 + 1; if (i > 2) { dich.Cell(i + 2, 1).Value = ""; dich.Cell(i + 2, 4).Value = "INV-002/2026"; dich.Cell(i + 2, 6).Value = ""; } }
+        dich.Cell(3, 18).Value = 0.11; wbx.Save();
+    }
+    KhoLanh.App.Views.KhangSinhView.LastNkDialog = null;
+    var napTask = ksv.NkLoadExcel(fx); for (var i = 0; i < 200 && KhoLanh.App.Views.KhangSinhView.LastNkDialog is null; i++) P(2); P(30);
+    var dx = KhoLanh.App.Views.KhangSinhView.LastNkDialog;
+    if (dx is null) Bad("nạp Excel không mở hộp xác nhận");
+    else
+    {
+        var gx = dx.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
+        if (gx.Model.RowCount != 2 || !gx.Model.Get(0, 0).StartsWith("✔") || !gx.Model.Get(1, 0).StartsWith("⚠")) Bad($"hộp xác nhận Excel: {gx.Model.RowCount} dòng, {gx.Model.Get(0, 0)} / {gx.Model.Get(1, 0)}");
+        gx.SetChecked(new[] { 0, 1 }, true); P(10);
+        Snap(dx, "v523-tom-nhap-khau-xac-nhan-excel");
+        var truoc = s.KhangSinh.NhapKhau.Count;
+        dx.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string ?? KhoLanh.App.Controls.Icon.TextOf(b.Content) ?? "").StartsWith("Nạp")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        for (var i = 0; i < 100 && s.KhangSinh.NhapKhau.Count < truoc + 2; i++) P(2); P(20);
+        if (s.KhangSinh.NhapKhau.Count != truoc + 2) Bad($"nạp Excel: {truoc} → {s.KhangSinh.NhapKhau.Count} dòng, phải thêm 2");
+        w.OwnedWindows.LastOrDefault()?.Close(); P(20);
+        Snap(w, "v523-tom-nhap-khau-sau-nap");
+    }
     // Hộp thông báo chữ dài: phần chữ cuộn, nút Đóng không bị đẩy khuất
     var msg = KhoLanh.App.Ui.Message(w, string.Join("\n", Enumerable.Range(1, 80).Select(i => $"Dòng thông báo dài số {i}"))); P(30);
     var mw = w.OwnedWindows.LastOrDefault();

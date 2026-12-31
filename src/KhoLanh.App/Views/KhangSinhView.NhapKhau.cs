@@ -13,7 +13,7 @@ namespace KhoLanh.App.Views;
 
 /// <summary>
 /// 1.175 — Tab "Tôm nhập khẩu": kết quả kháng sinh của cả cont hàng nhập (không có lô) — tra cứu theo TP / INV / Contract + Size,
-/// thẻ kết quả (đạt / nhiễm), danh sách theo Size, các mẫu của dòng đang chọn. Nạp PDF phiếu tôm nhập khẩu ở tab "Nạp PDF phiếu".
+/// thẻ kết quả (đạt / nhiễm), danh sách theo Size, các mẫu của dòng đang chọn. Nạp PDF phiếu ở tab "Nạp PDF phiếu", nạp Excel ngay tại tab này (1.524).
 /// </summary>
 public sealed partial class KhangSinhView
 {
@@ -45,7 +45,9 @@ public sealed partial class KhangSinhView
         acts.Children.Add(_nq); acts.Children.Add(Btn("Xóa bộ lọc", () => { _nq.Text = ""; NkRefresh(); }));
         if (_edit)
         {
-            acts.Children.Add(Btn("Nạp PDF phiếu tôm nhập khẩu…", async () => { _tabs.SelectedIndex = 4; await PickPdf(); }, primary: true));
+            acts.Children.Add(Btn("Nạp PDF phiếu tôm nhập khẩu…", async () => { _tabs.SelectedIndex = 4; await PickPdf(); }, primary: true).Viec("m10.nap"));
+            acts.Children.Add(Btn("Nạp Excel…", async () => await NkPickExcel(), tip: "Nạp kết quả tôm nhập khẩu từ file Excel: mỗi dòng một mẫu, một file chứa nhiều phiếu được").Viec("m10.nap"));
+            acts.Children.Add(ToolRow.More(Btn("Tải file Excel mẫu…", async () => await NkTaiMau())));
             acts.Children.Add(ToolRow.More(Btn("Hoàn tác lần nạp vừa rồi…", async () => await NkUndoLast())));
             acts.Children.Add(ToolRow.More(Btn("Xóa dòng đang chọn…", async () => await NkDelete(), danger: true)));
         }
@@ -86,7 +88,7 @@ public sealed partial class KhangSinhView
         });
         _nm.Load(cols, rows); _ng.Refresh();
         _nInfo.Text = Svc.NhapKhau.Count == 0
-            ? "Chưa có phiếu tôm nhập khẩu. Bấm \"Nạp PDF phiếu tôm nhập khẩu…\" để nạp (nhiều file một lần được)."
+            ? "Chưa có phiếu tôm nhập khẩu. Bấm \"Nạp PDF phiếu tôm nhập khẩu…\" hoặc \"Nạp Excel…\" để nạp (file Excel mẫu ở ⋯ Thêm)."
             : $"{_nShown.Count}/{Svc.NhapKhau.Count} dòng (mỗi dòng = 1 Size của 1 phiếu) · gõ TP / INV / Contract / Size / nước / số mẫu để lọc";
         NkCards(q);
         if (_nShown.Count > 0) { _ng.Select(0, 0); NkShowMau(_nShown[0]); } else NkShowMau(null);
@@ -101,7 +103,7 @@ public sealed partial class KhangSinhView
         if (hits.Count == 0)
         {
             var other = q.Size is not null && q.Tp is not null ? Svc.NhapKhau.Where(n => n.Tp.TrimStart('0') == q.Tp).Select(n => n.Size).Distinct().ToList() : new();
-            _nCards.Children.Add(Card(null, "Không có kết quả khớp.", other.Count > 0 ? $"TP-{q.Tp} chỉ có Size {string.Join(", ", other)}." : "Kiểm tra lại TP / INV / Size hoặc nạp phiếu PDF."));
+            _nCards.Children.Add(Card(null, "Không có kết quả khớp.", other.Count > 0 ? $"TP-{q.Tp} chỉ có Size {string.Join(", ", other)}." : "Kiểm tra lại TP / INV / Size hoặc nạp phiếu."));
             return;
         }
         foreach (var n in hits.Take(6))
@@ -155,15 +157,15 @@ public sealed partial class KhangSinhView
     }
 
     /// <summary>Nạp phiếu tôm nhập khẩu đã đọc: tóm tắt từng Size, cảnh báo đọc, phiếu cập nhật thay bản cũ.</summary>
-    private async Task NkImport(List<Nk.Phieu> list)
+    private async Task<bool> NkImport(List<Nk.Phieu> list)
     {
         var chon = await NkConfirm(list);
-        if (chon is null || chon.Count == 0) return;
+        if (chon is null || chon.Count == 0) return false;
         list = chon;
         Nk.Phieu? first = list.FirstOrDefault();
         KhangSinhService.NkResult? res = null;
         try { await Task.Run(() => res = Svc.ImportNhapKhau(list)); }
-        catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return; }
+        catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return false; }
         _nkLast = res;
         RenderInfo(); NkRefresh();
         _tabs.SelectedIndex = 6;
@@ -172,6 +174,41 @@ public sealed partial class KhangSinhView
         await Ui.Message(this, $"Đã nạp: {res!.Added} dòng mới · {res.Replaced} dòng thay bản cũ · {res.Same} dòng đã có (giữ nguyên)."
             + (_nkSkipped > 0 ? $"\nChưa nạp: {_nkSkipped} dòng chưa duyệt (không tích)." : "")
             + "\nNạp nhầm: Tôm nhập khẩu › ⋯ Thêm › \"Hoàn tác lần nạp vừa rồi\"." + (res.Notes.Count > 0 ? "\n" + string.Join("\n", res.Notes) : ""));
+        return true;
+    }
+
+    /// <summary>1.524: nạp Excel tôm nhập khẩu — file đổi tên cột thì hỏi chọn cột (nhớ cho lần sau), rồi qua cùng hộp xác nhận với PDF.</summary>
+    private async Task NkPickExcel()
+    {
+        var path = await Ui.OpenFile(this, "Chọn file Excel kết quả tôm nhập khẩu", "xlsx;xlsm", "Excel (.xlsx)");
+        if (path is not null) await NkLoadExcel(path);
+    }
+    internal async Task NkLoadExcel(string path)
+    {
+        var rules = Svc.Rules; List<Nk.Phieu>? list = null;
+        for (var lan = 0; lan < 5 && list is null; lan++)
+        {
+            try
+            {
+                (_, list) = await Ui.Busy(this, "Đang đọc file Excel…", () => KhangSinhNhapKhauExcel.Read(File.ReadAllBytes(path), Path.GetFileName(path), rules,
+                    KhoLanh.Core.TonKho.CotNap.Doc(App.Services.Lan, KhangSinhService.Db)));
+                if (list is null) return;
+            }
+            catch (KhoLanh.Core.TonKho.CotThieuException ct)
+            {
+                if (Ui.Owner(this) is { } ow && await CotNapBox.Ask(ow, "Nhận cột cho file tôm nhập khẩu", KhangSinhService.Db, ct.Headers, KhangSinhNhapKhauExcel.CotBatBuoc)) continue;
+                await Ui.Message(this, ct.Message); return;
+            }
+            catch (Exception ex) { await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return; }
+        }
+        if (list is not null && await NkImport(list))
+            KhoLanh.Core.NapGoc.NapGocService.Luu(path, KhangSinhService.Db, "Kết quả kháng sinh · tôm nhập khẩu", KhangSinhService.PermKey);
+    }
+    private async Task NkTaiMau()
+    {
+        var path = await Ui.SaveFile(this, "Tải file Excel mẫu", "Mau nap tom nhap khau.xlsx", "xlsx", "Excel");
+        if (path is null) return;
+        if (await Ui.Run(this, () => KhangSinhNhapKhauExcel.GhiMau(path))) Ui.Exported(this, path);
     }
 
     private KhangSinhService.NkResult? _nkLast;
