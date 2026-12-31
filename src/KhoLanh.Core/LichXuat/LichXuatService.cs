@@ -85,6 +85,7 @@ public sealed partial class LichXuatService
         // Tài khoản có quyền sửa: ghi lại luôn (Mutate gọi AutoDone); chỉ xem: tính trong bộ nhớ để hiển thị đúng.
         if (AutoDone(Rows, Now()) > 0 && CanEdit) { try { Mutate(_ => { }); } catch { /* không ghi được thì vẫn hiển thị đúng */ } }
         LoadPnx();
+        TheoTonMoi(true);   // 1.525
         BuXePhieu();
         Reconcile();
     }
@@ -661,6 +662,7 @@ public sealed partial class LichXuatService
     {
         if (!CanPnx) throw new BusinessException("Tài khoản không có quyền sửa Phiếu xuất kho — không tạo được List.");
         var g = Group(ids); if (g.Count == 0) throw new BusinessException("Không còn lịch này.");
+        ResetStockCache();   // 1.525: vừa nạp tồn xong bấm tạo ngay → không dùng tồn cũ trong bộ nhớ
         var msgs = ListsFor(g, false, "tạo list nhanh");
         LoadPnx(); Changed?.Invoke();
         return msgs;
@@ -690,6 +692,7 @@ public sealed partial class LichXuatService
             var a = pnx.ApplyList(p, rec.Data, !first); first = false;
             notes.AddRange(a.Notes.Select(n => $"LSX {c}: {n}"));
         }
+        p.Lsx = PhieuKhoCore.LsxJoin(codes);   // ApplyList lần đầu ghi LSX của riêng List đó
         PhieuKhoCore.RefreshNumbers(pnx.List, p);
         var tag = TagOf(g);
         PhieuKhoService.SetTag(p, tag);
@@ -843,44 +846,18 @@ public sealed partial class LichXuatService
     }
 
     /// <summary>
-    /// QUÉT TỒN KHO cho List sản xuất: LSX còn tồn trong Thành Phẩm Chính mà CHƯA có List → tự tạo List từ tồn kho. Trả số List đã tạo + danh sách.
+    /// QUÉT TỒN KHO cho List sản xuất: LSX còn tồn trong Thành Phẩm Chính mà CHƯA có List → tự tạo List từ tồn kho; List tự tạo / List trống lấy lại số theo tồn; phiếu xuất khẩu còn trống được điền. Trả số List đã tạo + danh sách.
     /// </summary>
     public (int Created, List<string> Codes, string Message) ScanStockLists()
     {
         if (!CanPnx) throw new BusinessException("Tài khoản không có quyền sửa Phiếu xuất kho.");
         ResetStockCache(); var d = AnAn();
         if (!d.HasData) return (0, new(), "Tồn kho An An chưa có dữ liệu — bỏ qua lần quét này, giữ nguyên số liệu cũ.");
-        var hd = d.Col("Hợp đồng"); if (hd < 0) return (0, new(), "Không thấy cột \"Hợp đồng\" trong Load Data.");
-        var pnx = _pnx(); pnx.Load();
-        var have = pnx.Lists.Select(l => LsxKeyOf(l.Lsx)).ToHashSet();
-        var tc = d.Col("Tồn cuối");
-        // 1.205: List tự tạo từ tồn kho (nguồn "(tồn kho)") mà tồn có thêm size / ngày mới → bổ sung vào List đã có
-        var updated = new List<string>();
-        foreach (var rec in pnx.Lists.Where(l => l.File == "(tồn kho)").ToList())
-        {
-            var (ln, _) = TpcLines(d, rec.Lsx); if (ln.Count == 0) continue;
-            var fresh = ListFromStock(ln, rec.Lsx, Now()); if (!fresh.Ok) continue;
-            var (ns, nc) = MergeFromStock(rec.Data, fresh);
-            if (nc == 0 && ns == 0) continue;
-            pnx.SaveListData(rec.Data, "(tồn kho)"); updated.Add($"{rec.Lsx} (size ±{ns}, ô ±{nc})");
-        }
-        var codes = d.BaseRows("tpc").Select(i => (Raw: d.Rows[i][hd], Q: Num(tc >= 0 ? d.Rows[i][tc] : "")))
-            .Select(x => (Code: TroLy.TroLyChuY.LsxCodes(x.Raw).FirstOrDefault() ?? "", x.Q)).Where(x => x.Code.Length > 0)
-            .GroupBy(x => TroLy.TroLyChuY.LsxCmp(x.Code)).Where(g => g.Sum(x => x.Q) > 0 && !have.Contains(g.Key)).Select(g => g.First().Code).ToList();
-        var made = new List<string>();
-        foreach (var c in codes)
-        {
-            var (lines, _) = TpcLines(d, c); var ld = ListFromStock(lines, c, Now());
-            if (!ld.Ok) continue;
-            pnx.SaveListData(ld, "(tồn kho)"); made.Add(c);
-        }
+        if (d.Col("Hợp đồng") < 0) return (0, new(), "Không thấy cột \"Hợp đồng\" trong Load Data.");
+        TheoTonKq r;
+        lock (_tonLock) r = LamTheoTon(d, DauTon(d), true);   // 1.525: chung đường với lúc tự cập nhật khi nạp tồn
         LoadPnx(); Changed?.Invoke();
-        if (updated.Count > 0)
-        {
-            var up = $"Đã cập nhật {updated.Count} List theo tồn hiện tại: {string.Join(", ", updated.Take(12))}{(updated.Count > 12 ? " …" : "")}.";
-            return (made.Count + updated.Count, made.Concat(updated).ToList(), (made.Count > 0 ? $"Đã tạo {made.Count} List từ tồn kho: {string.Join(", ", made.Take(12))}.\n" : "") + up);
-        }
-        return (made.Count, made, made.Count > 0 ? $"Đã tạo {made.Count} List từ tồn kho: {string.Join(", ", made.Take(12))}{(made.Count > 12 ? " …" : "")}." : "Mọi LSX còn tồn đều đã có List.");
+        return (r.Tao.Count + r.CapNhat.Count, r.Tao.Concat(r.CapNhat).ToList(), r.CoDoi ? r.Message : "Mọi LSX còn tồn đều đã có List, số đã khớp tồn hiện tại.");
     }
 
     // ------------------------------------------------------------------ EMAIL → LỊCH

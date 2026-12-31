@@ -1488,6 +1488,45 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loai513")
     Chon("cargo"); Check(top.SelectedIndex == 1 && Nut().Dang == "cargo", "chọn lại đúng loại nội địa đang mở sẵn vẫn sang tab");
     hw.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (loai513) — ĐẠT: " : "Xong (loai513) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.525: SHOTS_ONLY=list525 — List trống tạo từ lịch xuất + phiếu trống, rồi tồn mới có hàng → mở lại Phiếu xuất kho là List và phiếu có số. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "list525")
+{
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[list525] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    void Ton(params (string Hd, string Size, int Q)[] rows)
+    {
+        var hd = new[] { "Mã hàng", "Tên hàng", "Size", "Hợp đồng", "Khách hàng", "Tồn cuối", "Trọng lượng", "ĐVT", "Tình trạng" };
+        s.Lan.Write("ton-kho-an-an", new Dictionary<string, System.Text.Json.Nodes.JsonArray?>
+        {
+            ["LoadData"] = new System.Text.Json.Nodes.JsonArray(rows.Select(r => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject(new[] { "TPC-VRHLPDXXHAP00" + r.Size.Replace("/", "") + "IQF1", "Tôm thẻ PD hấp IQF", r.Size, r.Hd, "KHÁCH A", r.Q.ToString(), "10", "Kiện", "Thành phẩm" }.Select((v, i) => new KeyValuePair<string, System.Text.Json.Nodes.JsonNode?>("c" + i, v)))).ToArray()),
+            ["LoadDataMeta"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["data"] = "__JSON__" + new System.Text.Json.Nodes.JsonObject { ["headers"] = new System.Text.Json.Nodes.JsonArray(hd.Select(h => (System.Text.Json.Nodes.JsonNode)h).ToArray()), ["napId"] = Guid.NewGuid().ToString("N") }.ToJsonString() }),
+        });
+    }
+    Ton(("26.12.001-01/12", "31/40", 7));
+    s.LichXuat.Auto = true;
+    var ngay = DateTime.Today.ToString("yyyy-MM-dd");
+    var li = s.LichXuat.Add(new KhoLanh.Core.LichXuat.LichXuatService.Input { Ngay = ngay, Lsx = "27.01.083" });
+    var ph = s.LichXuat.CreatePhieu(new[] { li.Id }).Phieu;
+    var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P();
+    hw.Navigate("m13"); P(60);
+    s.PhieuKho.Load(); Check(s.PhieuKho.FindList("27.01.083")!.Data.Rows.Count == 0, "trước khi có tồn: List trống");
+    Ton(("26.12.001-01/12", "31/40", 5), ("27.01.083-20/12", "31/40", 1200), ("27.01.083-21/12", "31/40", 800), ("27.01.083-21/12", "41/50", 493));
+    hw.Navigate("tongquan"); P(40); hw.Navigate("m13"); P(80);
+    var v = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.PhieuKhoView>().First();
+    var top = v.GetVisualDescendants().OfType<TabControl>().First(x => x.IsEffectivelyVisible);
+    top.SelectedIndex = 2; P(60);
+    s.PhieuKho.Load();
+    Check(s.PhieuKho.FindList("27.01.083")!.Data.Rows.Count == 2, "mở lại màn hình: List có 2 ngày, không cần bấm Quét");
+    Snap(hw, "525a-list-theo-ton");
+    top.SelectedIndex = 0; P(20);
+    var shown = (List<KhoLanh.Core.PhieuKho.Phieu>)typeof(KhoLanh.App.Views.PhieuKhoView).GetField("_shown", bf)!.GetValue(v)!;
+    var moi = shown.First(p => p.Id == ph.Id);
+    Check(moi.Mh.SelectMany(m => m.DongList).Sum(d => double.TryParse(d.Kien, out var k) ? k : 0) == 2493, "phiếu trong danh sách đang hiện có đủ 2,493 kiện");
+    var op = (Task)typeof(KhoLanh.App.Views.PhieuKhoView).GetMethod("OpenPhieu", bf)!.Invoke(v, new object[] { moi })!; for (var i = 0; i < 100 && !op.IsCompleted; i++) P(1); P(30);
+    Snap(hw, "525b-phieu-co-hang");
+    hw.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (list525) — ĐẠT: " : "Xong (list525) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.453: SHOTS_ONLY=cargotp453 — Phiếu xuất nội địa › Thành phẩm: lấy hàng theo LSX từ tồn, chia date, sửa Tổng xuất, cont hỗn hợp (TP + TP tạm + BTP), xem trước + xuất Excel. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cargotp453")
 {

@@ -119,6 +119,7 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
         _editPage = page;
 
         _lsxView = new ListSxView(openListLsx, OpenFromList);
+        _lsxView.DaTai += HienLai;
         _autoView = new PnxAutoView(OpenFromList, lsx => { _outer!.SelectedIndex = TabIndex(TabLsx); _lsxView.SelectLsx(lsx); });
         _autoView.UnseenChanged += n => _autoTab.Header = n > 0 ? $"⚡ Tự động đã tạo ({n} mới)" : "⚡ Tự động đã tạo";
         _autoTab.Content = _autoView;
@@ -181,13 +182,18 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
     private async Task LoadAsync()
     {
         _status.Text = "Đang tải…";
-        try { await Task.Run(() => { try { App.Services.LichXuat.BuXePhieu(); } catch { } Svc.Load(); try { Svc.LoadAutoLog(); } catch { } }); }
+        try { await Task.Run(() => { try { App.Services.LichXuat.TheoTonMoi(); App.Services.LichXuat.BuXePhieu(); } catch { } Svc.Load(); try { Svc.LoadAutoLog(); } catch { } }); }
         catch (Exception ex) { _status.Text = ""; await Ui.Message(this, ex is BusinessException ? ex.Message : Ui.Describe(ex)); return; }
         _status.Text = "";
+        HienLai();
+        if (_openId is not null && Svc.List.FirstOrDefault(p => p.Id == _openId) is { } op) { _openId = null; await OpenPhieu(op); }
+    }
+
+    private void HienLai()
+    {
         // 1.520: phiếu đang mở (chưa sửa gì) vừa được điền thêm thông tin xe / máy khác sửa → hiện bản mới
         if (!_dirty && _cur is { Id.Length: > 0 } cu && Svc.List.FirstOrDefault(p => p.Id == cu.Id) is { } moi && moi.CapNhat != cu.CapNhat) { _cur = Clone(moi); ShowEditor(); }
         RenderList();
-        if (_openId is not null && Svc.List.FirstOrDefault(p => p.Id == _openId) is { } op) { _openId = null; await OpenPhieu(op); }
     }
 
     /// <summary>List sản xuất → phiếu vừa tạo / phiếu đã có: chuyển sang tab phiếu và mở phiếu đó.</summary>

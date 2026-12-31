@@ -285,6 +285,7 @@ public partial class MainWindow : Window
         s.LichXuat.Auto = true; // tự tạo List (/ Phiếu) theo Lịch xuất — nhật ký PNX_AutoLog dùng chung app cũ
         s.LichXuat.AutoMade += OnAutoMade;
         Closed += (_, _) => s.LichXuat.AutoMade -= OnAutoMade;
+        s.LichXuat.TheoTonXong += OnTheoTon; Closed += (_, _) => s.LichXuat.TheoTonXong -= OnTheoTon;   // 1.525
         Closed += (_, _) => s.LichXuat.StopAutoEmail();
         // Lưu trữ cá nhân: tự sao lưu Google Drive theo lịch của tài khoản (chỉ chạy khi đã đăng nhập Google trong module).
         if (s.LuuTru.CanUse) { s.LuuTru.StartAuto(); Closed += (_, _) => s.LuuTru.StopAuto(); }
@@ -478,6 +479,8 @@ public partial class MainWindow : Window
         ToolTip.SetTip(AutoButton, "Lịch xuất tự tạo List / phiếu:\n" + string.Join("\n", msgs.Take(12)) + "\n\nBấm để xem ở Phiếu xuất kho › Tự động đã tạo.");
         AutoButton.IsVisible = true;
     });
+    private void OnTheoTon(KhoLanh.Core.LichXuat.LichXuatService.TheoTonKq r) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        Ui.Notify(this, "List sản xuất đã theo tồn mới", r.Message, Avalonia.Controls.Notifications.NotificationType.Success, null, 8));
     private void OnAutoClick(object? sender, RoutedEventArgs e) { AutoButton.IsVisible = false; _autoN = 0; Show("m13", new Views.PhieuKhoView(3)); }
 
     private void OnUpdateReady(Version v) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
