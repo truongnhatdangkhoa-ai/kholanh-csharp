@@ -6236,11 +6236,10 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "quyen482")
     Check(!nhay.Any(uv.Pickers.ContainsKey) && uv.Pickers.Count == Perm.Items.Count(i => !i.LaViec && !i.NhayCam), "Quản lý không thấy quyền nhạy cảm");
     uv.Pickers["phone"].BringIntoView(); W(15);
     Snap(main, "v482b-quan-ly-khong-thay");
-    var tb = uv.Pickers["m2"].GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => t.Classes.Contains("xem"));
-    tb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(5);
+    uv.Pickers["m2"].Nut(MucQuyen.View).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(5);
     uv.SaveButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(40);
     var th = s.Auth.ListUsers().First(u => u.Username == "thang");
-    Check(Perm.Level(th, "m2") == Perm.View && !uv.HasUnsaved, "Quản lý sửa quyền người khác: lưu được, không báo lỗi email Google");
+    Check(Perm.Level(th, "m2") == Perm.Export && !uv.HasUnsaved, "Quản lý sửa quyền người khác: lưu được, không báo lỗi email Google");
     Check(Perm.Has(th, Perm.XoaHet, Perm.Edit), "quyền nhạy cảm Quản trị đã cấp vẫn còn");
     bool CoNut(string key, string chu)
     {
@@ -6268,15 +6267,19 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "quyen517")
     main.Navigate("users"); W(40);
     var uv = main.PageHost.GetVisualDescendants().OfType<UsersView>().First();
     Bam(uv.ListButtons["khoa"]); W(15); uv.DetailTabs.SelectedIndex = 1; W(25);
-    Check(uv.Viecs.Count == Perm.Items.Count(i => i.LaViec) && !uv.HasUnsaved, "đủ ô tích từng việc, mở ra chưa báo sửa");
-    Check(uv.Viecs["m7.nap"].IsEffectivelyVisible && !uv.Viecs["m2.nap"].IsEffectivelyVisible, "chỉ hiện việc khi màn hình ở mức Sửa");
-    Bam(uv.Pickers["m2"].GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => t.Classes.Contains("sua")));
-    Check(uv.Viecs["m2.nap"].IsChecked == true && uv.Viecs["m2.phieu"].IsChecked == true, "nâng lên Sửa → tích sẵn mọi việc");
-    foreach (var k in new[] { "m7.nap", "m7.xoa", "lx.them" }) uv.Viecs[k].IsChecked = false;
+    Check(Perm.Items.Where(i => i.LaViec && i.Key != Perm.XoaGoc).All(i => uv.Viecs.ContainsKey(i.Key)) && !uv.HasUnsaved, "đủ nút tắt riêng từng việc, mở ra chưa báo sửa");
+    Check(uv.Pickers["m2"].Muc == MucQuyen.View && uv.Viecs["m2.file"].Muc == MucQuyen.Tat && !uv.Viecs["m2.nap"].Editable, "mức Xem cũ → View, xuất file đang tắt");
+    Check(uv.Pickers["m7"].Muc == MucQuyen.Full && uv.Pickers["m4"].Muc == MucQuyen.Full, "mức Sửa cũ → Full");
+    Bam(uv.Pickers["m2"].Nut(MucQuyen.Full));
+    Check(uv.Viecs["m2.nap"].Muc == MucQuyen.Full && uv.Viecs["m2.file"].Muc == MucQuyen.Full, "bấm Full → bật đủ mọi việc");
+    foreach (var k in new[] { "m7", "lx" }) Bam(uv.MoreButtons[k]);
+    Check(uv.Viecs["m7.nap"].IsEffectivelyVisible && !uv.Viecs["m1.nap"].IsEffectivelyVisible, "Chi tiết mở đúng màn hình");
+    foreach (var k in new[] { "m7.nap", "m7.xoa", "m7.file", "lx.them" }) Bam(uv.Viecs[k].Nut(MucQuyen.Tat));
     W(10); Snap(main, "v517a-quyen-tung-viec");
     Bam(uv.SaveButton); W(40);
     var kh = s.Auth.ListUsers().First(u => u.Username == "khoa");
-    Check(!Perm.Has(kh, "m7.nap", Perm.Edit) && Perm.Has(kh, "m7.phieu", Perm.Edit) && Perm.Has(kh, "m2.nap", Perm.Edit) && !uv.HasUnsaved, "lưu đúng từng việc");
+    Check(!Perm.Has(kh, "m7.nap", Perm.Edit) && Perm.Has(kh, "m7.phieu", Perm.Edit) && Perm.Has(kh, "m2.nap", Perm.Edit) && !Perm.Has(kh, "m7", Perm.Export) && Perm.Has(kh, "m1", Perm.Export) && !uv.HasUnsaved, "lưu đúng từng việc");
+    uv.PermSearch.Text = "kiem ke"; W(10); Check(uv.Pickers["m9"].IsEffectivelyVisible && !uv.Pickers["m13"].IsEffectivelyVisible, "ô Tìm lọc màn hình"); uv.PermSearch.Text = ""; W(10);
     main.Width = 1366; main.Height = 768; W(20); uv.Pickers["m7"].BringIntoView(); W(15); Snap(main, "v517b-quyen-tung-viec-1366");
     main.Width = 1440; main.Height = 900;
     string Chu(object? o) => o switch { string t => t, TextBlock t => t.Text ?? "", Panel p => string.Concat(p.Children.Select(Chu)), ContentControl c => Chu(c.Content), _ => "" };
@@ -6321,22 +6324,22 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "taikhoan437")
     // a) quyền riêng của Quản lý
     Pick("khoa"); uv.DetailTabs.SelectedIndex = 1; W(25);
     Check(uv.ListButtons["khoa"].Classes.Contains("sel"), "khoa đang được chọn");
-    Check(uv.CustomSwitch.IsChecked == true, "khoa: công tắc quyền riêng đang bật");
-    Check(custom.All(kv => !uv.Pickers.ContainsKey(kv.Key) || uv.Pickers[kv.Key].Value == kv.Value), "khoa: mức từng màn hình đúng quyền riêng đã lưu");
+    Check(main.PageHost.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "quyền riêng"), "khoa: có nhãn quyền riêng");
+    Check(custom.All(kv => !uv.Pickers.ContainsKey(kv.Key) || uv.Pickers[kv.Key].Muc == MucQuyen.Doc(Perm.Find(kv.Key)!, custom).Muc), "khoa: mức từng màn hình đúng quyền riêng đã lưu");
     var cols = uv.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("card") && b.Child is StackPanel && uv.Pickers.Values.Any(p => p.GetVisualAncestors().Contains(b))).Select(b => Math.Round(b.TranslatePoint(new Point(0, 0), uv)?.X ?? 0)).Distinct().Count();
     Console.WriteLine($"  · số cột nhóm quyền: {cols}");
     Check(cols == 2, "nhóm quyền xếp 2 cột ở 1440 px");
     Snap(main, "v437a-quyen-may-tinh");
 
     // sửa 1 mức → chưa lưu → Lưu → đã ghi
-    var key = "m2"; var before = uv.Pickers[key].Value;
-    var target = before == Perm.Edit ? Perm.View : Perm.Edit;
-    var tb = uv.Pickers[key].GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(t => t.Classes.Contains(target == Perm.Edit ? "sua" : "xem"));
+    var key = "m2"; var before = uv.Pickers[key].Muc;
+    var target = before == MucQuyen.Full ? MucQuyen.View : MucQuyen.Full;
+    var tb = uv.Pickers[key].Nut(target);
     tb.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(5);
-    Check(uv.Pickers[key].Value == target && uv.HasUnsaved, "đổi mức 1 màn hình → báo chưa lưu");
+    Check(uv.Pickers[key].Muc == target && uv.HasUnsaved, "đổi mức 1 màn hình → báo chưa lưu");
     uv.SaveButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(40);
     var saved = Perm.Parse(s.Auth.ListUsers().First(u => u.Username == "khoa").Permissions);
-    Check(saved.GetValueOrDefault(key) == target && !uv.HasUnsaved, "bấm Lưu → quyền riêng mới đã ghi");
+    Check(saved.GetValueOrDefault(key) == (target == MucQuyen.Full ? Perm.Edit : Perm.Export) && !uv.HasUnsaved, "bấm Lưu → quyền riêng mới đã ghi");
 
     // b) Thông tin của Nhân viên đã khóa
     Pick("phuc"); uv.DetailTabs.SelectedIndex = 0; W(20);

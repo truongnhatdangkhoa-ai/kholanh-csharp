@@ -13,7 +13,8 @@ namespace KhoLanh.App.Views;
 /// Hệ thống › Tài khoản. 1.437 (người dùng chọn hướng B trong 3 mẫu): MỘT màn hình — bên trái danh sách tài khoản (tìm, nhóm theo
 /// vai trò), bên phải chi tiết tài khoản đang chọn với 3 tab con: Thông tin · Quyền trên máy tính · Quyền điện thoại
 /// (thay cho 3 tab cũ Danh sách tài khoản / Thông tin &amp; phân quyền / Điện thoại phải chuyển qua lại).
-/// Quyền máy tính chọn bằng nút Không · Xem · Xuất file · Sửa; mục khác mặc định vai trò có chấm vàng.
+/// 1.523 (người dùng duyệt mẫu 31/12/2026): quyền máy tính mỗi màn hình 3 nút Tắt · View · Full, «Chi tiết» để tắt riêng từng việc; mục khác mặc định vai trò có chấm vàng.
+/// Không còn công tắc «quyền riêng»: đổi khác mặc định vai trò là thành quyền riêng, giống mặc định thì lưu theo vai trò.
 /// </summary>
 public partial class UsersView : UserControl, IPage, IUnsaved
 {
@@ -60,19 +61,21 @@ public partial class UsersView : UserControl, IPage, IUnsaved
     private readonly Dictionary<string, ToggleButton> _roleBtns = new();
 
     // ── tab Quyền trên máy tính ──
-    internal readonly ToggleSwitch CustomSwitch = new() { OnContent = "", OffContent = "", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -6, 0, -6) };
-    private readonly TextBlock _permTitle = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _permHint = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Tag = "keep" };
-    private readonly Border _permBanner = new() { Padding = new Thickness(16, 10), BorderThickness = new Thickness(0, 0, 0, 1) };
     private readonly Button _defaultBtn = Icon.Button("Về mặc định vai trò", "undo");
+    internal readonly TextBox PermSearch = new() { Watermark = "Tìm màn hình…", Width = 190, Height = 30, VerticalContentAlignment = VerticalAlignment.Center };
     internal readonly Dictionary<string, LevelPicker> Pickers = new();
-    /// <summary>1.517: việc bên trong màn hình («m7.nap») → ô tích; chỉ hiện khi màn hình đang ở mức cao nhất.</summary>
-    internal readonly Dictionary<string, CheckBox> Viecs = new();
-    private readonly Dictionary<string, Panel> _viecBox = new();
-    private readonly Dictionary<string, Control> _diffDots = new();
+    /// <summary>Việc tắt riêng («m7.nap», «m7.file») → nút Tắt / Full trong «Chi tiết».</summary>
+    internal readonly Dictionary<string, LevelPicker> Viecs = new();
+    /// <summary>Nút «Chi tiết» của từng màn hình (mở / thu các việc).</summary>
+    internal readonly Dictionary<string, Button> MoreButtons = new();
+    private readonly Dictionary<string, MucQuyen> _muc = new();
+    private readonly Dictionary<string, Control> _chiTiet = new(), _diffDots = new(), _hang = new();
+    private readonly List<(Border Card, List<string> Keys)> _nhom = new();
     private readonly List<Border> _permCards = new();
     private readonly StackPanel _col1 = new() { Spacing = 12 }, _col2 = new() { Spacing = 12 };
     private readonly Grid _permCols = new() { ColumnDefinitions = new ColumnDefinitions("*,14,*") };
+    private readonly List<LevelPicker> _caNhom = new();
     private bool _twoCols = true;
 
     public UsersView()
@@ -146,10 +149,10 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         names.Children.Add(new TextBlock { Text = u.FullName.Length > 0 ? u.FullName : u.Username, FontWeight = FontWeight.SemiBold, FontSize = 13.5, TextTrimming = TextTrimming.CharacterEllipsis });
         names.Children.Add(new TextBlock { Text = "@" + u.Username, FontSize = 12, Foreground = AppTheme.Muted, TextTrimming = TextTrimming.CharacterEllipsis, Tag = "keep" });
         Grid.SetColumn(names, 1); g.Children.Add(names);
-        if (u.Role != Roles.Admin && u.Permissions.Length > 0)
+        if (QuyenRieng(u))
         {
-            var tag = Pill("riêng", "warn", 11);
-            ToolTip.SetTip(tag, "Đang dùng quyền riêng, không theo vai trò");
+            var tag = Pill("quyền riêng", "warn", 11);
+            ToolTip.SetTip(tag, $"Quyền chỉnh riêng cho người này, khác mặc định của vai trò {Roles.Label(u.Role)}");
             Grid.SetColumn(tag, 2); g.Children.Add(tag);
         }
         var dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center, Background = AppTheme.Brush(u.IsActive ? "#1E7B4A" : "#B42318") };
@@ -160,6 +163,14 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         b.Click += async (_, _) => { if (u.Id != _editing.Id && await ConfirmLeave()) Edit(u); };
         ListButtons[u.Username] = b;
         return b;
+    }
+
+    /// <summary>Quyền đang có hiệu lực khác mặc định của vai trò?</summary>
+    private static bool QuyenRieng(User u)
+    {
+        if (u.Role == Roles.Admin || u.Permissions.Length == 0) return false;
+        var a = Perm.Effective(u); var d = Perm.Defaults(u.Role);
+        return Perm.Items.Any(i => !i.LaViec && !MucQuyen.Doc(i, a).Giong(MucQuyen.Doc(i, d)));
     }
 
     private static Border Pill(string text, string kind, double size = 11.5) =>
@@ -209,7 +220,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         if (!isNew)
         {
             _hPills.Children.Add(Pill(u.IsActive ? "Đang dùng" : "Đã khóa", u.IsActive ? "ok" : "bad"));
-            if (u.Role != Roles.Admin && u.Permissions.Length > 0) _hPills.Children.Add(Pill("Quyền riêng", "warn"));
+            if (QuyenRieng(u)) _hPills.Children.Add(Pill("Quyền riêng", "warn"));
         }
         _hSub.Text = isNew ? "Điền thông tin, chọn quyền rồi bấm Lưu."
             : $"@{u.Username} · Email Google: {(string.IsNullOrWhiteSpace(u.GoogleEmail) ? "chưa gán" : u.GoogleEmail)}";
@@ -255,7 +266,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         var nf = Field("Họ tên", _nameBox); Grid.SetColumn(nf, 2); row.Children.Add(nf);
         form.Children.Add(row);
         form.Children.Add(Field("Vai trò", new Border { Classes = { "seg" }, Height = 32, HorizontalAlignment = HorizontalAlignment.Left, Child = seg },
-            "Quản trị luôn có toàn quyền. Nhân viên và Quản lý dùng quyền mặc định của vai trò, hoặc quyền riêng ở tab Quyền trên máy tính."));
+            "Quản trị luôn có toàn quyền. Nhân viên và Quản lý dùng quyền mặc định của vai trò, hoặc quyền chỉnh riêng ở tab Quyền trên máy tính."));
         form.Children.Add(Field("Email Google", _googleBox, "Gmail đưa lên Google Sheet chung và app điện thoại. Để trống nếu không dùng."));
         form.Children.Add(_passPanel);
         foreach (var r in _roleBtns.Values) r.Height = 30;
@@ -274,53 +285,39 @@ public partial class UsersView : UserControl, IPage, IUnsaved
 
     private Control BuildPermTab()
     {
-        CustomSwitch.IsCheckedChanged += (_, _) => { if (!_loading) { MarkDirty(); ShowPerms(); } };
         _defaultBtn.Classes.Add("ghost");
-        _defaultBtn.Click += (_, _) => { GanMuc(Perm.Defaults(_role)); MarkDirty(); PaintDiff(); };
-        var bannerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 10 };
-        bannerGrid.Children.Add(CustomSwitch);
-        Grid.SetColumn(_permTitle, 1); bannerGrid.Children.Add(_permTitle);
-        Grid.SetColumn(_permHint, 2); bannerGrid.Children.Add(_permHint);
-        Grid.SetColumn(_defaultBtn, 3); bannerGrid.Children.Add(_defaultBtn);
-        _permBanner.Child = bannerGrid;
+        _defaultBtn.Click += (_, _) => { GanMuc(Perm.Defaults(_role)); MarkDirty(); };
+        TextBlock Chu(string dam, string mau, string moTa) => new()
+        {
+            FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Tag = "keep",
+            Inlines = new Avalonia.Controls.Documents.InlineCollection { new Avalonia.Controls.Documents.Run(dam) { FontWeight = FontWeight.Bold, Foreground = AppTheme.Brush(mau) }, new Avalonia.Controls.Documents.Run(" " + moTa) },
+        };
+        var chuThich = new WrapPanel { ItemSpacing = 20, LineSpacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { Chu("Tắt", "#5D6B78", "không thấy màn hình"), Chu("View", "#1F6FD6", "chỉ xem, có xuất file"), Chu("Full", "#1E7B4A", "làm được mọi việc") } };
+        var dong1 = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        dong1.Children.Add(chuThich); Grid.SetColumn(PermSearch, 1); dong1.Children.Add(PermSearch);
+        var dong2 = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, MinHeight = 30 };
+        dong2.Children.Add(_permHint); Grid.SetColumn(_defaultBtn, 1); dong2.Children.Add(_defaultBtn);
+        PermSearch.TextChanged += (_, _) => LocManHinh();
 
         // 1.482: quyền nhạy cảm chỉ Quản trị thấy (người khác lưu thì AuthService giữ nguyên phần này)
         var laQuanTri = Roles.IsAdmin(App.Services.Session.Role);
         foreach (var grp in Perm.Items.Where(i => !i.LaViec && (laQuanTri || !i.NhayCam)).GroupBy(i => i.Group))
         {
+            var ds = grp.ToList(); var nhay = ds[0].NhayCam;
             var rows = new StackPanel();
-            var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 6) };
-            head.Children.Add(new TextBlock { Text = grp.Key.ToUpper(), FontSize = 12, FontWeight = FontWeight.Bold, Foreground = AppTheme.Brush("#4A5869"), Tag = "keep" });
-            var cnt = new TextBlock { Text = grp.First().NhayCam ? $"{grp.Count()} quyền" : $"{grp.Count()} màn hình", FontSize = 12, Foreground = AppTheme.Brush("#7A8797"), Tag = "keep" };
-            Grid.SetColumn(cnt, 1); head.Children.Add(cnt);
-            rows.Children.Add(head);
-            foreach (var item in grp)
-            {
-                var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 0) };
-                // chấm vàng đứng trước tên (cột cố định) để tên dài xuống dòng được, không đè lên ô chọn mức
-                var label = new Grid { ColumnDefinitions = new ColumnDefinitions("11,*"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-11, 0, 10, 0) };
-                var text = new TextBlock { Text = item.Label, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-                Grid.SetColumn(text, 1);
-                if (item.Hint.Length > 0) ToolTip.SetTip(label, item.Hint);
-                var dot = new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = AppTheme.Brush("#9A5B00"), VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
-                ToolTip.SetTip(dot, "Khác mặc định của vai trò");
-                label.Children.Add(dot); label.Children.Add(text);
-                var picker = new LevelPicker(item);
-                var viec = Perm.ViecCua(item.Key).ToList();
-                picker.Changed += () =>
-                {
-                    if (_loading) return;
-                    // vừa nâng lên mức cao nhất: tích sẵn việc theo vai trò (trước đó các việc đang tắt theo màn hình)
-                    if (viec.Count > 0 && picker.Value == item.Levels[^1] && viec.All(v => Viecs[v.Key].IsChecked != true)) { var def = Perm.Defaults(_role); foreach (var v in viec) DatViec(v.Key, def[v.Key] == Perm.Edit); }
-                    MarkDirty(); PaintDiff();
-                };
-                Grid.SetColumn(picker, 1);
-                g.Children.Add(label); g.Children.Add(picker);
-                rows.Children.Add(new Border { BorderBrush = AppTheme.Brush("#EDF1F6"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 6), Child = viec.Count == 0 ? g : new StackPanel { Spacing = 2, Children = { g, ViecPanel(item.Key, viec) } } });
-                Pickers[item.Key] = picker; _diffDots[item.Key] = dot;
-            }
-            var card = new Border { Classes = { "card" }, Padding = new Thickness(18, 10, 14, 4), Child = rows, Tag = grp.Count() + 2 + grp.Count(i => Perm.ViecCua(i.Key).Any()) };
-            _permCards.Add(card);
+            var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 8 };
+            head.Children.Add(new TextBlock { Text = grp.Key, FontSize = 13.5, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = nhay ? AppTheme.Brush("#9A5B00") : AppTheme.Text });
+            var ca = new TextBlock { Text = "Cả nhóm", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = AppTheme.Muted, Tag = "keep" };
+            Grid.SetColumn(ca, 1); head.Children.Add(ca);
+            var caNhom = new LevelPicker(true, true) { Background = Brushes.Transparent };
+            ToolTip.SetTip(caNhom, "Đặt mọi màn hình của nhóm về một mức");
+            caNhom.Chon += m => { foreach (var i in ds) _muc[i.Key].Chon(i, m); caNhom.Muc = -1; MarkDirty(); PaintPerms(); };
+            caNhom.Muc = -1; _caNhom.Add(caNhom);
+            Grid.SetColumn(caNhom, 2); head.Children.Add(caNhom);
+            rows.Children.Add(new Border { Background = AppTheme.Brush(nhay ? "#FFF2D6" : "#F8FAFC"), Padding = new Thickness(18, 5, 12, 5), CornerRadius = new CornerRadius(9, 9, 0, 0), Child = head });
+            foreach (var item in ds) rows.Children.Add(Hang(item));
+            var card = new Border { Classes = { "card" }, Padding = new Thickness(0, 0, 0, 2), Child = rows, Tag = ds.Count + 1 };
+            _permCards.Add(card); _nhom.Add((card, ds.Select(i => i.Key).ToList()));
         }
         LayoutCards(true);
         _permCols.SizeChanged += (_, e) => { var two = e.NewSize.Width >= 860; if (two != _twoCols) LayoutCards(two); };
@@ -328,7 +325,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         _permCols.Children.Add(_col1); _permCols.Children.Add(_col2);
 
         var dock = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
-        var bannerWrap = new Border { Classes = { "card" }, Padding = new Thickness(0), Child = _permBanner, Margin = new Thickness(0, 0, 0, 12), ClipToBounds = true };
+        var bannerWrap = new Border { Classes = { "card" }, Padding = new Thickness(16, 8, 12, 6), Child = new StackPanel { Spacing = 4, Children = { dong1, dong2 } }, Margin = new Thickness(0, 0, 0, 12) };
         DockPanel.SetDock(bannerWrap, Dock.Top);
         dock.Children.Add(bannerWrap);
         dock.Children.Add(new ScrollViewer { Content = new Border { Padding = new Thickness(0, 0, 14, 12), Child = _permCols }, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
@@ -350,89 +347,103 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         }
     }
 
-    /// <summary>Hiện mức quyền: quyền riêng (nếu có) hoặc mặc định theo vai trò đang chọn.</summary>
-    private void ShowPerms()
+    /// <summary>Một màn hình: tên + 3 nút, dưới tên là «Chi tiết» mở các việc tắt riêng được.</summary>
+    private Control Hang(Perm.Item item)
     {
-        var role = _role;
-        var admin = role == Roles.Admin;
-        var custom = CustomSwitch.IsChecked == true && !admin;
-        CustomSwitch.IsEnabled = !admin;
-        var map = admin
-            ? Perm.Effective(new User { Role = Roles.Admin })
-            : custom && _editing.Permissions.Length > 0 && _editing.Role == role
-                ? Perm.Effective(_editing)
-                : custom ? CurrentLevels() : Perm.Defaults(role);
-        var was = _loading; _loading = true;
-        GanMuc(map);
-        foreach (var p in Pickers.Values) p.Editable = custom;
-        foreach (var b in _viecBox.Values) { b.IsHitTestVisible = custom; b.Opacity = custom ? 1 : 0.62; }
-        _loading = was;
-        _defaultBtn.IsVisible = custom;
-        _permTitle.Text = admin ? "Toàn quyền" : custom ? "Đang dùng quyền riêng" : "Theo vai trò";
-        PaintDiff();
-    }
-
-    private void PaintDiff()
-    {
-        var admin = _role == Roles.Admin;
-        var custom = CustomSwitch.IsChecked == true && !admin;
-        var def = Perm.Defaults(_role);
-        var diff = 0;
-        foreach (var (key, p) in Pickers)
+        _muc[item.Key] = new MucQuyen();
+        // chấm vàng đứng trước tên (cột cố định) để tên dài xuống dòng được, không đè lên ô chọn mức
+        var label = new Grid { ColumnDefinitions = new ColumnDefinitions("11,*"), RowDefinitions = new RowDefinitions("Auto,Auto"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-11, 0, 10, 0) };
+        var text = new TextBlock { Text = item.Label, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+        Grid.SetColumn(text, 1);
+        if (item.Hint.Length > 0) ToolTip.SetTip(text, item.Hint);
+        var dot = new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = AppTheme.Brush("#9A5B00"), VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
+        ToolTip.SetTip(dot, "Khác mặc định của vai trò");
+        label.Children.Add(dot); label.Children.Add(text); _diffDots[item.Key] = dot;
+        var picker = new LevelPicker(MucQuyen.CoView(item), MucQuyen.CoFull(item));
+        picker.Chon += m => { _muc[item.Key].Chon(item, m); MarkDirty(); PaintPerms(); };
+        Pickers[item.Key] = picker;
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        g.Children.Add(label); Grid.SetColumn(picker, 1); g.Children.Add(picker);
+        var o = new StackPanel { Children = { new Border { Padding = new Thickness(18, 5, 12, 5), Child = g } } };
+        var viec = MucQuyen.ChiTiet(item);
+        if (viec.Count > 0)
         {
-            var d = custom && p.Value != def.GetValueOrDefault(key, Perm.None);
-            _diffDots[key].IsVisible = d;
-            if (d) diff++;
+            var box = new StackPanel { Spacing = 3 };
+            foreach (var (key, ten, hint) in viec)
+            {
+                var vg = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+                var t = new TextBlock { Text = ten, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                if (hint.Length > 0) ToolTip.SetTip(t, hint);
+                var vp = new LevelPicker(false, true, key == Perm.KhoaFile(item.Key) ? "Bật" : "Full");
+                vp.Chon += m => { if (m == MucQuyen.Tat) _muc[item.Key].TatRieng.Add(key); else _muc[item.Key].TatRieng.Remove(key); MarkDirty(); PaintPerms(); };
+                vg.Children.Add(t); Grid.SetColumn(vp, 1); vg.Children.Add(vp);
+                box.Children.Add(vg); Viecs[key] = vp;
+            }
+            var wrap = new Border { Background = AppTheme.Brush("#F8FAFC"), Padding = new Thickness(32, 4, 12, 6), Child = box, IsVisible = false };
+            _chiTiet[item.Key] = wrap;
+            var more = new Button { Classes = { "chitiet" }, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left };
+            more.Click += (_, _) => { wrap.IsVisible = !wrap.IsVisible; PaintPerms(); };
+            Grid.SetColumn(more, 1); Grid.SetRow(more, 1); label.Children.Add(more); MoreButtons[item.Key] = more;
+            o.Children.Add(wrap);
         }
-        foreach (var (key, c) in Viecs)
-        {
-            var i = Perm.Find(key)!; var mo = Pickers[i.Cha].Value == Perm.Find(i.Cha)!.Levels[^1];
-            _viecBox[i.Cha].IsVisible = mo;
-            var d = custom && mo && (c.IsChecked == true) != (def[key] == Perm.Edit);
-            c.FontWeight = d ? FontWeight.SemiBold : FontWeight.Normal;
-            if (d) { diff++; _diffDots[i.Cha].IsVisible = true; }
-        }
-        _permHint.Text = admin ? "Quản trị luôn có toàn quyền mọi màn hình."
-            : custom ? (diff == 0 ? $"Chưa khác mặc định của vai trò {Roles.Label(_role)}. Chọn mức từng màn hình rồi bấm Lưu."
-                                  : $"{diff} mục khác mặc định {Roles.Label(_role)} (chấm vàng). Tắt để quay về quyền theo vai trò.")
-            : $"Đang dùng quyền mặc định của vai trò {Roles.Label(_role)}. Bật để chỉnh riêng cho tài khoản này.";
-        _permBanner.Background = AppTheme.Brush(custom ? "#FFF2D6" : "#F8FAFC");
-        _permBanner.BorderBrush = AppTheme.Brush("#E3E8EF");
-        _permTitle.Foreground = _permHint.Foreground = custom ? AppTheme.Brush("#9A5B00") : AppTheme.Muted;
+        var hang = new Border { BorderBrush = AppTheme.Brush("#EDF1F6"), BorderThickness = new Thickness(0, 1, 0, 0), Child = o };
+        _hang[item.Key] = hang;
+        return hang;
     }
 
-    private Dictionary<string, string> CurrentLevels()
+    /// <summary>Tìm màn hình: ẩn dòng không khớp, nhóm không còn dòng nào thì ẩn cả nhóm.</summary>
+    private void LocManHinh()
     {
-        var d = Pickers.ToDictionary(p => p.Key, p => p.Value.Value);
-        // màn hình chưa ở mức cao nhất: không lưu việc (mở lên sau này lấy theo vai trò)
-        foreach (var (k, c) in Viecs) { var cha = Perm.Find(Perm.Find(k)!.Cha)!; if (d[cha.Key] == cha.Levels[^1]) d[k] = c.IsChecked == true ? Perm.Edit : Perm.None; }
-        return d;
+        var q = KhoLanh.Core.Grid.GridFilter.Fold(PermSearch.Text ?? "").Trim();
+        foreach (var (k, h) in _hang) { var i = Perm.Find(k)!; h.IsVisible = q.Length == 0 || KhoLanh.Core.Grid.GridFilter.Fold(i.Label).Contains(q) || MucQuyen.ChiTiet(i).Any(v => KhoLanh.Core.Grid.GridFilter.Fold(v.Ten).Contains(q)); }
+        foreach (var (card, keys) in _nhom) card.IsVisible = keys.Any(k => _hang[k].IsVisible);
     }
 
-    private void DatViec(string key, bool on) { var cu = _loading; _loading = true; Viecs[key].IsChecked = on; _loading = cu; }
+    private bool LaAdmin => _role == Roles.Admin;
+
+    /// <summary>Nạp mức quyền của tài khoản đang chọn (quyền riêng nếu có, không thì mặc định vai trò).</summary>
+    private void ShowPerms() =>
+        GanMuc(LaAdmin ? Perm.Effective(new User { Role = Roles.Admin }) : _editing.Permissions.Length > 0 && _editing.Role == _role ? Perm.Effective(_editing) : Perm.Defaults(_role));
 
     private void GanMuc(Dictionary<string, string> map)
     {
-        foreach (var (k, p) in Pickers) p.Value = map.GetValueOrDefault(k, Perm.None);
-        foreach (var k in Viecs.Keys) DatViec(k, map.GetValueOrDefault(k, Perm.None) == Perm.Edit);
+        foreach (var k in _muc.Keys.ToList()) _muc[k] = MucQuyen.Doc(Perm.Find(k)!, map);
+        PaintPerms();
     }
 
-    private Control ViecPanel(string man, List<Perm.Item> viec)
+    /// <summary>Số màn hình khác mặc định vai trò (0 = lưu theo vai trò, không phải quyền riêng).</summary>
+    private int DemKhac() { var def = Perm.Defaults(_role); return LaAdmin ? 0 : _muc.Count(m => !m.Value.Giong(MucQuyen.Doc(Perm.Find(m.Key)!, def))); }
+
+    private void PaintPerms()
     {
-        var w = new WrapPanel { ItemSpacing = 14, LineSpacing = 0 };
-        foreach (var v in viec)
+        var def = Perm.Defaults(_role); var dem = new int[3];
+        foreach (var (key, m) in _muc)
         {
-            var c = new CheckBox { Content = v.Label, FontSize = 12.5, MinHeight = 26, Padding = new Thickness(6, 0, 0, 0) };
-            ToolTip.SetTip(c, (v.Hint.Length > 0 ? v.Hint + ". " : "") + "Bỏ tích = không được làm việc này, các việc khác vẫn làm được");
-            c.IsCheckedChanged += (_, _) => { if (!_loading) { MarkDirty(); PaintDiff(); } };
-            w.Children.Add(c); Viecs[v.Key] = c;
+            var i = Perm.Find(key)!; dem[m.Muc]++;
+            Pickers[key].Muc = m.Muc; Pickers[key].Editable = !LaAdmin;
+            _diffDots[key].IsVisible = !LaAdmin && !m.Giong(MucQuyen.Doc(i, def));
+            if (!MoreButtons.TryGetValue(key, out var more)) continue;
+            var viec = MucQuyen.ChiTiet(i);
+            foreach (var (k, _, _) in viec) { var co = m.DatDuoc(i, k); Viecs[k].Muc = co && !m.TatRieng.Contains(k) ? MucQuyen.Full : MucQuyen.Tat; Viecs[k].Editable = co && !LaAdmin; }
+            var tat = viec.Where(v => m.TatRieng.Contains(v.Key)).Select(v => v.Ten).ToList();
+            more.Content = new TextBlock { Text = (_chiTiet[key].IsVisible ? "Thu gọn" : "Chi tiết") + (tat.Count > 0 ? " · đang tắt: " + string.Join(", ", tat) : ""), FontSize = 12, Foreground = AppTheme.Accent, Tag = "keep", TextWrapping = TextWrapping.Wrap };
         }
-        _viecBox[man] = w;
-        return w;
+        foreach (var c in _caNhom) c.IsEnabled = !LaAdmin;
+        var khac = DemKhac();
+        _defaultBtn.IsVisible = khac > 0;
+        _permHint.Text = LaAdmin ? "Quản trị luôn Full mọi màn hình, không chỉnh được."
+            : $"{dem[2]} Full · {dem[1]} View · {dem[0]} Tắt · " + (khac == 0 ? $"đúng mặc định {Roles.Label(_role)}" : $"{khac} mục khác mặc định {Roles.Label(_role)} (chấm vàng)");
+        _permHint.Foreground = khac > 0 ? AppTheme.Brush("#9A5B00") : AppTheme.Muted;
     }
 
-    private string PermissionsToSave() =>
-        CustomSwitch.IsChecked == true && _role != Roles.Admin ? Perm.Serialize(CurrentLevels()) : "";
+    /// <summary>Bảng quyền sẽ lưu; rỗng = theo vai trò.</summary>
+    private string PermissionsToSave()
+    {
+        if (LaAdmin || DemKhac() == 0) return "";
+        var d = new Dictionary<string, string>();
+        foreach (var (k, m) in _muc) m.Ghi(Perm.Find(k)!, d);
+        return Perm.Serialize(d);
+    }
 
     // ───────────────────────── nạp / chọn tài khoản ─────────────────────────
 
@@ -469,7 +480,6 @@ public partial class UsersView : UserControl, IPage, IUnsaved
         _nameBox.Text = u.FullName;
         _googleBox.Text = u.GoogleEmail ?? "";
         _passPanel.IsVisible = isNew; _passBox.Text = "";
-        CustomSwitch.IsChecked = u.Role != Roles.Admin && u.Permissions.Length > 0;
         _loading = false;
         ShowPerms();
         PaintHeader();
@@ -562,55 +572,37 @@ public partial class UsersView : UserControl, IPage, IUnsaved
     }
 
     /// <summary>
-    /// Ô chọn mức quyền của 1 màn hình: Không · Xem · Xuất file · Sửa (mức màn hình không có thì để trống cho thẳng cột).
-    /// Mức đang chọn tô màu theo mức (xám / xanh dương / tím / xanh lá).
+    /// Ô 3 nút Tắt · View · Full (mức không có thì để trống cho thẳng cột). Mức đang chọn tô đậm: xám / xanh dương / xanh lá.
+    /// Chỉ hiện và báo bấm (<see cref="Chon"/>); mức do màn hình giữ.
     /// </summary>
     internal sealed class LevelPicker : Border
     {
-        private static readonly string[] All = { Perm.None, Perm.View, Perm.Export, Perm.Edit };
-        private readonly Dictionary<string, ToggleButton> _btns = new();
-        private string _value = Perm.None;
-        private bool _editable = true;
-        public event Action? Changed;
-        public Perm.Item Item { get; }
+        private readonly ToggleButton?[] _nut = new ToggleButton?[3];
+        private int _muc;
+        public event Action<int>? Chon;
 
-        public LevelPicker(Perm.Item item)
+        public LevelPicker(bool coView, bool coFull, string tenFull = "Full")
         {
-            Item = item;
             Classes.Add("lvbox");
             VerticalAlignment = VerticalAlignment.Center;
-            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("62,62,70,62"), ColumnSpacing = 2 };
-            for (var i = 0; i < All.Length; i++)
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("52,52,52"), ColumnSpacing = 2 };
+            for (var i = 0; i < 3; i++)
             {
-                var lv = All[i];
-                if (lv != Perm.None && !item.Levels.Contains(lv)) continue;
-                var t = new ToggleButton
-                {
-                    Content = lv switch { Perm.View => "Xem", Perm.Export => "Xuất file", Perm.Edit => "Sửa", _ => "Không" },
-                    Classes = { "lv", lv.Length == 0 ? "none" : lv },
-                };
-                ToolTip.SetTip(t, Perm.LevelLabel(lv));
-                t.Click += (_, _) => { if (!_editable) { t.IsChecked = _value == lv; return; } Value = lv; Changed?.Invoke(); };
-                Grid.SetColumn(t, i);
-                g.Children.Add(t); _btns[lv] = t;
+                if (i == 1 && !coView || i == 2 && !coFull) continue;
+                var m = i;
+                var t = new ToggleButton { Content = i switch { 0 => "Tắt", 1 => "View", _ => tenFull }, Classes = { "lv", i switch { 0 => "tat", 1 => "view", _ => "full" } } };
+                t.Click += (_, _) => { Muc = _muc; if (m != _muc) Chon?.Invoke(m); };
+                Grid.SetColumn(t, i); g.Children.Add(t); _nut[i] = t;
             }
             Child = g;
-            Paint();
+            Muc = 0;
         }
 
-        public string Value
-        {
-            get => _value;
-            set { _value = _btns.ContainsKey(value) ? value : Perm.None; Paint(); }
-        }
+        /// <summary>0 Tắt · 1 View · 2 Full · -1 không chọn nút nào.</summary>
+        public int Muc { get => _muc; set { _muc = value; for (var i = 0; i < 3; i++) if (_nut[i] is { } b) b.IsChecked = i == value; } }
+        public Button Nut(int muc) => _nut[muc]!;
 
-        /// <summary>Tắt quyền riêng → vẫn thấy mức (mờ đi) nhưng không bấm được.</summary>
-        public bool Editable
-        {
-            get => _editable;
-            set { _editable = value; Opacity = value ? 1 : 0.62; foreach (var b in _btns.Values) b.Focusable = value; IsHitTestVisible = value; }
-        }
-
-        private void Paint() { foreach (var (k, b) in _btns) b.IsChecked = k == _value; }
+        /// <summary>Không sửa được → vẫn thấy mức (mờ đi) nhưng không bấm được.</summary>
+        public bool Editable { get => IsHitTestVisible; set { IsHitTestVisible = value; Opacity = value ? 1 : 0.55; foreach (var b in _nut) if (b is not null) b.Focusable = value; } }
     }
 }

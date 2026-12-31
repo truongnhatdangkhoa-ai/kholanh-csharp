@@ -61,7 +61,7 @@ public class PhanQuyen517Tests : IDisposable
             var man = ms[0].Groups[1].Value == "_perm" ? new[] { "m6", "m25gc" } : new[] { KhoaCua(root, f) };
             foreach (Match m in ms) foreach (var k in man) { var key = k + "." + m.Groups[2].Value; Assert.True(Perm.Find(key) is not null, Path.GetFileName(f) + ": " + key); dung.Add(key); }
         }
-        Assert.Empty(Perm.Items.Where(i => i.LaViec && !dung.Contains(i.Key)).Select(i => i.Key));
+        Assert.Empty(Perm.Items.Where(i => i.LaViec && i.Key != Perm.KhoaFile(i.Cha) && !dung.Contains(i.Key)).Select(i => i.Key));
         foreach (var f in Directory.EnumerateFiles(Path.Combine(root, "src", "KhoLanh.App"), "*.cs", SearchOption.AllDirectories))
             foreach (Match m in Regex.Matches(File.ReadAllText(f), @"(?:\.Viec|CanViec)\(""([\w.]+)""\)")) Assert.True(Perm.Find(m.Groups[1].Value) is { LaViec: true }, Path.GetFileName(f) + ": " + m.Groups[1].Value);
     }
