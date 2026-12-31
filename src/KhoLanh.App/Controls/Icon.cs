@@ -90,6 +90,7 @@ public static class Icon
             Fill = Brushes.Transparent, Width = 24, Height = 24, Stretch = Stretch.None,
         };
         if (brush is not null) path.Stroke = brush;
+        else if (name == "x") path[!Shape.StrokeProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Danger");   // 1.526: dấu X đóng / bỏ luôn đỏ, chữ cạnh nó giữ màu nút
         else path.Bind(Shape.StrokeProperty, path.GetObservable(TextElement.ForegroundProperty));
         return new Viewbox { Width = size, Height = size, Stretch = Stretch.Uniform, Child = new Canvas { Width = 24, Height = 24, Children = { path } }, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
     }
@@ -152,7 +153,11 @@ public static class Icon
     {
         ContentControl.ContentProperty.Changed.AddClassHandler<Avalonia.Controls.Button>((b, e) =>
         {
-            if (e.NewValue is string str && Split(str) is { Icon: { } ic } x) b.Content = Swap(ic, x.Text, 15);
+            if (e.NewValue is not string str) return;
+            if (str.Trim() == "×") b.Content = Make("x", 13);
+            else if (Split(str) is { Icon: { } ic } x) b.Content = Swap(ic, x.Text, 15);
+            else if (str.EndsWith(" ✕", StringComparison.Ordinal))   // thẻ chọn «LSX …  ✕» (bấm = bỏ)
+                b.Content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 7, Children = { new TextBlock { Text = str[..^1].TrimEnd(), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }, Make("x", 12) } };
         });
         Avalonia.Controls.Primitives.HeaderedContentControl.HeaderProperty.Changed.AddClassHandler<TabItem>((t, e) =>
         {
