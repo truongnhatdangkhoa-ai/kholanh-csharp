@@ -199,6 +199,7 @@ public class AppServices
         // 1.121: đệm thư lịch xuất đã đọc cạnh database (lượt quét sau chỉ tải thư mới)
         if (LichXuat.Mail is KhoLanh.Core.LichXuat.ImapMailSource ims) ims.CachePath = KhoLanh.Core.Data.ThuMucDuLieu.HeThongFile(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "email-lich-xuat-dem.json");
         TroLy = new KhoLanh.Core.TroLy.TroLyService(Db, () => Lan, Session, Audit, Backup, () => Lan, Drive, Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".") { Settings = Settings };
+        AnAn.DaDoiTon += () => { if (LichXuat.Auto) Task.Run(LichXuat.TheoTonMoi); };   // 1.525: nạp tồn mới → List sản xuất tự cập nhật (chạy nền)
         TroLy.LichXuat = () => LichXuat;   // 1.186: Trợ lý kiểm tra lịch xuất / email
         HeThong = new KhoLanh.Core.Lan.HeThongService(this);
     }

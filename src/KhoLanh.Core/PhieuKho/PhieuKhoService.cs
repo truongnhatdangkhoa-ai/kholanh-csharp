@@ -87,6 +87,7 @@ public sealed partial class PhieuKhoService
         foreach (var o in rows.OfType<JsonObject>()) if (o["id"]?.ToString() is { Length: > 0 } id) d[id] = o["data"]?.ToString() ?? "";
         return d;
     }
+    private static bool TrongHang(Phieu p) => !p.Mh.Any(PhieuKhoCore.UsedBlock);
     private static Phieu? DocGoc(string d) => PhieuKhoCore.FromJson(d.StartsWith("__JSON__") ? d[8..] : d);
 
     /// <summary>Trước khi lưu: phiếu trên đĩa chỉ khác ở thông tin xe → nhận bản mới (với phiếu đang lưu <paramref name="p"/>: ô người dùng không sửa thì lấy ô mới).
@@ -101,13 +102,17 @@ public sealed partial class PhieuKhoService
         foreach (var id in doi)
         {
             if (!moi.TryGetValue(id, out var m) || !_goc.TryGetValue(id, out var g) || DocGoc(m) is not { } pm || DocGoc(g) is not { } pg) throw new SheetConflictException(Db, SheetPhieu);
-            var t = PhieuKhoCore.Clone(pm); t.Xe = PhieuKhoCore.Clone(pg).Xe; t.CapNhat = pg.CapNhat;
+            var t = PhieuKhoCore.Clone(pm); var c = PhieuKhoCore.Clone(pg); t.Xe = c.Xe; t.CapNhat = pg.CapNhat;
+            if (TrongHang(pg) && !TrongHang(pm)) { t.Mh = c.Mh; t.DonVi = c.DonVi; if (c.Khach.Length == 0) t.Khach = ""; }   // 1.525: phiếu trống vừa được máy điền hàng theo tồn
             if (PhieuKhoCore.ToJson(t) != PhieuKhoCore.ToJson(pg)) throw new SheetConflictException(Db, SheetPhieu);
             nhan.Add((pg, pm));
         }
         foreach (var (g, m) in nhan)
         {
-            if (m.Id == p.Id) { foreach (var k in new[] { "taiXe", "sdt", "soXe", "cont", "seal", "booking", "nhietDo" }) if (p.Xe.Get(k) == g.Xe.Get(k)) p.Xe.Set(k, m.Xe.Get(k)); }
+            if (m.Id == p.Id) { foreach (var k in new[] { "taiXe", "sdt", "soXe", "cont", "seal", "booking", "nhietDo" }) if (p.Xe.Get(k) == g.Xe.Get(k)) p.Xe.Set(k, m.Xe.Get(k));
+                if (TrongHang(g) && TrongHang(p)) p.Mh = PhieuKhoCore.Clone(m).Mh;   // người dùng chưa gõ hàng → nhận phần máy điền; đã gõ thì giữ của người dùng
+                if (p.Khach == g.Khach) p.Khach = m.Khach; if (p.DonVi == g.DonVi) p.DonVi = m.DonVi;
+            }
             else if (List.FindIndex(x => x.Id == m.Id) is >= 0 and var i) List[i] = m;
         }
     }
@@ -141,6 +146,22 @@ public sealed partial class PhieuKhoService
         SaveLists();
         Log("Lưu List sản xuất", $"LSX {rec.Lsx}: {d.Rows.Count} ngày × {d.Sizes.Count} size");
         return rec;
+    }
+
+    /// <summary>1.525: lưu nhiều List trong MỘT lần ghi (cập nhật theo tồn mới đụng hàng chục List).</summary>
+    public void SaveListDatas(List<(ListData D, string File)> items)
+    {
+        RequireEdit();
+        if (items.Count == 0) return;
+        var luc = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
+        foreach (var (d, file) in items)
+        {
+            var rec = new ListRec(d.Lsx.Trim(), d.Khach, file, luc, d);
+            var i = Lists.FindIndex(x => PhieuKhoCore.LsxNorm(x.Lsx) == PhieuKhoCore.LsxNorm(rec.Lsx));
+            if (i >= 0) Lists[i] = rec; else Lists.Insert(0, rec);
+        }
+        SaveLists();
+        Log("Cập nhật List theo tồn", $"{items.Count} List: " + string.Join(", ", items.Take(20).Select(x => x.D.Lsx)));
     }
 
     public void DeleteList(string lsx)

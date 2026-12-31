@@ -212,7 +212,11 @@ public sealed partial class AnAnService
         D.DacTinhBreakdown(out var known);
         if (known) TryWrite(new() { [AnAnStore.SDacTinh] = AnAnStore.DacTinhSheet(D) });
         EnsureTdtSnapshot();
+        DaDoiTon?.Invoke();
     }
+
+    /// <summary>1.525: vừa nạp / đổi sheet / hoàn tác nạp trên máy này — List sản xuất tự lấy lại theo tồn mới.</summary>
+    public event Action? DaDoiTon;
 
     // ------------------------------------------------------------------ lịch sử nạp + hoàn tác
 
@@ -236,6 +240,7 @@ public sealed partial class AnAnService
         Log("Hoàn tác nạp", NapExcel.S(x["fileName"]));
         Workbook = null; _openNapId = null;
         Load();
+        DaDoiTon?.Invoke();
     }
 
     // ------------------------------------------------------------------ so sánh 2 lần nạp

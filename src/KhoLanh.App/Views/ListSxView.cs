@@ -51,7 +51,7 @@ public sealed class ListSxView : UserControl
         if (_edit)
         {
             bar.Children.Add(Btn("📂 Nạp file List (PDF / Excel)…", async () => await Import(), primary: true));
-            bar.Children.Add(Btn("⟳ Quét tồn kho", async () => await ScanStock(), "LSX còn tồn trong Thành Phẩm Chính (Tồn kho An An) mà chưa có List → tự tạo List từ tồn kho"));
+            bar.Children.Add(Btn("⟳ Quét tồn kho", async () => await ScanStock(), "Nạp tồn mới thì List tự cập nhật; bấm khi muốn làm lại ngay: tạo List cho LSX còn tồn, lấy lại số cho List tự tạo / List trống, điền phiếu xuất khẩu còn trống"));
         }
         bar.Children.Add(Btn("Tải lại", async () => await LoadAsync()));
         bar.Children.Add(_q); bar.Children.Add(_hideDone);
@@ -89,14 +89,18 @@ public sealed class ListSxView : UserControl
         {
             await Task.Run(() =>
             {
+                Lx.TheoTonMoi(); if (Lx.CanView) Lx.Load(); else Lx.LoadPnx();   // 1.525: tồn mới → List + phiếu trống lấy lại số trước khi hiện
                 Pnx.Load();
-                if (Lx.CanView) Lx.Load(); else Lx.LoadPnx();
                 _all = Lx.ListInfos();
             });
         }
         catch (Exception e) { _status.Text = ""; await Ui.Message(this, e is BusinessException ? e.Message : Ui.Describe(e)); return; }
         Render();
+        DaTai?.Invoke();
     }
+
+    /// <summary>1.525: vừa đọc lại (có thể đã điền hàng vào phiếu) — tab phiếu vẽ lại theo.</summary>
+    public event Action? DaTai;
 
     private void Render()
     {
