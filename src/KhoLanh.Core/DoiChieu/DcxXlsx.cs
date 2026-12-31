@@ -363,7 +363,7 @@ public static class DcxXlsx
     }
     /// <summary>Dòng tiêu đề + cột (0-based) mà <see cref="DcxEngine.ParseSheet"/> đã nhận.</summary>
     public sealed record ColMap(int HeaderRow, IReadOnlyDictionary<string, int> Cols);
-    private static readonly string[] HdNames = { "hop dong", "so hop dong", "hd", "so hd", "inv" };
+    internal static readonly string[] HdNames = { "hop dong", "so hop dong", "hd", "so hd", "inv" };
     private static Cols? FindColsByName(Book book)
     {
         for (var i = 0; i < Math.Min(book.Rows.Count, 30); i++)

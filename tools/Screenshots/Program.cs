@@ -5891,7 +5891,15 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xk509")
     ((ScrollViewer)((TabItem)tabs.Items[2]!).Content!).Offset = new Avalonia.Vector(0, 260); W(300);
     Snap(main, "509a-lien-ket-xuat-kiem");
     var res = R(G(17, m1, 2, 3.6, "15gr"), G(18, m2, 15, 5, "12.5gr"), G(20, m3, 20, 10, "51/60"));
-    typeof(KhoLanh.App.Views.DoiChieuView).GetField("_xk", bf)!.SetValue(v, res); typeof(KhoLanh.App.Views.DoiChieuView).GetField("_xkFile", bf)!.SetValue(v, "Nhap xuat chi tiet.xlsx"); Goi("XkRender");
+    typeof(KhoLanh.App.Views.DoiChieuView).GetField("_xk", bf)!.SetValue(v, res); typeof(KhoLanh.App.Views.DoiChieuView).GetField("_xkFile", bf)!.SetValue(v, "Nhap xuat chi tiet.xlsx");
+    {   // 1.528: đã liên kết → tab Xuất kiểm tự hiện danh sách trong file, không cần chọn file gốc
+        tabs.SelectedIndex = 1; W(500);
+        var xg = (KhoLanh.App.Controls.SheetGrid)typeof(KhoLanh.App.Views.DoiChieuView).GetField("_xkg", bf)!.GetValue(v)!;
+        Check(xg.Model.RowCount == 2 && xg.Model.Get(0, 2) == m1 && Co("File đã liên kết: XK.T11.xlsx"), "tab Xuất kiểm tự mở danh sách file đã liên kết"); Snap(main, "528a-xem-file-lien-ket");
+        var r2 = (RadioButton)typeof(KhoLanh.App.Views.DoiChieuView).GetField("_xkR2", bf)!.GetValue(v)!; r2.IsChecked = true; W(300);
+        Check(xg.Model.RowCount == 3, "bấm «File gốc» → bảng file gốc");
+        Goi("RenderAll"); W(200); Check(xg.Model.RowCount == 3, "vẽ lại vẫn giữ chế độ đang xem");
+    }
     tabs.SelectedIndex = 1; W(500); Snap(main, "509b-tab-xuat-kiem");
     var t = (Task<bool>)typeof(KhoLanh.App.Views.DoiChieuView).GetMethod("GhiKiem", bf)!.Invoke(v, new object[] { res, "Nhap xuat chi tiet.xlsx" })!; W(900);
     var dlg = main.OwnedWindows.LastOrDefault(); Check(dlg is not null, "mở hộp xem trước");
