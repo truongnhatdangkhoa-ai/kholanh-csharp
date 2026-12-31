@@ -17,7 +17,13 @@ namespace KhoLanh.App.Views;
 /// </summary>
 public sealed partial class DoiChieuView
 {
-    private XuatKiem.Result? _xk;
+    private XuatKiem.Result? _xk;       // file gốc vừa chọn
+    // 1.528: tab này tự mở danh sách của file Excel Xuất kiểm đã liên kết (như Xuất thay thùng / Xuất rã đông); chọn file gốc thì chuyển sang xem file gốc
+    private XuatKiem.Result? _xkLk;
+    private bool _xkGoc, _xkVe;
+    private bool XemLk => !_xkGoc && Svc.St.Links.ContainsKey("kho3");
+    private XuatKiem.Result? XkXem => XemLk ? _xkLk : _xk;
+    private readonly RadioButton _xkR1 = new() { Content = "File đã liên kết", GroupName = "dcxkiem", IsChecked = true, Margin = new Thickness(0, 0, 8, 0) }, _xkR2 = new() { Content = "File gốc", GroupName = "dcxkiem", Margin = new Thickness(0, 0, 10, 0) };
     private string _xkFile = "";
     private Dictionary<string, string>? _xkUndo;
     private readonly HashSet<string> _xkRenamed = new();
@@ -25,16 +31,16 @@ public sealed partial class DoiChieuView
     private SheetGrid? _xkg;
     private readonly TextBlock _xkInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _xkWarn = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = AppTheme.Brush("#B23B00") };
-    private Button? _xkTen, _xkUndoBtn, _xkSave, _xkMove, _xkGhi;
+    private Button? _xkTen, _xkUndoBtn, _xkSave, _xkMove, _xkGhi, _xkMo;
 
     private Control BuildXuatKiem()
     {
         _xkg = new SheetGrid(_xkm) { SpareRows = 0, RowChecks = true };   // 1.170: ô tích từng dòng + ô chọn tất cả ở góc
         _xkg.CellBackground = (r, c) =>
         {
-            if (_xk is null || r >= _xk.Groups.Count) return null;
-            var g = _xk.Groups[r];
-            if (c == 3 && _xkRenamed.Contains(g.Ngay + "|" + g.Ma)) return AppTheme.Brush("#E2EFDA");
+            if (XkXem is not { } x || r >= x.Groups.Count) return null;
+            var g = x.Groups[r];
+            if (c == 3 && !XemLk && _xkRenamed.Contains(g.Ngay + "|" + g.Ma)) return AppTheme.Brush("#E2EFDA");
             return g.NetLech ? AppTheme.Brush("#FFE699") : null;
         };
         var pick = Btn("📂 Chọn file gốc…", async () => await XkPick(), primary: true);
@@ -42,13 +48,16 @@ public sealed partial class DoiChieuView
         _xkUndoBtn = Btn("↶ Hoàn tác tên hàng", () => XkUndo(), tip: "Trả lại tên hàng như trong file gốc"); _xkUndoBtn.IsVisible = false;
         _xkSave = Btn("📤 Xuất file rút gọn (.xlsx)", async () => await XkSave()); _xkSave.IsEnabled = false;
         _xkMove = Btn("⇥ Chuyển sang file xuất…", async () => await XkChuyen(), tip: "Tích các mã (hoặc chọn 1 dòng) rồi chuyển sang file Xuất thay thùng / Xuất rã đông: ghi vào file Excel Kho (kèm chữ “Xuất kiểm” ở cột Ghi chú), không đối chiếu với Xưởng."); _xkMove.IsEnabled = false;
-        _xkGhi = Btn("💾 Ghi vào file Xuất kiểm…", async () => { if (_xk is { Groups.Count: > 0 } r && await CoFileKiem()) await GhiKiem(r, _xkFile); }, tip: "Ghi danh sách này vào file Excel Xuất kiểm đã liên kết (tab Liên kết file): xem trước từng ngày rồi mới ghi, hoàn tác được ở Lịch sử ghi file."); _xkGhi.IsEnabled = false;
+        _xkGhi = Btn("💾 Ghi vào file Xuất kiểm…", async () => { if (!XemLk && _xk is { Groups.Count: > 0 } r && await CoFileKiem()) await GhiKiem(r, _xkFile); }, tip: "Ghi danh sách này vào file Excel Xuất kiểm đã liên kết (tab Liên kết file): xem trước từng ngày rồi mới ghi, hoàn tác được ở Lịch sử ghi file."); _xkGhi.IsEnabled = false;
         var bar = new ToolRow { Margin = new Thickness(0, 8, 0, 6) };
-        bar.Children.Add(pick); bar.Children.Add(_xkGhi); bar.Children.Add(_xkMove); bar.Children.Add(ToolRow.Gap());
-        bar.Children.Add(ToolRow.More(_xkTen)); bar.Children.Add(ToolRow.More(_xkUndoBtn)); bar.Children.Add(ToolRow.More(_xkSave));
+        _xkMo = Btn("Mở file Excel", () => { if (Svc.LinkOf("kho3") is { } lk) Ui.OpenExternal(lk.Path); }, tip: "Mở file Xuất kiểm đã liên kết bằng Excel");
+        _xkR1.IsCheckedChanged += (_, _) => { if (!_xkVe && _xkR1.IsChecked == true) { _xkGoc = false; XkRender(); } };
+        _xkR2.IsCheckedChanged += (_, _) => { if (!_xkVe && _xkR2.IsChecked == true) { _xkGoc = true; XkRender(); } };
+        bar.Children.Add(_xkR1); bar.Children.Add(_xkR2); bar.Children.Add(pick); bar.Children.Add(_xkGhi); bar.Children.Add(_xkMove); bar.Children.Add(ToolRow.Gap());
+        bar.Children.Add(ToolRow.More(_xkTen)); bar.Children.Add(ToolRow.More(_xkUndoBtn)); bar.Children.Add(ToolRow.More(_xkSave)); bar.Children.Add(ToolRow.More(_xkMo));
         var hint = new TextBlock
         {
-            Text = "Chọn file GỐC của phần mềm kho (báo cáo “Nhập xuất chi tiết”, .xlsx / .xlsm). App lấy riêng các dòng Xuất kiểm hàng, gộp theo Ngày + Mã hàng thành danh sách rút gọn (Ngày · Mã hàng · Tên hàng · TLg Net · Số lượng tồn · Net · SIZE · Hợp đồng). Chỉ ghi vào file Excel khi bạn bấm «Ghi vào file Xuất kiểm…» hoặc «Chuyển sang file xuất…».",
+            Text = "Đã liên kết file Xuất kiểm (tab Liên kết file) thì danh sách trong file đó tự hiện ở đây. Muốn nạp thêm: chọn file GỐC của phần mềm kho (báo cáo “Nhập xuất chi tiết”, .xlsx / .xlsm). App lấy riêng các dòng Xuất kiểm hàng, gộp theo Ngày + Mã hàng thành danh sách rút gọn (Ngày · Mã hàng · Tên hàng · TLg Net · Số lượng tồn · Net · SIZE · Hợp đồng). Chỉ ghi vào file Excel khi bạn bấm «Ghi vào file Xuất kiểm…» hoặc «Chuyển sang file xuất…».",
             Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap,
         };
         var top = new StackPanel { Spacing = 4 }; top.Children.Add(hint); top.Children.Add(bar); top.Children.Add(_xkInfo); top.Children.Add(_xkWarn);
@@ -62,7 +71,7 @@ public sealed partial class DoiChieuView
     {
         if (await XkRead("Chọn file gốc của phần mềm kho (hoặc file rút gọn đã xuất)") is not { } x) return;
         var (res, path) = x;
-        _xk = res; _xkFile = Path.GetFileName(path); _xkUndo = null; _xkRenamed.Clear();
+        _xk = res; _xkGoc = true; _xkFile = Path.GetFileName(path); _xkUndo = null; _xkRenamed.Clear();
         KhoLanh.Core.NapGoc.NapGocService.Luu(path, XuatKiem.Db, "Xuất kiểm hàng · file gốc", DoiChieuService.PermKey);   // 1.436
         XkRender();
         _status.Text = res.Groups.Count > 0 ? $"Đã tách {res.Groups.Count:#,0} dòng Xuất kiểm hàng." : "File không có dòng Xuất kiểm hàng.";
@@ -184,27 +193,33 @@ public sealed partial class DoiChieuView
 
     private void XkRender()
     {
-        var r = _xk;
-        _xkTen!.IsEnabled = r is { Groups.Count: > 0 }; _xkMove!.IsEnabled = _xkGhi!.IsEnabled = r is { Groups.Count: > 0 } && Svc.CanEdit; _xkSave!.IsEnabled = r is { Groups.Count: > 0 } && Svc.CanExport; _xkUndoBtn!.IsVisible = _xkUndo is not null;
+        _xkLk = XemLk ? Svc.KiemDaGhi() : null;
+        var r = XkXem; var coLk = Svc.St.Links.ContainsKey("kho3");
+        _xkVe = true; _xkR1.IsVisible = _xkR2.IsVisible = coLk; _xkR1.IsChecked = XemLk; _xkR2.IsChecked = !XemLk; _xkVe = false;
+        _xkMo!.IsVisible = coLk; _xkGhi!.IsVisible = !XemLk;
+        _xkTen!.IsEnabled = r is { Groups.Count: > 0 }; _xkMove!.IsEnabled = _xkGhi!.IsEnabled = r is { Groups.Count: > 0 } && Svc.CanEdit; _xkSave!.IsEnabled = r is { Groups.Count: > 0 } && Svc.CanExport; _xkUndoBtn!.IsVisible = !XemLk && _xkUndo is not null;
         if (r is null)
         {
-            _xkInfo.Text = "Chưa chọn file gốc."; _xkWarn.Text = "";
+            _xkInfo.Text = XemLk ? "Chưa đọc được file Xuất kiểm đã liên kết." : coLk ? "Chưa chọn file gốc." : "Chưa liên kết file Xuất kiểm (tab Liên kết file) và chưa chọn file gốc.";
+            _xkWarn.Text = XemLk && Svc.P3.LinkErr.Length > 0 ? "⚠ " + Svc.P3.LinkErr : "";
             _xkm.Load(Array.Empty<GridColumn>(), Array.Empty<string[]>()); _xkg!.Refresh(); return;
         }
         var other = string.Join(", ", r.Khac.Select(x => $"{x.Loai} {x.N:#,0} dòng"));
         _xkInfo.Text = $"File{(r.Rutgon ? " rút gọn" : "")}: {_xkFile} — {r.NRows:#,0} dòng · {r.NKiem:#,0} dòng Xuất kiểm hàng → gộp còn {r.Groups.Count:#,0} dòng" + (r.NGop > 0 ? $" ({r.NGop:#,0} dòng cùng ngày + mã được cộng dồn)" : "")
             + $" · Tổng SL {r.TotSl:#,0} · Tổng Net {r.TotNet:#,0.####} kg"
             + (other.Length > 0 ? $"\nKhông lấy: {other}" + (r.BoQua > 0 ? $" · bỏ {r.BoQua:#,0} dòng thiếu mã / ngày (dòng tổng)" : "") : r.BoQua > 0 ? $"\nBỏ {r.BoQua:#,0} dòng thiếu mã / ngày (dòng tổng)." : "");
+        if (XemLk && Svc.P3.Kho is { } lkf)
+            _xkInfo.Text = $"File đã liên kết: {lkf.File} — sheet “{lkf.Sheet}” · {r.NRows:#,0} dòng" + (r.NGop > 0 ? $" → gộp còn {r.Groups.Count:#,0} dòng theo ngày + mã" : "") + $" · Tổng SL {r.TotSl:#,0} · Tổng Net {r.TotNet:#,0.####} kg · đọc lúc {lkf.LoadedAt}";
         _xkWarn.Text = r.Warn.Count == 0 ? "" : $"⚠ {r.Warn.Count} cảnh báo:\n" + string.Join("\n", r.Warn.Take(6)) + (r.Warn.Count > 6 ? $"\n… và {r.Warn.Count - 6} cảnh báo nữa." : "");
         var cols = new[]
         {
             new GridColumn("stt", "STT", 45, "number"), new GridColumn("ngay", "Ngày chứng từ", 105), new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 430),
-            new GridColumn("tlg", "TLg Net", 75, "number"), new GridColumn("sl", "Số lượng tồn", 100, "number"), new GridColumn("net", "Net", 90, "number"), new GridColumn("size", "SIZE", 75), new GridColumn("hd", "Hợp đồng", 110), new GridColumn("gop", "Dòng gộp", 80, "number"), new GridColumn("sang", "Đã ghi vào", 170),
+            new GridColumn("tlg", "TLg Net", 75, "number"), new GridColumn("sl", "Số lượng tồn", 100, "number"), new GridColumn("net", "Net", 90, "number"), new GridColumn("size", "SIZE", 75), new GridColumn("hd", "Hợp đồng", 110), new GridColumn("gop", "Dòng gộp", 80, "number"), new GridColumn("sang", XemLk ? "Đã chuyển sang" : "Đã ghi vào", 170),
         };
         var rows = r.Groups.Select((g, i) => new[]
         {
             (i + 1).ToString(), XuatKiem.Dmy(g.Ngay), g.Ma, g.Ten, N(g.Tlg), N(g.Sl), N(g.Net), g.Size, g.Hopdong,
-            g.NDong > 1 ? g.NDong.ToString() : "", XkDaGhi(g),   // 1.521: số dòng gộp ra cột riêng (trước ghi «2 (2)» ở cột số lượng nên dòng Tổng cuối bảng bỏ sót)
+            g.NDong > 1 ? g.NDong.ToString() : "", XemLk ? (Svc.XkTo(g.Ngay, g.Ma) is var to and > 0 ? DoiChieuService.KN(to) : "") : XkDaGhi(g),   // 1.521: số dòng gộp ra cột riêng (trước ghi «2 (2)» ở cột số lượng nên dòng Tổng cuối bảng bỏ sót)
         }).ToList();
         _xkm.Load(cols, rows); _xkg!.Refresh();
     }
@@ -215,12 +230,13 @@ public sealed partial class DoiChieuView
     /// </summary>
     private async Task XkChuyen()
     {
-        if (_xk is not { Groups.Count: > 0 } r) return;
+        if (XkXem is not { Groups.Count: > 0 } r) return;
         if (!Svc.CanEdit) { await Ui.Message(this, "Tài khoản không có quyền sửa Đối chiếu hàng ngày.", "Chuyển sang file xuất"); return; }
         var idx = _xkg!.CheckedRows.Where(i => i < r.Groups.Count).ToList();
         if (idx.Count == 0 && _xkg.Row >= 0 && _xkg.Row < r.Groups.Count) idx.Add(_xkg.Row);
         if (idx.Count == 0) { await Ui.Message(this, "Tích ô đầu dòng các mã cần chuyển (ô trên cùng = chọn tất cả), hoặc bấm chọn 1 dòng.", "Chuyển sang file xuất"); return; }
-        var sel = idx.Select(i => r.Groups[i]).ToList();
+        var sel = idx.Select(i => r.Groups[i]).Where(g => g.Sl > 0).ToList();
+        if (sel.Count == 0) { await Ui.Message(this, "Các dòng đã chọn không có số lượng nên không chuyển được.", "Chuyển sang file xuất"); return; }
         var done = sel.Where(g => Svc.XkTo(g.Ngay, g.Ma) != 0).ToList();
         var todo = sel.Except(done).ToList();
         if (todo.Count == 0) { await Ui.Message(this, $"{done.Count} mã đã chuyển trước đó ({string.Join(", ", done.Take(5).Select(g => g.Ma))}{(done.Count > 5 ? "…" : "")}) — không chuyển lại để tránh trừ trùng.", "Chuyển sang file xuất"); return; }
@@ -261,6 +277,7 @@ public sealed partial class DoiChieuView
 
     private async Task XkTen()
     {
+        if (XemLk) { await XkTenFile(); return; }
         var r = _xk; if (r is null || r.Groups.Count == 0) return;
         XuatKiem.TenPlan plan; Func<string, (string Ten, string Src)?> look = _ => null;
         try { plan = await Task.Run(() => { Svc.LoadDictionaries(); look = XkLookup(); return XuatKiem.PlanTen(r.Groups, look); }); }
@@ -296,6 +313,16 @@ public sealed partial class DoiChieuView
         await TenVaoFile((ngay, ma) => bo.Contains(ngay + "|" + ma) ? null : look(ma));
     }
 
+    /// <summary>1.528: đang xem file đã liên kết → đổi tên thẳng trong file (xem trước rồi ghi).</summary>
+    private async Task XkTenFile()
+    {
+        if (!Svc.CanEdit) { await Ui.Message(this, "Tài khoản không có quyền sửa Đối chiếu hàng ngày.", "Cập nhật tên hàng"); return; }
+        List<XuatKiem.TenChange>? doi = null;
+        if (!await Ui.RunAsync(this, () => Task.Run(() => { Svc.LoadDictionaries(); var look = XkLookup(); doi = Svc.TenKhacKiem((_, ma) => look(ma)); }))) return;
+        if (doi!.Count == 0) { await Ui.Message(this, "Không có mã nào cần đổi tên: tên trong file đã đúng, hoặc không tra được tên theo mã (Danh sách mã hàng, Mã hóa sản phẩm).", "Tên hàng đã khớp"); return; }
+        await HoiGhiTen(doi, "");
+    }
+
     private void XkUndo()
     {
         if (_xkUndo is null || _xk is null) return;
@@ -305,8 +332,9 @@ public sealed partial class DoiChieuView
 
     private async Task XkSave()
     {
-        var r = _xk; if (r is null || r.Groups.Count == 0) return;
-        var name = Path.GetFileNameWithoutExtension(_xkFile.Length > 0 ? _xkFile : "XuatKiem") + "_rut_gon.xlsx";
+        var r = XkXem; if (r is null || r.Groups.Count == 0) return;
+        var goc = XemLk ? Svc.LinkOf("kho3")?.Name ?? "" : _xkFile;
+        var name = Path.GetFileNameWithoutExtension(goc.Length > 0 ? goc : "XuatKiem") + "_rut_gon.xlsx";
         var path = await Ui.SaveFile(this, "Xuất file Xuất kiểm rút gọn", name, "xlsx", "Excel");
         if (path is null) return;
         if (await Ui.RunNen(this, () => XuatKiem.Export(r, path))) { _status.Text = $"Đã xuất {r.Groups.Count:#,0} dòng → {Path.GetFileName(path)}"; Ui.Exported(this, path); }

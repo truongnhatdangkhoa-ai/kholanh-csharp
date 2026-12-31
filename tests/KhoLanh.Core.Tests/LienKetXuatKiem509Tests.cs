@@ -153,4 +153,15 @@ public class LienKetXuatKiem509Tests : IDisposable
         dc.UndoLog(dc.St.Log[^1].Id); Assert.Equal(cu, Ten());
         dc.Unlink("kho3"); Assert.Throws<BusinessException>(() => dc.TenKhacKiem(Moi));
     }
+
+    [Fact]
+    public void Xem_danh_sach_file_da_lien_ket_528()
+    {
+        var dc = _s.DoiChieu; Assert.Null(dc.KiemDaGhi());
+        dc.LinkFile("kho3", RutGon("XK.xlsx", G(5, MA, 10, 2), G(9, MB, 4, 3, "ISHI")));
+        var r = dc.KiemDaGhi()!;
+        Assert.Equal(new[] { ("2026-12-05", MA, 10d, 20d, "31/40", "26.10.044"), ("2026-12-09", MB, 4d, 12d, "31/40", "ISHI") }, r.Groups.Select(g => (g.Ngay, g.Ma, g.Sl, g.Net, g.Size, g.Hopdong)));
+        Assert.Equal((14d, 32d, 2d), (r.TotSl, r.TotNet, r.Groups[0].Tlg)); Assert.Empty(r.Warn);
+        dc.Unlink("kho3"); Assert.Null(dc.KiemDaGhi());
+    }
 }

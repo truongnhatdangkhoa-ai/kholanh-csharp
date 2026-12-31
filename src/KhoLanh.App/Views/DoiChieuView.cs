@@ -141,11 +141,11 @@ public sealed partial class DoiChieuView : UserControl, IPage, IReloadOnShow
         _status.Text = "";
         _loading = true; _hideZero.IsChecked = Svc.St.HideZero; _loading = false;
         RenderAll();
-        if (Svc.St.Links.Count == 0) _tabs.SelectedIndex = 1;
+        if (Svc.St.Links.Count == 0) _tabs.SelectedIndex = 2;   // tab Liên kết file
         await AskNeeds();
     }
 
-    private void RenderAll() { RenderCompare(); RenderLinks(); RenderHistory(); if (_xk is not null) XkRender(); }
+    private void RenderAll() { RenderCompare(); RenderLinks(); RenderHistory(); XkRender(); }
 
     /// <summary>File Excel đã đổi bên ngoài (Excel vừa lưu) → tự đọc lại.</summary>
     private void AutoSync()
@@ -731,6 +731,7 @@ public sealed partial class DoiChieuView : UserControl, IPage, IReloadOnShow
         if (lk is not null)
         {
             bar.Children.Add(Btn("Nạp lại", async () => { await Act(() => { Svc.Reload(slot); return "Đã đọc lại " + lk.Name; }); await AskNeeds(); }));
+            if (slot == "kho3") bar.Children.Add(Btn("Xem danh sách", () => { _xkGoc = false; XkRender(); Ui.MoTab(_tabs, 1); }, tip: "Mở danh sách trong file này ở tab Xuất kiểm"));
             bar.Children.Add(Btn("Mở file", () => Ui.OpenExternal(lk.Path)));
             if (slot == "kho3" && Svc.P3.Kho is { } k3) bar.Children.Add(Btn("Sửa cột…", async () => await EditCols(k3), tip: "Chọn lại cột Ngày / Mã hàng / Số lượng / Net của file này"));
             bar.Children.Add(Btn("Ngắt", async () => await Act(() => { Svc.Unlink(slot); return "Đã ngắt liên kết " + DoiChieuService.SlotLabel(slot); })));

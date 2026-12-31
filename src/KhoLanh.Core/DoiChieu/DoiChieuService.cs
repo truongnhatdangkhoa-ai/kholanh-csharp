@@ -1164,6 +1164,24 @@ public sealed class DoiChieuService
             throw new BusinessException($"Nạp nhầm file — “{fileName}” là dữ liệu {MonthLabel(goc.GocMonth.Value)} ({MonthsTxt(goc.GocMonth)}), còn file Xuất kiểm đã liên kết là {MonthLabel(goc.LinkedMonth)}.\n\nMỗi tháng dùng một file riêng nên app không nạp để khỏi ghi nhầm. Chưa ghi gì vào file Excel.");
         return goc;
     }
+    /// <summary>1.528: danh sách đang có trong file Excel Xuất kiểm đã liên kết (gộp Ngày + Mã như file gốc) để xem ở tab Xuất kiểm. null = chưa liên kết / chưa đọc được.</summary>
+    public XuatKiem.Result? KiemDaGhi()
+    {
+        if (P3.Kho is not { } k) return null;
+        var o = new XuatKiem.Result { Ok = true, NRows = k.Res.Rows.Count, NKiem = k.Res.Rows.Count };
+        var jHd = k.Res.Headers.Where(h => DcxXlsx.HdNames.Contains(Strip(h.Name))).Select(h => h.J).DefaultIfEmpty(-1).First();   // bộ đọc chung không lấy cột Hợp đồng
+        string HdOf(Row r) => jHd >= 0 && r.Row1 > 0 && r.Row1 <= k.Aoa.Count && k.Aoa[r.Row1 - 1] is { } a && jHd < a.Length ? Str(a[jHd]).Trim() : "";
+        foreach (var g in k.Res.Rows.GroupBy(r => (r.Ngay, r.Ma)))
+        {
+            string Dau(Func<Row, string> f) => g.Select(f).FirstOrDefault(x => x.Length > 0) ?? "";
+            var sl = R6(g.Sum(r => r.Sl)); var net = R6(g.Sum(r => r.Net));
+            o.Groups.Add(new() { Ngay = g.Key.Ngay, Ma = g.Key.Ma, Ten = Dau(r => r.Ten), Size = Dau(r => r.Size), Hopdong = Dau(HdOf), Sl = sl, Net = net, Tlg = sl > 0 ? R6(net / sl) : null, NDong = g.Count(), Row = g.First().Row1 });
+        }
+        o.NGop = o.NRows - o.Groups.Count; o.TotSl = R6(o.Groups.Sum(g => g.Sl)); o.TotNet = R6(o.Groups.Sum(g => g.Net));
+        if (k.Res.Errors.Count > 0) o.Warn.AddRange(k.Res.Errors.Select(e => $"Dòng {e.Row} ({e.Ma}): {e.Why}"));
+        if (k.Res.NoCode.Count > 0) o.Warn.Add($"{k.Res.NoCode.Count} dòng có số nhưng chưa có mã hàng (không hiện ở đây).");
+        return o;
+    }
     /// <summary>1.521: mã trong file Xuất kiểm đang mang tên khác tên mới. tenMoi(ngày, mã) = null → giữ nguyên. Chỉ xem, chưa ghi; ghi bằng <see cref="GhiTenKiem"/>.</summary>
     public List<XuatKiem.TenChange> TenKhacKiem(Func<string, string, (string Ten, string Src)?> tenMoi)
     {
