@@ -156,6 +156,40 @@ public class DuPhongLuuDem491Tests : IDisposable
         Assert.Contains(Doc(_chu, "T").Contains("y-a") ? "y-a" : "y-b", Doc(_chu, "T"));
     }
 
+    private const string Lx = KhoLanh.Core.LichXuat.LichXuatCore.Db, LxSheet = KhoLanh.Core.LichXuat.LichXuatCore.Sheet;
+    private static JsonArray LichCu(params (string Id, string Tt, string Gio)[] ds) => new(ds.Select(x => (JsonNode)new KhoLanh.Core.LichXuat.Lich
+        { Id = x.Id, Loai = "xuat", Ngay = DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"), Lsx = "LSX 26.12.0" + x.Id, TrangThai = x.Tt, Gio = x.Gio }.ToJson()).ToArray());
+    private static string DocLx(AppServices s) => string.Join(",", JsonNode.Parse(s.Modules.ReadVersioned(Lx, LxSheet).Json)!.AsArray().Select(r => r!["id"]!.ToString()));
+    private static void GhiLx(AppServices s, JsonArray d) { s.Lan.Read(Lx, LxSheet); s.Lan.Write(Lx, new Dictionary<string, JsonArray?> { [LxSheet] = d }); }
+
+    /// <summary>1.532 (31/12/2026): máy con nghỉ mấy ngày, mở lúc máy chủ tắt; Tổng quan tự đổi lịch cũ sang «Đã xuất» trước khi nhận bản dự phòng → lịch mới không vào được.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Mo_may_con_luc_may_chu_tat_van_nhan_lich_xuat_moi_532(bool nguoiDungSua)
+    {
+        DenDem(truocKhiTat: () => GhiLx(_chu, LichCu(("11", "plan", ""), ("12", "plan", ""))));
+        Assert.Equal("11,12", DocLx(_b));
+        Tat(_b);
+        _chu = Mo(_pc); Cho(() => _chu.Lan.Serving, "máy chủ lên lại");
+        GhiLx(_chu, LichCu(("11", "ok", "08:00"), ("12", "ok", ""), ("13", "ok", "")));
+        _dp[_chu].ChepNotLucDong(10_000); Assert.True(_g.Dong); Tat(_chu);
+
+        _g.DutMang = true;   // chưa kịp nhận bản dự phòng thì Tổng quan đã mở
+        _b = Mo(Path.Combine(_root, "may-b", "kho.db"));
+        Assert.False(_b.Lan.DaCoBanMoi); Assert.False(_b.Lan.DuocTuGhi);
+        _b.LichXuat.Load();
+        Assert.All(_b.LichXuat.Rows, r => Assert.Equal("ok", r.TrangThai));   // vẫn hiện đúng
+        Assert.Equal(0, _b.Lan.PendingCount());
+        if (nguoiDungSua) _b.LichXuat.Mutate(l => l.First(x => x.Id == "11").GhiChu = "sửa tay");
+        _g.DutMang = false; _b.Lan.RetryNow();
+        if (nguoiDungSua)
+        {
+            Cho(() => _dp[_b].BangTrung.Contains((Lx, LxSheet)), "báo bảng đang giữ bản cũ");
+            Assert.Equal("11,12", DocLx(_b)); return;   // phần người dùng sửa không bị đè
+        }
+        Cho(() => DocLx(_b) == "11,12,13", "nhận lịch mới"); Cho(() => _b.Lan.DaCoBanMoi, "đã có bản mới");
+        _b.LichXuat.Load(); Assert.Equal(3, _b.LichXuat.Rows.Count); Assert.Empty(_dp[_b].BangTrung);
+    }
+
     [Fact]
     public void Man_hinh_cu_khong_de_mat_phan_may_khac()
     {

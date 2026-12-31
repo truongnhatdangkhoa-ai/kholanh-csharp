@@ -47,7 +47,7 @@ public sealed partial class LichXuatService
     /// <summary>Rà bù: lịch XUẤT trong 14 ngày tới có LSX chưa có khóa '__list' trong nhật ký (tối đa 1 lần / 2 phút).</summary>
     public List<string> Reconcile(bool force = false)
     {
-        if (!AutoOn || (!force && (DateTime.Now - _reconAt).TotalMinutes < 2)) return new();
+        if (!AutoOn || (!force && !DuocTuGhi()) || (!force && (DateTime.Now - _reconAt).TotalMinutes < 2)) return new();
         _reconAt = DateTime.Now;
         try
         {

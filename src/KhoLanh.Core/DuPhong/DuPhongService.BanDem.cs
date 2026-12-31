@@ -40,6 +40,9 @@ public sealed partial class DuPhongService
 
     /// <summary>Vì sao phần sửa chưa gửi được lúc máy chủ tắt ("" = không có gì vướng).</summary>
     public string LoiDem { get; private set; } = "";
+    private volatile (string Db, string Sheet)[] _bangTrung = Array.Empty<(string, string)>();
+    /// <summary>1.532: bảng máy này đang phải giữ bản cũ vì phần sửa trùng dòng với bản mới (màn hình báo cho người dùng biết).</summary>
+    public IReadOnlyList<(string Db, string Sheet)> BangTrung => _lan().DungDuPhong ? _bangTrung : Array.Empty<(string, string)>();
 
     private readonly Dictionary<string, LanService.BanDem> _dem = new();   // mã bảng → bản đêm đang có trên Supabase
     private readonly Dictionary<string, (string Op, long Ver)> _trung = new();   // bảng trùng dòng với bản đêm này → khỏi thử lại tới khi một bên đổi
@@ -60,17 +63,18 @@ public sealed partial class DuPhongService
         var cho = het.Where(x => CoTk(tk, x.Ai)).ToList();
         var nguoiKhac = het.Where(x => !CoTk(tk, x.Ai)).Select(x => x.Ai).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var choChu = nguoiKhac.Count == 0 ? "" : $"Phần sửa của {string.Join(", ", nguoiKhac)} chờ máy chủ mở lại (tài khoản không được lưu khi máy chủ tắt).";
-        if (cho.Count == 0) { LoiDem = choChu; return; }
+        if (cho.Count == 0) { LoiDem = choChu; _bangTrung = Array.Empty<(string, string)>(); return; }
         if (!tt.Dong) { LoiDem = "Máy chủ vừa mất tín hiệu, chờ tối đa 3 phút cho chắc là đã tắt rồi mới gửi."; return; }
-        var trung = new List<string>(); var cam = new List<string>();
+        var trung = new List<string>(); var ket = new List<(string, string)>(); var cam = new List<string>();
         foreach (var x in cho.OrderBy(x => PhieuMerge.CuaPhieu(x.Db, x.Sheet) is null ? 0 : 1))
         {
             if (lan.Online || lan.Serving) return;
             // 1.510: bảng tồn đi cùng chưa gửi được thì phiếu cũng khoan gửi
-            if (PhieuMerge.CuaPhieu(x.Db, x.Sheet) is { } cap && lan.HangChoDem().Any(y => y.Db == cap.Db && y.Sheet == cap.Ton && y.DemOp != y.Op)) { trung.Add(x.Sheet); continue; }
+            if (PhieuMerge.CuaPhieu(x.Db, x.Sheet) is { } cap && lan.HangChoDem().Any(y => y.Db == cap.Db && y.Sheet == cap.Ton && y.DemOp != y.Op)) { trung.Add(x.Sheet); ket.Add((x.Db, x.Sheet)); continue; }
             if (!lan.DuocSua(x.Ai, x.Db)) { cam.Add(x.Sheet); continue; }
-            if (!await GuiBang(lan, khoa, noi, tt, x, ct).ConfigureAwait(false)) trung.Add(x.Sheet);
+            if (!await GuiBang(lan, khoa, noi, tt, x, ct).ConfigureAwait(false)) { trung.Add(x.Sheet); ket.Add((x.Db, x.Sheet)); }
         }
+        _bangTrung = ket.ToArray();
         LoiDem = trung.Count > 0 ? $"Trùng dòng với máy khác: {string.Join(", ", trung)}. Phần sửa giữ trên máy này, máy chủ mở lại sẽ để Quản trị chọn."
             : cam.Count > 0 ? $"Tài khoản không có quyền sửa: {string.Join(", ", cam)}." : choChu;
     }

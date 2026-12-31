@@ -2322,6 +2322,12 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "duphong489")
     var mc3 = new KhoLanh.App.Views.MayChuView(); w.Show("lan", mc3); P(40);
     Snap(w, "491-may-con-luu-dem");
     if (mc3.State != "may-don-luu-dem") { Console.WriteLine("HỎNG: máy con hiện " + mc3.State); Environment.Exit(1); }
+    // 1.532: Tổng quan đang mở mà bảng Lịch xuất phải giữ bản cũ vì trùng dòng → báo
+    w.Navigate("lx"); P(60);
+    typeof(KhoLanh.Core.DuPhong.DuPhongService).GetField("_bangTrung", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(s.DuPhong, new[] { ("lichxuat", "LichXuatCont") });
+    typeof(MainWindow).GetMethod("ShowLan", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(w, null); P(40);
+    Snap(w, "532-bang-giu-ban-cu");
+    if (!KhoLanh.App.Ui.LastNotify.Contains("đang hiện bản cũ")) { Console.WriteLine("HỎNG: không báo bảng giữ bản cũ: " + KhoLanh.App.Ui.LastNotify); Environment.Exit(1); }
     s.Lan.Dispose(); Console.WriteLine("Xong (duphong489): " + outDir); return;
 }
 // 1.80: SHOTS_ONLY=v180 — Dữ liệu & sao lưu › Máy chủ LAN ở 1366×768: bảng "Trùng sửa / tự gộp" không bị cắt, cuộn được. Thoát mã 1 nếu hỏng.

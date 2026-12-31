@@ -34,6 +34,11 @@ public sealed partial class LichXuatService
     public LichXuatService(Func<ISheetSource> src, Session session, AuditService audit, SettingsService settings, Func<PhieuKhoService> pnx)
     { _src = src; _session = session; _audit = audit; _settings = settings; _pnx = pnx; }
 
+    /// <summary>1.532: app được tự ghi (đổi «Đã xuất», tự tạo List, điền phiếu) không. Xem <see cref="Lan.LanService.DuocTuGhi"/>.</summary>
+    public Func<bool> DuocTuGhi { get; set; } = () => true;
+    /// <summary>1.532: dữ liệu trên máy đã là bản mới (quét thư nền chờ tới lúc đó).</summary>
+    public Func<bool> DaCoBanMoi { get; set; } = () => true;
+
     public bool CanView => _session.Can(PermKey, Perm.View);
     public bool CanEdit => _session.Can(PermKey, Perm.Edit);
     /// <summary>
@@ -82,8 +87,8 @@ public sealed partial class LichXuatService
         Rows = ReadAll().Where(Keep).ToList();
         Pending = ReadPend();
         // 1.211: lịch của ngày đã qua tự chuyển "Đã xuất" cả khi chỉ MỞ xem (trước chỉ chạy lúc có người ghi lịch → qua ngày mà không ai sửa vẫn "Dự kiến").
-        // Tài khoản có quyền sửa: ghi lại luôn (Mutate gọi AutoDone); chỉ xem: tính trong bộ nhớ để hiển thị đúng.
-        if (AutoDone(Rows, Now()) > 0 && CanEdit) { try { Mutate(_ => { }); } catch { /* không ghi được thì vẫn hiển thị đúng */ } }
+        // Tài khoản có quyền sửa: ghi lại luôn (Mutate gọi AutoDone); chỉ xem / máy con đang mất máy chủ (1.532): tính trong bộ nhớ để hiển thị đúng.
+        if (AutoDone(Rows, Now()) > 0 && CanEdit && DuocTuGhi()) { try { Mutate(_ => { }); } catch { /* không ghi được thì vẫn hiển thị đúng */ } }
         LoadPnx();
         TheoTonMoi(true);   // 1.525
         BuXePhieu();
@@ -1282,6 +1287,7 @@ public sealed partial class LichXuatService
                 await Task.Delay(TimeSpan.FromSeconds(75), cts.Token);   // 1.287: không dồn với các việc nền khác lúc mới mở
                 while (!cts.IsCancellationRequested)
                 {
+                    if (!DaCoBanMoi()) { await Task.Delay(TimeSpan.FromSeconds(15), cts.Token); continue; }   // 1.532: đừng ghi kết quả quét lên bản cũ
                     try
                     {
                         KhoLanh.Core.TroLy.Perf.Scope? pm = KhoLanh.Core.TroLy.Perf.Measure("Nền: quét email lịch xuất");
