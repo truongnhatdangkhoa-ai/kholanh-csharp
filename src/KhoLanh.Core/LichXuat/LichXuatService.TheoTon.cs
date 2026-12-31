@@ -42,7 +42,7 @@ public sealed partial class LichXuatService
     /// <param name="nhanh">mở Tổng quan / Lịch xuất: đợt nạp tồn vẫn như lần xem trước trong phiên thì khỏi đọc cả bảng tồn.</param>
     private TheoTonKq? TheoTonMoi(bool nhanh)
     {
-        if (!Auto || !CanPnx) return null;
+        if (!Auto || !CanPnx || !DuocTuGhi()) return null;
         try
         {
             TheoTonKq? r;

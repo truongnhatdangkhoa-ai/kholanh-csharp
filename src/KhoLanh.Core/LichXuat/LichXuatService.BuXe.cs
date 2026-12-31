@@ -19,7 +19,7 @@ public sealed partial class LichXuatService
     /// vì máy đang mở có thể không phải máy quét thư.</summary>
     public List<string> BuXePhieu(bool force = false)
     {
-        if (!CanPnx || (!force && (DateTime.UtcNow - _buXeAt).TotalSeconds < 20)) return new();
+        if (!CanPnx || !DuocTuGhi() || (!force && (DateTime.UtcNow - _buXeAt).TotalSeconds < 20)) return new();
         _buXeAt = DateTime.UtcNow;
         return ReplayXe(null);
     }

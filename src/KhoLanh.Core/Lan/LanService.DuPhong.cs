@@ -24,7 +24,16 @@ public sealed partial class LanService
     /// <summary>1.491: đang có người lưu ban đêm → hỏi Supabase mỗi 5 giây thay vì 15.</summary>
     internal bool DuPhongNhanh { get; set; }
 
-    private DateTime _dpToi = DateTime.MinValue; private bool _dpDuoc;
+    private DateTime _dpToi = DateTime.MinValue; private volatile bool _dpDuoc;
+
+    private bool LaMayCon => Enabled && Role is RoleClient or RoleStandby && !Serving;
+    /// <summary>1.532: dữ liệu trên máy đã theo kịp máy chủ hoặc bản dự phòng trong phiên này (máy con vừa mở, chưa nhận được gì → false).</summary>
+    public bool DaCoBanMoi => !LaMayCon || Online || _dpDuoc;
+    /// <summary>
+    /// 1.532: app được TỰ ghi (không phải người dùng bấm) vào bảng dùng chung không. Máy con mất máy chủ thì không: ghi trên bản cũ làm bảng nằm trong sổ chờ,
+    /// <see cref="GiuLai"/> giữ luôn bản cũ, bản mới từ Supabase không vào được. Máy chủ vừa mở, chưa lấy xong bản đêm cũng chờ, để không trùng dòng với bản đêm.
+    /// </summary>
+    public bool DuocTuGhi => LaMayCon ? Online : !(Serving && DemChoLay?.Invoke() == true);
 
     private async Task MaybeDuPhong(DateTime now, CancellationToken ct)
     {

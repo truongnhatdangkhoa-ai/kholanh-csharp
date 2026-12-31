@@ -361,6 +361,7 @@ public partial class MainWindow : Window
         _syncConf = lan.Enabled ? lan.ConflictCount() : 0;
         PaintTroLyButton();
         NotifySync(st);
+        BaoBangKet();
         if (lan.CanCapNhat && _daNhacBan != lan.BanMayChu)   // 1.511: mỗi bản của máy chủ nhắc 1 lần
         {
             _daNhacBan = lan.BanMayChu;
@@ -368,6 +369,19 @@ public partial class MainWindow : Window
         }
     }
     private string _daNhacBan = "";
+
+    private readonly HashSet<string> _daBaoKet = new(StringComparer.Ordinal);
+    /// <summary>1.532: màn hình đang mở có bảng phải giữ bản cũ (phần sửa ở máy này trùng dòng) → báo, đừng lặng lẽ hiện số cũ. Mỗi database báo 1 lần.</summary>
+    private void BaoBangKet()
+    {
+        var ket = App.Services.DuPhong.BangTrung;
+        if (ket.Count == 0) { _daBaoKet.Clear(); return; }
+        var deps = DepsOf(_current);
+        foreach (var db in ket.Select(x => x.Db).Distinct().Where(d => deps.Contains(d) && _daBaoKet.Add(d)).ToList())
+            Ui.Notify(this, $"«{KhoLanh.Core.TroLy.TroLyService.DbLabel(db)}» đang hiện bản cũ",
+                "Máy này có phần sửa chưa gửi được vì trùng dòng với máy khác, nên chưa nhận bản mới. Máy chủ mở lại sẽ để Quản trị chọn bản giữ lại.",
+                Avalonia.Controls.Notifications.NotificationType.Warning, null, 20);
+    }
 
     private string _syncMuc = "info", _syncLabel = "";
     private int _syncConf, _tlDo, _tlVang; private DateTime _tlAt;
