@@ -278,6 +278,59 @@ public class RaDongTests : IDisposable
         Assert.Contains(rd.XemTruocFile(d2).CanChon, c => c.Label == RaDongCot.Ngay);
     }
 
+    private static readonly string[] HLoai = { "Loại chứng từ", "Mã hàng", "Tên hàng", "Số lượng", "Ngày chứng từ", "Trọng lượng", "Net" };
+
+    [Fact]
+    public void File_tong_chi_lay_dong_xuat_xa_530()
+    {
+        var rd = _s.RaDong; rd.Load();
+        // đúng dạng file phần mềm kho: dòng tiêu đề nhóm + loại dính «_x000d_\n»
+        var path = MakeCustom("tong.xlsx", HLoai,
+            new object[] { "Xuất thay bao bì ", "", "", "Sum: 14" },
+            new object[] { "Xuất thay bao bì", "TPC-" + A, "Tôm", 10, D1, 10.8, 108.0 },
+            new object[] { "Xuất xả_x000d_\n ", "", "", "Sum: 5" },
+            new object[] { "Xuất xả_x000d_\n", "TPC-" + A, "Tôm", 5, D1, 10.8, 54.0 },
+            new object[] { "", "TPC-" + C, "Tôm", 3, D1, 12, 36.0 },        // trống loại → theo tiêu đề nhóm bên trên
+            new object[] { "XUẤT XẢ", "TPC-" + C, "Tôm", 1, D2, 12, 12.0 });
+        var d = rd.DocFile(path);
+        Assert.Equal(3, d.Rows.Count);
+        Assert.Equal("Xuất xả", RaDongService.S(d.Rows[0]["Loại chứng từ"]));
+        var days = rd.DaysFrom(d);
+        Assert.Equal(90, days["2026-11-01"].Sum(x => x.Net), 6);
+        Assert.Equal(12, days["2026-11-02"].Sum(x => x.Net), 6);
+        var x = rd.XemTruocFile(d);
+        Assert.Contains(x.Nhan, n => n.Ten == "Loại chứng từ" && n.Cot.Contains("lấy 3 dòng") && n.Cot.Contains("Xuất thay bao bì (1 dòng)"));
+        Assert.Empty(x.CanhBao);
+    }
+
+    [Fact]
+    public void File_khong_co_xuat_xa_hoac_khong_ghi_loai_530()
+    {
+        var rd = _s.RaDong; rd.Load();
+        var thay = MakeCustom("thay.xlsx", HLoai, new object[] { "Xuất thay bao bì", A, "Tôm", 10, D1, 10.8, 108.0 });
+        Assert.Contains("Xuất thay bao bì", Assert.Throws<BusinessException>(() => rd.DocFile(thay)).Message);
+        Assert.Single(rd.DocFile(thay, chiRaDong: true).Rows);   // file liên kết Xuất rã đông: vốn chỉ có hàng rã đông
+        // có cột loại nhưng trống hết → lấy hết như trước
+        var trong = MakeCustom("trong.xlsx", HLoai, new object[] { "", A, "Tôm", 10, D1, 10.8, 108.0 }, new object[] { "", C, "Tôm", 1, D1, 12, 12.0 });
+        Assert.Equal(2, rd.DocFile(trong).Rows.Count);
+        // lẫn dòng trống loại, không có tiêu đề nhóm → không lấy, có cảnh báo
+        var lan = MakeCustom("lan.xlsx", HLoai, new object[] { "", A, "Tôm", 10, D1, 10.8, 108.0 }, new object[] { "Xuất xả", C, "Tôm", 1, D1, 12, 12.0 });
+        var d = rd.DocFile(lan);
+        Assert.Single(d.Rows);
+        Assert.Contains(rd.XemTruocFile(d).CanhBao, c => c.Contains("trống Loại chứng từ"));
+    }
+
+    /// <summary>File thật của người dùng (KL_RD_FILE): 3 dòng thay bao bì + 3 dòng xuất xả ngày 31/12/2026.</summary>
+    [Fact]
+    public void File_that_530()
+    {
+        var f = Environment.GetEnvironmentVariable("KL_RD_FILE"); if (string.IsNullOrEmpty(f)) return;
+        var rd = _s.RaDong; rd.Load();
+        var d = rd.DocFile(f);
+        Assert.Equal(3, d.Rows.Count);
+        Assert.Equal(2316, rd.DaysFrom(d)["2026-12-31"].Sum(x => x.Net), 6);
+    }
+
     [Fact]
     public void Khong_thay_tieu_de_ma_hang_bao_ro_kem_cot()
     {

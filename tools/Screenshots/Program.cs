@@ -1664,7 +1664,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v378")
         new object[] { "VRHLBTNXXXTGS0010IME1", "Tôm", new DateTime(2026, 10, 2), new DateTime(2026, 12, 1), 3, 36.0 });
     w.Navigate("m4"); P(40);
     var rv = w.PageHost.Content!;
-    var t1 = (Task)rv.GetType().GetMethod("DocCoXemTruoc", bf)!.Invoke(rv, new object[] { rdPath, false })!; P(40);
+    var t1 = (Task)rv.GetType().GetMethod("DocCoXemTruoc", bf)!.Invoke(rv, new object[] { rdPath, false, false })!; P(40);
     var d1 = w.OwnedWindows.LastOrDefault();
     if (d1 is null) Bad("rã đông: không mở hộp xem trước");
     else
@@ -1676,6 +1676,21 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v378")
         if (go is null || go.IsEnabled) Bad("rã đông: nút Nạp phải bị khóa khi chưa có cột Net");
         Snap(d1, "v378-ra-dong-xem-truoc");
         d1.Close(); for (var i = 0; i < 40 && !t1.IsCompleted; i++) P(1);
+    }
+    {   // 1.530: file tổng nhiều loại chứng từ → chỉ lấy Xuất xả
+        var ngay = new DateTime(2026, 12, 31);
+        var p530 = Xlsx("nhap-xuat-trong-ngay.xlsx", new[] { "Loại chứng từ", "Mã hàng", "Tên hàng", "Số lượng", "Ngày chứng từ", "Trọng lượng", "Net" },
+            new object[] { "Xuất thay bao bì", "TPC-VBTOITPE2SF251620JRA1", "Tôm", 4, ngay, 9, 36 }, new object[] { "Xuất thay bao bì", "TPC-VBTOITPE2SF252125JRA1", "Tôm", 4, ngay, 9, 36 },
+            new object[] { "Xuất xả_x000d_\n", "TPC-VRHOITNXXXR000170JPA1", "Tôm", 150, ngay, 8, 1200 }, new object[] { "Xuất xả_x000d_\n", "TPC-VRHLBTNXAIR003140JAE1", "Tôm", 75, ngay, 12, 900 });
+        var t530 = (Task)rv.GetType().GetMethod("DocCoXemTruoc", bf)!.Invoke(rv, new object[] { p530, false, false })!; P(40);
+        var d530 = w.OwnedWindows.LastOrDefault();
+        if (d530 is null) Bad("rã đông 1.530: không mở hộp xem trước");
+        else
+        {
+            if (!Texts(d530).Any(x => x.Contains("lấy 2 dòng; bỏ qua Xuất thay bao bì (2 dòng)"))) Bad("rã đông 1.530: không ghi loại đã lấy / bỏ qua");
+            Snap(d530, "530-ra-dong-xuat-xa");
+            d530.Close(); for (var i = 0; i < 40 && !t530.IsCompleted; i++) P(1);
+        }
     }
     // --- NXT Bột/Sốt
     s.SoKho.Load();

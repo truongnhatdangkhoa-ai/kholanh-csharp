@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using KhoLanh.Core.DoiChieu;
 using KhoLanh.Core.TonKho;
 using KhoLanh.Core.TongHop;
 
@@ -74,6 +76,25 @@ public static class RaDongCot
         var cand = headers.Where(h => LaNgay(K(h)) && !NgayPhu(K(h))).Distinct().ToList();
         return cand.Count == 1 ? cand[0] : "";
     }
+
+    // ------------------------------------------------------------------ 1.530: loại chứng từ
+
+    /// <summary>Cột loại chứng từ của file tổng; "" = file không có.</summary>
+    public static string FindLoai(IReadOnlyList<string> headers)
+    {
+        foreach (var p in new[] { "loaichungtu", "loaict", "loaiphieu" })
+            if (headers.FirstOrDefault(h => K(h) == p) is { } h0) return h0;
+        return "";
+    }
+
+    /// <summary>«Xuất xả» — cùng cách nhận với Đối chiếu hàng ngày (bỏ dấu, hoa / thường, ký tự rác «_x000d_», xuống dòng); nhận thêm «Xuất rã đông».</summary>
+    public static bool LaXuatXa(string loai) => DcxEngine.SlotOfLoai(loai) == "radong" || DcxEngine.NormLoai(loai) == "xuat ra dong";
+
+    /// <summary>Tên loại để hiện: bỏ «_x000d_», gộp khoảng trắng.</summary>
+    public static string SachLoai(string s) => Regex.Replace(Regex.Replace(s, "_x000d_", " ", RegexOptions.IgnoreCase), @"\s+", " ").Trim();
+
+    /// <summary>Ô đầu của dòng không có mã hàng là tên nhóm («Xuất xả», «Nhập …») → tên đã làm sạch; không phải → "".</summary>
+    public static string TenNhom(string s) => DcxEngine.NormLoai(s) is var k && (k.StartsWith("xuat ", StringComparison.Ordinal) || k.StartsWith("nhap ", StringComparison.Ordinal)) ? SachLoai(s) : "";
 
     /// <summary>Mọi cột có chữ ngày / date (để người dùng chọn khi <see cref="FindNgay"/> không chắc).</summary>
     public static List<string> CotNgay(IReadOnlyList<string> headers) => headers.Where(h => LaNgay(K(h))).Distinct().ToList();
