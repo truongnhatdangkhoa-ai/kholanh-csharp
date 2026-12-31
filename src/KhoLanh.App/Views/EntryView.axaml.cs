@@ -232,12 +232,14 @@ public partial class EntryView : UserControl, IPage
         var q = (SearchBox.Text ?? "").Trim();
         var shown = q.Length == 0 ? _items : _items.Where(i => i.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
         if (LoaiFilter.SelectedItem is string lf && lf != "Mọi mẫu") shown = shown.Where(i => i.Loai == lf).ToList();
+        if (_chiTat && CoTon) shown = shown.Where(i => i.Page.TonTat).ToList();   // 1.531
         _shown = shown.ToList();
         FillGrid(selectId ?? _page?.Id);
         CountText.Text = $"{shown.Count} trang";
         SyncChecks();
         var trash = TrashToggle.IsChecked == true;
         RestoreButton.IsVisible = trash; RenameButton.IsVisible = MergeButton.IsVisible = SplitButton.IsVisible = OrderButton.IsVisible = !trash;
+        TonButton.IsVisible = CoTon;
         var target = shown.FirstOrDefault(i => i.Page.Id == selectId) ?? (_page is null && !trash && !_closed ? shown.FirstOrDefault() : null);
         if (target is not null && !ReferenceEquals(target, CurItem)) SelectItem(target);
         SyncCombo();
@@ -300,7 +302,8 @@ public partial class EntryView : UserControl, IPage
             SyncChecks();
         };
         _pg.SelectionChanged += () => { if (!_pgSync) OnPageSelected(); };
-        _pg.DoubleTapped += (_, _) => { if (_page is not null) Ui.MoTab(Tabs, 0); };
+        _pg.DoubleTapped += (_, e) => { if (_page is not null && !_pg.IsSwitchCell(e)) Ui.MoTab(Tabs, 0); };
+        BuildTonMenu();   // 1.531
         PageGridHost.Children.Add(_pg);
         // 1.448: thứ tự trang tự xếp — kéo số dòng, Alt+↑ / Alt+↓, menu «Thứ tự»
         _pg.RowMoveHandler = (from, to) => SaveOrder(TrangThuTu.MoveTo(_shown.Select(i => i.Page.Id).ToList(), from, to), _shown[from].Page.Id);
@@ -353,9 +356,11 @@ public partial class EntryView : UserControl, IPage
         _pgSync = true;
         try
         {
-            var cols = new[]
+            var ton = CoTon;   // 1.531: cột «Tồn» ngay sau Tên trang
+            _pg.SwitchCol = ton ? 1 : -1;
+            var cols = new List<GridColumn>
             {
-                new GridColumn("name", "Tên trang", 480) { ReadOnly = true },
+                new GridColumn("name", "Tên trang", ton ? 390 : 480) { ReadOnly = true },
                 new GridColumn("loai", "Phân loại (mẫu)", 190) { ReadOnly = true },
                 new GridColumn("rows", "Số dòng", 80, "number") { ReadOnly = true },
                 new GridColumn("kien", "Số kiện", 90, "number") { ReadOnly = true },
@@ -363,11 +368,12 @@ public partial class EntryView : UserControl, IPage
                 new GridColumn("when", "Cập nhật", 140, "date") { ReadOnly = true },
                 new GridColumn("by", "Người sửa", 160) { ReadOnly = true },
             };
-            _pgModel.Load(cols, _shown.Select(i => (IEnumerable<string?>)new[]
+            if (ton) cols.Insert(1, new GridColumn("ton", "Tồn", 90) { ReadOnly = true, Center = true });
+            _pgModel.Load(cols, _shown.Select(i => (ton ? new[] { i.Name, i.Page.TonTat ? SheetGrid.SwitchOff : SheetGrid.SwitchOn } : new[] { i.Name }).Concat(new string?[]
             {
-                i.Name, i.Loai, i.Page.Rows.ToString(CultureInfo.InvariantCulture), SumOf(i.Page).Kien, SumOf(i.Page).Net,
+                i.Loai, i.Page.Rows.ToString(CultureInfo.InvariantCulture), SumOf(i.Page).Kien, SumOf(i.Page).Net,
                 DateTime.TryParse(i.Page.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yyyy HH:mm") : i.Page.UpdatedAt, i.By,
-            }));
+            })));
             _pg.SetChecked(Enumerable.Range(0, _shown.Count).Where(r => _shown[r].Checked), true);
             var sel = selectId is null ? -1 : _shown.FindIndex(i => i.Page.Id == selectId);
             if (sel >= 0) _pg.Select(sel, 0);
@@ -441,6 +447,7 @@ public partial class EntryView : UserControl, IPage
         MergeButton.Content = n >= 2 ? $"Gộp {n} trang" : "Gộp trang";
         ExportPagesButton.Content = n > 0 ? $"Xuất Excel {n} trang" : "Xuất Excel";
         CountText.Text = n > 0 ? $"{shown.Count} trang · đã tích {n}" : $"{shown.Count} trang";
+        SyncTonMenu(n);
     }
 
     private void OnOpenPage(object? sender, RoutedEventArgs e) { if (_page is not null) Ui.MoTab(Tabs, 0); }

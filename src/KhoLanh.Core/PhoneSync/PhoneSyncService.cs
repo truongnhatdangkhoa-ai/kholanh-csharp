@@ -442,8 +442,9 @@ public sealed partial class PhoneSyncService
         var sel = kk.Locked && kk.CurrentChot is { } cc ? chots.FirstOrDefault(c => c.Ver == cc.Ver) ?? cc : null;
         var r = KiemKe.KiemKeXuat.RangeFor(chots, kkPages, sel, now);
         bool Pick(Entry.EntryService.PageInfo p) => KiemKe.KiemKeService.IsKkPage(p) && KiemKe.KiemKeXuat.InRange(p, r.From, r.To.AddSeconds(1));
-        var pages = kkPages.Where(Pick).ToDictionary(p => p.Id, p => new KiemKe.KkPhone.PageRef(p.Name, KiemKe.KkPhone.NgayVn(KiemKe.KiemKeCore.NgayOf(p.Name, p.CreatedAt))));
-        var data = KiemKe.KkPhone.Build(ent.AggregateByTemplate(Pick), pages, ent.SoList(), r.Chot ? r.To : now);
+        var tat = kkPages.Where(p => p.TonTat).Select(p => p.Id).ToHashSet();   // 1.531: trang tắt «Tồn»
+        var pages = kkPages.Where(p => Pick(p) && !p.TonTat).ToDictionary(p => p.Id, p => new KiemKe.KkPhone.PageRef(p.Name, KiemKe.KkPhone.NgayVn(KiemKe.KiemKeCore.NgayOf(p.Name, p.CreatedAt))));
+        var data = KiemKe.KkPhone.Build(ent.AggregateByTemplate(Pick).Select(a => a.BoTrang(tat)).Where(a => a.Rows.Count > 0).ToList(), pages, ent.SoList(), r.Chot ? r.To : now);
         var cols = KiemKe.KkPhone.Columns;
         var rows = data.Select(d =>
         {

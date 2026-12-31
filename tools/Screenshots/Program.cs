@@ -5990,6 +5990,57 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "xk509")
     Console.WriteLine(ok ? "[XK509] TẤT CẢ ĐẠT" : "[XK509] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
     s.Lan.Dispose(); return;
 }
+// 1.531: SHOTS_ONLY=ton531 — cột «Tồn» ở Danh sách trang: bấm công tắc thật, Tồn kiểm kê bỏ trang tắt, Xuất kiểm kê / Số liệu tổng hợp vẫn đủ
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton531")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[TON531] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    if (s.KiemKe.Locked) s.KiemKe.MoChot("demo");
+    main.Width = 1366; main.Height = 768; main.Navigate("m9"); W(900);
+    var kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
+    T F<T>(string n) => (T)typeof(KiemKeView).GetField(n, bf)!.GetValue(kv)!;
+    var tabs = F<TabControl>("_tabs"); var tg = F<KhoLanh.App.Controls.SheetGrid>("_tng"); var cap = F<TextBlock>("_tnCap"); var tatT = F<TextBlock>("_tnTatText");
+    tabs.SelectedIndex = KiemKeView.TTon; W(1500);
+    int tong = tg.Model.RowCount; Check(tong > 0 && !tatT.IsEffectivelyVisible, $"mặc định mở: {tong} dòng, không có dòng báo trang tắt");
+    tabs.SelectedIndex = KiemKeView.TNhap; W(600);
+    var ev = main.PageHost.GetVisualDescendants().OfType<EntryView>().First(e => e.IsEffectivelyVisible);
+    ev.FindControl<TabControl>("Tabs")!.SelectedIndex = 1; W(800);
+    var pg = ev.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
+    Check(pg.Model.Columns[1].Header == "Tồn" && Enumerable.Range(0, pg.Model.RowCount).All(r => pg.Model.Get(r, 1) == "Mở"), "cột «Tồn» sau Tên trang, mọi trang đang Mở");
+    void Bam(int row, int lan = 1)
+    {
+        double x = pg.RowHeadW + pg.Model.Columns[0].Width + 45, y = pg.TopH + (row - pg.TopRow + 0.5) * pg.RH; var at = pg.TranslatePoint(new Avalonia.Point(x, y), main)!.Value;
+        for (var i = 0; i < lan; i++) { main.MouseMove(at); main.MouseDown(at, Avalonia.Input.MouseButton.Left); main.MouseUp(at, Avalonia.Input.MouseButton.Left); W(60); }
+        W(400);
+    }
+    var pages = s.Entry.Pages().Where(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage).ToList();
+    var ix = Enumerable.Range(0, pages.Count).First(i => pages[i].Rows > 3); var ten = pages[ix].Name;
+    var moTrang = pg.Selection.R1;
+    Bam(ix);
+    Check(s.Entry.Pages().Single(p => p.Id == pages[ix].Id).TonTat && pg.Model.Get(ix, 1) == "Tắt", $"bấm công tắc → «{ten}» tắt");
+    Check(ev.FindControl<TabControl>("Tabs")!.SelectedIndex == 1 && pg.Selection.R1 == moTrang, "bấm công tắc không mở / đổi trang đang chọn");
+    Bam(ix, 2);
+    Check(s.Entry.Pages().Single(p => p.Id == pages[ix].Id).TonTat && ev.FindControl<TabControl>("Tabs")!.SelectedIndex == 1, "bấm nhanh 2 lần = mở rồi tắt, không nhảy sang bảng nhập");
+    var yBang = pg.TranslatePoint(default, main)!.Value.Y; Bam(ix); Check(Math.Abs(pg.TranslatePoint(default, main)!.Value.Y - yBang) < 0.5, "bấm công tắc không làm bảng xê dịch"); Bam(ix);
+    Snap(main, "531a-cot-ton");
+    var tb = ev.FindControl<Button>("TonButton")!; pg.SetChecked(new[] { 0 }, true); W(200);
+    tb.Flyout!.ShowAt(tb); W(300); SnapFlyout(main, tb, "531b-menu-ton"); tb.Flyout.Hide(); pg.SetChecked(new[] { 0 }, false); W(100);
+    tabs.SelectedIndex = KiemKeView.TTon; W(1500);
+    var src = F<List<(string PageId, int Row)>>("_tnSrc");
+    Check(tg.Model.RowCount < tong && tg.Model.RowCount > 0 && src.All(x => x.PageId != pages[ix].Id), $"Tồn kiểm kê còn {tg.Model.RowCount} / {tong} dòng: {cap.Text}");
+    Check(tatT.IsEffectivelyVisible && tatT.Text!.Contains(ten), tatT.Text ?? "");
+    Check(F<List<KhoLanh.Core.Entry.EntryService.PageInfo>>("_xtPages").Any(p => p.Id == pages[ix].Id) && s.KiemKe.Pages.Any(p => p.Id == pages[ix].Id), "Xuất kiểm kê và Số liệu tổng hợp vẫn có trang này");
+    Snap(main, "531c-ton-kiem-ke");
+    typeof(EntryView).GetMethod("MoTrangTat", bf)!.Invoke(ev, null); tabs.SelectedIndex = KiemKeView.TNhap; W(600);
+    Check(pg.Model.RowCount == 1 && pg.Model.Get(0, 0) == ten, "«Xem trang tắt» chỉ hiện trang tắt");
+    Bam(0);
+    Check(pg.Model.RowCount == pages.Count && s.Entry.Pages().All(p => !p.TonTat), "mở lại trang cuối cùng đang tắt → hiện lại đủ danh sách");
+    tabs.SelectedIndex = KiemKeView.TTon; W(1500);
+    Check(tg.Model.RowCount == tong && !tatT.IsEffectivelyVisible, "mở lại → đủ dòng như cũ");
+    Console.WriteLine(ok ? "[TON531] TẤT CẢ ĐẠT" : "[TON531] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
+    s.Lan.Dispose(); return;
+}
 // 1.508: SHOTS_ONLY=ton508 — Tồn kiểm kê: nút «Ẩn mã đã xuất» chỉ ẩn dòng đã xuất hết
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton508")
 {

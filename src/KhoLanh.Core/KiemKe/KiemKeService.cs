@@ -166,11 +166,7 @@ public sealed class KiemKeService
         var km = Read(Db, SheetKtMeta); var kmj = km.Count > 0 && km[0] is JsonObject kmo ? JsonOf(S(kmo["data"])) as JsonObject : null;
         KtInfo = kmj is null ? "" : $"{S(kmj["src"])} · {AtText(S(kmj["at"]))}{(S(kmj["by"]).Length > 0 ? " · " + S(kmj["by"]) : "")}";
         // chốt
-        Chots = Read(Db, SheetChot).OfType<JsonObject>().Select(o => new Chot
-        {
-            Id = S(o["id"]), Kind = S(o["kind"]), At = S(o["at"]), By = S(o["by"]), LyDo = S(o["lyDo"]), Ver = (int)Num0(o["ver"]), NMa = (int)Num0(o["nMa"]),
-            NChenh = (int)Num0(o["nChenh"]), KgChenh = Num0(o["kgChenh"]), KtLech = (int)Num0(o["ktLech"]), TonNgay = S(o["tonNgay"]),
-        }).Where(c => c.Kind.Length > 0).ToList();
+        Chots = DocChot();
         // tên hàng từ Tổng hợp › Danh sách mã hàng (Ghi chú = tên)
         _tenMap = new();
         foreach (var o in Read("tong-hop", "MaDaTao").OfType<JsonObject>())
@@ -193,6 +189,19 @@ public sealed class KiemKeService
             d[kv.Key] = arr.OfType<JsonObject>().Select(o => new PhanLoaiM1.CustomFilter { ColLabel = S(o["colLabel"]), Op = S(o["op"]), Value = S(o["value"]), From = (int)Num0(o["from"]), To = (int)Num0(o["to"]) }).ToList();
         }
         return d;
+    }
+    private List<Chot> DocChot() => Read(Db, SheetChot).OfType<JsonObject>().Select(o => new Chot
+        {
+            Id = S(o["id"]), Kind = S(o["kind"]), At = S(o["at"]), By = S(o["by"]), LyDo = S(o["lyDo"]), Ver = (int)Num0(o["ver"]), NMa = (int)Num0(o["nMa"]),
+            NChenh = (int)Num0(o["nChenh"]), KgChenh = Num0(o["kgChenh"]), KtLech = (int)Num0(o["ktLech"]), TonNgay = S(o["tonNgay"]),
+        }).Where(c => c.Kind.Length > 0).ToList();
+
+    /// <summary>1.531: mở / tắt trang vào Tồn kiểm kê (cột «Tồn» ở Danh sách trang) — kỳ đã chốt thì không đổi được.</summary>
+    public int SetTon(IEnumerable<string> ids, bool mo)
+    {
+        Chots = DocChot();   // máy khác có thể vừa chốt / hủy chốt
+        if (Locked) throw new BusinessException($"Kỳ kiểm kê đã chốt (bản v{CurrentChot!.Ver}) — hủy chốt trước khi tắt / mở trang vào Tồn kiểm kê.");
+        return _entry.SetTon(ids, mo);
     }
     public static string AtText(string iso) => DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d)
         ? d.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) : iso;

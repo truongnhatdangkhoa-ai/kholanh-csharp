@@ -92,6 +92,10 @@ public sealed class SheetGrid : UserControl
     public event Action? SelectionChanged;
     /// <summary>Bấm chuột trái (thả ra) vào một dòng dữ liệu — chỉ số dòng dữ liệu (model).</summary>
     public Action<int>? RowClicked { get; set; }
+    /// <summary>1.531: cột vẽ CÔNG TẮC gạt (chữ «Mở» = bật, chữ khác = tắt; để trống = không vẽ). Bấm 1 lần vào ô = <see cref="SwitchClicked"/>, không đổi dòng đang chọn. -1 = không có.</summary>
+    public int SwitchCol { get; set; } = -1;
+    public Action<int>? SwitchClicked { get; set; }
+    public const string SwitchOn = "Mở", SwitchOff = "Tắt";
     /// <summary>Đổi bộ lọc cột (dòng tìm kiếm / danh sách lọc).</summary>
     public event Action? FilterChanged;
     /// <summary>Có dòng tìm kiếm theo cột + nút lọc ▾ ở tiêu đề (mặc định bật cho mọi bảng; tắt cho bảng tóm tắt vài dòng).</summary>
@@ -762,6 +766,7 @@ public sealed class SheetGrid : UserControl
             CheckFill = CheckFill, Filterable = Filterable, Suggest = Suggest, TotalsRowFilter = TotalsRowFilter, TotalsKeepRow = TotalsKeepRow, RowLocked = RowLocked, RowBold = RowBold, CellStyle = CellStyle,
         };
         g.SuggestionPicked += (r, c, it) => SuggestionPicked?.Invoke(r, c, it);
+        g.SwitchCol = SwitchCol; g.SwitchClicked = SwitchClicked;
         g.CheckCol = CheckCol; g.RowChecks = RowChecks; g._ticks = _ticks; g._tickVer = _tickVer;   // cửa sổ lớn dùng chung dòng đã tích
         g.ChecksChanged += () => { _sumDirty = true; Redraw(); ChecksChanged?.Invoke(); };
         foreach (var (k, v) in _colorF) g._colorF[k] = v;
@@ -888,6 +893,7 @@ public sealed class SheetGrid : UserControl
         var r = HitCell(p).r;
         return r >= 0 && r < VCount && TopRow + (int)((p.Y - TopH) / RH) < VCount;
     }
+    internal bool IsSwitchCell(TappedEventArgs e) => SwitchCol >= 0 && ReferenceEquals(e.Source, _surface) && HitCell(e.GetPosition(_surface)).c == SwitchCol;
     /// <summary>1.465: &gt; 0 = cột cuối đang hiện tự co giãn cho vừa hết bề ngang bảng (tối thiểu ngần này), không tự giãn theo chữ dài
     /// → không thừa khoảng trắng, không cuộn ngang khi đủ chỗ. Cột người dùng tự kéo thì giữ nguyên.</summary>
     public double FillLast { get; set; }
@@ -2081,6 +2087,7 @@ public sealed class SheetGrid : UserControl
                         if (raw.Length == 0 && _g.Display is null) continue;
                         var shown = _g.ShowText(mr, c, raw);
                         if (shown.Length == 0) continue;
+                        if (c == _g.SwitchCol) { using (dc.PushClip(rect)) DrawSwitch(dc, cx + (cw - 62) / 2, y + rh / 2, shown); continue; }
                         var nl = shown.IndexOfAny(new[] { '\r', '\n' });
                         if (nl >= 0) shown = shown[..nl] + " …";
                         var sf = _g.CellStyle?.Invoke(mr, c) ?? 0;
@@ -2287,6 +2294,16 @@ public sealed class SheetGrid : UserControl
 
         private static readonly IPen CheckPen = new Pen(AppTheme.Brush("#5D6B78"), 1.3);
         private static readonly IPen TickPen = new Pen(Brushes.White, 2) { LineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        private static readonly IBrush SwOn = AppTheme.Brush("#1E7B4A"), SwOff = AppTheme.Brush("#5D6B78");
+        /// <summary>1.531: công tắc gạt 30 × 16 + chữ Mở / Tắt.</summary>
+        private static void DrawSwitch(DrawingContext dc, double x, double cy, string text)
+        {
+            var on = text == SheetGrid.SwitchOn; var br = on ? SwOn : SwOff;
+            using (dc.PushOpacity(on ? 1 : 0.6)) dc.DrawRectangle(br, null, new Rect(x, cy - 8, 30, 16), 8, 8);
+            dc.DrawEllipse(Brushes.White, null, new Point(x + (on ? 22 : 8), cy), 6, 6);
+            var ft = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Semi, 12.5, br);
+            dc.DrawText(ft, new Point(x + 37, cy - ft.Height / 2));
+        }
         private static void DrawCheck(DrawingContext dc, Point at, bool? on)
         {
             var box = new Rect(at.X, at.Y, 15, 15);
@@ -2412,6 +2429,11 @@ public sealed class SheetGrid : UserControl
                 if (!shift) _g.VA = r;
                 _g.AnchorCol = 0; _g.VR = r; _g.Col = _g.Model.ColCount - 1;
                 _g.Redraw(); e.Pointer.Capture(this); return;
+            }
+            if (c == _g.SwitchCol && _g.SwitchClicked is { } sw)
+            {   // 1.531: bấm công tắc — không chọn dòng (chọn dòng ở Danh sách trang = mở trang đó)
+                var m = _g.ToModel(r); if (m < _g.Model.RowCount && r < _g.VCount && p.X < _g.ColX(_g.Model.ColCount) && _g.Model.Get(m, c).Length > 0) sw(m);
+                e.Handled = true; return;
             }
             if (e.ClickCount == 2) { _g.SelectV(r, c); _g.BeginEdit(null, force: true); return; }   // 1.116: nhấn đúp mở cả ô khóa tạm
             _g.SelectV(r, c, shift);
