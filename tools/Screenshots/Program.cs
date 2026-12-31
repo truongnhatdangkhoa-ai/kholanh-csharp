@@ -4995,6 +4995,39 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loitat")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (loitat): " + outDir); if (!good) Environment.Exit(1); return;
 }
+// 1.527: Tồn vị trí › Lập phiếu xuất — «Gộp dòng» 3 mục (không / theo Size / theo Size, tách quy cách): SHOTS_ONLY=gop527 (tự kiểm, thoát mã 1)
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "gop527")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var f = Path.Combine(Path.GetTempPath(), "gop527.xlsx");
+    using (var wb = new ClosedXML.Excel.XLWorkbook())
+    {
+        var ws = wb.AddWorksheet("Sheet1"); var h = KhoLanh.Core.ViTri.ViTriService.TemplateColumns;
+        for (var c = 0; c < h.Length; c++) ws.Cell(1, c + 1).Value = h[c];
+        var rr = 2;
+        foreach (var (m, t, vt, sl, tl) in new[] { ("E1", "Tôm TCT BTP (1.8 kg x 6 gói) - MKS - 26.12.011", "TG1.A.04.6.1", 50, 10.8), ("E1", "Tôm TCT BTP (1.8 kg x 6 gói) - NAU - 26.12.015", "TG1.A.04.6.1", 20, 10.8), ("D1", "Tôm TCT BTP (1.8 kg x 5 gói) - MKS - 26.12.011", "TG1.A.04.6.1", 30, 9.0), ("D1", "Tôm TCT BTP (1.8 kg x 5 gói) - NAU - 26.12.020", "TG1.A.04.6.1", 10, 9.0) })
+        { ws.Cell(rr, 1).Value = rr; ws.Cell(rr, 2).Value = "TPC-VRHLBTNXXXR000050IM" + m; ws.Cell(rr, 3).Value = t; ws.Cell(rr, 4).Value = "Thùng"; ws.Cell(rr, 5).Value = "L" + rr; ws.Cell(rr, 6).Value = vt; ws.Cell(rr, 7).Value = sl; ws.Cell(rr, 8).Value = tl; ws.Cell(rr, 9).Value = sl * tl; rr++; }
+        wb.SaveAs(f);
+    }
+    s.ViTri.Load(); s.ViTri.Import(s.ViTri.ReadFile(f));
+    main.Width = 1366; main.Height = 726; main.Navigate("m7"); W(900);
+    var vv = (ViTriView)main.PageHost.Content!; var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var dr = (Dictionary<int, double>)typeof(ViTriView).GetField("_draft", bf)!.GetValue(vv)!;
+    for (var i = 0; i < 4; i++) dr[i] = 5 + i;
+    var cb = (ComboBox)typeof(ViTriView).GetField("_gop", bf)!.GetValue(vv)!; var okg = true;
+    main.PageHost.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 1; W(500);
+    foreach (var (ix, want) in new[] { (1, 1), (0, 4), (2, 2) })
+    {
+        cb.SelectedIndex = ix; W(300);
+        var view = (List<KhoLanh.Core.ViTri.ViTriService.ViewItem>)typeof(ViTriView).GetMethod("DraftView", bf)!.Invoke(vv, null)!;
+        var hien = main.PageHost.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text?.Contains($" {want} dòng phiếu") == true);
+        Console.WriteLine($"[GOP527] {cb.SelectedItem}: {string.Join(" | ", view.Select(v => v.Ma + " = " + v.X))} · dòng tổng {(hien ? "đúng" : "SAI")}"); okg &= view.Count == want && hien;
+    }
+    Snap(main, "527a-gop-tach-quy-cach");
+    typeof(ViTriView).GetMethod("ImageDraft", bf)!.Invoke(vv, null); W(600);
+    var dlg = main.OwnedWindows.LastOrDefault(); if (dlg is not null) Snap(dlg, "527b-anh-phieu"); else okg = false;
+    s.Lan.Dispose(); Console.WriteLine("Xong (gop527): " + outDir); if (!okg) Environment.Exit(1); return;
+}
 // 1.191: Tồn theo vị trí — ô đã xuất hết ở phiếu trước vẫn hiện, KHÓA, SL tồn 0, SL xuất = SL đã xuất: SHOTS_ONLY=vtkhoa (tự kiểm, thoát mã 1)
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "vtkhoa")
 {
