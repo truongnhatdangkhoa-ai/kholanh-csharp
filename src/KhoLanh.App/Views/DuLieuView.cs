@@ -191,7 +191,7 @@ internal sealed class DriveCaNhanPanel : UserControl
     {
         if (!Svc.CanUse)
         {
-            _acct.Text = "Tài khoản này chưa có quyền «Sao lưu và cài đặt» (mức Sửa) nên không dùng được sao lưu Drive cá nhân.";
+            _acct.Text = "Tài khoản này chưa có quyền «Sao lưu và cài đặt» nên không dùng được sao lưu Drive cá nhân.";
             _signIn.IsVisible = _signOut.IsVisible = _cancel.IsVisible = _now.IsEnabled = _every.IsEnabled = false; _state.Text = ""; return;
         }
         var c = Svc.Config; var client = Svc.Client;

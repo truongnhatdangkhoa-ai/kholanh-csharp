@@ -360,7 +360,7 @@ public sealed class KiemKeService
     public int FixMa(IEnumerable<(string Key, string To)> fixes)
     {
         RequireEdit(); RequireOpen(); _session.Viec(PermKey + ".ma");
-        if (!_entry.CanEdit) throw new BusinessException("Sửa mã ghi vào trang Nhập liệu nên cần thêm quyền Sửa của module Nhập liệu.");
+        if (!_entry.CanEdit) throw new BusinessException("Sửa mã ghi vào trang Nhập liệu nên cần thêm quyền Full của Nhập kiểm kê.");
         var map = fixes.GroupBy(f => f.Key).ToDictionary(g => g.Key, g => g.First().To);
         var n = 0; var pages = new List<string>();
         foreach (var pid in Lines.Where(l => map.ContainsKey(l.Key)).Select(l => l.PageId).Distinct().ToList())
