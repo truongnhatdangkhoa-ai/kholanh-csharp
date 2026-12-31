@@ -44,6 +44,10 @@ public sealed class RaDongService
         public Dictionary<string, Edit> Edits = new();
         public string FileName = "", FileHash = "";
         public long FileSize;
+        /// <summary>1.530: kết quả tách theo Loại chứng từ khi đọc file (chỉ để hiện ở hộp xem trước, không lưu). <see cref="CoLoai"/> = false: file không ghi loại → lấy hết.</summary>
+        public bool CoLoai;
+        public int KhongLoai;
+        public List<(string Loai, int N)> LoaiKhac = new();
     }
 
     public sealed class Group
@@ -406,7 +410,11 @@ public sealed class RaDongService
     /// 1.378: tiêu đề mang tên đồng nghĩa / tên gọi khác đã nhớ (<paramref name="alias"/>, xem <see cref="DocFile"/>) được đổi về tên chuẩn
     /// (Mã hàng · Ngày chứng từ · Net) — các bước sau không phải đoán cột. Không thấy dòng tiêu đề → <see cref="TonKho.CotThieuException"/> kèm tiêu đề để chọn cột.
     /// </summary>
-    public static Data ReadExcel(string path, IReadOnlyDictionary<string, List<string>>? alias = null)
+    /// <remarks>
+    /// 1.530: file tổng «Nhập xuất trong ngày» có nhiều loại chứng từ → chỉ lấy dòng «Xuất xả» (nhận loại như Đối chiếu hàng ngày: <see cref="RaDongCot.LaXuatXa"/>).
+    /// File không ghi loại → lấy hết như trước. <paramref name="chiRaDong"/>: file vốn chỉ chứa hàng rã đông (file liên kết ở Đối chiếu) → không thấy «Xuất xả» thì vẫn lấy hết.
+    /// </remarks>
+    public static Data ReadExcel(string path, IReadOnlyDictionary<string, List<string>>? alias = null, bool chiRaDong = false)
     {
         byte[] bytes;
         try
@@ -461,14 +469,24 @@ public sealed class RaDongService
         RaDongCot.ChuanHoa(headers, alias);
         var codeCol = TongHopService.FindCodeColumn(headers);
         var d = new Data { Headers = headers, CodeCol = codeCol, FileName = Path.GetFileName(path), FileHash = Fingerprint(bytes), FileSize = bytes.Length };
+        var loaiCol = RaDongCot.FindLoai(headers);
+        var loais = new List<string>(); var nhom = "";
         foreach (var r in rows2D.Skip(headerIdx + 1))
         {
             if (!r.Any(c => S(c).Trim().Length > 0)) continue;
             var o = new Dictionary<string, JsonNode?>();
             for (var i = 0; i < headers.Count; i++) o[headers[i]] = i < r.Count && r[i] is not null ? r[i]!.DeepClone() : "";
             var code = ExtractCode(S(o.GetValueOrDefault(codeCol)));
-            if (code.Length != TongHopService.CodeLength) continue;
+            if (code.Length != TongHopService.CodeLength)
+            {
+                // dòng tiêu đề nhóm («Xuất xả», không có mã hàng) → loại của các dòng bên dưới không tự ghi loại
+                if (code.Length == 0 && RaDongCot.TenNhom(S(r.FirstOrDefault(c => S(c).Trim().Length > 0))) is { Length: > 0 } t) nhom = t;
+                continue;
+            }
             o["__code"] = code;
+            var loai = loaiCol.Length > 0 ? RaDongCot.SachLoai(S(o[loaiCol])) : "";
+            if (loaiCol.Length > 0) o[loaiCol] = loai;   // bỏ ký tự rác «_x000d_» + xuống dòng phần mềm kho để lại
+            loais.Add(loai.Length > 0 ? loai : nhom);
             d.Rows.Add(o);
         }
         if (d.Rows.Count == 0)
@@ -476,15 +494,30 @@ public sealed class RaDongService
                 "Nếu cột mã hàng của file mang tên khác, chọn đúng cột rồi nạp lại.",
                 // đã có cột tên đúng "Mã hàng" (mà không có mã hợp lệ) → chọn cột khác cũng không đổi được, chỉ báo lỗi
                 headers.Any(h => TonKho.MauFile.Key(h) == TonKho.MauFile.Key(RaDongCot.Ma)) ? new() : headers.Where(h => !h.StartsWith("Cột ")).ToList());
+        LocXuatXa(d, loais, chiRaDong);
         return d;
     }
 
+    private static void LocXuatXa(Data d, List<string> loais, bool chiRaDong)
+    {
+        if (loais.All(x => x.Length == 0)) return;
+        if (!loais.Any(RaDongCot.LaXuatXa))
+        {
+            if (chiRaDong) return;
+            throw new BusinessException($"File “{d.FileName}” không có dòng “Xuất xả” nào (chỉ có: {string.Join(", ", loais.Where(x => x.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase))}). Báo cáo rã đông chỉ lấy hàng xuất xả nên chưa nạp gì.");
+        }
+        d.CoLoai = true;
+        d.KhongLoai = loais.Count(x => x.Length == 0);
+        d.LoaiKhac = loais.Where(x => x.Length > 0 && !RaDongCot.LaXuatXa(x)).GroupBy(DoiChieu.DcxEngine.NormLoai).Select(g => (g.First(), g.Count())).ToList();
+        d.Rows = d.Rows.Where((_, i) => RaDongCot.LaXuatXa(loais[i])).ToList();
+    }
+
     /// <summary>Đọc file với tên gọi khác đã nhớ của module (sheet NapAlias, mọi máy dùng chung).</summary>
-    public Data DocFile(string path)
+    public Data DocFile(string path, bool chiRaDong = false)
     {
         Dictionary<string, List<string>> al;
         try { al = TonKho.CotNap.Doc(_src(), Db); } catch { al = new(); }
-        return ReadExcel(path, al);
+        return ReadExcel(path, al, chiRaDong);
     }
 
     /// <summary>Tóm tắt "Cột đã nhận" + cột cần chọn + kiểm số — cho hộp xem trước khi nạp.</summary>
@@ -497,13 +530,16 @@ public sealed class RaDongService
         var autoNet = g.NetCol.Length > 0 && !d.Headers.Contains(g.NetCol);
         var nhan = new List<(string, string)>
         {
+            ("Loại chứng từ", d.CoLoai ? $"Xuất xả — lấy {d.Rows.Count:#,0} dòng" + (d.LoaiKhac.Count > 0 ? "; bỏ qua " + string.Join(", ", d.LoaiKhac.Select(x => $"{x.Loai} ({x.N:#,0} dòng)")) : "") : "(file không ghi loại — lấy tất cả dòng)"),
             ("Mã hàng", d.CodeCol),
             ("Ngày", g.HasDate ? g.DateCol : "(không có — sẽ hỏi ngày khi lưu)"),
             ("Số lượng", sl.Length > 0 ? sl : "(không có)"),
             ("Trọng lượng", g.WeightCol.Length > 0 ? g.WeightCol : "(không có)"),
             ("Net (kg)", g.NetCol.Length == 0 ? "(CHƯA NHẬN ĐƯỢC)" : autoNet ? $"tự tính = {sl} × {g.WeightCol}" : g.NetCol),
         };
-        return new XemTruoc(nhan, RaDongCot.CanChon(d, g), RaDongCot.KiemSo(d, g, sl));
+        var canh = RaDongCot.KiemSo(d, g, sl);
+        if (d.KhongLoai > 0) canh.Insert(0, $"{d.KhongLoai} dòng có mã hàng nhưng trống Loại chứng từ — không lấy (không chắc là hàng xuất xả).");
+        return new XemTruoc(nhan, RaDongCot.CanChon(d, g), canh);
     }
 
     /// <summary>Nạp file vào Bảng 1 (thay dữ liệu cũ, bỏ số sửa tay cũ) + học nhãn Size + lưu.</summary>

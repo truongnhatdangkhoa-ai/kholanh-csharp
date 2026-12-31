@@ -271,7 +271,7 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
         _groups = Svc.Compute();
         var b = Svc.Bang1;
         _b2Info.Text = b.Rows.Count == 0
-            ? "Chưa có dữ liệu. Bấm \"Nạp file Excel…\" và chọn file báo cáo kho (Nhập xuất trong ngày). App tự tìm dòng tiêu đề có cột \"Mã hàng\" và bỏ tiền tố \"TPC-\"."
+            ? "Chưa có dữ liệu. Bấm \"Nạp file Excel…\" và chọn file báo cáo kho (Nhập xuất trong ngày). App tự tìm dòng tiêu đề có cột \"Mã hàng\", bỏ tiền tố \"TPC-\" và chỉ lấy hàng Xuất xả."
             : "";
         _b2Info.IsVisible = b.Rows.Count == 0;
         _gGrid.Status = _rGrid.Status = b.Rows.Count == 0 ? "" :
@@ -531,9 +531,10 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
     private async Task CheckMissingDays()
     {
         if (!_ready) { await Ui.Message(this, "Chưa đọc được dữ liệu đã lưu. Bấm \"Tải lại\" rồi thử lại."); return; }
-        var path = LinkedRaDongFile() ?? await Ui.OpenFile(this, "Chọn file báo cáo kho để kiểm", "xlsx", "Excel");
+        var lk = LinkedRaDongFile();
+        var path = lk ?? await Ui.OpenFile(this, "Chọn file báo cáo kho để kiểm", "xlsx", "Excel");
         if (path is null) return;
-        var d0 = await DocCoXemTruoc(path, chiHoiKhiThieu: true);
+        var d0 = await DocCoXemTruoc(path, chiHoiKhiThieu: true, chiRaDong: lk is not null);
         if (d0 is null) return;
         SortedDictionary<string, List<RaDongService.DayRow>>? days = null;
         if (!await Ui.RunAsync(this, () => Task.Run(() => days = Svc.DaysFrom(d0)))) return;
@@ -558,7 +559,7 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
         if (!_ready) { await Ui.Message(this, "Chưa đọc được dữ liệu đã lưu. Bấm \"Tải lại\" ở tab Số liệu đã lưu rồi thử lại."); return; }
         var path = given ?? await Ui.OpenFile(this, update ? "Chọn file cập nhật (cùng mẫu báo cáo kho)" : "Chọn file báo cáo kho", "xlsx", "Excel");
         if (path is null) return;
-        var d = await DocCoXemTruoc(path, chiHoiKhiThieu: false);
+        var d = await DocCoXemTruoc(path, chiHoiKhiThieu: false, chiRaDong: given is not null);
         if (d is null) return;
         if (update)
         {
@@ -577,12 +578,12 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
     /// (nhớ theo tên cho các lần sau, mọi máy dùng chung). Thiếu cột Net thì không cho nạp — trước đây app lấy nhầm cột số đầu tiên.
     /// <paramref name="chiHoiKhiThieu"/>: chỉ hiện hộp khi có cột cần chọn (Kiểm ngày thiếu).
     /// </summary>
-    private async Task<RaDongService.Data?> DocCoXemTruoc(string path, bool chiHoiKhiThieu)
+    private async Task<RaDongService.Data?> DocCoXemTruoc(string path, bool chiHoiKhiThieu, bool chiRaDong = false)
     {
         for (var lan = 0; lan < 5; lan++)
         {
             RaDongService.Data? d = null; KhoLanh.Core.TonKho.CotThieuException? ct = null;
-            if (!await Ui.RunAsync(this, () => Task.Run(() => { try { d = Svc.DocFile(path); } catch (KhoLanh.Core.TonKho.CotThieuException e) { ct = e; } }))) return null;
+            if (!await Ui.RunAsync(this, () => Task.Run(() => { try { d = Svc.DocFile(path, chiRaDong); } catch (KhoLanh.Core.TonKho.CotThieuException e) { ct = e; } }))) return null;
             if (ct is not null)
             {
                 await Ui.Message(this, ct.Message, "Không đọc được file");
@@ -594,7 +595,7 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
             if (chiHoiKhiThieu && x.CanChon.Count == 0) return d;
             var thieuNet = x.CanChon.Any(c => c.Label == RaDongCot.Net);
             var body = new StackPanel { Spacing = 8 };
-            body.Children.Add(new TextBlock { Text = $"File “{d!.FileName}” · {d.Rows.Count:#,0} dòng có mã hàng hợp lệ.", TextWrapping = TextWrapping.Wrap, FontSize = 13.5 });
+            body.Children.Add(new TextBlock { Text = $"File “{d!.FileName}” · {d.Rows.Count:#,0} dòng sẽ nạp.", TextWrapping = TextWrapping.Wrap, FontSize = 13.5 });
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowSpacing = 3, ColumnSpacing = 12 };
             for (var i = 0; i < x.Nhan.Count; i++)
             {
