@@ -1,3 +1,24 @@
+/* ══════════════════════════════════════════════════════════════════
+ *   KHO LẠNH · Code.gs     PHIÊN BẢN: DT-3.9     NGÀY: 31/12/2026
+ *   Đi cùng: điện thoại 3.9 · app PC 1.523
+ * ══════════════════════════════════════════════════════════════════
+ *
+ *   MỚI TRONG BẢN NÀY
+ *   - Phân quyền 3 mức Tắt / View / Full; tắt riêng được «Xuất file, in».
+ *
+ *   KIỂM TRA SAU KHI DÁN
+ *   1. Dòng PHIÊN BẢN ở trên và dòng «HẾT FILE» ở cuối file phải cùng số bản (thiếu dòng cuối = dán chưa đủ).
+ *   2. Lưu → Triển khai › Quản lý triển khai › ✏ › Phiên bản mới › Triển khai (giữ nguyên đường dẫn).
+ *   3. Mở đường dẫn /exec bằng trình duyệt: "banCodeGs" phải đúng số bản ở trên. Vẫn số cũ = chưa làm bước 2.
+ *
+ *   CÁC BẢN TRƯỚC
+ *   DT-3.8 · 29/12/2026 · Phân quyền từng việc trong màn hình (PC 1.517)
+ *   DT-3.7 · 23/12/2026 · Quyền nhạy cảm chỉ Quản trị cấp (PC 1.482)
+ *   DT-3.4 · 16/12/2026 · Điện thoại nối thẳng máy chủ PC (PC 1.434)
+ *   File không có phần ghi chú này ở đầu = bản cũ.
+ * ══════════════════════════════════════════════════════════════════ */
+var BAN_CODE_GS = 'DT-3.9'; // số bản trả về ở /exec — đổi bản thì sửa cả PHIÊN BẢN ở trên và dòng HẾT FILE ở cuối
+
 /**
  * Kho Lạnh An An — cầu nối giữa BẢN ĐIỆN THOẠI và Google Sheet đồng bộ.
  *
@@ -151,7 +172,7 @@ var M2 = { maHang: 'Mã hàng', tenHang: 'Tên hàng', soLo: 'Số lô', size: '
 function doGet(e) {
   var q = (e && e.parameter) || {};
   // PC 1.110: mở đường dẫn /exec bằng trình duyệt để biết Google đang chạy bản Code.gs nào (dán xong mà vẫn bản cũ = chưa Triển khai › Phiên bản mới).
-  return json_({ ok: true, app: 'Kho Lạnh An An', banCodeGs: 'DT-3.9', dangNhapMayMoi: true, message: 'Web App đang chạy. Ứng dụng điện thoại gọi bằng POST.' });
+  return json_({ ok: true, app: 'Kho Lạnh An An', banCodeGs: BAN_CODE_GS, dangNhapMayMoi: true, message: 'Web App đang chạy. Ứng dụng điện thoại gọi bằng POST.' });
 }
 
 // PC 1.65 — CHẶN DÒ MÃ PC_TOKEN: link Web App công khai (GitHub Pages) nên ai cũng gửi thử mã được. Sai quá PC_FAIL_MAX lần trong
@@ -2625,3 +2646,5 @@ function pcNhatKyTk_(sau) {
     .filter(function (o) { return o.luc && o.luc > sau; });
   return { ok: true, rows: rows.slice(-200) };
 }
+
+// ═════ HẾT FILE Code.gs · DT-3.9 ═════
