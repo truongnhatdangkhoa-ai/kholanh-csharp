@@ -66,6 +66,7 @@ public sealed class GuiService
         public NapExcel.Check Check = new();
         public List<NapExcel.CmpLine> CmpLines = new();
         public List<string> Warns = new();
+        public NapExcel.NapLai? Lai; public bool TonCu;   // 1.529
         public bool Blocking => Check.Errors.Count > 0;
     }
 
@@ -77,18 +78,19 @@ public sealed class GuiService
         return new NapExcel.Snapshot(D.Rows.Count, items.Count, kg, D.DataDate);
     }
 
-    public NapPreview Preview(string path, string? sheet = null)
+    public NapPreview Preview(string path, string? sheet = null, NapExcel.NapLai? lai = null)
     {
         RequireEdit(); _session.Viec(PermKey + ".nap");
         var bytes = File.ReadAllBytes(path);
         var book = SheetText.Read(path);
         if (book.SheetNames.Count == 0) throw new BusinessException("File không có sheet nào.");
         var name = System.IO.Path.GetFileName(path);
-        var pv = new NapPreview { Path = path, FileName = name, Size = bytes.LongLength, Sha = NapExcel.Sha256(bytes), Book = book };
+        var pv = new NapPreview { Path = path, FileName = name, Size = bytes.LongLength, Sha = NapExcel.Sha256(bytes), Book = book, Lai = lai };
+        if (sheet is null && lai is not null && book.SheetNames.Contains(lai.Sheet)) sheet = lai.Sheet;   // 1.529: đúng sheet của đợt cũ
         using var h = GuiRaw.Open(path);   // 1.359: mở workbook một lần cho mọi sheet
         FillPreview(pv, sheet ?? book.SheetNames[0], path, h);
         if (sheet is null && pv.Extracted is null)   // sheet đầu không khớp mẫu → thử các sheet còn lại, lấy sheet đầu tiên khớp
-            foreach (var other in book.SheetNames.Skip(1)) { var t = new NapPreview { Path = path, FileName = name, Size = pv.Size, Sha = pv.Sha, Book = book }; FillPreview(t, other, path, h); if (t.Extracted is not null) return t; }
+            foreach (var other in book.SheetNames.Skip(1)) { var t = new NapPreview { Path = path, FileName = name, Size = pv.Size, Sha = pv.Sha, Book = book, Lai = lai }; FillPreview(t, other, path, h); if (t.Extracted is not null) return t; }
         return pv;
     }
 
@@ -102,7 +104,7 @@ public sealed class GuiService
         pv.Extracted = GuiData.Extract(pv.Raw);
         var text = pv.Raw.Select(r => r.Select(c => c is double d ? JsText.JsStr(d) : Convert.ToString(c, CultureInfo.InvariantCulture) ?? "").ToArray()).ToList();
         pv.RawDacTinh = pv.Extracted is null ? GuiData.ExtractDacTinhRaw(text) : new();
-        pv.DataDate = DataDate.Guess(pv.FileName);
+        pv.DataDate = pv.Lai is { DataDate.Length: > 0 } l ? l.DataDate : DataDate.Guess(pv.FileName);
         var rows = pv.Extracted?.Rows ?? new();
         var today = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         pv.Check = NapExcel.CheckM2(rows.Select(r => (r.MaHang, r.SoLo, r.PhieuNhap, r.Size, r.QuyCach, r.NgayNhapKho, r.SoKienRaw, r.TrongLuongRaw)).ToList(), today);
@@ -119,7 +121,8 @@ public sealed class GuiService
         var cur = CurrentSnapshot();
         var (lines, cw) = NapExcel.Compare(cur is null ? null : cur with { Date = DataDate.Iso(cur.Date) }, new NapExcel.Snapshot(pv.Check.Total, pv.Check.Items, rows.Sum(r => r.TrongLuong), DataDate.Iso(pv.DataDate)));
         pv.CmpLines = lines; pv.Warns.Clear(); pv.Warns.AddRange(pv.Check.Warns); pv.Warns.AddRange(cw);
-        if (same is not null) pv.Warns.Insert(0, $"File này ĐÃ ĐƯỢC NẠP lúc {NapExcel.When(NapExcel.S(same["time"]))} ({Or(NapExcel.S(same["user"]), "?")}).");
+        if (pv.Lai is not null) { pv.TonCu = NapExcel.LaTonCu(log, pv.Lai, pv.DataDate); pv.Warns.Insert(0, NapExcel.NhacDungLai(pv.Lai)); }
+        else if (same is not null) pv.Warns.Insert(0, $"File này ĐÃ ĐƯỢC NẠP lúc {NapExcel.When(NapExcel.S(same["time"]))} ({Or(NapExcel.S(same["user"]), "?")}).");
         else if (day is not null) pv.Warns.Insert(0, $"Ngày số liệu {pv.DataDate} đã được nạp lúc {NapExcel.When(NapExcel.S(day["time"]))} bằng file khác (\"{Or(NapExcel.S(day["fileName"]), "?")}\").");
     }
     private static string Or(string s, string d) => s.Length > 0 ? s : d;
@@ -139,7 +142,7 @@ public sealed class GuiService
         Workbook = pv.Book;
         D.Rows = pv.Extracted.Rows.Select(r => r.Clone()).ToList();
         D.RawDacTinhValues = new();
-        D.ImportedAt = NowMs(); D.DataDate = pv.DataDate; D.NapId = id;
+        D.ImportedAt = NowMs(); D.DataDate = pv.DataDate; D.NapId = id; D.TonCu = pv.TonCu;
         RecomputeFlags();
         var sheets = new Dictionary<string, JsonArray?> { [GuiStore.SRows] = GuiStore.RowsSheet(D.Rows), [GuiStore.SMeta] = GuiStore.MetaSheet(D) };
         sheets[GuiStore.SFile] = FileNapRows(pv); sheets[GuiStore.SFileMeta] = AnAnStore.JsonCell(new JsonObject { ["fileName"] = pv.FileName, ["size"] = pv.Size, ["sheetCount"] = pv.Book.SheetNames.Count, ["sheet"] = pv.Sheet, ["cols"] = pv.Raw.Count == 0 ? 0 : pv.Raw.Max(r => r.Length), ["savedAt"] = t0 });
@@ -154,7 +157,7 @@ public sealed class GuiService
             ["status"] = "applied", ["hasUndo"] = hasUndo ? 1 : 0, ["warn"] = pv.Check.Warn, ["err"] = pv.Check.Err,
         });
         TryWrite(new() { [NapExcel.LogSheet] = NapExcel.LogSheetRows(log) });
-        Log("Nạp file", $"{pv.FileName} · {info.Rows} dòng · ngày số liệu {Or(pv.DataDate, "(chưa có)")}");
+        Log(pv.TonCu ? "Dùng lại file cũ" : "Nạp file", $"{pv.FileName} · {info.Rows} dòng · ngày số liệu {Or(pv.DataDate, "(chưa có)")}");
         NapGoc.NapGocService.Luu(pv.Path, GuiStore.Db, "Tồn kho gửi", "m2");   // 1.436: giữ file gốc trên máy chủ
         // phiếu của đợt cũ bị khóa (loadAt khác importedAt) → lưu lại cờ
         var (_, newSeen) = D.UniqueDacTinh(); if (newSeen) TryWrite(new() { [GuiStore.SSeen] = GuiStore.SeenSheet(D) });
@@ -188,6 +191,7 @@ public sealed class GuiService
         if (JsText.JsTrim(raw).Length > 0 && v.Length == 0) throw new BusinessException("Ngày không hợp lệ — gõ dạng dd/mm/yyyy.");
         if (v == D.DataDate) return;
         D.DataDate = v; Write(new() { [GuiStore.SMeta] = GuiStore.MetaSheet(D) });
+        if (NapExcel.LogWithDate(_src(), GuiStore.Db, D.NapId, v) is { } lg) TryWrite(new() { [NapExcel.LogSheet] = lg });
     }
 
     /// <summary>Nút "Xóa" của tab Dữ Liệu: làm rỗng "Dữ Liệu" (phiếu xuất vẫn giữ).</summary>

@@ -51,10 +51,11 @@ public static class MauFileBox
 
     /// <summary>So file đang xem trước với mẫu lần nạp trước của module (đọc qua LanService — máy LAN / Drive dùng chung cùng thấy).
     /// <paramref name="warns"/> = cảnh báo có sẵn của hộp xem trước: đã báo trùng ngày / đã nạp thì bỏ dòng "ngày trùng" của mẫu.</summary>
-    public static (MauFile.Mau? Truoc, List<MauFile.CanhBao> List) So(string db, MauFile.Mau moi, IReadOnlyList<MauFile.Cot> batBuoc, string? ngayDangCo, IEnumerable<string>? warns = null)
+    public static (MauFile.Mau? Truoc, List<MauFile.CanhBao> List) So(string db, MauFile.Mau moi, IReadOnlyList<MauFile.Cot> batBuoc, string? ngayDangCo, IEnumerable<string>? warns = null, bool lai = false)
     {
         var (truoc, list) = MauFile.SoVoiLanTruoc(App.Services.Lan, db, moi, batBuoc, ngayDangCo);
         if (warns?.Any(w => w.Contains("Ngày số liệu trùng") || w.Contains("ĐÃ ĐƯỢC NẠP") || w.Contains("đã được nạp lúc")) == true) list.RemoveAll(x => x.Key == "ngay-bang");
+        if (lai) list.RemoveAll(x => x.Key is "ngay-cu" or "ngay-bang");   // 1.529: người dùng chủ ý chọn file cũ
         return (truoc, list);
     }
 

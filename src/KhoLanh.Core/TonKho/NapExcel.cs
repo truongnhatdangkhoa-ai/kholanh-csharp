@@ -231,6 +231,37 @@ public static class NapExcel
         return (same, day);
     }
 
+    // ------------------------------------------------------------------ 1.529: dùng lại file cũ trong Lịch sử nạp
+
+    /// <summary>Nạp lại file gốc của 1 đợt cũ: giữ ngày số liệu + sheet của đợt đó (người dùng có thể đã gõ tay ngày / đổi sheet).</summary>
+    public sealed record NapLai(string Time, string DataDate, string Sheet)
+    {
+        public static NapLai Of(JsonObject entry) => new(S(entry["time"]), S(entry["dataDate"]), S(entry["sheet"]));
+    }
+
+    public static string NhacDungLai(NapLai lai) => $"Đang lấy lại file đã nạp lúc {When(lai.Time)} — nạp xong, MỌI máy thấy tồn của file này. Muốn về lại tồn hiện tại: Lịch sử nạp › «Hoàn tác đợt đang dùng».";
+
+    /// <summary>Số liệu ngày <paramref name="dataDate"/> là TỒN CŨ khi đã từng nạp (chưa hoàn tác) số liệu ngày mới hơn; thiếu ngày thì so lúc nạp.</summary>
+    public static bool LaTonCu(List<JsonObject> log, NapLai lai, string dataDate)
+    {
+        var d = DataDate.Iso(dataDate);
+        return log.Any(x =>
+        {
+            if (S(x["status"]) == "undone") return false;
+            var k = DataDate.Iso(S(x["dataDate"]));
+            return d.Length > 0 && k.Length > 0 ? string.CompareOrdinal(k, d) > 0 : string.CompareOrdinal(S(x["time"]), lai.Time) > 0;
+        });
+    }
+
+    /// <summary>Người dùng sửa ngày số liệu sau khi nạp → ghi vào đợt nạp đang dùng để Lịch sử nạp hiện đúng. null = không có gì đổi.</summary>
+    public static JsonArray? LogWithDate(Modules.ISheetSource src, string db, string napId, string dataDate)
+    {
+        if (napId.Length == 0) return null;
+        var log = ReadLog(src, db); var x = log.FirstOrDefault(r => S(r["id"]) == napId);
+        if (x is null || S(x["dataDate"]) == dataDate) return null;
+        x["dataDate"] = dataDate; return LogSheetRows(log);
+    }
+
     public static string NewId(DateTime? now = null)
     {
         var d = now ?? DateTime.Now;

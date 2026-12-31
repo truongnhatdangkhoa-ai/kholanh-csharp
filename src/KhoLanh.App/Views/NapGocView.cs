@@ -36,6 +36,25 @@ internal static class NapGocUi
         return b;
     }
 
+    public static string ViSaoThieu(GocEntry? e) => e is null
+        ? "Lần nạp này không có file gốc trên máy chủ (nạp trước khi app bắt đầu lưu file gốc, hoặc chưa nối được máy chủ), nên không lấy lại tồn được.\n\nNếu còn file Excel ở máy: bấm «Nạp file Excel…» và chọn file đó."
+        : e.St == GocEntry.Lon ? "File này lớn hơn 50 MB nên không được lưu." : "File gốc của lần nạp này đã bị xóa (quá hạn giữ hoặc Quản trị xóa).\n\nNếu còn file Excel ở máy: bấm «Nạp file Excel…» và chọn file đó.";
+
+    /// <summary>1.529: lấy file gốc về thư mục tạm (đúng tên cũ) rồi đưa vào luồng nạp thường của module; xong thì xóa file tạm.</summary>
+    public static async Task DungLai(Visual v, GocEntry e, string ten, Func<string, Task> nap)
+    {
+        if (NapGocService.Current is not { } s) { await Ui.Message(v, "Chưa sẵn sàng, thử lại sau ít giây.", "Dùng lại file cũ"); return; }
+        var dir = Path.Combine(Path.GetTempPath(), "kholanh-" + Guid.NewGuid().ToString("N"));
+        ten = string.Concat((ten.Length > 0 ? ten : e.File).Select(c => c is '/' or '\\' || Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        var path = Path.Combine(dir, ten.Length > 0 ? ten : "file-goc.xlsx");
+        try
+        {
+            if (!await Ui.RunAsync(v, () => Task.Run(() => { var b = s.Lay(e); Directory.CreateDirectory(dir); File.WriteAllBytes(path, b); }))) return;
+            await nap(path);
+        }
+        finally { try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { /* file tạm, Windows tự dọn */ } }
+    }
+
     public static async Task Tai(Visual v, GocEntry e)
     {
         if (NapGocService.Current is not { } s) { await Ui.Message(v, "Chưa sẵn sàng, thử lại sau ít giây.", "Tải file gốc"); return; }

@@ -46,7 +46,9 @@ public static class GuiStore
         return r;
     }
     public static JsonArray RowsSheet(IEnumerable<GuiRow> rows) => new(rows.Select(r => (JsonNode)RowToDb(r)).ToArray());
-    public static JsonArray MetaSheet(GuiData d) => AnAnStore.JsonCell(new JsonObject { ["importedAt"] = d.ImportedAt, ["dataDate"] = d.DataDate, ["napId"] = d.NapId });
+    public static JsonArray MetaSheet(GuiData d) => AnAnStore.JsonCell(d.TonCu
+        ? new JsonObject { ["importedAt"] = d.ImportedAt, ["dataDate"] = d.DataDate, ["napId"] = d.NapId, ["tonCu"] = "1" }
+        : new JsonObject { ["importedAt"] = d.ImportedAt, ["dataDate"] = d.DataDate, ["napId"] = d.NapId });
 
     // ---------- Điều kiện tự thêm
     public static JsonArray CustomSheet(GuiData d)
@@ -79,7 +81,7 @@ public static class GuiStore
     {
         var d = new GuiData();
         d.Rows = ReadArr(src, SRows).OfType<JsonObject>().Select(RowFromDb).ToList();
-        if (ReadJsonCell(src, SMeta) is JsonObject m) { d.ImportedAt = Num(m["importedAt"]); d.DataDate = S(m["dataDate"]); d.NapId = S(m["napId"]); }
+        if (ReadJsonCell(src, SMeta) is JsonObject m) { d.ImportedAt = Num(m["importedAt"]); d.DataDate = S(m["dataDate"]); d.NapId = S(m["napId"]); d.TonCu = S(m["tonCu"]) == "1"; }
         var qt = ReadJsonCell(src, QuyTacPhanBo.Sheet);
         d.Nhom = NhomTuThem.Parse(qt); NhomTuThem.SetGui(d.Nhom);   // 1.419: nhóm tự thêm
         LoadCustom(ReadJsonCell(src, SCustom), d);

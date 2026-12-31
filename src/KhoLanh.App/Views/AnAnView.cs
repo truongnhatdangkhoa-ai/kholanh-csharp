@@ -164,9 +164,9 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
 
     private void RenderAll()
     {
-        _fileInfo.Text = !D.HasData
+        _fileInfo.Text = (D.HasData && D.TonCu ? "⚠ ĐANG DÙNG TỒN CŨ · " : "") + (!D.HasData
             ? "Chưa có dữ liệu — bấm “Nạp file Excel” ở tab Load Data."
-            : $"File: {(D.FileName.Length > 0 ? D.FileName : "dữ liệu đã lưu")} · Số liệu ngày {(D.DataDate.Length > 0 ? D.DataDate : "— (chưa nhập)")} · {N(D.Rows.Count)} dòng · nạp lúc {Nap(D.ImportedAt)}";
+            : $"File: {(D.FileName.Length > 0 ? D.FileName : "dữ liệu đã lưu")} · Số liệu ngày {(D.DataDate.Length > 0 ? D.DataDate : "— (chưa nhập)")} · {N(D.Rows.Count)} dòng · nạp lúc {Nap(D.ImportedAt)}");
         RenderTab();
     }
 
@@ -278,18 +278,18 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
 
     private bool _cotLai;   // 1.364: người dùng vừa nhận cột trong hộp xem trước → đọc lại cùng file
 
-    private async Task PickAndImport(string? known = null)
+    private async Task PickAndImport(string? known = null, NapExcel.NapLai? lai = null)
     {
         var path = known ?? await Ui.OpenFile(this, "Chọn file tồn kho An An", "xlsx;xls;csv", "Excel");
         if (path is null) return;
         if (known is null && !await Ui.ConfirmChangedFile(this, "anan", path)) return;   // 1.72: đúng file đã nạp, chưa đổi → hỏi trước
         AnAnService.NapPreview? pv = null;
         _status.Text = "Đang đọc file…";
-        try { var (done, r) = await Ui.Busy(this, $"Đang đọc file “{System.IO.Path.GetFileName(path)}”…", () => Svc.Preview(path), cancellable: true, op: "Đọc file Excel", detail: "Tồn kho An An"); if (!done) { _status.Text = "Đã hủy đọc file."; return; } pv = r!; }
+        try { var (done, r) = await Ui.Busy(this, $"Đang đọc file “{System.IO.Path.GetFileName(path)}”…", () => Svc.Preview(path, lai), cancellable: true, op: "Đọc file Excel", detail: "Tồn kho An An"); if (!done) { _status.Text = "Đã hủy đọc file."; return; } pv = r!; }
         catch (BusinessException e) { _status.Text = ""; await Ui.Message(this, e.Message, "Không đọc được file"); return; }
         catch (Exception e) { _status.Text = ""; await Ui.Message(this, "Không đọc được file. Vui lòng kiểm tra định dạng Excel (.xlsx, .xls, .csv).\n\n" + Ui.Describe(e), "Không đọc được file"); return; }
         _status.Text = "";
-        if (!await ReviewDialog(pv)) { if (_cotLai) { _cotLai = false; await PickAndImport(path); } return; }
+        if (!await ReviewDialog(pv)) { if (_cotLai) { _cotLai = false; await PickAndImport(path, lai); } return; }
         _status.Text = "Đang nạp…";
         try { await Ui.Busy(this, $"Đang nạp {pv.FileName}…", () => Svc.Commit(pv), op: "Nạp file Excel", detail: "Tồn kho An An"); }
         catch (BusinessException e) when (e.Message.StartsWith("Không lưu được bản hoàn tác"))
@@ -299,8 +299,8 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             if (!await Act(() => Svc.Commit(pv, keepUndo: false))) return;
         }
         catch (Exception e) { _status.Text = ""; await Ui.Message(this, e is BusinessException ? e.Message : Ui.Describe(e), "Không nạp được"); return; }
-        Ui.RememberFile("anan", path);
-        _status.Text = $"Đã nạp {pv.FileName}: {N(D.Rows.Count)} dòng ({DateTime.Now:HH:mm:ss})";
+        if (lai is null) Ui.RememberFile("anan", path);
+        _status.Text = $"{(lai is null ? "Đã nạp" : "Đã lấy lại tồn từ file")} {pv.FileName}: {N(D.Rows.Count)} dòng ({DateTime.Now:HH:mm:ss})";
         RenderAll();
     }
 
@@ -312,7 +312,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         body.Children.Add(Label($"{pv.FileName} · {(pv.Size / 1048576.0 < 0.1 ? Math.Max(1, Math.Round(pv.Size / 1024.0)) + " KB" : Math.Round(pv.Size / 104857.6) / 10 + " MB")} · {pv.Book.SheetNames.Count} sheet (đang nạp “{pv.Sheet}”)"
             + (pv.DataDate.Length > 0 ? $" · ngày số liệu {pv.DataDate}" : " · chưa có ngày số liệu"), bold: true));
         // 1.73 (N3): so cấu trúc file với mẫu lần nạp trước
-        var (mauTruoc, mau) = MauFileBox.So(AnAnStore.Db, MauFile.Of(pv), MauFile.BatBuocAnAn, D.DataDate, pv.Warns);
+        var (mauTruoc, mau) = MauFileBox.So(AnAnStore.Db, MauFile.Of(pv), MauFile.BatBuocAnAn, D.DataDate, pv.Warns, lai: pv.Lai is not null);
         var mauLoi = MauFile.CoLoi(mau);
         if (MauFileBox.Build(mauTruoc, mau) is { } mb) body.Children.Add(mb);
         Window? dlg = null;
@@ -385,7 +385,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
             : $"Đợt nạp đang dùng: {S(la["fileName"])} — " + (AnAnService.Num(la["hasUndo"]) == 1 ? $"bản hoàn tác nằm ở máy {(S(la["host"]).Length > 0 ? S(la["host"]) : "?")} (hoặc đã quá hạn)." : "không có bản hoàn tác."));
         body.Children.Add(info);
         body.Children.Add(Muted("Chỉ hoàn tác được đợt nạp mới nhất đang dùng, trên đúng máy đã nạp. Hoàn tác đưa dữ liệu về như TRƯỚC khi nạp file đó."));
-        body.Children.Add(Muted("File Excel gốc của mỗi lần nạp được lưu chung trên máy chủ (xem thêm ở Hệ thống › File đã nạp) — chọn dòng rồi bấm «Tải file gốc»."));
+        body.Children.Add(Muted("File Excel gốc của mỗi lần nạp được lưu chung trên máy chủ (xem thêm ở Hệ thống › File đã nạp) — chọn dòng rồi bấm «Dùng lại file này» để lấy lại tồn của file đó, hoặc «Tải file gốc» để lưu ra máy."));
         var days = new ComboBox { ItemsSource = new[] { "7 ngày", "15 ngày", "30 ngày" }, SelectedIndex = Svc.KeepDays switch { 7 => 0, 15 => 1, _ => 2 } };
         days.SelectionChanged += (_, _) => { Svc.KeepDays = days.SelectedIndex switch { 0 => 7, 1 => 15, _ => 30 }; Svc.Undo.Purge(Svc.KeepDays); };
         var keep = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Label("Giữ bản hoàn tác:"), days } };
@@ -394,10 +394,21 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
         var undo = new Button { Content = "Hoàn tác đợt đang dùng", Classes = { "danger" }, IsEnabled = la is not null && Svc.CanUndo(la, log) }.Viec("m1.nap");
         var open = new Button { Content = "Mở thư mục" };
         open.Click += (_, _) => { try { Directory.CreateDirectory(Svc.Undo.Root); Ui.OpenExternal(Svc.Undo.Root); } catch { } };
+        var dung = new Button { Content = "Dùng lại file này", Classes = { "primary" }, IsVisible = _edit }.Viec("m1.nap");
+        ToolTip.SetTip(dung, "Lấy lại tồn của file ở dòng đang chọn (có bước xem trước, hoàn tác được)");
         var tai = NapGocUi.TaiButton(grid, () => grid.Row >= 0 && grid.Row < gm.Count ? gm[grid.Row] : null);
-        body.Children.Add(Ui.Buttons(open, tai, undo, close));
+        body.Children.Add(Ui.Buttons(open, tai, undo, dung, close));
         var w = Ui.Dialog("Lịch sử nạp Excel · Tồn kho An An", body, 1000);
         close.Click += (_, _) => w.Close();
+        dung.Click += async (_, _) =>
+        {   // 1.529: lấy lại tồn của một lần nạp cũ, không phải tải file ra rồi nạp tay
+            var i = grid.Row;
+            if (i < 0 || i >= gm.Count) { await Ui.Message(w, "Chọn một dòng trong bảng trước.", "Dùng lại file cũ"); return; }
+            if (la is not null && S(log[i]["id"]) == S(la["id"])) { await Ui.Message(w, "File này đang được dùng rồi — chọn dòng khác.", "Dùng lại file cũ"); return; }
+            if (gm[i] is not { } e || !e.HasFile) { await Ui.Message(w, NapGocUi.ViSaoThieu(gm[i]), "Dùng lại file cũ"); return; }
+            w.Close();
+            await NapGocUi.DungLai(this, e, S(log[i]["fileName"]), p => PickAndImport(p, NapExcel.NapLai.Of(log[i])));
+        };
         undo.Click += async (_, _) =>
         {
             if (la is null) return;

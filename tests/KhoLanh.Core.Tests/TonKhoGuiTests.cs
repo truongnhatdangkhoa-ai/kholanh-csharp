@@ -47,6 +47,19 @@ public class TonKhoGuiTests : IDisposable
     };
 
     [Fact]
+    public void Dung_lai_file_cu_giu_ngay_go_tay_va_hoan_tac_duoc_529()
+    {
+        var g = _s.Gui; string S(System.Text.Json.Nodes.JsonNode? n) => KhoLanh.Core.TonKho.NapExcel.S(n);
+        var cu = Xlsx("ton gui.xlsx", Sample); g.Commit(g.Preview(cu)); g.SetDataDate("20/12/2026");
+        g.Commit(g.Preview(Xlsx("TON GUI 29.12.2026.xlsx", Sample[0]))); Assert.Single(g.D.Rows);
+        var dot = g.History().First(x => S(x["fileName"]) == "ton gui.xlsx");
+        var pv = g.Preview(cu, null, KhoLanh.Core.TonKho.NapExcel.NapLai.Of(dot)); Assert.True(pv.TonCu);
+        g.Commit(pv); g.Load(); Assert.Equal(7, g.D.Rows.Count); Assert.True(g.D.TonCu); Assert.Contains("20", g.D.DataDate);
+        g.UndoNap(S(KhoLanh.Core.TonKho.NapExcel.LastApplied(g.History())!["id"]));
+        Assert.Single(g.D.Rows); Assert.False(g.D.TonCu);
+    }
+
+    [Fact]
     public void Extract_reads_last_so_kien_pair_and_date()
     {
         var pv = _s.Gui.Preview(Xlsx("a.xlsx", Sample));
