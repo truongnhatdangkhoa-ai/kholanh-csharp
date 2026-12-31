@@ -638,7 +638,9 @@ public sealed partial class LanService : ISheetSource, IDisposable
             {
                 var db = req["db"]!.ToString();
                 RequireRemote(user, db, write: true);
-                var sheets = (req["sheets"] as JsonObject ?? new JsonObject()).ToDictionary(p => p.Key, p => p.Value is null ? null : p.Value.ToString());
+                // 1.524: ghi đúng chuỗi như máy con (JSON gọn). ToString() cho JSON có xuống dòng → cùng dữ liệu mà khác chuỗi / mã băm: tốn chỗ, gói dòng và so băm
+                // lệch, phải tải lại cả bảng; lượt nhận chạy đúng lúc đang ghi thì hai máy khác chuỗi mãi (CI đỏ chập chờn ở DongBoNhe488Tests)
+                var sheets = (req["sheets"] as JsonObject ?? new JsonObject()).ToDictionary(p => p.Key, p => p.Value is null ? null : p.Value.ToJsonString(Json.Options));
                 var exp = (req["exp"] as JsonObject)?.ToDictionary(p => p.Key, p => p.Value!.GetValue<long>());
                 var opId = req["opId"]?.ToString() ?? "";
                 lock (_dataLock)
