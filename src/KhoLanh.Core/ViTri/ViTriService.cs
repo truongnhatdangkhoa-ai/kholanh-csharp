@@ -74,7 +74,7 @@ public sealed partial class ViTriService
         [JsonIgnore] public string Qc = "";
         [JsonIgnore] public List<int>? Idxs;
     }
-    public sealed class SlipView { public bool Gop { get; set; } public List<ViewItem> Items { get; set; } = new(); }
+    public sealed class SlipView { public bool Gop { get; set; } /* 1.527: gộp theo Size nhưng tách theo quy cách đóng gói (null = không) */ public bool? TachQc { get; set; } public List<ViewItem> Items { get; set; } = new(); }
     public sealed class Slip
     {
         public string Id { get; set; } = "";
@@ -128,7 +128,7 @@ public sealed partial class ViTriService
     private readonly Func<ISheetSource> _src;
     private readonly Session _session;
     private readonly AuditService _audit;
-    private Dictionary<string, string> _size = new();
+    private Dictionary<string, string> _size = new(), _tlGoi = new(), _goiThung = new();
     private Dictionary<string, string> _dtGroup = new();
     private AnhXa _ax = AnhXa.Defaults();
 
@@ -190,11 +190,16 @@ public sealed partial class ViTriService
     /// <summary>Từ điển Size (Mã hóa › 8. Size), Ánh xạ tên hàng (tiền tố gộp) — Tổng hợp; nhóm Đặc tính đã gộp — Tồn kho An An. Chỉ đọc.</summary>
     public void LoadDictionaries()
     {
-        var dict = new Dictionary<string, string>();
-        foreach (var e in TongHopService.FixedCatalog().GetValueOrDefault(8) ?? new()) dict[e.Code.Trim().ToUpperInvariant()] = e.Name.Trim();
-        foreach (var r in Read(TongHopService.Db, "MaHoa").OfType<JsonObject>())
-            if (S(r["Tổ hợp"]) == "8") { var c = S(r["Mã"]).Trim().ToUpperInvariant(); if (c.Length > 0) dict[c] = S(r["Tên"]).Trim(); }
-        _size = dict;
+        var maHoa = Read(TongHopService.Db, "MaHoa");
+        Dictionary<string, string> Doan(int seg)
+        {
+            var dict = new Dictionary<string, string>();
+            foreach (var e in TongHopService.FixedCatalog().GetValueOrDefault(seg) ?? new()) dict[e.Code.Trim().ToUpperInvariant()] = e.Name.Trim();
+            foreach (var r in maHoa.OfType<JsonObject>())
+                if (S(r["Tổ hợp"]) == seg.ToString(CultureInfo.InvariantCulture)) { var c = S(r["Mã"]).Trim().ToUpperInvariant(); if (c.Length > 0) dict[c] = S(r["Tên"]).Trim(); }
+            return dict;
+        }
+        _size = Doan(8); _tlGoi = Doan(9); _goiThung = Doan(10);
         AnhXa? ax = null;
         try { ax = AnhXa.FromSheets(Read(TongHopService.Db, "AnhXaTen"), Read(TongHopService.Db, "AnhXaCauHinh")); } catch { ax = null; }
         _ax = ax ?? AnhXa.Defaults();
@@ -364,6 +369,31 @@ public sealed partial class ViTriService
             if (m.Success) { var u = m.Groups[2].Value.ToLowerInvariant(); return m.Groups[1].Value.Replace(',', '.') + (u is "gr" or "gram" ? "G" : u.ToUpperInvariant()); }
         }
         return "";
+    }
+    private static readonly Regex ReQcTen = new(@"^\s*(\d+(?:[.,]\d+)?)\s*(kg|gram|gr|g|lbs|lb|oz)\s*(?:/\s*gói\s*)?[x×*]\s*(\d+)\s*(?:gói|túi|cup|bao)?\s*(?:[x×*]\s*(\d+))?", RegexOptions.IgnoreCase);
+    private static readonly Regex ReQcTl = new(@"^\s*(\d+(?:[.,]\d+)?)\s*(kg|gram|gr|g|lbs|lb|oz)\b", RegexOptions.IgnoreCase);
+    private static readonly Regex ReQcGoi = new(@"^\s*(\d+)\s*(?:gói|túi|cup)(?:\s*/\s*(?:thùng|ctn))?(?:\s*[x×]\s*(\d+))?", RegexOptions.IgnoreCase);
+    private static string QcText(string kg, string dv, string goi, string lan)
+    {
+        var n = double.Parse(kg.Replace(',', '.'), CultureInfo.InvariantCulture).ToString("0.######", CultureInfo.InvariantCulture);
+        var u = dv.ToLowerInvariant() switch { "kg" => "", "gram" or "gr" => "g", "lbs" => "lb", var x => x };
+        return n + u + "x" + int.Parse(goi) + (lan.Length > 0 && lan != "1" ? "x" + int.Parse(lan) : "");
+    }
+    /// <summary>1.527: quy cách ĐẦY ĐỦ (trọng lượng gói x số gói) để tách khi gộp theo Size: "…(1.8 kg x 6 gói)…" → "1.8x6". Tên không ghi → theo ký tự 18–21 của mã
+    /// (Mã hóa: trọng lượng + quy cách đóng thùng); mã chưa khai báo → chính 4 ký tự đó; không có gì → "".</summary>
+    public string QuyCach(Row r)
+    {
+        var head = r.Ten.Split(" - ")[0];
+        foreach (var g in Regex.Matches(head, @"\(([^()]*)\)").Select(m => m.Groups[1].Value).Reverse())
+        {
+            var m = ReQcTen.Match(g); if (!m.Success) continue;
+            if (g.Contains('+')) return Regex.Replace(g, @"\s+", "").ToLowerInvariant();   // hàng đóng 2 loại gói: "0.225kgx5+0.250kgx5"
+            return QcText(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value);
+        }
+        var ma = r.Ma.ToUpperInvariant(); if (ma.Length != TongHopService.CodeLength) return "";
+        var duoi = ma[17..]; if (duoi == "XXXX") return "";
+        var tl = ReQcTl.Match(_tlGoi.GetValueOrDefault(duoi[..2]) ?? ""); var dg = ReQcGoi.Match(_goiThung.GetValueOrDefault(duoi[2..]) ?? "");
+        return tl.Success && dg.Success ? QcText(tl.Groups[1].Value, tl.Groups[2].Value, dg.Groups[1].Value, dg.Groups[2].Value) : duoi;
     }
     /// <summary>Khu của vị trí = phần trước dấu chấm / gạch đầu tiên ("A.01.02" → "A").</summary>
     public static string ZoneOf(string? vt) { var p = SegsOf(vt); return p.Length == 0 ? "" : p[0].Text; }
@@ -754,9 +784,10 @@ public sealed partial class ViTriService
             .OrderBy(t => t.Item1, Comparer<Row>.Create((a, b) => CmpViTri(a.Vt, b.Vt) is var c && c != 0 ? c : string.Compare(a.Ma, b.Ma, StringComparison.Ordinal))).ToList();
 
     /// <summary>Bản xem / in của phiếu: gộp theo Size (trùng Vị trí + "tiền tố size" cộng lại) hoặc chỉ gộp dòng trùng Mã + Vị trí + Đặc tính + Hợp đồng.</summary>
-    public List<ViewItem> BuildView(List<(Row R, double X, int I)> items, bool gop)
+    /// <remarks>1.527: <paramref name="tachQc"/> = gộp theo Size nhưng mỗi quy cách đóng gói (1.8x5, 1.8x6) 1 dòng riêng, quy cách ghi sau nhãn size.</remarks>
+    public List<ViewItem> BuildView(List<(Row R, double X, int I)> items, bool gop, bool tachQc = false)
     {
-        var list = gop ? GopItems(items) : MergeSame(items);
+        var list = gop ? GopItems(items, tachQc) : MergeSame(items);
         return list.OrderBy(v => v, Comparer<ViewItem>.Create((a, b) => CmpViTri(a.Vt, b.Vt))).ToList();
     }
     private static string N(string? v) => Regex.Replace(v ?? "", @"\s+", " ").Trim().ToUpperInvariant();
@@ -775,14 +806,18 @@ public sealed partial class ViTriService
             return new ViewItem { Ma = f.Ma, Ma21 = g.Count > 1 ? string.Join("\n", g.Select(x => x.R.Ma).Distinct()) : "", Vt = f.Vt, Dt = f.Dt, Hd = f.Hd, Tl = sx != 0 ? sk / sx : 0, X = Round(sx), Kien = Round(g.Sum(x => KienOf(x.R.Ma, x.X))), Gop = g.Count, Qc = QcOf(f.Ten), Idxs = g.Select(x => x.I).ToList() };
         }).ToList();
     }
-    private List<ViewItem> GopItems(List<(Row R, double X, int I)> items)
+    private List<ViewItem> GopItems(List<(Row R, double X, int I)> items, bool tachQc)
     {
         var groups = new Dictionary<string, (string label, string vt, List<(Row R, double X, int I)> list)>(); var order = new List<string>();
         foreach (var it in items)
         {
             var lab = GopLabel(it.R); string key;
             if (lab is null) { var raw = it.R.Ma.Trim(); lab = raw; key = it.R.Vt + "\u0001RAW\u0001" + raw.ToUpperInvariant(); }
-            else key = it.R.Vt + "\u0001" + lab;
+            else
+            {
+                if (tachQc && QuyCach(it.R) is { Length: > 0 } qc) lab += " (" + qc + ")";
+                key = it.R.Vt + "\u0001" + lab;
+            }
             if (!groups.TryGetValue(key, out var g)) { groups[key] = g = (lab, it.R.Vt, new()); order.Add(key); }
             g.list.Add(it);
         }
@@ -839,22 +874,23 @@ public sealed partial class ViTriService
         if (lines.Count == 0) throw new BusinessException("Chưa có dòng nào có SL xuất hợp lệ.");
         return lines;
     }
-    private static SlipView ViewOf(List<ViewItem> v, bool gop) => new() { Gop = gop, Items = v.Select(x => new ViewItem { Ma = x.Ma, Ma21 = x.Ma21, Vt = x.Vt, Dt = x.Dt, Hd = x.Hd, Tl = x.Tl, X = x.X, Kien = x.Kien, Gop = x.Gop }).ToList() };
+    private static string NoteGop(bool tachQc) => tachQc ? "Phiếu gộp theo Size, tách quy cách" : "Phiếu gộp theo Size";
+    private static SlipView ViewOf(List<ViewItem> v, bool gop, bool tachQc = false) => new() { Gop = gop, TachQc = gop && tachQc ? true : null, Items = v.Select(x => new ViewItem { Ma = x.Ma, Ma21 = x.Ma21, Vt = x.Vt, Dt = x.Dt, Hd = x.Hd, Tl = x.Tl, X = x.X, Kien = x.Kien, Gop = x.Gop }).ToList() };
     private static string CreatedOn(DateTime ngay, DateTime? keepTime = null)
     {
         var t = keepTime ?? DateTime.Now; return Iso(new DateTime(ngay.Year, ngay.Month, ngay.Day, t.Hour, t.Minute, t.Second, DateTimeKind.Local));
     }
 
     /// <summary>Lưu phiếu mới và TRỪ tồn đúng các dòng đã chọn.</summary>
-    public Slip CreateSlip(List<Pick> picks, bool gop, string loai, DateTime ngay, string title)
+    public Slip CreateSlip(List<Pick> picks, bool gop, string loai, DateTime ngay, string title, bool tachQc = false)
     {
         RequireEdit(); _session.Viec(PermKey + ".phieu");
         var lines = LinesOf(picks, i => Rows[i].Sl);
         var s = new Slip
         {
-            Id = NewId("PC"), Source = "pc", NguoiTao = UserName, GhiChu = gop ? "Phiếu gộp theo Size" : "", Loai = Loai.Any(l => l.Key == loai) ? loai : "",
+            Id = NewId("PC"), Source = "pc", NguoiTao = UserName, GhiChu = gop ? NoteGop(tachQc) : "", Loai = Loai.Any(l => l.Key == loai) ? loai : "",
             CreatedAt = CreatedOn(ngay), Lines = lines, Deducted = true, DeductedAt = Iso(DateTime.Now), LoadAt = ImportedAt,
-            View = ViewOf(BuildView(Items(picks), gop), gop), TieuDe = CleanTitle(title) == TitleDefault ? null : CleanTitle(title),
+            View = ViewOf(BuildView(Items(picks), gop, tachQc), gop, tachQc), TieuDe = CleanTitle(title) == TitleDefault ? null : CleanTitle(title),
         };
         var idx = KeyIndex(); foreach (var l in lines) Rows[idx[l.Key]].Sl = Round(Rows[idx[l.Key]].Sl - l.Qty);
         Slips.Insert(0, s);
@@ -870,7 +906,7 @@ public sealed partial class ViTriService
 
     // ------------------------------------------------------------------ sửa phiếu đã lưu
 
-    public sealed class EditState { public string Id = ""; public Dictionary<int, double> Sel = new(), Bonus = new(); public string Loai = ""; public DateTime Ngay; public string Title = ""; public bool Gop; }
+    public sealed class EditState { public string Id = ""; public Dictionary<int, double> Sel = new(), Bonus = new(); public string Loai = ""; public DateTime Ngay; public string Title = ""; public bool Gop, TachQc; }
     /// <summary>Mở phiếu (đang hiệu lực) để sửa: SL của phiếu được tính là còn dùng được ở đúng dòng (bonus). Dòng không còn trong file → dựng dòng tạm SL 0.</summary>
     public EditState BeginEdit(string id)
     {
@@ -887,7 +923,7 @@ public sealed partial class ViTriService
             var keys = RowKeys(Rows); for (var j = 0; j < miss.Count; j++) miss[j].Key = keys[first + j];
             idx = KeyIndex();
         }
-        var e = new EditState { Id = s.Id, Loai = s.Loai, Ngay = Local(s.CreatedAt)?.Date ?? DateTime.Today, Title = s.TieuDe ?? "", Gop = s.View?.Gop == true };
+        var e = new EditState { Id = s.Id, Loai = s.Loai, Ngay = Local(s.CreatedAt)?.Date ?? DateTime.Today, Title = s.TieuDe ?? "", Gop = s.View?.Gop == true, TachQc = s.View?.TachQc == true };
         foreach (var l in s.Lines)
         {
             if (!idx.TryGetValue(l.Key, out var i)) continue;
@@ -905,17 +941,17 @@ public sealed partial class ViTriService
         return bad.Count;
     }
     public void PruneGhosts() { Rows = Rows.Where(r => !(r.Ghost && r.Sl <= 1e-9)).ToList(); foreach (var r in Rows) r.Ghost = false; }
-    public Slip SaveEdit(EditState e, List<Pick> picks, bool gop, string loai, DateTime ngay, string title)
+    public Slip SaveEdit(EditState e, List<Pick> picks, bool gop, string loai, DateTime ngay, string title, bool tachQc = false)
     {
         RequireEdit(); _session.Viec(PermKey + ".phieu");
         var s = Slips.FirstOrDefault(x => x.Id == e.Id) ?? throw new BusinessException("Không tìm thấy phiếu đang sửa.");
         if (!Active(s)) throw new BusinessException("Phiếu đã bị khóa do nạp lại số liệu vị trí — không lưu được.");
         var lines = LinesOf(picks, i => Rows[i].Sl + e.Bonus.GetValueOrDefault(i));
-        var view = ViewOf(BuildView(Items(picks), gop), gop);
+        var view = ViewOf(BuildView(Items(picks), gop, tachQc), gop, tachQc);
         if (s.Deducted) { Apply(s, +1); var idx = KeyIndex(); foreach (var l in lines) Rows[idx[l.Key]].Sl = Round(Rows[idx[l.Key]].Sl - l.Qty); }
         s.CreatedAt = CreatedOn(ngay, Local(s.CreatedAt));
         s.Lines = lines; s.Loai = Loai.Any(l => l.Key == loai) ? loai : s.Loai;
-        if (gop) s.GhiChu = "Phiếu gộp theo Size"; else if (s.GhiChu == "Phiếu gộp theo Size") s.GhiChu = "";
+        if (gop) s.GhiChu = NoteGop(tachQc); else if (s.GhiChu == NoteGop(false) || s.GhiChu == NoteGop(true)) s.GhiChu = "";
         s.View = view; s.TieuDe = CleanTitle(title) == TitleDefault ? null : CleanTitle(title); s.EditedAt = Iso(DateTime.Now);
         PruneGhosts();
         Persist();
@@ -1024,7 +1060,7 @@ public sealed partial class ViTriService
         {
             Id = NewId("PC"), Source = "pc", NguoiTao = UserName, GhiChu = "Gộp từ " + string.Join(", ", list.Select(Code)), Loai = list[0].Loai,
             CreatedAt = newest, Lines = lines, Deducted = true, DeductedAt = Iso(DateTime.Now), LoadAt = ImportedAt,
-            View = ViewOf(BuildView(raw, true), true), MergedFrom = list.Select(x => x.Clone()).ToList(),
+            View = ViewOf(BuildView(raw, true, CoTachQc(list)), true, CoTachQc(list)), MergedFrom = list.Select(x => x.Clone()).ToList(),
         };
         var pids = PhoneIdsOf(list); if (pids.Count > 0) s.PhoneIds = pids;
         var at = Slips.IndexOf(list[0]);
@@ -1085,7 +1121,7 @@ public sealed partial class ViTriService
                 if (rem > 1e-9) { var k = l.Clone(); k.Qty = rem; kept.Add(k); }
             }
             s.Lines = kept; s.MergedFrom = null;
-            if (s.View?.Gop == true) s.View = ViewOf(BuildView(kept.Select(l => (RowOfLine(l), l.Qty, -1)).ToList(), true), true); else s.View = null;
+            if (s.View?.Gop == true) s.View = ViewOf(BuildView(kept.Select(l => (RowOfLine(l), l.Qty, -1)).ToList(), true, s.View.TachQc == true), true, s.View.TachQc == true); else s.View = null;
             if (kept.Count == 0) emptied.Add(s);
         }
         var first = srcs[0];
@@ -1174,7 +1210,9 @@ public sealed partial class ViTriService
         var groups = map.Values.OrderByDescending(g => g.Day, StringComparer.Ordinal).ThenBy(g => g.Loai == "thaythung" ? 0 : 1).ToList();
         return (groups, miss);
     }
-    public List<ViewItem> ArchiveItems(ArcGroup g) => BuildView(SumLines(g.Slips).Select(l => (RowOfLine(l), l.Qty, -1)).ToList(), true);
+    public List<ViewItem> ArchiveItems(ArcGroup g) => BuildView(SumLines(g.Slips).Select(l => (RowOfLine(l), l.Qty, -1)).ToList(), true, CoTachQc(g.Slips));
+    /// <summary>1.527: nhiều phiếu vào một bản gộp — có phiếu tách quy cách thì cả bản gộp cũng tách (không làm mất quy cách).</summary>
+    private static bool CoTachQc(IEnumerable<Slip> list) => list.Any(s => s.View?.TachQc == true);
     /// <summary>Danh sách phiếu (không gồm phiếu đã vào Lưu trữ theo ngày), mới nhất trên cùng.</summary>
     public List<Slip> OpenSlips()
     {

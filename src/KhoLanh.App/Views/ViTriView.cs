@@ -76,7 +76,10 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
     private readonly ComboBox _loai = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly CalendarDatePicker _ngay = new() { HorizontalAlignment = HorizontalAlignment.Stretch, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy" };
     private readonly TextBox _title = new() { Watermark = TitleDefault };
-    private readonly CheckBox _gop = new() { Content = "Gộp theo Size (cùng vị trí + cùng size → 1 dòng)", FontSize = 12.5 };
+    // 1.527 (người dùng): 2 kiểu gộp — theo Size (như cũ) · theo Size nhưng tách quy cách đóng gói (1.8x5 và 1.8x6 là 2 dòng)
+    private readonly ComboBox _gop = new() { ItemsSource = new[] { "Không gộp", "Gộp theo Size", "Gộp theo Size, tách quy cách" }, SelectedIndex = 0, MinWidth = 220 };
+    private bool Gop => _gop.SelectedIndex > 0;
+    private bool TachQc => _gop.SelectedIndex == 2;
     private readonly GridModel _pvm = new() { ReadOnly = true };
     private readonly SheetGrid _pv;
     private readonly TextBlock _draftSum = new() { FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -244,7 +247,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         if (keep is not null) lost = RestoreDraft(keep);
         _loading = true;
         if (_loai.ItemsSource is null) _loai.ItemsSource = new[] { "— Chưa chọn loại —" }.Concat(ViTriService.Loai.Select(l => l.Label)).ToList();
-        if (first) { _loai.SelectedIndex = 0; _ngay.SelectedDate = DateTime.Today; _title.Text = ""; _gop.IsChecked = false; }
+        if (first) { _loai.SelectedIndex = 0; _ngay.SelectedDate = DateTime.Today; _title.Text = ""; _gop.SelectedIndex = 0; }
         _loading = false;
         if (lost > 0) _status.Text = $"Đã tải lại số liệu vị trí — {lost} dòng đã chọn không còn trong dữ liệu mới nên bị bỏ khỏi phiếu đang soạn.";
         RenderAll();
@@ -521,7 +524,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
     {
         _loai.SelectionChanged += (_, _) => { if (!_loading) RenderDraft(); };
         _ngay.SelectedDateChanged += (_, _) => { if (!_loading) RenderDraft(); };
-        _gop.IsCheckedChanged += (_, _) => { if (!_loading) RenderDraft(); };
+        _gop.SelectionChanged += (_, _) => { if (!_loading) RenderDraft(); };
         _pvm.Load(new[] { new GridColumn("vt", "Vị trí", 62), new GridColumn("ma", "Mã hàng", 162), new GridColumn("x", "SL", 50, "number"), new GridColumn("dt", "Đặc tính", 80) }, Array.Empty<string[]>());
         _loai.MinWidth = 210; _loai.HorizontalAlignment = HorizontalAlignment.Left;
         _ngay.Width = 150; _ngay.HorizontalAlignment = HorizontalAlignment.Left;
@@ -533,7 +536,8 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         _draftHead.VerticalAlignment = VerticalAlignment.Center;
         form.Children.Add(_draftHead);
         form.Children.Add(Field("Loại phiếu", _loai)); form.Children.Add(Field("Ngày", _ngay)); form.Children.Add(Field("Tiêu đề", _title));
-        _gop.VerticalAlignment = VerticalAlignment.Center; form.Children.Add(_gop);
+        ToolTip.SetTip(_gop, "Dòng trên phiếu khi in / xuất / lưu:\n• Gộp theo Size: cùng vị trí + cùng size thành 1 dòng\n• Gộp theo Size, tách quy cách: như trên nhưng khác quy cách đóng gói thì tách dòng, vd BTP 50 (1.8x5) và BTP 50 (1.8x6)");
+        form.Children.Add(Field("Gộp dòng", _gop));
 
         // hàng 2: nút
         var btns = new ToolRow { Margin = new Thickness(0, 8, 0, 0) };
@@ -730,7 +734,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
     private DateTime Ngay => _ngay.SelectedDate?.Date ?? DateTime.Today;
     private string DraftTitle => CleanTitle(_title.Text);
 
-    private List<ViewItem> DraftView() => Svc.BuildView(Svc.Items(Picks()), _gop.IsChecked == true);
+    private List<ViewItem> DraftView() => Svc.BuildView(Svc.Items(Picks()), Gop, TachQc);
 
     private void RenderDraft()
     {
@@ -769,7 +773,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
     private void CancelEdit()
     {
         _editing = null; _draft.Clear(); Svc.PruneGhosts();
-        _loading = true; _loai.SelectedIndex = 0; _ngay.SelectedDate = DateTime.Today; _title.Text = ""; _gop.IsChecked = false; _loading = false;
+        _loading = true; _loai.SelectedIndex = 0; _ngay.SelectedDate = DateTime.Today; _title.Text = ""; _gop.SelectedIndex = 0; _loading = false;
         RenderAll();
     }
 
@@ -785,8 +789,8 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         if (!await Act(() =>
             {
                 s = editing is null
-                    ? Svc.CreateSlip(Picks(), _gop.IsChecked == true, LoaiKey, Ngay, _title.Text ?? "")
-                    : Svc.SaveEdit(editing, Picks(), _gop.IsChecked == true, LoaiKey, Ngay, _title.Text ?? "");
+                    ? Svc.CreateSlip(Picks(), Gop, LoaiKey, Ngay, _title.Text ?? "", TachQc)
+                    : Svc.SaveEdit(editing, Picks(), Gop, LoaiKey, Ngay, _title.Text ?? "", TachQc);
                 _editing = null; _draft.Clear();
             })) return;
         _loading = true; _title.Text = ""; _loading = false;
@@ -943,7 +947,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         var sub = new List<string> { Dmy(DayKey(s)) };
         if (s.NguoiTao.Length > 0) sub.Add(s.NguoiTao);
         if (s.MergedFrom is { Count: > 0 } m) sub.Add($"gộp từ {m.Count} phiếu");
-        if (s.View?.Gop == true) sub.Add("bản gộp theo Size");
+        if (s.View?.Gop == true) sub.Add(s.View.TachQc == true ? "bản gộp theo Size, tách quy cách" : "bản gộp theo Size");
         if (s.TieuDe is { Length: > 0 } td) sub.Add(td);
         if (s.GhiChu.Length > 0) sub.Add(s.GhiChu);
         _slipSplit.SetHead($"{s.Id} · {(s.Loai.Length > 0 ? LoaiLabel(s.Loai) : "chưa chọn loại")}", string.Join(" · ", sub), $"{view.Count} dòng · SL {Q(s.TongSl)}",
@@ -966,7 +970,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         foreach (var (i, q) in e!.Sel) _draft[i] = q;
         _loading = true;
         _loai.SelectedIndex = Array.FindIndex(ViTriService.Loai, l => l.Key == e.Loai) + 1;
-        _ngay.SelectedDate = e.Ngay; _title.Text = e.Title; _gop.IsChecked = e.Gop; _onlyPick.IsChecked = true;
+        _ngay.SelectedDate = e.Ngay; _title.Text = e.Title; _gop.SelectedIndex = !e.Gop ? 0 : e.TachQc ? 2 : 1; _onlyPick.IsChecked = true;
         _loading = false;
         Ui.MoTab(_tabs, TLap);
         RenderAll();

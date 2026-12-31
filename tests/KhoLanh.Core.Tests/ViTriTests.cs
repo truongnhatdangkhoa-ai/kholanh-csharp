@@ -243,6 +243,41 @@ public class ViTriTests : IDisposable
         Assert.Equal(5, g.X); Assert.Equal(2, g.Gop); Assert.Equal("IQF / Semi", g.Dt); Assert.Equal(Vt.GopLabel(Vt.Rows[i0]), g.Ma);
     }
 
+    /// <summary>1.527: gộp theo Size, tách quy cách — cùng vị trí + size: 1.8x5 gộp với 1.8x5, 1.8x6 với 1.8x6, không gộp chung; kiểu cũ vẫn gộp hết.</summary>
+    [Fact]
+    public void Gop_theo_size_tach_quy_cach_527()
+    {
+        const string M6 = "TPC-VRHLBTNXXXR000050IME1", M5 = "TPC-VRHLBTNXXXR000050IMD1", P = "TG1.A.04.6.1";
+        Vt.Load();
+        Vt.Import(Vt.ReadFile(File_("TON 22.11.xlsx",
+            (M6, "Tôm BTP (1.8 kg x 6 gói) - MKS - H1", "L1", P, 50, 10.8),
+            (M6, "Tôm BTP - NAU - H2", "L2", P, 20, 10.8),               // tên không ghi quy cách → theo mã (IM = 1.8 kg, E1 = 6 gói)
+            (M5, "Tôm BTP (1,80kg x5) - MKS - H1", "L3", P, 30, 9),
+            (M5, "Tôm BTP (1.8 kg x 5 gói) - NAU - H3", "L4", P, 10, 9),
+            (M5, "Tôm BTP (1.8 kg x 5 gói) - MKS - H1", "L5", "TG1.A.05.1.1", 7, 9))));
+        Assert.Equal(new[] { "1.8x6", "1.8x6", "1.8x5", "1.8x5", "1.8x5" }, Vt.Rows.Select(Vt.QuyCach));
+        Assert.Equal("1x10x2", Vt.QuyCach(Vt.Build(M6, "Tôm (1.0 kg x 10 gói x 2) - A - B", "", "", "", 0, 0)));
+        Assert.Equal("5lbx4", Vt.QuyCach(Vt.Build(M6, "Tôm (5 lbs x 4 gói) - A - B", "", "", "", 0, 0)));
+        Assert.Equal("ZZZZ", Vt.QuyCach(Vt.Build("TPC-VRHLBTNXXXR000050ZZZZ", "Tôm - A - B", "", "", "", 0, 0)));
+
+        var lab = Vt.GopLabel(Vt.Rows[0])!;
+        var picks = new List<Pick> { new(0, 2), new(1, 3), new(2, 4), new(3, 5), new(4, 1) };
+        var cu = Vt.BuildView(Vt.Items(picks), true);
+        Assert.Equal(new[] { (lab, P, 14.0), (lab, "TG1.A.05.1.1", 1.0) }, cu.Select(v => (v.Ma, v.Vt, v.X)));
+        var moi = new[] { (lab + " (1.8x5)", P, 9.0), (lab + " (1.8x5)", "TG1.A.05.1.1", 1.0), (lab + " (1.8x6)", P, 5.0) };
+        List<(string, string, double)> Of(IEnumerable<ViewItem> v) => v.Select(x => (x.Ma, x.Vt, x.X)).OrderBy(x => x.Ma).ThenBy(x => x.Vt).ToList();
+        Assert.Equal(moi, Of(Vt.BuildView(Vt.Items(picks), true, true)));
+
+        // lưu → đọc lại → mở sửa giữ đúng kiểu gộp; đổi về kiểu cũ được; Lưu trữ theo ngày giữ quy cách
+        var s = Vt.CreateSlip(picks, true, "xuatxa", DateTime.Today.AddDays(-1), "", true);
+        var v2 = Reload(); var s2 = v2.Slips.Single(x => x.Id == s.Id);
+        Assert.Equal(moi, Of(v2.ViewOfSlip(s2)));
+        Assert.Equal(moi, Of(v2.ArchiveItems(v2.Archive().Groups.Single())));
+        var e = v2.BeginEdit(s.Id); Assert.True(e.Gop && e.TachQc);
+        var s3 = v2.SaveEdit(e, e.Sel.Select(k => new Pick(k.Key, k.Value)).ToList(), true, "xuatxa", DateTime.Today, "", false);
+        Assert.Equal(2, v2.ViewOfSlip(s3).Count); Assert.Null(s3.View!.TachQc); Assert.Equal("Phiếu gộp theo Size", s3.GhiChu);
+    }
+
     [Fact]
     public void Smart_search_exact_size_label_like_old_app()
     {
