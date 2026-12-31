@@ -13,7 +13,7 @@ namespace KhoLanh.App.Views;
 
 /// <summary>
 /// 1.175 — Tab "Tôm nhập khẩu": kết quả kháng sinh của cả cont hàng nhập (không có lô) — tra cứu theo TP / INV / Contract + Size,
-/// thẻ kết quả (đạt / nhiễm), danh sách theo Size, các mẫu của dòng đang chọn. Nạp PDF phiếu ở tab "Nạp PDF phiếu", nạp Excel ngay tại tab này (1.523).
+/// thẻ kết quả (đạt / nhiễm), danh sách theo Size, các mẫu của dòng đang chọn. Nạp PDF phiếu ở tab "Nạp PDF phiếu", nạp Excel ngay tại tab này (1.524).
 /// </summary>
 public sealed partial class KhangSinhView
 {
@@ -177,7 +177,7 @@ public sealed partial class KhangSinhView
         return true;
     }
 
-    /// <summary>1.523: nạp Excel tôm nhập khẩu — file đổi tên cột thì hỏi chọn cột (nhớ cho lần sau), rồi qua cùng hộp xác nhận với PDF.</summary>
+    /// <summary>1.524: nạp Excel tôm nhập khẩu — file đổi tên cột thì hỏi chọn cột (nhớ cho lần sau), rồi qua cùng hộp xác nhận với PDF.</summary>
     private async Task NkPickExcel()
     {
         var path = await Ui.OpenFile(this, "Chọn file Excel kết quả tôm nhập khẩu", "xlsx;xlsm", "Excel (.xlsx)");

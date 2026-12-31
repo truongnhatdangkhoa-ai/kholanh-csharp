@@ -89,7 +89,7 @@ public sealed partial class SoDoView
     /// <summary>Lưu phiếu vừa in / xuất. Lỗi chỉ báo ở dòng trạng thái: file đã ra xong, không để việc lưu làm hỏng.</summary>
     private async Task LtLuu(SoDoService.KkSheet k, string cach)
     {
-        if (!_edit) { _status.Text = "Phiếu không lưu vào Lưu trữ: tài khoản chưa có quyền Sửa ở Sơ đồ kho."; return; }
+        if (!_edit) { _status.Text = "Phiếu không lưu vào Lưu trữ: tài khoản chưa có quyền Full ở Sơ đồ kho."; return; }
         try
         {
             var chup = Svc.ChupKk(k);

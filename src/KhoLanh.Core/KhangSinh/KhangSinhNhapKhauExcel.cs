@@ -7,7 +7,7 @@ using Nk = KhoLanh.Core.KhangSinh.KhangSinhNhapKhau;
 namespace KhoLanh.Core.KhangSinh;
 
 /// <summary>
-/// 1.523 — Nạp kết quả TÔM NHẬP KHẨU từ Excel (trước chỉ nạp được PDF phiếu). Bảng một dòng = một MẪU; các dòng cùng
+/// 1.524 — Nạp kết quả TÔM NHẬP KHẨU từ Excel (trước chỉ nạp được PDF phiếu). Bảng một dòng = một MẪU; các dòng cùng
 /// Số phiếu + Ngày phân tích + INVOICE + Contract là một phiếu → cho ra <see cref="Nk.Phieu"/> như bộ đọc PDF, dùng chung hộp xác nhận,
 /// thay bản cũ và hoàn tác. Cột nhận theo tên + tên đồng nghĩa + tên đã nhớ (<see cref="CotNap"/>), không đoán im lặng.
 /// Đặc tính / Kết quả để trống thì tính theo bảng Quy định; file có ghi thì giữ đúng chữ trong file.

@@ -8,7 +8,7 @@ using Nk = KhoLanh.Core.KhangSinh.KhangSinhNhapKhau;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.523: nạp Excel ở tab Tôm nhập khẩu (mỗi dòng một mẫu, một file nhiều phiếu).</summary>
+/// <summary>1.524: nạp Excel ở tab Tôm nhập khẩu (mỗi dòng một mẫu, một file nhiều phiếu).</summary>
 public class NapExcelTomNhapKhau523Tests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "klcs-nk523-" + Guid.NewGuid().ToString("N"));

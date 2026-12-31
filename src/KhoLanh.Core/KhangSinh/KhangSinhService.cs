@@ -296,7 +296,7 @@ public sealed class KhangSinhService
     {
         RequireEdit(); _session.Viec(PermKey + ".nap");
         int add = 0, rep = 0, same = 0; var notes = new List<string>(); var now = Iso(); var undo = new List<NkUndo>();
-        // 1.523: trong một lần nạp có 2 phiếu cùng INV + Contract + Hàng + Size → phiếu ngày sau thay phiếu ngày trước (trước đây cả hai cùng nằm trong danh sách)
+        // 1.524: trong một lần nạp có 2 phiếu cùng INV + Contract + Hàng + Size → phiếu ngày sau thay phiếu ngày trước (trước đây cả hai cùng nằm trong danh sách)
         foreach (var p in list.OrderBy(p => p.Date, StringComparer.Ordinal))
             foreach (var r in KhangSinhNhapKhau.ToRecords(p, now))
             {

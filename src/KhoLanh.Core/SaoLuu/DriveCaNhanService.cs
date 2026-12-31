@@ -140,7 +140,7 @@ public sealed class DriveCaNhanService
 
     /// <summary>Tài khoản được dùng (quyền Sao lưu và cài đặt mức Sửa).</summary>
     public bool CanUse => _session.CurrentUser is not null && _session.Can("backup", Perm.Edit);
-    private void RequirePerm() { if (!CanUse) throw new BusinessException("Tài khoản này chưa được cấp quyền «Sao lưu và cài đặt» (mức Sửa)."); }
+    private void RequirePerm() { if (!CanUse) throw new BusinessException("Tài khoản này chưa được cấp quyền «Sao lưu và cài đặt»."); }
 
     /// <summary>Máy này có giữ dữ liệu chính không (máy đơn / máy chủ LAN đang làm chủ). Null = được; khác null = lý do không được.</summary>
     public string? WhyNotMain()
