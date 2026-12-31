@@ -65,6 +65,7 @@ public static class AnAnStore
             d.ImportedAt = meta["importedAt"] is JsonValue iv && iv.TryGetValue<double>(out var ia) ? ia : null;
             d.DataDate = S(meta["dataDate"]);
             d.NapId = S(meta["napId"]);
+            d.TonCu = S(meta["tonCu"]) == "1";
             d.HeaderRowInfo = meta["headerRowInfo"]?.DeepClone();
             if (meta["manualAssign"] is JsonObject ma)
                 foreach (var (k, v) in ma)
@@ -162,6 +163,11 @@ public static class AnAnStore
     }
 
     public static JsonObject MetaJson(AnAnData d)
+    {
+        var o = MetaCore(d); if (d.TonCu) o["tonCu"] = "1"; return o;
+    }
+
+    private static JsonObject MetaCore(AnAnData d)
     {
         var ma = new JsonObject();
         foreach (var (k, v) in d.ManualAssign.OrderBy(x => x.Key)) ma[k.ToString(CultureInfo.InvariantCulture)] = v;

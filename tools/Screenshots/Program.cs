@@ -1488,6 +1488,44 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loai513")
     Chon("cargo"); Check(top.SelectedIndex == 1 && Nut().Dang == "cargo", "chọn lại đúng loại nội địa đang mở sẵn vẫn sang tab");
     hw.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (loai513) — ĐẠT: " : "Xong (loai513) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.529: SHOTS_ONLY=dunglai529 — Tồn kho An An › Lịch sử nạp: chọn file cũ, «Dùng lại file này» → tồn cũ về, hoàn tác → tồn mới. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "dunglai529")
+{
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[dunglai529] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    void P(int n = 40) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    KhoLanh.Core.NapGoc.NapGocService.Current = s.NapGoc;
+    var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl529-" + Guid.NewGuid().ToString("N")[..6]); Directory.CreateDirectory(tmp);
+    void Nap(string ten, int dong, int ton)
+    {
+        var fp = System.IO.Path.Combine(tmp, ten);
+        using (var wbk = new ClosedXML.Excel.XLWorkbook())
+        {
+            var ws = wbk.AddWorksheet("Sheet1"); var h = new[] { "Mã hàng", "Tên hàng", "Đặc tính", "Hợp đồng", "ĐVT", "Size", "Tồn cuối", "Trọng lượng", "Tồn cuối (NET)" };
+            for (var c = 0; c < h.Length; c++) ws.Cell(1, c + 1).Value = h[c];
+            for (var i = 0; i < dong; i++) { ws.Cell(i + 2, 1).Value = $"VSHMVBNXXXR{i:000}L20BAA1"; ws.Cell(i + 2, 2).Value = "Tôm TCT sushi mẫu " + i; ws.Cell(i + 2, 3).Value = "MKS"; ws.Cell(i + 2, 4).Value = "XXX"; ws.Cell(i + 2, 5).Value = "Ctn"; ws.Cell(i + 2, 6).Value = "3L20"; ws.Cell(i + 2, 7).Value = ton + i; ws.Cell(i + 2, 8).Value = 10; ws.Cell(i + 2, 9).Value = (ton + i) * 10; }
+            wbk.SaveAs(fp);
+        }
+        s.AnAn.Load(); s.AnAn.Commit(s.AnAn.Preview(fp)); s.NapGoc.Last.Wait(); Thread.Sleep(30);
+    }
+    Nap("TON KHO 27.12.xlsx", 40, 100); Nap("TON KHO 28.12.xlsx", 38, 90); Nap("TON KHO 29.12.xlsx", 36, 80);
+    Directory.Delete(tmp, true);   // file trên máy không còn — chỉ còn bản lưu ở máy chủ
+    var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P();
+    hw.Navigate("m1"); P(60);
+    var av = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.AnAnView>().First();
+    IEnumerable<Button> Nut(Visual d, string t) => d.GetVisualDescendants().OfType<Button>().Where(b => b.IsVisible && b.Content is not null && KhoLanh.App.Controls.Icon.TextOf(b.Content)?.Trim() == t);
+    void Bam(Visual d, string t) { Nut(d, t).First().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(); }
+    Bam(av, "Lịch sử nạp"); var hs = hw.OwnedWindows.Last();
+    var gr = hs.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(); gr.Select(2, 1); P(10);
+    Snap(hs, "529a-lich-su-nap");
+    Bam(hs, "Dùng lại file này"); var xt = hw.OwnedWindows.Last(); Check(xt != hs, "mở hộp xem trước"); Snap(xt, "529b-xem-truoc");
+    Bam(xt, "Vẫn nạp"); P(40);
+    if (hw.OwnedWindows.Count > 0) { Snap(hw.OwnedWindows.Last(), "529x-hop-khac"); }
+    Snap(hw, "529c-ton-cu");
+    Check(s.AnAn.D.Rows.Count == 40 && s.AnAn.D.TonCu && s.AnAn.D.FileName == "TON KHO 27.12.xlsx", "tồn về đúng file 27.12");
+    Bam(av, "Lịch sử nạp"); hs = hw.OwnedWindows.Last(); Bam(hs, "Hoàn tác đợt đang dùng"); Bam((Visual?)hs.OwnedWindows.LastOrDefault() ?? hw.OwnedWindows.Last(), "Hoàn tác"); P(40);
+    Check(s.AnAn.D.Rows.Count == 36 && !s.AnAn.D.TonCu, "hoàn tác về lại tồn 29.12");
+    hw.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (dunglai529) — ĐẠT: " : "Xong (dunglai529) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.525: SHOTS_ONLY=list525 — List trống tạo từ lịch xuất + phiếu trống, rồi tồn mới có hàng → mở lại Phiếu xuất kho là List và phiếu có số. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "list525")
 {

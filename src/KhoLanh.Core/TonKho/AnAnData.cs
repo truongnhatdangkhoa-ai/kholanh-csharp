@@ -86,6 +86,8 @@ public sealed class AnAnData
     public string? CurrentSheet;
     public string FileName = "", DataDate = "", NapId = "";
     public double? ImportedAt;
+    /// <summary>1.529: đang dùng lại file cũ (đã có số liệu ngày mới hơn) — việc tự động theo tồn tạm dừng tới khi nạp file mới.</summary>
+    public bool TonCu;
     public JsonNode? HeaderRowInfo;
     /// <summary>Chuyển dòng thủ công: chỉ số dòng → id bảng.</summary>
     public Dictionary<int, string> ManualAssign = new();

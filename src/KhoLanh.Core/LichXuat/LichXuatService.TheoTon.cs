@@ -52,6 +52,7 @@ public sealed partial class LichXuatService
             {
                 ResetStockCache(); var d = AnAn();
                 if (!d.HasData || d.Col("Hợp đồng") < 0) return null;
+                if (d.TonCu) { _metaDaXem = meta; return null; }   // 1.529: đang xem lại tồn cũ — không lấy số cũ điền vào List / phiếu sắp xuất
                 var dau = DauTon(d);
                 if (DauDaLam() == dau) { _metaDaXem = meta; return null; }
                 r = LamTheoTon(d, dau, AutoMode != "off");

@@ -66,6 +66,7 @@ public sealed partial class AnAnService
     /// <summary>Theo Dõi Tồn: chụp ảnh tồn tháng hiện tại khi dữ liệu đổi (app cũ chạy sau mỗi lần vẽ trang).</summary>
     public void EnsureTdtSnapshot()
     {
+        if (D.TonCu) return;   // 1.529: file cũ dùng lại không đè ảnh chụp tháng
         if (Tdt.EnsureSnapshot(D)) TryWrite(new() { [AnAnStore.STheoDoi] = Tdt.ToRows() });
     }
 
@@ -86,6 +87,8 @@ public sealed partial class AnAnService
         public NapExcel.Check Check = null!;
         public List<NapExcel.CmpLine> CmpLines = new();
         public List<string> Warns = new();
+        public NapExcel.NapLai? Lai;
+        public bool TonCu;   // 1.529: file cũ lấy từ Lịch sử nạp, đã có số liệu ngày mới hơn
         public bool Blocking => Check.Errors.Count > 0;
         public bool HasErrRows => Check.Err > 0;
     }
@@ -104,7 +107,8 @@ public sealed partial class AnAnService
     }
 
     /// <summary>Bước 1–2: đọc + kiểm tra file (CHƯA đổi gì).</summary>
-    public NapPreview Preview(string path)
+    /// <param name="lai">1.529: file gốc của đợt nạp cũ (Lịch sử nạp › Dùng lại file này) — lấy lại đúng sheet + ngày số liệu của đợt đó.</param>
+    public NapPreview Preview(string path, NapExcel.NapLai? lai = null)
     {
         RequireEdit(); _session.Viec(PermKey + ".nap");
         var bytes = File.ReadAllBytes(path);
@@ -112,12 +116,12 @@ public sealed partial class AnAnService
         if (book.SheetNames.Count == 0) throw new BusinessException("File không có sheet nào.");
         CotNap.Ap(book, CotNap.Doc(_src(), AnAnStore.Db), MauFile.BatBuocAnAn);   // 1.364: tên cột người dùng đã nhận là cột chuẩn
         var name = System.IO.Path.GetFileName(path);
-        var sheet = book.SheetNames[0];
+        var sheet = lai is not null && book.SheetNames.Contains(lai.Sheet) ? lai.Sheet : book.SheetNames[0];
         var P = AnAnData.Prepare(book.Sheets[sheet]);
         var chk = NapExcel.CheckM1(P.Headers, P.Rows, P.HeaderRowIdx + 1, P.Dropped, P.RowNums);
-        if (book.SheetNames.Count > 1) chk.Infos.Add($"File có {book.SheetNames.Count} sheet — đang nạp sheet đầu tiên “{sheet}”; bấm tên sheet khác ở Load Data sẽ THAY dữ liệu ngay.");
+        if (book.SheetNames.Count > 1) chk.Infos.Add($"File có {book.SheetNames.Count} sheet — đang nạp sheet {(sheet == book.SheetNames[0] ? "đầu tiên " : "")}“{sheet}”; bấm tên sheet khác ở Load Data sẽ THAY dữ liệu ngay.");
         chk.Infos.Add("Số thứ tự dòng bên dưới tính từ dòng dữ liệu đầu tiên sau dòng tiêu đề.");
-        var dd = DataDate.Guess(name);
+        var dd = lai is { DataDate.Length: > 0 } ? lai.DataDate : DataDate.Guess(name);
         if (dd.Length == 0) chk.Warns.Add("Chưa đoán được ngày số liệu từ tên file — nhớ nhập ở ô “Ngày số liệu” sau khi nạp.");
         var pv = new NapPreview { Path = path, FileName = name, Size = bytes.LongLength, Sha = NapExcel.Sha256(bytes), DataDate = dd, Book = book, Sheet = sheet, Prepared = P, Check = chk };
         var log = NapExcel.ReadLog(_src(), AnAnStore.Db);
@@ -126,7 +130,8 @@ public sealed partial class AnAnService
         var (lines, cw) = NapExcel.Compare(cur is null ? null : cur with { Date = DataDate.Iso(cur.Date) }, new NapExcel.Snapshot(chk.Total, chk.Items, chk.Kg, DataDate.Iso(dd)));
         pv.CmpLines = lines;
         pv.Warns.AddRange(chk.Warns); pv.Warns.AddRange(cw);
-        if (same is not null) pv.Warns.Insert(0, $"File này ĐÃ ĐƯỢC NẠP lúc {NapExcel.When(NapExcel.S(same["time"]))} ({Or(NapExcel.S(same["user"]), "?")}{(NapExcel.S(same["host"]).Length > 0 ? " · máy " + NapExcel.S(same["host"]) : "")}). Nạp lại sẽ thay thế đúng số liệu đó — chắc chắn chưa?");
+        if (lai is not null) { pv.Lai = lai; pv.TonCu = NapExcel.LaTonCu(log, lai, dd); pv.Warns.Insert(0, NapExcel.NhacDungLai(lai)); }
+        else if (same is not null) pv.Warns.Insert(0, $"File này ĐÃ ĐƯỢC NẠP lúc {NapExcel.When(NapExcel.S(same["time"]))} ({Or(NapExcel.S(same["user"]), "?")}{(NapExcel.S(same["host"]).Length > 0 ? " · máy " + NapExcel.S(same["host"]) : "")}). Nạp lại sẽ thay thế đúng số liệu đó — chắc chắn chưa?");
         else if (day is not null) pv.Warns.Insert(0, $"Ngày số liệu {dd} đã được nạp lúc {NapExcel.When(NapExcel.S(day["time"]))} bằng file khác (\"{Or(NapExcel.S(day["fileName"]), "?")}\").");
         return pv;
     }
@@ -161,7 +166,7 @@ public sealed partial class AnAnService
         D.FileName = pv.FileName;
         D.ImportedAt = NowMs();
         D.DataDate = pv.DataDate;
-        D.NapId = id;
+        D.NapId = id; D.TonCu = pv.TonCu;
         ApplySheet(pv.Sheet, pv.Prepared);
         SaveLoadData();
         MauFile.Luu(src, AnAnStore.Db, MauFile.Of(pv, UserName));   // 1.73: nhớ mẫu file
@@ -175,7 +180,7 @@ public sealed partial class AnAnService
             ["status"] = "applied", ["hasUndo"] = hasUndo ? 1 : 0, ["warn"] = pv.Check.Warn, ["err"] = pv.Check.Err,
         });
         TryWrite(new() { [NapExcel.LogSheet] = NapExcel.LogSheetRows(log) });
-        Log("Nạp file", $"{pv.FileName} · {info.Rows} dòng · ngày số liệu {Or(pv.DataDate, "(chưa có)")}");
+        Log(pv.TonCu ? "Dùng lại file cũ" : "Nạp file", $"{pv.FileName} · {info.Rows} dòng · ngày số liệu {Or(pv.DataDate, "(chưa có)")}");
         NapGoc.NapGocService.Luu(pv.Path, AnAnStore.Db, "Tồn kho An An", "m1");   // 1.436: giữ file gốc trên máy chủ
         AfterDataChanged();
     }
@@ -262,6 +267,7 @@ public sealed partial class AnAnService
         if (v == D.DataDate) return;
         D.DataDate = v;
         Write(new() { [AnAnStore.SMeta] = AnAnStore.JsonCell(AnAnStore.MetaJson(D)) });
+        if (NapExcel.LogWithDate(_src(), AnAnStore.Db, D.NapId, v) is { } lg) TryWrite(new() { [NapExcel.LogSheet] = lg });
         EnsureTdtSnapshot();
     }
 
@@ -586,7 +592,7 @@ public sealed partial class AnAnService
     public void ClearLoadData()
     {
         RequireEdit(); _session.Require(Perm.XoaHet);   // 1.482
-        D.Headers = new(); D.Rows = new(); D.Sheets = new(); D.CurrentSheet = null; D.FileName = ""; D.ImportedAt = null; D.DataDate = ""; D.NumCells.Clear(); D.ManualAssign.Clear(); D.HeaderRowInfo = null;
+        D.Headers = new(); D.Rows = new(); D.Sheets = new(); D.CurrentSheet = null; D.FileName = ""; D.ImportedAt = null; D.DataDate = ""; D.TonCu = false; D.NumCells.Clear(); D.ManualAssign.Clear(); D.HeaderRowInfo = null;
         D.Invalidate(); Workbook = null;
         SaveLoadData();
         Log("Xóa dữ liệu Load Data", "");

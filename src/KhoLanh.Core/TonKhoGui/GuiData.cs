@@ -186,7 +186,8 @@ public sealed class GuiData
 
     // ------------------------------------------------------------------ dữ liệu đang lưu
     public List<GuiRow> Rows = new();
-    public string DataDate = ""; public double ImportedAt; public string NapId = "";
+    public string DataDate = ""; public double ImportedAt; public string NapId = ""; public bool TonCu;   // 1.529: đang dùng lại file cũ
+   
     public Dictionary<string, List<CustomFilter>> Custom = new();
     public static readonly string[] CustomTabs = { "nl", "5", "4", "3", "ad", "2" };
     // Đặc tính
