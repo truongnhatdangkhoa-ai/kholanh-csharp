@@ -30,6 +30,7 @@ public partial class EntryView
             Them("Cột của trang đang mở…", "Thêm / bớt / đổi chỗ cột của riêng trang này, không đổi mẫu", () => TrangMo(() => OnColumns(null, null!)));
             if (suaMau) Them("Lưu trang đang mở thành mẫu…", "Lưu bộ cột của trang này thành mẫu để tạo trang sau", () => TrangMo(() => OnSaveTemplate(null, null!)));
         }
+        Them("Thứ tự cột của tôi…", "Đổi thứ tự cột bạn thấy (theo tài khoản, máy nào cũng vậy) cho mọi trang cùng mẫu — trang lưu vẫn giữ thứ tự chung", ThuTuCotDialog);   // 1.542
         Them((suaMau ? "Sửa mẫu " : "Xem mẫu ") + (GcMode ? "Gia công…" : "Kiểm kê…"), "Mở Hệ thống › Trang mẫu",
             () => TrangMauView.Mo(this, GcMode ? TrangMauView.GiaCong : TrangMauView.KiemKe, _page?.Template ?? (GcMode ? "gia-cong" : "kiem-ke")));
     }

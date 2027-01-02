@@ -109,6 +109,7 @@ public partial class EntryView : UserControl, IPage
         _grid.CellForeground = CellFg;
         _grid.SoftLockHit += () => { StatusText.Text = XuatRow(_grid.Row) ? "Dòng đã xuất bị khóa — bấm «Hoàn xuất» để sửa." : "Ô tự điền đang khóa — nhấn đúp để sửa."; StatusText.Foreground = AppTheme.Brush("#9A5B00"); };
         _model.Derive = DeriveCells;
+        InitCaoDong();   // 1.542
         InitXuat();
         InitKkCheck();
         InitSoDoPick();
@@ -186,7 +187,7 @@ public partial class EntryView : UserControl, IPage
         try
         {
             var tpl = DraftTpl();
-            var p = Svc.Create($"{(GcMode ? "Gia công" : KkOnly ? "Kiểm kê" : "Trang")} {DateTime.Now:dd/MM/yyyy HH:mm}", tpl with { Columns = PageCols });
+            var p = Svc.Create($"{(GcMode ? "Gia công" : KkOnly ? "Kiểm kê" : "Trang")} {DateTime.Now:dd/MM/yyyy HH:mm}", tpl with { Columns = CotTheoTrang });
             _page = p; _closed = false;
             var ticked = _items.Where(i => i.Checked).Select(i => i.Page.Id).ToHashSet();
             RefreshTplNames();
@@ -745,8 +746,7 @@ public partial class EntryView : UserControl, IPage
         _saving = true;
         _grid.ApplySortToData();   // 1.292: đang sắp xếp (vd theo Vị trí) → ghi đúng thứ tự đang thấy vào trang
         var page = _page;
-        var cols = PageCols.Select(c => c.Clone()).ToList();
-        var rows = _model.Snapshot();
+        var (cols, rows) = TheoTrang(PageCols.Select(c => c.Clone()).ToList(), _model.Snapshot());   // 1.542: lưu theo thứ tự chung của trang
         var version = _model.Version;
         SaveState.Text = "Đang lưu…";
         try
@@ -889,13 +889,12 @@ public partial class EntryView : UserControl, IPage
     private async void OnColumns(object? sender, RoutedEventArgs e)
     {
         if (_page is null || _model.ReadOnly) return;
-        var cur = PageCols;
+        var (cur, rows) = TheoTrang(PageCols, _model.Snapshot());   // 1.542: sửa cột theo thứ tự chung của trang
         var result = await ColumnsDialog.Edit(this, cur);
         if (result is null) return;
         var removed = cur.Where(c => result.All(n => n.Key != c.Key)).ToList();
-        var lost = removed.Count(c => Enumerable.Range(0, _model.RowCount).Any(r => _model.Get(r, cur.IndexOf(c)).Length > 0));
+        var lost = removed.Count(c => rows.Any(r => cur.IndexOf(c) < r.Length && r[cur.IndexOf(c)].Length > 0));
         if (lost > 0 && !await Ui.Confirm(this, $"Bỏ {lost} cột đang có dữ liệu? Dữ liệu các cột đó sẽ mất khi lưu.", "Bỏ cột", "Bỏ cột")) return;
-        var rows = _model.Snapshot();
         var idx = result.Select(c => cur.FindIndex(o => o.Key == c.Key)).Append(cur.Count).ToList();   // + cột màu ô
         LoadModel(result, rows.Select(r => idx.Select(i => i >= 0 && i < r.Length ? r[i] : "").ToArray()).ToList());
         var fx = EntryRules.RecomputeAll(PageCols, _model.Snapshot());
@@ -907,6 +906,7 @@ public partial class EntryView : UserControl, IPage
     /// <summary>Nạp cột trang + cột ẩn màu ô (cuối, rộng 0); cột công thức chỉ đọc (tự tính).</summary>
     private void LoadModel(IEnumerable<GridColumn> cols, IEnumerable<string[]> rows)
     {
+        (cols, rows) = TheoManHinh(cols, rows);   // 1.542: thứ tự cột riêng của tài khoản
         var list = cols.Select(c => { var x = c.Clone(); x.ReadOnly = c.Formula.Length > 0 || c.Key == EntryService.GopKey; if (x.Auto == "size" || x.Header.Trim().Equals("Size", StringComparison.OrdinalIgnoreCase)) x.Center = true; return x; }).ToList();
         list.Add(new GridColumn(EntryService.ColorKey, "", 0) { ReadOnly = true });
         _xX = -2;
@@ -924,7 +924,7 @@ public partial class EntryView : UserControl, IPage
         if (_page is null) return;
         var name = await Ui.Prompt(this, "Tên mẫu (lưu bộ cột của trang này để tạo trang mới sau). Trùng tên mẫu cũ thì thay mẫu cũ.", "Lưu thành mẫu", _page.Name);
         if (string.IsNullOrWhiteSpace(name)) return;
-        if (await Ui.Run(this, () => Svc.SaveTemplate(name, PageCols))) { SaveState.Text = $"Đã lưu mẫu “{name.Trim()}”"; RefreshTplNames(); }
+        if (await Ui.Run(this, () => Svc.SaveTemplate(name, CotTheoTrang))) { SaveState.Text = $"Đã lưu mẫu “{name.Trim()}”"; RefreshTplNames(); }
     }
 
     // ------------------------------------------------------------------ gợi ý mã hàng (1.54)
@@ -1096,6 +1096,7 @@ public partial class EntryView : UserControl, IPage
     private readonly MenuItem _miMap = new() { Header = "Xem kết quả trên sơ đồ kho" };
     private readonly MenuItem _miTach = new() { Header = "⇲ Tách phần còn lại" };
     private readonly MenuItem _miGop = new() { Header = "⇱ Gộp lại" };
+    private readonly MenuItem _miThuTu = new() { Header = "Thứ tự cột của tôi…" };   // 1.542
     private Separator? _miSep;
 
     private void BuildExtraMenu()
@@ -1104,7 +1105,9 @@ public partial class EntryView : UserControl, IPage
         _miMap.Click += async (_, _) => await ShowOnMap();
         _miTach.Click += (_, _) => OnTachConLai(null, new RoutedEventArgs());
         _miGop.Click += (_, _) => OnGopTach(null, new RoutedEventArgs());
-        _miSep = _grid.AddMenuItems(_miDm, _miMap, _miTach, _miGop);
+        _miThuTu.Click += async (_, _) => await ThuTuCotDialog();
+        ToolTip.SetTip(_miThuTu, "Đổi thứ tự cột bạn thấy (theo tài khoản, mọi trang cùng mẫu) — trang lưu vẫn giữ thứ tự chung");
+        _miSep = _grid.AddMenuItems(_miDm, _miMap, _miTach, _miGop, _miThuTu);
         _grid.MenuOpening += () =>
         {
             _miTach.IsVisible = _miGop.IsVisible = TachButton.IsVisible;

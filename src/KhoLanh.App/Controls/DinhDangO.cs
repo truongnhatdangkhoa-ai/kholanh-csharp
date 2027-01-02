@@ -44,7 +44,7 @@ public sealed class DinhDangO
     public DinhDangO(Control owner, SheetGrid grid, Func<bool> canEdit, Func<bool> keysOn, Nut nut)
     {
         _owner = owner; _grid = grid; _model = grid.Model; _canEdit = canEdit; _b = nut;
-        _grid.AddMenuItems(ColorMenu());
+        _grid.AddMenuItems(ColorMenu(), FormatMenu());   // 1.542: + «Định dạng ô…»
         _b.FillMenu.Flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
         ((Flyout)_b.FillMenu.Flyout).Content = ColorPalette(false);
         _b.TextMenu.Flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
@@ -61,6 +61,7 @@ public sealed class DinhDangO
         owner.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
             if (e.KeyModifiers != KeyModifiers.Control || !_canEdit() || !keysOn()) return;
+            if (e.Key is Key.D1 or Key.NumPad1) { e.Handled = true; _ = FormatDialog(); return; }   // 1.542: Ctrl+1 như Excel
             ToggleButton? b = e.Key == Key.B ? _b.Bold : e.Key == Key.I ? _b.Italic : e.Key == Key.U ? _b.Under : null;
             if (b is null) return;
             b.IsChecked = b.IsChecked != true; b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); e.Handled = true;
@@ -318,5 +319,127 @@ public sealed class DinhDangO
         var clr = new MenuItem { Header = "Bỏ màu" }; clr.Click += (_, _) => PaintSelection(""); m.Items.Add(clr);
         m.Items.Add(new Separator()); m.Items.Add(mt);
         return m;
+    }
+
+    // ---------------------------------------------------------------- 1.542: hộp «Định dạng ô…» (chuột phải / Ctrl+1)
+
+    private MenuItem FormatMenu()
+    {
+        var m = new MenuItem { Header = "Định dạng ô…", InputGesture = new KeyGesture(Key.D1, KeyModifiers.Control) };
+        ToolTip.SetTip(m, "Kiểu chữ, màu nền, màu chữ cho các ô đang chọn trong 1 hộp, có xem trước");
+        m.Click += async (_, _) => await FormatDialog();
+        return m;
+    }
+
+    /// <summary>Áp 1 lựa chọn định dạng lên mọi ô đang chọn (1 lần hoàn tác).</summary>
+    public void ApplySelection(DinhDangChon chon)
+    {
+        if (!_canEdit() || chon.TrongKhong) return;
+        var cc = ColorCol;
+        if (cc < 0) return;
+        var cur = new Dictionary<int, string>();
+        var limit = Math.Max(_model.RowCount, _model.UsedRows()) + 50;
+        foreach (var vs in _grid.AllSel())
+        {
+            var keys = Enumerable.Range(vs.C1, vs.Cols).Where(c => c < _model.ColCount && c != cc).Select(c => _model.Columns[c].Key).ToList();
+            if (keys.Count == 0) continue;
+            foreach (var r in Enumerable.Range(Math.Max(0, vs.R1), Math.Max(0, vs.Rows)).Select(_grid.ToModel).Where(r => r >= 0 && r <= limit))
+            {
+                var old = cur.TryGetValue(r, out var o) ? o : _model.Get(r, cc);
+                cur[r] = chon.ApDung(old, keys);
+            }
+        }
+        var cells = new List<(int, int, string)>();
+        foreach (var (r, nv) in cur) if (nv != _model.Get(r, cc) && (r < _model.RowCount || nv.Length > 0)) cells.Add((r, cc, nv));
+        if (cells.Count > 0) _model.SetCells(cells, force: true);
+        SyncStyleButtons();
+        _grid.Focus();
+    }
+
+    private int SelCellCount() => _grid.AllSel().Sum(v => Math.Max(0, v.Rows) * Enumerable.Range(v.C1, Math.Max(0, v.Cols)).Count(c => c < _model.ColCount && c != ColorCol));
+
+    /// <summary>Hộp «Định dạng ô…»: đậm / nghiêng / gạch chân / gạch ngang + màu nền + màu chữ, xem trước; chỉ mục nào bạn đổi mới áp cho các ô đang chọn.</summary>
+    private async Task FormatDialog()
+    {
+        if (!_canEdit()) return;
+        var r0 = _grid.Row; var c0 = _grid.Col;
+        var cc = ColorCol;
+        var f = cc >= 0 && r0 >= 0 && r0 < _model.RowCount && c0 >= 0 && c0 < _model.ColCount ? CellColors.StyleFlags(_model.Get(r0, cc), _model.Columns[c0].Key) : 0;
+        var nenGoc = Nen(r0, c0); var chuGoc = Chu(r0, c0);
+        var n = SelCellCount();
+
+        CheckBox Ck(string t, bool v) => new() { Content = t, IsChecked = v, MinWidth = 110 };
+        var dam = Ck("Đậm", (f & 1) != 0); var ngh = Ck("Nghiêng", (f & 2) != 0); var gch = Ck("Gạch chân", (f & 4) != 0); var gng = Ck("Gạch ngang", (f & 8) != 0);
+        dam.FontWeight = FontWeight.Bold; ngh.FontStyle = FontStyle.Italic;
+        string? nen = null, chu = null;   // null = giữ nguyên
+
+        var mau = new TextBlock { Text = "Chữ mẫu AaBb 123", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var khung = new Border { Height = 54, CornerRadius = new CornerRadius(4), BorderBrush = AppTheme.Brush("#B9C3D0"), BorderThickness = new Thickness(1), Child = mau };
+        void Xem()
+        {
+            mau.FontWeight = dam.IsChecked == true ? FontWeight.Bold : FontWeight.Normal;
+            mau.FontStyle = ngh.IsChecked == true ? FontStyle.Italic : FontStyle.Normal;
+            var d = new TextDecorationCollection();
+            if (gch.IsChecked == true) foreach (var x in TextDecorations.Underline) d.Add(x);
+            if (gng.IsChecked == true) foreach (var x in TextDecorations.Strikethrough) d.Add(x);
+            mau.TextDecorations = d;
+            khung.Background = nen is null ? nenGoc ?? Brushes.White : nen.Length == 0 ? Brushes.White : CellColors.Hex(nen) is { } h ? AppTheme.Brush(h) : Brushes.White;
+            mau.Foreground = chu is null ? chuGoc ?? Brushes.Black : chu.Length == 0 ? Brushes.Black : CellColors.Hex(chu) is { } h2 ? AppTheme.Brush(h2) : Brushes.Black;
+        }
+        foreach (var ck in new[] { dam, ngh, gch, gng }) ck.IsCheckedChanged += (_, _) => Xem();
+
+        var chon = new Dictionary<bool, List<(Button B, string? Code)>> { [false] = new(), [true] = new() };
+        void Danh(bool fg)
+        {
+            var v = fg ? chu : nen;
+            foreach (var (b, code) in chon[fg]) { var on = code == v; b.BorderThickness = new Thickness(on ? 3 : 1); b.BorderBrush = AppTheme.Brush(on ? "#1F6FEB" : "#B9C3D0"); }
+        }
+        Control Bang(bool fg)
+        {
+            var wrap = new WrapPanel { MaxWidth = 470 };
+            Button O(string? code, string tip, IBrush bg, string text = "")
+            {
+                var b = new Button { Width = text.Length > 0 ? double.NaN : 24, Height = 24, MinWidth = 0, MinHeight = 0, Margin = new Thickness(1), Padding = new Thickness(text.Length > 0 ? 6 : 0, 0), Background = bg, FontSize = 11.5, Content = text, VerticalContentAlignment = VerticalAlignment.Center };
+                ToolTip.SetTip(b, tip);
+                b.Click += (_, _) => { if (fg) chu = code; else nen = code; Danh(fg); Xem(); };
+                chon[fg].Add((b, code)); wrap.Children.Add(b);
+                return b;
+            }
+            O(null, "Giữ nguyên màu các ô đang có", Brushes.Transparent, "Giữ nguyên");
+            O("", fg ? "Bỏ màu chữ" : "Bỏ màu nền", Brushes.Transparent, fg ? "Bỏ màu chữ" : "Bỏ màu");
+            if (!fg) foreach (var (code, name, hex) in CellColors.Palette) O(code, name, AppTheme.Brush(hex));
+            foreach (var (name, hex) in CellColors.StandardColors) O(hex, name + " " + hex, AppTheme.Brush(hex));
+            foreach (var h in RecentColors()) O(h, "Gần đây " + h, AppTheme.Brush(h));
+            Danh(fg);
+            return wrap;
+        }
+        TextBlock Tieu(string t) => new() { Text = t, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 2) };
+        var apDung = new Button { Content = "Áp dụng", Classes = { "primary" }, IsDefault = true };
+        var dong = new Button { Content = "Đóng", IsCancel = true };
+        var body = new StackPanel { Spacing = 4, Children =
+        {
+            new TextBlock { Text = $"Áp cho {n:#,0} ô đang chọn. Mục nào bạn đổi mới được áp, mục để nguyên thì các ô giữ như cũ.", TextWrapping = TextWrapping.Wrap, Foreground = AppTheme.Muted },
+            Tieu("Kiểu chữ"),
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { dam, ngh, gch, gng } },
+            Tieu("Màu nền"), Bang(false),
+            Tieu("Màu chữ"), Bang(true),
+            Tieu("Xem trước"), khung,
+            Ui.Buttons(dong, apDung),
+        } };
+        var w = Ui.Dialog("Định dạng ô", body, 520);
+        DinhDangChon? kq = null;
+        apDung.Click += (_, _) =>
+        {
+            bool? Doi(CheckBox ck, int bit) => (ck.IsChecked == true) == ((f & bit) != 0) ? null : ck.IsChecked == true;
+            kq = new DinhDangChon(Doi(dam, 1), Doi(ngh, 2), Doi(gch, 4), Doi(gng, 8), nen, chu);
+            w.Close();
+        };
+        dong.Click += (_, _) => w.Close();
+        Xem();
+        await Ui.Show(_owner, w);
+        if (kq is null) return;
+        if (kq.Nen is { Length: > 0 } a) { if (CellColors.IsCustom(a)) NoteRecentColor(a); NoteLast(false, a); }
+        if (kq.Chu is { Length: > 0 } b2) { if (CellColors.IsCustom(b2)) NoteRecentColor(b2); NoteLast(true, b2); }
+        ApplySelection(kq);
     }
 }

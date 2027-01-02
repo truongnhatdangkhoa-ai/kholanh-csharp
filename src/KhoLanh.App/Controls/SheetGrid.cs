@@ -106,7 +106,19 @@ public sealed class SheetGrid : UserControl
     internal static double RowH => AppTheme.RowHeight;
     /// <summary>1.422: chiều cao dòng riêng của bảng này (kéo viền dưới số dòng / menu «Chiều cao dòng…») — mọi dòng của bảng cùng cao như nhau,
     /// nên kéo 1 dòng = đổi cả bảng (giống Excel khi bôi đen tất cả rồi kéo). NaN = theo mật độ tài khoản (<see cref="RowH"/>).</summary>
-    public double RowHeightOverride { get => _rowH; set { _rowH = double.IsNaN(value) ? value : Math.Clamp(Math.Round(value), MinRowH, MaxRowH); UpdateScroll(); Redraw(); InvalidateMeasure(); } }
+    public double RowHeightOverride
+    {
+        get => _rowH;
+        set
+        {
+            var v = double.IsNaN(value) ? value : Math.Clamp(Math.Round(value), MinRowH, MaxRowH);
+            _rowH = v; UpdateScroll(); Redraw(); InvalidateMeasure();
+        }
+    }
+    /// <summary>1.542: người dùng vừa đổi chiều cao dòng (menu «Chiều cao dòng…», thả chuột sau khi kéo viền, bấm đúp viền) — bảng nhập lưu theo tài khoản.
+    /// Không báo khi đang kéo (mỗi lần rê chuột) hay khi code tự đặt <see cref="RowHeightOverride"/>.</summary>
+    public event Action? RowHeightChanged;
+    internal void NoteRowHeightChanged() => RowHeightChanged?.Invoke();
     private double _rowH = double.NaN;
     internal const double MinRowH = 16, MaxRowH = 160;
     /// <summary>Chiều cao dòng đang dùng của bảng này.</summary>
@@ -1672,8 +1684,8 @@ public sealed class SheetGrid : UserControl
     {
         var text = await Ui.Prompt(this, $"Chiều cao dòng của cả bảng (điểm ảnh, {MinRowH:0} – {MaxRowH:0}; để trống = mặc định):", "Chiều cao dòng", ((int)Math.Round(RH)).ToString());
         if (text is null) return;
-        if (text.Trim().Length == 0) { RowHeightOverride = double.NaN; return; }
-        if (double.TryParse(text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h)) RowHeightOverride = h;
+        if (text.Trim().Length == 0) { RowHeightOverride = double.NaN; NoteRowHeightChanged(); return; }
+        if (double.TryParse(text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h)) { RowHeightOverride = h; NoteRowHeightChanged(); }
     }
 
     /// <summary>1.422: các cột đang được bôi đen NGUYÊN CỘT (bấm tiêu đề cột / chọn tất cả) — kéo viền 1 cột trong số đó thì đổi cả các cột này (như Excel).</summary>
@@ -2385,7 +2397,7 @@ public sealed class SheetGrid : UserControl
                 e.Handled = true; return;
             }
             var rk = rc < 0 ? RowResizeHit(p) : -1;
-            if (rk > 0 && e.ClickCount == 2) { _drag = Drag.None; e.Pointer.Capture(null); _g.RowHeightOverride = double.NaN; e.Handled = true; return; }   // 1.422: bấm đúp viền dòng = cao mặc định
+            if (rk > 0 && e.ClickCount == 2) { _drag = Drag.None; e.Pointer.Capture(null); _g.RowHeightOverride = double.NaN; _g.NoteRowHeightChanged(); e.Handled = true; return; }   // 1.422: bấm đúp viền dòng = cao mặc định
             if (rk > 0) { _drag = Drag.RowResize; _rowResizeK = rk; e.Pointer.Capture(this); e.Handled = true; return; }
             if (OnFillHandle(p)) { _drag = Drag.Fill; _fillR = _g.VSel.R2; _fillC = _g.VSel.C2; e.Pointer.Capture(this); e.Handled = true; return; }
             if (rc >= 0)
@@ -2503,6 +2515,7 @@ public sealed class SheetGrid : UserControl
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
             base.OnPointerReleased(e);
+            if (_drag == Drag.RowResize) _g.NoteRowHeightChanged();   // 1.542: thả chuột sau khi kéo viền dòng
             _headDown = -1;   // 1.94: bấm tiêu đề = bôi đen cả cột (không sắp xếp — sắp xếp ở nút ▾ / chuột phải)
             if (_drag is Drag.Cells && e.InitialPressMouseButton == MouseButton.Left && _g.RowClicked is { } rc)
             {   // 1.82: bấm chuột trái vào 1 dòng dữ liệu (dòng nhóm tháng ở danh sách phiếu xuất → mở / thu)

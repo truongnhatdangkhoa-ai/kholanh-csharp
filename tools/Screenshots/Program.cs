@@ -6255,6 +6255,85 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cho541")
     Console.WriteLine(ok ? "[CHO541] TẤT CẢ ĐẠT" : "[CHO541] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
     s.Lan.Dispose(); return;
 }
+// 1.542: SHOTS_ONLY=cot542 — Nhập kiểm kê: «Thứ tự cột của tôi…» (theo tài khoản, trang lưu giữ thứ tự chung), chiều cao dòng nhớ theo tài khoản, hộp «Định dạng ô…». Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cot542")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[COT542] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    if (s.KiemKe.Locked) s.KiemKe.MoChot("demo");
+    main.Width = 1366; main.Height = 768; main.Navigate("m9"); W(900);
+    var kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
+    var tabs = (TabControl)typeof(KiemKeView).GetField("_tabs", bf)!.GetValue(kv)!;
+    tabs.SelectedIndex = KiemKeView.TNhap; W(600);
+    var ev = main.PageHost.GetVisualDescendants().OfType<EntryView>().First(e => e.IsEffectivelyVisible);
+    var svc = (KhoLanh.Core.Entry.EntryService)typeof(EntryView).GetProperty("Svc", bf | System.Reflection.BindingFlags.Public)!.GetValue(ev)!;
+    var grid = (KhoLanh.App.Controls.SheetGrid)typeof(EntryView).GetField("_grid", bf)!.GetValue(ev)!;
+    var page = svc.Pages().Where(KhoLanh.Core.KiemKe.KiemKeService.IsKkPage).First(p => p.Rows > 3);
+    _ = ev.OpenPageById(page.Id); W(1500);
+    var truoc = grid.Model.Columns.Where(c => c.Key != KhoLanh.Core.Entry.EntryService.ColorKey).Select(c => c.Header).ToList();
+    Window? Dlg(string title) { for (var i = 0; i < 80 && !main.OwnedWindows.Any(w => w.Title == title); i++) W(30); return main.OwnedWindows.LastOrDefault(w => w.Title == title); }
+    void Bam(Window w, string text) { var b = w.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == text); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(150); }
+    // 1) thứ tự cột riêng
+    _ = (Task)typeof(EntryView).GetMethod("ThuTuCotDialog", bf)!.Invoke(ev, null)!;
+    var d = Dlg("Thứ tự cột của tôi");
+    Check(d is not null, "mở hộp «Thứ tự cột của tôi»");
+    var iMa = truoc.FindIndex(h => h.Trim().Equals("Mã hàng", StringComparison.OrdinalIgnoreCase));
+    if (d is not null)
+    {
+        var lb = d.GetVisualDescendants().OfType<ListBox>().First();
+        lb.SelectedIndex = iMa; W(100); Bam(d, "Lên đầu");
+        W(300); Snap(d, "542a-thu-tu-cot-cua-toi");
+        Bam(d, "Lưu"); W(600);
+    }
+    var sau = grid.Model.Columns.Where(c => c.Key != KhoLanh.Core.Entry.EntryService.ColorKey).Select(c => c.Header).ToList();
+    Check(iMa > 0 && sau[0] == truoc[iMa] && sau.Count == truoc.Count, $"«{truoc[iMa]}» lên đầu bảng: {string.Join(" · ", sau.Take(5))}");
+    var luu = KhoLanh.Core.Entry.ThuTuCot.Doc(s.UserPrefs.Get(s.Session.Username, KhoLanh.Core.Entry.ThuTuCot.Khoa(svc.TenModule, page.Template)));
+    Check(luu.Count == truoc.Count && luu[0] == truoc[iMa], "lưu theo tài khoản (UserPrefs bocuc.cot:…)");
+    Check(svc.Pages().Single(p => p.Id == page.Id).Columns.Select(c => c.Header).SequenceEqual(truoc), "trang lưu vẫn giữ thứ tự chung");
+    // sửa 1 ô ở cột đầu (đang là Mã hàng) rồi lưu → dữ liệu vào đúng cột Mã hàng của trang
+    var cuMa = grid.Model.Get(0, 0);
+    var tenCol = sau.FindIndex(h => h.Trim().Equals("Ghi chú", StringComparison.OrdinalIgnoreCase));
+    if (tenCol < 0) tenCol = sau.Count - 1;
+    grid.Model.SetCells(new List<(int, int, string)> { (1, tenCol, "thử 542") }, force: true); W(100);
+    _ = (Task<bool>)typeof(EntryView).GetMethod("SaveAsync", bf)!.Invoke(ev, new object[] { true })!; W(1500);
+    var moi = svc.Pages().Single(p => p.Id == page.Id);
+    var rows = svc.LoadWithColors(moi);
+    var goc = truoc.IndexOf(sau[tenCol]);
+    Check(moi.Columns.Select(c => c.Header).SequenceEqual(truoc) && rows.Count > 1 && rows[1][goc] == "thử 542" && rows[0][iMa] == cuMa, $"lưu xong: «thử 542» nằm ở cột «{truoc[goc]}» của trang, Mã hàng dòng 1 giữ nguyên");
+    W(300); Snap(main, "542b-bang-theo-thu-tu-rieng");
+    // 2) chiều cao dòng theo tài khoản
+    grid.RowHeightOverride = 40; W(100); var dem = s.UserPrefs.Get(s.Session.Username, KhoLanh.Core.Entry.ThuTuCot.KhoaCaoDong(svc.TenModule));
+    Check(dem != "40", "đặt bằng code (đang kéo) chưa lưu");
+    typeof(KhoLanh.App.Controls.SheetGrid).GetMethod("NoteRowHeightChanged", bf)!.Invoke(grid, null); W(100);
+    Check(s.UserPrefs.Get(s.Session.Username, KhoLanh.Core.Entry.ThuTuCot.KhoaCaoDong(svc.TenModule)) == "40", "chiều cao dòng 40 lưu theo tài khoản");
+    grid.RowHeightOverride = double.NaN; typeof(KhoLanh.App.Controls.SheetGrid).GetMethod("NoteRowHeightChanged", bf)!.Invoke(grid, null); W(100);
+    Check(s.UserPrefs.Get(s.Session.Username, KhoLanh.Core.Entry.ThuTuCot.KhoaCaoDong(svc.TenModule)) == "", "về mặc định → xóa");
+    // 3) Định dạng ô
+    grid.Select(2, 1); grid.Select(4, 3, extend: true); W(200);
+    var fmt = typeof(EntryView).GetField("_fmt", bf)!.GetValue(ev)!;
+    _ = (Task)fmt.GetType().GetMethod("FormatDialog", bf)!.Invoke(fmt, null)!;
+    var f = Dlg("Định dạng ô");
+    Check(f is not null, "mở hộp «Định dạng ô»");
+    if (f is not null)
+    {
+        f.GetVisualDescendants().OfType<CheckBox>().First(c => c.Content as string == "Đậm").IsChecked = true;
+        var vang = f.GetVisualDescendants().OfType<Button>().First(b => ToolTip.GetTip(b) as string == "Vàng");
+        vang.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var doChu = f.GetVisualDescendants().OfType<Button>().Where(b => (ToolTip.GetTip(b) as string ?? "").StartsWith("Đỏ ")).Last();
+        doChu.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(300);
+        Snap(f, "542c-dinh-dang-o");
+        Bam(f, "Áp dụng"); W(300);
+    }
+    var cc = grid.Model.Columns.FindIndex(c => c.Key == KhoLanh.Core.Entry.EntryService.ColorKey);
+    bool Ok(int r, int c) { var v = grid.Model.Get(r, cc); var k = grid.Model.Columns[c].Key; return (KhoLanh.Core.Entry.CellColors.StyleFlags(v, k) & 1) != 0 && KhoLanh.Core.Entry.CellColors.Codes(v).TryGetValue(k, out var n) && n == "y" && KhoLanh.Core.Entry.CellColors.FgHex(v, k) is not null; }
+    Check(Ok(2, 1) && Ok(4, 3) && Ok(3, 2), "3×3 ô đang chọn: đậm + nền vàng + chữ đỏ");
+    Check(!Ok(5, 1) && !Ok(2, 4), "ô ngoài vùng chọn không đổi");
+    W(300); Snap(main, "542d-sau-dinh-dang");
+    s.UserPrefs.Set(s.Session.Username, KhoLanh.Core.Entry.ThuTuCot.Khoa(svc.TenModule, page.Template), "");
+    Console.WriteLine(ok ? "[COT542] TẤT CẢ ĐẠT" : "[COT542] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
+    s.Lan.Dispose(); return;
+}
 // 1.508: SHOTS_ONLY=ton508 — Tồn kiểm kê: nút «Ẩn mã đã xuất» chỉ ẩn dòng đã xuất hết
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton508")
 {
