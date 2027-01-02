@@ -57,7 +57,12 @@ public sealed partial class KiemKeView
         _tnSegSo = Btn("Sổ xuất", () => { _tnMode = 1; TonShow(); }, tip: "Từng lần xác nhận xuất / hoàn xuất — chỉ thêm dòng, không sửa");
         _tnAnOn = App.Services.Settings.Get(TnAnKey, "0") == "1";
         _tnAn = Btn("Ẩn mã đã xuất", () => { _tnAnOn = !_tnAnOn; App.Services.Settings.Set(TnAnKey, _tnAnOn ? "1" : "0"); TonShow(); }, tip: "Ẩn các dòng đã xuất hết (Còn lại = 0) đến ngày đang chọn. Dòng mới xuất một phần vẫn hiện. Bấm lần nữa để hiện lại.");
-        _tnBtnXls = Btn("⤓ Xuất Excel", async () => await TonExport(), tip: "Đúng bảng đang hiện (theo ngày + bộ lọc đã chọn) + sheet Tóm tắt");
+        _tnBtnXls = new Button { Content = "⤓ Xuất Excel ▾", Padding = new Thickness(10, 4), FontSize = 12.5 };   // 1.539: 2 kiểu file
+        var xls = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        void Muc(string t, string tip, Func<Task> run) { var mi = new MenuItem { Header = t, FontSize = 12.5 }; ToolTip.SetTip(mi, tip); mi.Click += async (_, _) => await run(); xls.Items.Add(mi); }
+        Muc("Bảng đầy đủ", "Đúng bảng đang hiện (theo ngày + bộ lọc đã chọn), mã hàng đầy đủ + sheet Tóm tắt", TonExport);
+        Muc("Bản in kiểm tra · mã rút gọn", "Ít cột, vừa giấy A4 dọc, mã viết gọn như Phiếu In vị trí (BTP 13/15), có cột trống «Kiểm lại»; theo đúng các dòng đang lọc trên bảng", TonInExport);
+        _tnBtnXls.Flyout = xls;
         _tnBtnDb = Btn("Đối chiếu sổ", async () => await TonDongBo(), tip: "Ghi vào sổ phần «Số lượng xuất» trên trang chưa có trong sổ (số xuất cũ, sửa tay) — đánh dấu ⚑ nạp từ dữ liệu cũ");
         _tnBtnXls.IsVisible = _export;
         _tnBtnDb.IsVisible = App.Services.Session.Can(EntryService.PermKey, Perm.Edit);
@@ -235,12 +240,41 @@ public sealed partial class KiemKeView
         _tnCap.Text = $"Đã ghi {n} dòng vào sổ";
     }
 
+    private string TonLoc() => string.Join(" · ", new[] { Tag(_tnKho).Length > 0 ? SoDoCore.KhoLabel(Tag(_tnKho)) : "", Tag(_tnKhu).Length > 0 ? "Khu " + Tag(_tnKhu) : "", Tag(_tnDay).Length > 0 ? "Dãy " + Tag(_tnDay) : "" }.Where(x => x.Length > 0));
+
+    /// <summary>1.539: các dòng ĐANG THẤY trên bảng (kể cả lọc theo cột), kèm Tên hàng ở trang để ra mã rút gọn.</summary>
+    private List<TonKkIn.Dong> TonInDong()
+    {
+        var res = _tnRes; var a = TonCur(); if (_tnMode != 0 || res is null || a is null) return new();
+        var cT = ColBy(a.Columns, h => h == "ten hang");
+        return Enumerable.Range(0, _tng.VCount).Select(_tng.ToModel).Where(m => m >= 0 && m < _tnShown.Count).Select(m =>
+        {
+            var r = _tnShown[m]; var g = res.Rows[_tnIdx[m]];
+            return new TonKkIn.Dong(r[0], r[1], cT >= 0 && cT < g.Length ? g[cT] ?? "" : "", r[3], r[7], r[9], r[10], r[13]);
+        }).ToList();
+    }
+
+    private async Task TonInExport()
+    {
+        var rows = TonInDong();
+        if (rows.Count == 0) { await Ui.Message(this, "Không có dòng nào đang hiện để xuất."); return; }
+        var day = TonDay(); var loc = TonLoc();
+        var path = await Ui.SaveFile(this, "Bản in kiểm tra (mã rút gọn)", Ui.SafeFileName($"Kiem tra ton {day:dd.MM.yyyy}" + (loc.Length > 0 ? " " + loc.Replace(" · ", " ") : "")) + ".xlsx", "xlsx", "Excel");
+        if (path is null) return;
+        if (await Ui.RunAsync(this, TonInGhi(path, rows, day, loc))) Ui.Exported(this, path);
+    }
+    private Func<Task> TonInGhi(string path, List<TonKkIn.Dong> rows, DateTime day, string loc)
+    {
+        var so = App.Services.SoDo; var title = "TỒN KIỂM KÊ" + (loc.Length > 0 ? " — " + loc : ""); var sub = $"Tồn đến hết ngày {day:dd/MM/yyyy} · In ngày {DateTime.Today:dd/MM/yyyy}";
+        return () => Task.Run(() => Ent.ExportTonIn(path, title, sub, rows, (m, t) => { try { return so.LabelPartsKk(m, t).Tag; } catch { return ""; } }));
+    }
+
     private async Task TonExport()
     {
         var a = TonCur(); var tatId = TonTatIds();
         if (a is null || a.Rows.Count == 0 || _xtRange is null) { await Ui.Message(this, "Chưa có dữ liệu để xuất."); return; }
         var day = TonDay(); var res = TonKk.AsOf(a.Columns, a.Rows, a.Origin, _xtSo, day);
-        var loc = string.Join(" · ", new[] { Tag(_tnKho).Length > 0 ? SoDoCore.KhoLabel(Tag(_tnKho)) : "", Tag(_tnKhu).Length > 0 ? "Khu " + Tag(_tnKhu) : "", Tag(_tnDay).Length > 0 ? "Dãy " + Tag(_tnDay) : "" }.Where(x => x.Length > 0));
+        var loc = TonLoc();
         var path = await Ui.SaveFile(this, "Tồn kiểm kê theo ngày", Ui.SafeFileName($"Ton kiem ke den {day:dd.MM.yyyy}" + (loc.Length > 0 ? " " + loc.Replace(" · ", " ") : "")) + ".xlsx", "xlsx", "Excel");
         if (path is null) return;
         var cols = a.Columns;

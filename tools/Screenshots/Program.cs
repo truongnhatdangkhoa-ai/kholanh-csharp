@@ -6172,6 +6172,35 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton531")
     Console.WriteLine(ok ? "[TON531] TẤT CẢ ĐẠT" : "[TON531] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
     s.Lan.Dispose(); return;
 }
+// 1.539: SHOTS_ONLY=in539 — Tồn kiểm kê › Xuất Excel › bản in kiểm tra, mã rút gọn
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "in539")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[IN539] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    main.Width = 1366; main.Height = 768; main.Navigate("m9"); W(900);
+    var kv = main.PageHost.GetVisualDescendants().OfType<KiemKeView>().First();
+    object? F(string n) => typeof(KiemKeView).GetField(n, bf)!.GetValue(kv);
+    object? M(string n, params object[] a) => typeof(KiemKeView).GetMethod(n, bf)!.Invoke(kv, a);
+    ((TabControl)F("_tabs")!).SelectedIndex = KiemKeView.TTon; W(1500);
+    var tg = (KhoLanh.App.Controls.SheetGrid)F("_tng")!; var nut = (Button)F("_tnBtnXls")!;
+    nut.Flyout!.ShowAt(nut); W(500); Snap(main, "539a-menu-xuat"); nut.Flyout.Hide(); W(200);
+    var het = (List<KhoLanh.Core.KiemKe.TonKkIn.Dong>)M("TonInDong")!;
+    Check(het.Count == tg.Model.RowCount && het.Count > 0, $"không lọc: đủ {het.Count} dòng");
+    var fx = Path.Combine(outDir, "539-ban-in.xlsx");
+    ((Func<Task>)M("TonInGhi", fx, het, DateTime.Today, "")!)().GetAwaiter().GetResult();
+    using (var wb = new ClosedXML.Excel.XLWorkbook(fx))
+    {
+        var ws = wb.Worksheet(1); var ten = Enumerable.Range(4, het.Count).Select(r => ws.Cell(r, 2).GetString()).ToList();
+        Check(ten.Any(t => t.Length is > 0 and < 15), "có mã rút gọn: " + string.Join(" | ", ten.Distinct().Take(8)));
+        Check(ws.Cell(4 + het.Count, 4).GetDouble() == het.Sum(d => double.TryParse(d.ConLai, out var v) ? v : 0), "tổng còn lại khớp");
+    }
+    var ma = het.First(d => d.Ma.Length > 0).Ma; tg.SetFilter(1, ma, null, false); W(400);
+    var loc = (List<KhoLanh.Core.KiemKe.TonKkIn.Dong>)M("TonInDong")!;
+    Check(loc.Count > 0 && loc.Count < het.Count && loc.All(d => d.Ma == ma), $"lọc cột Mã hàng: {loc.Count} dòng");
+    Console.WriteLine(ok ? "[IN539] TẤT CẢ ĐẠT" : "[IN539] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
+    s.Lan.Dispose(); return;
+}
 // 1.508: SHOTS_ONLY=ton508 — Tồn kiểm kê: nút «Ẩn mã đã xuất» chỉ ẩn dòng đã xuất hết
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton508")
 {
