@@ -94,7 +94,7 @@
                   <TextBlock Text="Máy chủ từ xa (qua Internet)" Classes="section"
                              ToolTip.Tip="Máy ở nơi khác nối máy chủ này qua Internet mà không cài gì: máy chủ chạy Cloudflare Tunnel trỏ tên miền (vd kho.kcenter.xyz) về địa chỉ trong máy bên dưới. Xem hướng dẫn docs/MAY-CHU-TU-XA.md."/>
                   <TextBlock Text="Địa chỉ từ xa (tên miền đường hầm)" Classes="label"/>
-                  <TextBox x:Name="RemoteUrlBox" Watermark="kho.kcenter.xyz"/>
+                  <TextBox x:Name="RemoteUrlBox" PlaceholderText="kho.kcenter.xyz"/>
                   <WrapPanel ItemSpacing="6" LineSpacing="6">
                     <Button x:Name="RemoteSaveButton" Content="Lưu địa chỉ" Click="OnRemoteSave"/>
                     <Button x:Name="RemoteTestButton" Content="Kiểm tra nối từ xa" Click="OnRemoteTest"/>

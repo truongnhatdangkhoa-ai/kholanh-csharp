@@ -31,7 +31,7 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
     private readonly StackPanel _srcPanel = new() { Spacing = 8 };
     private readonly WrapPanel _kpi = new() { ItemSpacing = 8, LineSpacing = 6 };
     private readonly WrapPanel _chips = new() { ItemSpacing = 4, LineSpacing = 4 };
-    private readonly TextBox _q = new() { Watermark = "Tìm mã / tên hàng…", Width = 220, VerticalAlignment = VerticalAlignment.Top };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm mã / tên hàng…", Width = 220, VerticalAlignment = VerticalAlignment.Top };
     private readonly GridModel _m = new() { ReadOnly = true };
     private readonly SheetGrid _g;
     private readonly StackPanel _detail = new() { Spacing = 6 };
@@ -100,7 +100,7 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
     }
 
     // ------------------------------------------------------------ tiện ích giao diện
-    private static CalendarDatePicker DatePick() => new() { Width = 130, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", Watermark = "dd/mm/yyyy" };
+    private static CalendarDatePicker DatePick() => new() { Width = 130, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", PlaceholderText = "dd/mm/yyyy" };
     private static TextBlock Lb(string t) => new() { Text = t, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
     private static TextBlock Muted(string t) => new() { Text = t, Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private static TextBlock H(string t) => new() { Text = t, FontSize = 13.5, FontWeight = FontWeight.Bold, Foreground = Dark, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
@@ -161,7 +161,7 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
     // ------------------------------------------------------------ tab Dữ liệu nguồn: xem / sửa ô mã, số lượng (kg)
     private static readonly (string k, string t)[] SdKinds = { ("anan", "Tồn kho An An"), ("ketoan", "Kế toán (NXT)"), ("gui", "Tồn kho gửi (lô)") };
     private readonly ComboBox _sdKind = new() { ItemsSource = SdKinds.Select(x => x.t).ToList(), SelectedIndex = 0, MinWidth = 180 };
-    private readonly TextBox _sdQ = new() { Watermark = "Tìm mã / tên…", Width = 220 };
+    private readonly TextBox _sdQ = new() { PlaceholderText = "Tìm mã / tên…", Width = 220 };
     private readonly CheckBox _sdOnly = new() { Content = "Chỉ dòng đã sửa" };
     private readonly GridModel _sdm = new();
     private SheetGrid? _sdg;
@@ -505,7 +505,7 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
             st.SelectionChanged += async (_, _) => { var v = CkConfig.Status[Math.Max(0, st.SelectedIndex)].v; if (v == it.StatusUi) return; if (v == "xong") { await ConfirmDlg(it, it.Cause?.Code ?? ""); return; } await Ui.Run(this, () => Svc.SetStatus(it.Ma, v)); RenderAll(); };
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }; row.Children.Add(Lb("Trạng thái")); row.Children.Add(st);
             _detail.Children.Add(row);
-            var note = new TextBox { Text = it.Decision?.Note ?? "", Watermark = "Ghi chú cho mã này…", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 50 };
+            var note = new TextBox { Text = it.Decision?.Note ?? "", PlaceholderText = "Ghi chú cho mã này…", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 50 };
             _detail.Children.Add(note);
             var acts = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
             acts.Children.Add(Btn("Lưu ghi chú", async () => { await Ui.Run(this, () => Svc.SetNote(it.Ma, note.Text ?? "")); RenderAll(); }));
@@ -566,7 +566,7 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
         var (over, under) = it.Diff > 0 ? (it.Ma, c.Ma) : (c.Ma, it.Ma);
         var qty = new TextBox { Text = Vn(Math.Min(Math.Abs(it.Diff), Math.Abs(c.Diff))).Replace(",", ""), Width = 120 };
         var side = new ComboBox { ItemsSource = new[] { CkHistory.SideText["kho"], CkHistory.SideText["kt"] }, SelectedIndex = 0, Width = 260 };
-        var reason = new TextBox { Watermark = "Lý do (bắt buộc), VD: phiếu XK… ghi nhầm mã" };
+        var reason = new TextBox { PlaceholderText = "Lý do (bắt buộc), VD: phiếu XK… ghi nhầm mã" };
         var ok = new Button { Content = "Ghi nhận sửa mã", Classes = { "primary" }, IsDefault = true }; var no = new Button { Content = "Đóng", IsCancel = true };
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(new TextBlock { Text = $"Chuyển số lượng từ mã THỪA {over} sang mã THIẾU {under}.", TextWrapping = TextWrapping.Wrap });
@@ -584,7 +584,7 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
     {
         var qty = new TextBox { Text = Vn(-it.DiffAfter).Replace(",", ""), Width = 120 };
         var side = new ComboBox { ItemsSource = new[] { "Kho (cộng / trừ vào tồn kho)", "Kế toán (cộng / trừ vào tồn kế toán)" }, SelectedIndex = 0, Width = 280 };
-        var reason = new TextBox { Watermark = "Lý do (bắt buộc)" };
+        var reason = new TextBox { PlaceholderText = "Lý do (bắt buộc)" };
         var ok = new Button { Content = "Ghi điều chỉnh", Classes = { "primary" }, IsDefault = true }; var no = new Button { Content = "Đóng", IsCancel = true };
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(Muted($"Chênh lệch hiện tại {Sg(it.DiffAfter)} kg. kg dương = cộng vào bên được sửa, âm = trừ đi."));
@@ -601,8 +601,8 @@ public sealed class CuoiKyView : UserControl, IPage, IReloadOnShow
     {
         var causes = CkConfig.CauseList.ToList();
         var cb = new ComboBox { ItemsSource = causes.Select(c => c.label).ToList(), SelectedIndex = Math.Max(0, causes.FindIndex(c => c.code == cause)), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var note = new TextBox { Watermark = "Diễn giải nguyên nhân (không bắt buộc)" };
-        var reason = new TextBox { Watermark = "Lý do / cách đã xử lý (bắt buộc)" };
+        var note = new TextBox { PlaceholderText = "Diễn giải nguyên nhân (không bắt buộc)" };
+        var reason = new TextBox { PlaceholderText = "Lý do / cách đã xử lý (bắt buộc)" };
         var adj = new CheckBox { Content = $"Kèm điều chỉnh kho {Sg(-it.DiffAfter)} kg để khớp", IsChecked = false, IsVisible = Math.Abs(it.DiffAfter) > Svc.Options.Tol };
         var ok = new Button { Content = "Xác nhận đã xử lý", Classes = { "primary" }, IsDefault = true }; var no = new Button { Content = "Đóng", IsCancel = true };
         var body = new StackPanel { Spacing = 8 };

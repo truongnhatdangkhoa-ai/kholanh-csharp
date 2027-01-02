@@ -51,7 +51,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
     private readonly Border _recentHead = Row(new[] { "#", "Ngày", "Số LSX", "Kho", "Khách hàng", "Tấn", "Cont", "Số seal", "Trạng thái" }, true, null);
     private readonly ScrollViewer _recentSv = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly TextBlock _recentNote = new() { FontSize = 11.5, Foreground = Muted };
-    private readonly TextBox _rq = new() { Watermark = "Tìm LSX, khách, cont, seal…", Width = 190, FontSize = 12.5 };
+    private readonly TextBox _rq = new() { PlaceholderText = "Tìm LSX, khách, cont, seal…", Width = 190, FontSize = 12.5 };
     private readonly WrapPanel _rCoBar = new() { ItemSpacing = 4 };
     private readonly StackPanel _todo = new() { Spacing = 6 };
     private readonly WrapPanel _quick = new() { ItemSpacing = 8, LineSpacing = 8 };   // không còn hiện (1.52) — giữ để không đổi lưu thiết lập cũ
@@ -530,8 +530,8 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
             }
             if (Svc.CanEdit)
             {
-                var lsx = new TextBox { Watermark = "Số LSX", Width = 100, FontSize = 12.5 };
-                var tx = new TextBox { Watermark = "Việc cần xử lý (Enter)", FontSize = 12.5 };
+                var lsx = new TextBox { PlaceholderText = "Số LSX", Width = 100, FontSize = 12.5 };
+                var tx = new TextBox { PlaceholderText = "Việc cần xử lý (Enter)", FontSize = 12.5 };
                 async Task Add()
                 {
                     string? m = null;

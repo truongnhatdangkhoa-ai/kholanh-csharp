@@ -47,8 +47,8 @@ public sealed partial class MayChuView
     private async Task DuPhongDialog()
     {
         var d = S.DuPhong;
-        var url = new TextBox { Text = d.Url, Watermark = "https://xxxxxxxx.supabase.co", Margin = new Thickness(0, 4, 0, 10) };
-        var khoa = new TextBox { Watermark = d.CoKhoa ? "Đã lưu — để trống nếu không đổi" : "sb_publishable_…", PasswordChar = '•', Margin = new Thickness(0, 4, 0, 0) };
+        var url = new TextBox { Text = d.Url, PlaceholderText = "https://xxxxxxxx.supabase.co", Margin = new Thickness(0, 4, 0, 10) };
+        var khoa = new TextBox { PlaceholderText = d.CoKhoa ? "Đã lưu — để trống nếu không đổi" : "sb_publishable_…", PasswordChar = '•', Margin = new Thickness(0, 4, 0, 0) };
         var msg = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 0), Tag = "keep" };
         void Bao(string mau, string chu) { msg.Foreground = AppTheme.Brush(mau); msg.Text = chu; }
         var dong = new Button { Content = "Đóng", IsCancel = true };
@@ -107,7 +107,7 @@ public sealed partial class MayChuView
             var chon = tich.Where(t => moi || t.IsChecked == true).Select(t => (string)t.Tag!).ToList();
             if (moi) chon.Insert(0, DuPhongService.MoiTk);
             if (!await Ui.Run(w, () => { d.Luu(u, k, true); d.DatTaiKhoanGhi(chon); })) return;
-            url.Text = d.Url; khoa.Text = ""; khoa.Watermark = "Đã lưu — để trống nếu không đổi";
+            url.Text = d.Url; khoa.Text = ""; khoa.PlaceholderText = "Đã lưu — để trống nếu không đổi";
             S.Audit.Log(S.Session.Username, "Database dự phòng", "Bật chép lên " + d.Url + " · tài khoản được lưu khi máy chủ tắt: " + (moi ? "tất cả" : chon.Count == 0 ? "không" : string.Join(", ", chon)));
             Nut(false); Bao("#5D6B78", "Đang chép bản đầu lên Supabase…");
             try { await Task.Run(() => d.ChayAsync()); } catch { /* câu lỗi ở d.Loi */ }

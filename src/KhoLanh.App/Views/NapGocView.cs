@@ -85,7 +85,7 @@ public sealed class NapGocView : UserControl, IPage
     private readonly SheetGrid _g;
     private readonly ComboBox _mod = new() { MinWidth = 220 };
     private readonly ComboBox _khi = new() { ItemsSource = new[] { "7 ngày gần đây", "30 ngày gần đây", "Tất cả" }, SelectedIndex = 1, MinWidth = 150 };
-    private readonly TextBox _tim = new() { Watermark = "Tìm tên file / người nạp", MinWidth = 220 };
+    private readonly TextBox _tim = new() { PlaceholderText = "Tìm tên file / người nạp", MinWidth = 220 };
     private readonly TextBlock _st = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Classes = { "muted" } };
     private readonly TextBlock _dung = new() { FontSize = 12.5 };
     private readonly ComboBox _ngay = new() { ItemsSource = GocCaiDat.NgayChon.Select(n => n + " ngày").ToList(), MinWidth = 110 };

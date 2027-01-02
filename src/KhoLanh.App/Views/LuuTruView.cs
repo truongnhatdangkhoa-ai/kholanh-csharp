@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia.Input.Platform;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -36,7 +37,7 @@ public sealed class LuuTruView : UserControl, IPage
 
     // ---- tab Kho
     private readonly WrapPanel _kpi = new() { ItemSpacing = 8, LineSpacing = 8 };
-    private readonly TextBox _q = new() { Watermark = "Tìm tiêu đề, nội dung, tệp, thẻ…", Width = 280 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm tiêu đề, nội dung, tệp, thẻ…", Width = 280 };
     private readonly ComboBox _kind = new() { ItemsSource = KindLabels, SelectedIndex = 0, Width = 120 };
     private readonly ComboBox _tag = new() { Width = 150, PlaceholderText = "Mọi thẻ" };
     private readonly StackPanel _nganList = new() { Spacing = 2 };
@@ -47,10 +48,10 @@ public sealed class LuuTruView : UserControl, IPage
 
     // ---- khung chi tiết
     private readonly StackPanel _det = new() { Spacing = 8 };
-    private readonly TextBox _dTitle = new() { Watermark = "Tiêu đề" };
-    private readonly TextBox _dText = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Top, MinHeight = 150, MaxHeight = 320, Watermark = "Nội dung ghi chú, số liệu, liên kết…" };
+    private readonly TextBox _dTitle = new() { PlaceholderText = "Tiêu đề" };
+    private readonly TextBox _dText = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Top, MinHeight = 150, MaxHeight = 320, PlaceholderText = "Nội dung ghi chú, số liệu, liên kết…" };
     private readonly ComboBox _dNgan = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly TextBox _dTags = new() { Watermark = "Thẻ, cách nhau dấu phẩy" };
+    private readonly TextBox _dTags = new() { PlaceholderText = "Thẻ, cách nhau dấu phẩy" };
     private readonly CheckBox _dPin = new() { Content = "Ghim lên đầu" };
     private List<LtNgan> _ngans = new();
 
@@ -58,8 +59,8 @@ public sealed class LuuTruView : UserControl, IPage
     private readonly StackPanel _gAcc = new() { Spacing = 8 };
     private readonly StackPanel _gBk = new() { Spacing = 8 };
     private readonly StackPanel _gHist = new() { Spacing = 4 };
-    private readonly TextBox _cid = new() { Watermark = "….apps.googleusercontent.com" };
-    private readonly TextBox _csec = new() { PasswordChar = '•', Watermark = "Client secret" };
+    private readonly TextBox _cid = new() { PlaceholderText = "….apps.googleusercontent.com" };
+    private readonly TextBox _csec = new() { PasswordChar = '•', PlaceholderText = "Client secret" };
     private readonly Expander _oauth = new() { Header = "Cài đặt kết nối Google (OAuth — làm 1 lần cho mỗi máy)", HorizontalAlignment = HorizontalAlignment.Stretch };
     private CancellationTokenSource? _signCts;
     private string _quota = "";
@@ -316,9 +317,9 @@ public sealed class LuuTruView : UserControl, IPage
             _det.Children.Add(new TextBlock { Text = $"Tạo {When(r.Ts)} · sửa {When(r.Up)}" + (r.Src == "dt" ? " · từ điện thoại" : ""), FontSize = 11.5, Classes = { "muted" }, Tag = "keep" });
 
         _dTitle.Text = r?.Ti ?? "";
-        _dTitle.Watermark = r?.IsFile == true ? "Tiêu đề (để trống = tên tệp)" : "Tiêu đề";
+        _dTitle.PlaceholderText = r?.IsFile == true ? "Tiêu đề (để trống = tên tệp)" : "Tiêu đề";
         _dText.Text = r?.Tx ?? "";
-        _dText.Watermark = r?.IsFile == true ? "Ghi chú kèm tệp…" : "Nội dung ghi chú, số liệu, liên kết…";
+        _dText.PlaceholderText = r?.IsFile == true ? "Ghi chú kèm tệp…" : "Nội dung ghi chú, số liệu, liên kết…";
         _dTags.Text = r is null ? "" : string.Join(", ", r.Tg);
         _dPin.IsChecked = r?.Pn == 1;
         _dNgan.ItemsSource = _ngans.Select(n => n.Name).ToList();

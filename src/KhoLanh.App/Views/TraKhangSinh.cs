@@ -32,10 +32,10 @@ public sealed class TraKhangSinh : Border
     };
 
     private readonly KhangSinhService _svc = new(() => App.Services.Lan, App.Services.Session, App.Services.Audit);
-    private readonly TextBox _q = new() { Watermark = "Lô, ngày, ký hiệu, MKS…", Width = 290, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBox _q = new() { PlaceholderText = "Lô, ngày, ký hiệu, MKS…", Width = 290, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _tabLo = new() { Content = "Theo lô" }, _tabCt = new() { Content = "Theo chỉ tiêu" };
     private readonly StackPanel _body = new() { Margin = new Thickness(12, 8, 12, 12) };
-    private readonly TextBox[] _in = Fields.Select(_ => new TextBox { Watermark = "ND", TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch }).ToArray();
+    private readonly TextBox[] _in = Fields.Select(_ => new TextBox { PlaceholderText = "ND", TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch }).ToArray();
     private readonly Border _kq = new() { Background = Nen2, BorderBrush = Ke, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 9), Margin = new Thickness(0, 10, 0, 8) };
     private List<Row> _list = new(); private int _cur = -1; private bool _dangDoc = true, _theoLo = true; private string _loi = "";
     private readonly Control _owner; private Panel? _nen; private OverlayLayer? _lop;
@@ -55,7 +55,7 @@ public sealed class TraKhangSinh : Border
         if (!App.Services.KhangSinh.CanView) return null;
         var t = new TextBox
         {
-            Watermark = "Tra kháng sinh: gõ số lô", Width = 280, Background = TimNhat, BorderBrush = Tim, Foreground = Chu, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right,
+            PlaceholderText = "Tra kháng sinh: gõ số lô", Width = 280, Background = TimNhat, BorderBrush = Tim, Foreground = Chu, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right,
             InnerLeftContent = new Border { Padding = new Thickness(8, 0, 0, 0), Child = Icon.Make("search", 14, TimChu) },
         };
         ToolTip.SetTip(t, "Gõ số lô (16), lô + ngày (L17 18/11), mẫu chờ (MKS2), ký hiệu… — ngừng gõ là kết quả tự hiện (hoặc Enter / nút Tìm). Để trống + Enter: các lô mới nhất.");

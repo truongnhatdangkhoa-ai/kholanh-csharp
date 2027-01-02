@@ -23,7 +23,7 @@ namespace KhoLanh.App.Views;
 public sealed partial class KiemKeView
 {
     private readonly ComboBox _tnKho = new() { MinWidth = 120, VerticalAlignment = VerticalAlignment.Center }, _tnKhu = new() { MinWidth = 110, VerticalAlignment = VerticalAlignment.Center }, _tnDay = new() { MinWidth = 110, VerticalAlignment = VerticalAlignment.Center }, _tnHien = new() { MinWidth = 150, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBox _tnDate = new() { Width = 100, FontSize = 12.5, Watermark = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBox _tnDate = new() { Width = 100, FontSize = 12.5, PlaceholderText = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center };
     private readonly GridModel _tnm = new() { ReadOnly = true };
     private SheetGrid _tng = null!;
     private readonly TextBlock _tnCap = new() { FontWeight = Avalonia.Media.FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };

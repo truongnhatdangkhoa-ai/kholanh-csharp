@@ -1,6 +1,5 @@
 using System.Globalization;
 using Avalonia;
-using KhoLanh.PhongChu;
 
 namespace KhoLanh.App;
 
@@ -46,5 +45,5 @@ internal static class Program
     }
 
     public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().DungPhongChuAnToan().LogToTrace();
+        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
 }

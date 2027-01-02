@@ -1,3 +1,4 @@
+using Avalonia.Input.Platform;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -30,7 +31,7 @@ public sealed class PxhtView : UserControl, IPage, IReloadOnShow
     private readonly ComboBox _nguon = new() { MinWidth = 120 };
     private readonly ComboBox _nguoi = new() { MinWidth = 140 };
     private readonly ComboBox _sort = new() { MinWidth = 170 };
-    private readonly TextBox _q = new() { Watermark = "Tìm mã phiếu, ghi chú, mã / tên hàng trong phiếu…", Width = 300 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm mã phiếu, ghi chú, mã / tên hàng trong phiếu…", Width = 300 };
     private readonly WrapPanel _kpi = new() { ItemSpacing = 8, LineSpacing = 6, Margin = new Thickness(0, 6, 0, 6) };
     private readonly TextBlock _status = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     private readonly Border _warn = new() { Background = AppTheme.Brush("#FFF4CC"), BorderBrush = AppTheme.Brush("#E8C766"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), IsVisible = false };
@@ -111,7 +112,7 @@ public sealed class PxhtView : UserControl, IPage, IReloadOnShow
         AttachedToVisualTree += (_, _) => Load();
     }
 
-    private static CalendarDatePicker DatePick() => new() { Width = 130, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", Watermark = "dd/mm/yyyy" };
+    private static CalendarDatePicker DatePick() => new() { Width = 130, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", PlaceholderText = "dd/mm/yyyy" };
     private static Button Btn(string text, Action click, string? tip = null)
     {
         var b = new Button { Content = text, Padding = new Thickness(10, 4), FontSize = 12.5 };

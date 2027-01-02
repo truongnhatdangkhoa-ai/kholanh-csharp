@@ -10,8 +10,8 @@ public static class PhoneConnect
     /// <summary>Đường dẫn Web App + mã PC_TOKEN (giống Cài Đặt › Điện Thoại của app cũ) — lưu trên máy này.</summary>
     public static async Task ShowAsync(Control owner)
     {
-        var url = new TextBox { Text = Phone.Url, Watermark = "https://script.google.com/macros/s/…/exec" };
-        var tok = new TextBox { Text = Phone.Token, PasswordChar = '•', Watermark = "PC_TOKEN" };
+        var url = new TextBox { Text = Phone.Url, PlaceholderText = "https://script.google.com/macros/s/…/exec" };
+        var tok = new TextBox { Text = Phone.Token, PasswordChar = '•', PlaceholderText = "PC_TOKEN" };
         var msg = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         var test = new Button { Content = "Kiểm tra kết nối" }; var ok = new Button { Content = "Lưu", Classes = { "primary" }, IsDefault = true }; var off = new Button { Content = "Ngắt kết nối" }; var cancel = new Button { Content = "Đóng", IsCancel = true };
         var body = new StackPanel { Spacing = 8 };

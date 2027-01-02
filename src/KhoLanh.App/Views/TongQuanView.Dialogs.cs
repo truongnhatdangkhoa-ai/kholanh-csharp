@@ -23,12 +23,12 @@ public sealed partial class TongQuanView
         var old = id is null ? null : Svc.Rows.FirstOrDefault(r => r.Id == id);
         if (id is not null && old is null) return;
         var ngay = new CalendarDatePicker { SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", Width = 150, SelectedDate = IsIso(old?.Ngay ?? day) ? DateOf(old?.Ngay ?? day!) : DateTime.Today };
-        var gio = new TextBox { Text = old?.Gio ?? "", Watermark = "08:30", Width = 90 };
+        var gio = new TextBox { Text = old?.Gio ?? "", PlaceholderText = "08:30", Width = 90 };
         var st = new ComboBox { ItemsSource = StLabel.Values.ToList(), SelectedIndex = Math.Max(0, StLabel.Keys.ToList().IndexOf(old?.TrangThai ?? "plan")), Width = 170 };
-        var lsx = new TextBox { Text = old?.Lsx ?? "", Watermark = "26.05.024 (nhiều LSX chung cont: 26.05.024 + 26.05.025)" };
+        var lsx = new TextBox { Text = old?.Lsx ?? "", PlaceholderText = "26.05.024 (nhiều LSX chung cont: 26.05.024 + 26.05.025)" };
         var look = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Muted };
-        var cont = new TextBox { Text = old?.ContSo ?? "", Watermark = "ABCD1234567", Width = 170 };
-        var note = new TextBox { Text = old?.GhiChu ?? "", Watermark = "Ghi chú" };
+        var cont = new TextBox { Text = old?.ContSo ?? "", PlaceholderText = "ABCD1234567", Width = 170 };
+        var note = new TextBox { Text = old?.GhiChu ?? "", PlaceholderText = "Ghi chú" };
         var chung = new ComboBox { Width = 330 };
         var err = new TextBlock { Foreground = B("#B42318"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
         List<Lich> mates = new();
@@ -241,7 +241,7 @@ public sealed partial class TongQuanView
         }
         if (Svc.CanEdit)
         {
-            var box = new TextBox { Watermark = "+ Thêm việc cần xử lý (gõ rồi Enter), ví dụ: Chưa dán băng keo", MaxLength = 120 };
+            var box = new TextBox { PlaceholderText = "+ Thêm việc cần xử lý (gõ rồi Enter), ví dụ: Chưa dán băng keo", MaxLength = 120 };
             async Task Add(string t) { if (t.Trim().Length == 0) return; if (await Ui.Run(w, () => Svc.ViecAdd(r.Id, t))) repaint(); }
             box.KeyDown += async (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) await Add(box.Text ?? ""); };
             s.Children.Add(box);
@@ -261,7 +261,7 @@ public sealed partial class TongQuanView
     private async Task QuickDialog()
     {
         const string Sample = "Cập nhật kế hoạch:\nNgày 24/11:\n1. Xuất LSX 26.07.051 + 26.08.033 Mitsubishi\n2. Xuất LSX 26.10.054\nNgày 25/11: Xuất LSX 26.11.002";
-        var text = new TextBox { AcceptsReturn = true, Height = 170, TextWrapping = TextWrapping.Wrap, Watermark = Sample, FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"), FontSize = 12.5 };
+        var text = new TextBox { AcceptsReturn = true, Height = 170, TextWrapping = TextWrapping.Wrap, PlaceholderText = Sample, FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"), FontSize = 12.5 };
         var prev = new StackPanel { Spacing = 2 };
         var notes = new TextBlock { FontSize = 12, Foreground = B("#8A5A00"), TextWrapping = TextWrapping.Wrap };
         var go = new Button { Content = "Thêm vào lịch", Classes = { "primary" }, IsEnabled = false }; var close = new Button { Content = "Đóng", IsCancel = true };
@@ -332,7 +332,7 @@ public sealed partial class TongQuanView
     {
         var g = Svc.Group(ids); if (g.Count == 0) return;
         var now = g.Select(z => z.ContSo).FirstOrDefault(c => c.Length > 0) ?? "";
-        var text = new TextBox { AcceptsReturn = true, Height = 78, TextWrapping = TextWrapping.Wrap, Watermark = "Dán nội dung thư vào đây, viết kiểu nào cũng được. Ví dụ:\nXe: 51C-12345 · Cont: ABCD1234567 · Seal: …" };
+        var text = new TextBox { AcceptsReturn = true, Height = 78, TextWrapping = TextWrapping.Wrap, PlaceholderText = "Dán nội dung thư vào đây, viết kiểu nào cũng được. Ví dụ:\nXe: 51C-12345 · Cont: ABCD1234567 · Seal: …" };
         var view = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
         var ok = new Button { Content = "Lưu thông tin xe", Classes = { "primary" }, IsEnabled = false }; var close = new Button { Content = "Đóng", IsCancel = true };
         // 1.512: 7 ô đọc được từ thư, sửa / gõ thẳng được; lưu cả seal, số xe, tài xế (trước chỉ lưu số cont)
@@ -581,8 +581,8 @@ public sealed partial class TongQuanView
                 var why = LichXuatEmail.Guard(r, Svc.Rows, DateTime.Now);
                 if (why.Length > 0) c.Children.Add(new TextBlock { Text = "Chưa tự xử lý vì: " + why, FontSize = 11.5, Foreground = Muted });
                 var act = new WrapPanel { ItemSpacing = 6, LineSpacing = 4 };
-                var d = new CalendarDatePicker { SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", Width = 130, SelectedDate = IsIso(r.Ngay) ? DateOf(r.Ngay) : null, Watermark = "chọn ngày" };
-                var gio = new TextBox { Text = r.Gio, Watermark = "giờ", Width = 70 };
+                var d = new CalendarDatePicker { SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy", Width = 130, SelectedDate = IsIso(r.Ngay) ? DateOf(r.Ngay) : null, PlaceholderText = "chọn ngày" };
+                var gio = new TextBox { Text = r.Gio, PlaceholderText = "giờ", Width = 70 };
                 act.Children.Add(new TextBlock { Text = "Ngày:", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 }); act.Children.Add(d); act.Children.Add(gio);
                 var id = r.Id;
                 act.Children.Add(Btn("✔ Duyệt", async () =>
@@ -641,11 +641,11 @@ public sealed partial class TongQuanView
         // cài đặt
         var cfg = Svc.MailCfg(); var (tr, onlyT) = Svc.TrustCfg();
         var checkRes = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 6), Tag = "keep" };
-        var email = new TextBox { Text = cfg.Email, Watermark = "ten@gmail.com" };
-        var pass = new TextBox { PasswordChar = '•', Watermark = cfg.PassEnc.Length > 0 ? "(đã lưu — để trống nếu không đổi)" : "Mật khẩu ứng dụng 16 ký tự" };
-        var kw = new TextBox { Text = cfg.Keywords, Watermark = string.Join(", ", LichXuatEmail.DefaultKeywords) };
-        var allow = new TextBox { Text = cfg.Allow, Watermark = "(trống = mọi người gửi) ví dụ: @anan.com.vn, logistics@" };
-        var trust = new TextBox { Text = tr, Watermark = "địa chỉ / tên miền người gửi được tự xử lý, cách nhau dấu phẩy" };
+        var email = new TextBox { Text = cfg.Email, PlaceholderText = "ten@gmail.com" };
+        var pass = new TextBox { PasswordChar = '•', PlaceholderText = cfg.PassEnc.Length > 0 ? "(đã lưu — để trống nếu không đổi)" : "Mật khẩu ứng dụng 16 ký tự" };
+        var kw = new TextBox { Text = cfg.Keywords, PlaceholderText = string.Join(", ", LichXuatEmail.DefaultKeywords) };
+        var allow = new TextBox { Text = cfg.Allow, PlaceholderText = "(trống = mọi người gửi) ví dụ: @anan.com.vn, logistics@" };
+        var trust = new TextBox { Text = tr, PlaceholderText = "địa chỉ / tên miền người gửi được tự xử lý, cách nhau dấu phẩy" };
         var onlyTr = new CheckBox { Content = "Chỉ hiện thư của người tin cậy ở mục chờ duyệt", IsChecked = onlyT };
         var auto = new CheckBox { Content = "Tự quét hộp thư khi mở phần mềm và tự xử lý thư của người tin cậy", IsChecked = cfg.Auto };
         var every = new NumericUpDown { Value = cfg.IntervalMin, Minimum = 2, Maximum = 240, Width = 120, FormatString = "0" };
@@ -676,7 +676,7 @@ public sealed partial class TongQuanView
         set.Children.Add(nums); set.Children.Add(auto); set.Children.Add(saveCfg.Also(b => b.Margin = new Thickness(0, 8, 0, 0)));
 
         // thử đọc thư
-        var tSub = new TextBox { Watermark = "Tiêu đề thư (nếu có)" }; var tBody = new TextBox { AcceptsReturn = true, Height = 150, TextWrapping = TextWrapping.Wrap, Watermark = "Dán nội dung thư…" };
+        var tSub = new TextBox { PlaceholderText = "Tiêu đề thư (nếu có)" }; var tBody = new TextBox { AcceptsReturn = true, Height = 150, TextWrapping = TextWrapping.Wrap, PlaceholderText = "Dán nội dung thư…" };
         var tRes = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
         void Try()
         {

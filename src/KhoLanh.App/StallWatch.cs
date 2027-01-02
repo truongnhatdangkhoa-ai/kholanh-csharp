@@ -57,7 +57,7 @@ internal static class StallWatch
                 string? text = v switch
                 {
                     Button or TabItem or MenuItem or ToggleButton or ComboBox or CheckBox or ListBoxItem => (v as ContentControl)?.Content as string ?? (v as HeaderedSelectingItemsControl)?.Header as string ?? (v as HeaderedContentControl)?.Header as string ?? FirstText(v),
-                    TextBox tb => "ô nhập" + (string.IsNullOrEmpty(tb.Watermark) ? "" : " «" + tb.Watermark + "»"),
+                    TextBox tb => "ô nhập" + (string.IsNullOrEmpty(tb.PlaceholderText) ? "" : " «" + tb.PlaceholderText + "»"),
                     _ => null,
                 };
                 if (text is null) continue;

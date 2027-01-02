@@ -89,9 +89,9 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
     {
         private readonly string _loai;
         private readonly ListBox _list = new();
-        private readonly TextBox _q = new() { Watermark = "Tìm số phiếu, LSX, mã…" };
+        private readonly TextBox _q = new() { PlaceholderText = "Tìm số phiếu, LSX, mã…" };
         private readonly CalendarDatePicker _ngay = Date();
-        private readonly TextBox _ct = new() { Width = 150 }, _hd = new() { Width = 170, Watermark = "LSX / hợp đồng (cả phiếu)" };
+        private readonly TextBox _ct = new() { Width = 150 }, _hd = new() { Width = 170, PlaceholderText = "LSX / hợp đồng (cả phiếu)" };
         private readonly GridModel _m = new(); private readonly SheetGrid _g;
         private readonly TextBlock _msg = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock _head = new() { FontSize = 15, FontWeight = FontWeight.Bold };
@@ -397,7 +397,7 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
     {
         private readonly ComboBox _mode = new() { MinWidth = 230, ItemsSource = new[] { "Tồn theo mã + size", "Tồn theo vị trí + mã", "Tồn theo lô (đầy đủ)", "NXT trong kỳ (mã + size)", "Sắp / đã hết hạn dùng", "Lô tồn âm" }, SelectedIndex = 0 };
         private readonly CalendarDatePicker _from = Date(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)), _to = Date();
-        private readonly TextBox _q = new() { Watermark = "Lọc mã, vị trí, size…", Width = 200 };
+        private readonly TextBox _q = new() { PlaceholderText = "Lọc mã, vị trí, size…", Width = 200 };
         private readonly GridModel _m = new() { ReadOnly = true }; private readonly SheetGrid _g;
         private readonly TextBlock _sum = new() { FontSize = 12.5, FontWeight = FontWeight.SemiBold };
         private List<string[]> _rows = new(); private string[] _head = Array.Empty<string>(); private List<string> _bg = new();
@@ -619,7 +619,7 @@ public sealed class SoKhoView : UserControl, IPage, IReloadOnShow
     {
         private readonly CalendarDatePicker _from = Date(DateTime.Today.AddDays(-30)), _to = Date();
         private readonly ComboBox _loai = new() { ItemsSource = new[] { "Mọi loại" }.Concat(LoaiTen.Values).ToList(), SelectedIndex = 0, MinWidth = 130 };
-        private readonly TextBox _q = new() { Watermark = "Tìm mã, chứng từ, LSX, ghi chú…", Width = 210 };
+        private readonly TextBox _q = new() { PlaceholderText = "Tìm mã, chứng từ, LSX, ghi chú…", Width = 210 };
         private readonly GridModel _m = new() { ReadOnly = true }, _hm = new() { ReadOnly = true }; private readonly SheetGrid _g, _hg;
         private List<SkLine> _shown = new(); private List<Op> _ops = new();
         public SoCaiPanel()

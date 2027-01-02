@@ -20,7 +20,7 @@ public sealed partial class KhangSinhView
     private readonly GridModel _nm = new() { ReadOnly = true };
     private readonly GridModel _nsm = new() { ReadOnly = true };
     private SheetGrid _ng = null!, _nsg = null!;
-    private readonly TextBox _nq = new() { Watermark = "Tìm — VD: TP143 size 31/40 · INV MNSF-155 · TR3007-05 · Ấn Độ", Width = 470 };
+    private readonly TextBox _nq = new() { PlaceholderText = "Tìm — VD: TP143 size 31/40 · INV MNSF-155 · TR3007-05 · Ấn Độ", Width = 470 };
     private readonly CheckBox _nOld = new() { Content = "Cả bản đã bị phiếu cập nhật thay", FontSize = 12.5 };
     private readonly StackPanel _nCards = new() { Spacing = 6 };
     private readonly TextBlock _nInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };

@@ -31,7 +31,7 @@ public sealed class ListSxView : UserControl
     private List<LichXuatService.ListInfo> _all = new(), _shown = new();
     private readonly GridModel _lm = new() { ReadOnly = true };
     private readonly SheetGrid _lg;
-    private readonly TextBox _q = new() { Watermark = "Tìm LSX, khách…", Width = 220 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm LSX, khách…", Width = 220 };
     private readonly CheckBox _hideDone = new() { Content = "Ẩn List đã hoàn tất > 30 ngày", IsChecked = true, FontSize = 12.5 };
     private readonly TextBlock _status = new() { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel _detail = new() { Spacing = 8 };

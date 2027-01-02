@@ -50,13 +50,13 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
 
     // ---------- tab Sơ đồ
     private readonly WarehouseMap _map = new();
-    private readonly TextBox _mq = new() { Watermark = "Tìm trên sơ đồ: mã, size, lô, vị trí… (VD: 31/40)", Width = 330 };
+    private readonly TextBox _mq = new() { PlaceholderText = "Tìm trên sơ đồ: mã, size, lô, vị trí… (VD: 31/40)", Width = 330 };
     private readonly TextBlock _mapInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _det1 = new() { Spacing = 6 };
 
     // ---------- tab Danh sách vị trí
     private readonly ComboBox _fSt = new() { MinWidth = 150 }, _fD = new() { MinWidth = 90 }, _fT = new() { MinWidth = 90 }, _fK = new() { MinWidth = 100 };
-    private readonly TextBox _fQ = new() { Watermark = "Tìm mã, tên, lô, vị trí…", Width = 260 };
+    private readonly TextBox _fQ = new() { PlaceholderText = "Tìm mã, tên, lô, vị trí…", Width = 260 };
     private readonly TextBlock _listInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly GridModel _lm = new() { ReadOnly = true };
     private readonly SheetGrid _lg;
@@ -72,7 +72,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
 
     // ---------- tab Quy cách
     private readonly ComboBox _qF = new() { MinWidth = 150 }, _qG = new() { MinWidth = 140 }, _qP = new() { MinWidth = 190 };
-    private readonly TextBox _qQ = new() { Watermark = "Tìm mã, tên…", Width = 220 };
+    private readonly TextBox _qQ = new() { PlaceholderText = "Tìm mã, tên…", Width = 220 };
     private readonly TextBlock _qInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly GridModel _qm = new();
     private readonly SheetGrid _qg;
@@ -475,7 +475,7 @@ public sealed partial class SoDoView : UserControl, IPage, IUnsaved, IReloadOnSh
             return row;
         }
         var dv = new ComboBox { ItemsSource = new[] { "kiện", "gói" }, SelectedIndex = q?.Dv == "gói" ? 1 : 0, FontSize = 12, MinWidth = 70 };
-        var gk = new TextBox { Text = q is { Gk: > 0 } ? q.Gk.ToString(CultureInfo.InvariantCulture) : g is { } gy && q?.Dv == "gói" ? gy.Gk.ToString(CultureInfo.InvariantCulture) : "", Watermark = "gói/kiện", Width = 64, FontSize = 12 };
+        var gk = new TextBox { Text = q is { Gk: > 0 } ? q.Gk.ToString(CultureInfo.InvariantCulture) : g is { } gy && q?.Dv == "gói" ? gy.Gk.ToString(CultureInfo.InvariantCulture) : "", PlaceholderText = "gói/kiện", Width = 64, FontSize = 12 };
         gk.IsEnabled = dv.SelectedIndex == 1;
         dv.SelectionChanged += (_, _) => { gk.IsEnabled = dv.SelectedIndex == 1; if (gk.IsEnabled && string.IsNullOrWhiteSpace(gk.Text) && g is { } gy2) gk.Text = gy2.Gk.ToString(CultureInfo.InvariantCulture); };
         row.Children.Add(dv); row.Children.Add(gk);

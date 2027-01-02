@@ -198,8 +198,8 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     // Load Data
     // =====================================================================================
 
-    private readonly TextBox _ldQ = new() { Watermark = "Tìm trong mọi cột…", Width = 260 };
-    private readonly TextBox _ldDate = new() { Watermark = "dd/mm/yyyy", Width = 110 };
+    private readonly TextBox _ldQ = new() { PlaceholderText = "Tìm trong mọi cột…", Width = 260 };
+    private readonly TextBox _ldDate = new() { PlaceholderText = "dd/mm/yyyy", Width = 110 };
     private readonly TextBlock _ldStats = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
     private readonly WrapPanel _ldSheets = new() { ItemSpacing = 4, LineSpacing = 4 };
     private readonly GridModel _ldm = new() { ReadOnly = true };
@@ -456,7 +456,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     // =====================================================================================
 
     private readonly ComboBox _plMod = new() { MinWidth = 200 };
-    private readonly TextBox _plQ = new() { Watermark = "Tìm mã, tên, size, hợp đồng…", Width = 240 };
+    private readonly TextBox _plQ = new() { PlaceholderText = "Tìm mã, tên, size, hợp đồng…", Width = 240 };
     private readonly TextBlock _plStats = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly TextBox _plTh = new() { Width = 60 };
     private readonly StackPanel _plThBox = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
@@ -821,7 +821,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     // =====================================================================================
 
     private readonly ComboBox _tdF = new() { MinWidth = 160 };
-    private readonly TextBox _tdQ = new() { Watermark = "Tìm mã, tên, hợp đồng, ghi chú…", Width = 240 };
+    private readonly TextBox _tdQ = new() { PlaceholderText = "Tìm mã, tên, hợp đồng, ghi chú…", Width = 240 };
     private readonly TextBox _tdMonths = new() { Width = 50 };
     private readonly TextBlock _tdStats = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly GridModel _tdm = new();
@@ -987,7 +987,7 @@ public sealed class AnAnView : UserControl, IPage, IReloadOnShow
     // =====================================================================================
 
     private readonly ComboBox _xhMod = new() { MinWidth = 200 };
-    private readonly TextBox _xhQ = new() { Watermark = "Tìm mã, tên, size…", Width = 220 };
+    private readonly TextBox _xhQ = new() { PlaceholderText = "Tìm mã, tên, size…", Width = 220 };
     private readonly GridModel _xhm = new();
     private SheetGrid _xhg = null!;
     private List<int> _xhRows = new();

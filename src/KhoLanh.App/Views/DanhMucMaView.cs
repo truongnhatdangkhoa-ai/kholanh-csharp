@@ -25,7 +25,7 @@ public sealed class DanhMucMaView : UserControl, IPage, IReloadOnShow
     private static readonly IBrush Err = AppTheme.Brush("#FDE7E7"), Warn = AppTheme.Brush("#FFF4CC"), Line_ = AppTheme.Brush("#D0D7E2");
 
     private readonly GridModel _m = new(); private readonly SheetGrid _g;
-    private readonly TextBox _q = new() { Watermark = "Tìm mã hoặc diễn giải…", Width = 260 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm mã hoặc diễn giải…", Width = 260 };
     private readonly ComboBox _f = new() { ItemsSource = new[] { "Tất cả", "Trùng mã", "Nghi gõ sai", "Đoạn chưa khai báo" }, SelectedIndex = 0, MinWidth = 160 };
     private readonly TextBlock _cnt = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Classes = { "muted" } };
     private readonly TextBlock _st = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
@@ -152,7 +152,7 @@ public sealed class DanhMucMaView : UserControl, IPage, IReloadOnShow
         {
             var box = new AutoCompleteBox
             {
-                Watermark = $"{d.Seg}. {d.Name}", Width = d.Seg is 1 or 6 or 8 or 9 ? 220 : 170, FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 0, FontSize = 12,
+                PlaceholderText = $"{d.Seg}. {d.Name}", Width = d.Seg is 1 or 6 or 8 or 9 ? 220 : 170, FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 0, FontSize = 12,
                 ItemsSource = (th.SegmentData.TryGetValue(d.Seg, out var l) ? l : new()).Where(e => e.Code.Length == d.Length).Select(e => $"{e.Code} — {e.Name}").ToList(),
             };
             box.TextChanged += (_, _) => Update(); boxes.Add(box); wrap.Children.Add(box);

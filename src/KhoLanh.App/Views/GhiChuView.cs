@@ -40,7 +40,7 @@ public sealed class GhiChuView : UserControl, IPage, IUnsaved, IReloadOnShow
 
     // ── trái ──
     private readonly Button _newBtn = Icon.Button("Trang mới", "plus", "primary");
-    private readonly TextBox _search = new() { Watermark = "Tìm tên trang, nội dung" };
+    private readonly TextBox _search = new() { PlaceholderText = "Tìm tên trang, nội dung" };
     private readonly StackPanel _list = new() { Spacing = 2 };
     private readonly Button _trashBtn = new() { Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Stretch };
     /// <summary>Nút từng trang trong danh sách (công cụ chụp màn hình kiểm tra).</summary>

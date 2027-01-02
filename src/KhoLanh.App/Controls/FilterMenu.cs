@@ -57,7 +57,7 @@ internal static class FilterMenu
             Setters = { new Avalonia.Styling.Setter(ListBoxItem.PaddingProperty, new Thickness(4, 0)), new Avalonia.Styling.Setter(Layoutable.MinHeightProperty, 0d) },
         });
         var allBox = new CheckBox { Content = "(Chọn tất cả)", IsThreeState = true, FontWeight = FontWeight.SemiBold };
-        var search = new TextBox { Watermark = "Tìm trong danh sách…" };
+        var search = new TextBox { PlaceholderText = "Tìm trong danh sách…" };
         var count = new TextBlock { FontSize = 11.5, Opacity = 0.75 };
         var okBtn = new Button { Content = "Áp dụng", IsDefault = true, MinWidth = 86, HorizontalContentAlignment = HorizontalAlignment.Center };
         okBtn.Classes.Add("primary");

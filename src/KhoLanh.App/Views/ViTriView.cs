@@ -42,7 +42,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
     private readonly TabControl _tabs;
 
     // ---------- tab Tồn theo vị trí
-    private readonly TextBox _q = new() { Watermark = "Tìm: BTP 50 MKS Nau, mã, vị trí, lô… (gõ “BTP 50” chỉ ra đúng size BTP 50)", Width = 330 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm: BTP 50 MKS Nau, mã, vị trí, lô… (gõ “BTP 50” chỉ ra đúng size BTP 50)", Width = 330 };
     private readonly ComboBox _zone = new() { MinWidth = 110 };
     private readonly CheckBox _onlyStock = new() { Content = "Chỉ ô còn tồn", IsChecked = true, FontSize = 12.5 };
     private readonly CheckBox _onlyPick = new() { Content = "Chỉ dòng đang xuất", FontSize = 12.5 };
@@ -75,7 +75,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
     private readonly TextBlock _draftHead = new() { FontSize = 15, FontWeight = FontWeight.SemiBold };
     private readonly ComboBox _loai = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly CalendarDatePicker _ngay = new() { HorizontalAlignment = HorizontalAlignment.Stretch, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy" };
-    private readonly TextBox _title = new() { Watermark = TitleDefault };
+    private readonly TextBox _title = new() { PlaceholderText = TitleDefault };
     // 1.527 (người dùng): 2 kiểu gộp — theo Size (như cũ) · theo Size nhưng tách quy cách đóng gói (1.8x5 và 1.8x6 là 2 dòng)
     private readonly ComboBox _gop = new() { ItemsSource = new[] { "Không gộp", "Gộp theo Size", "Gộp theo Size, tách quy cách" }, SelectedIndex = 0, MinWidth = 220 };
     private bool Gop => _gop.SelectedIndex > 0;
@@ -337,7 +337,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
 
     private readonly GridModel _xm = new() { ReadOnly = true };
     internal SheetGrid? _xg;
-    internal readonly TextBox _xq = new() { Watermark = "Tìm mã / tên / size / vị trí / lô / số phiếu… (nhiều từ cách nhau dấu cách)", Width = 420 };
+    internal readonly TextBox _xq = new() { PlaceholderText = "Tìm mã / tên / size / vị trí / lô / số phiếu… (nhiều từ cách nhau dấu cách)", Width = 420 };
     private readonly CheckBox _xTon = new() { Content = "Chỉ dòng file tồn còn hàng ở vị trí", FontSize = 12.5 };
     private readonly ComboBox _xNguon = new() { ItemsSource = new[] { "Mọi nguồn", "Phiếu app tạo", "Excel kho gốc" }, SelectedIndex = 0, MinWidth = 130 };
     private readonly CheckBox _xChua = new() { Content = "Chỉ dòng chưa đối chiếu được", FontSize = 12.5 };
@@ -1080,7 +1080,7 @@ public sealed partial class ViTriView : UserControl, IPage, IReloadOnShow
         var g = new SheetGrid(m) { SpareRows = 0, Height = 340, CheckCol = 4, CheckFill = r => r >= 0 && r < lines.Count ? Raw(lines[r].l.Qty) : "" };   // 1.470: tích dòng = tách hết, sửa tay được
         var loai = new ComboBox { ItemsSource = ViTriService.Loai.Select(l => l.Label).ToList(), SelectedIndex = list[0].Loai == "thaythung" ? 1 : 0, MinWidth = 160 };
         var day = new CalendarDatePicker { SelectedDate = Local(list[0].CreatedAt)?.Date ?? DateTime.Today, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy" };
-        var note = new TextBox { Watermark = "Ghi chú (không bắt buộc)" };
+        var note = new TextBox { PlaceholderText = "Ghi chú (không bắt buộc)" };
         var ok = new Button { Content = "Tách ra phiếu mới", Classes = { "primary" } };
         var cancel = new Button { Content = "Đóng", IsCancel = true };
         var opts = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };

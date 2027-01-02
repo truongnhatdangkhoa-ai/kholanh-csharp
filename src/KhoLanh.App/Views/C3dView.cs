@@ -250,7 +250,7 @@ public sealed class C3dView : UserControl, IPage, IReloadOnShow
 
     private async Task OpenPaste()
     {
-        var ta = new TextBox { AcceptsReturn = true, Height = 220, TextWrapping = TextWrapping.NoWrap, Watermark = "VRHLCK\t31/40\t15/09/2026\t420\t520\t280\t190\t10", FontFamily = new FontFamily("Consolas, monospace") };
+        var ta = new TextBox { AcceptsReturn = true, Height = 220, TextWrapping = TextWrapping.NoWrap, PlaceholderText = "VRHLCK\t31/40\t15/09/2026\t420\t520\t280\t190\t10", FontFamily = new FontFamily("Consolas, monospace") };
         var ok = new Button { Content = "Thêm vào danh sách", Classes = { "primary" }, IsDefault = true }; var no = new Button { Content = "Đóng", IsCancel = true };
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(Muted($"Copy các ô trong Excel rồi dán vào đây. Thứ tự cột: Mã hàng · Size · Date · Số lượng thùng · Dài · Rộng · Cao ({St.Unit}) · kg/thùng · Cho xoay · Cho nằm · Giữ cao gốc · Sole · Tầng tối đa (5 cột cuối không bắt buộc; x / 1 / có = bật)."));
@@ -268,7 +268,7 @@ public sealed class C3dView : UserControl, IPage, IReloadOnShow
     private async Task OpenCat()
     {
         if (Svc.Cat.Count == 0) { await Ui.Message(this, "Danh mục loại thùng còn trống. Nhập 1 mặt hàng rồi bấm “Lưu danh mục” để dùng lại cho các cont sau."); return; }
-        var q = new TextBox { Watermark = "Tìm mã / size / tên…", Width = 300 };
+        var q = new TextBox { PlaceholderText = "Tìm mã / size / tên…", Width = 300 };
         var list = new StackPanel { Spacing = 4 };
         var w = Ui.Dialog("Danh mục loại thùng", new StackPanel(), 720);
         void Paint()
@@ -338,7 +338,7 @@ public sealed class C3dView : UserControl, IPage, IReloadOnShow
                 var idx = i; var r = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
                 var n = new TextBox { Text = specs[i].n.ToString(CultureInfo.InvariantCulture), Width = 50 };
                 var cb = new ComboBox { ItemsSource = toks.Select(t => t.Item2).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(toks, t => t.Item1 == specs[idx].tok)), Width = 190 };
-                var t = new TextBox { Text = specs[i].t > 0 ? specs[i].t.ToString(CultureInfo.InvariantCulture) : "", Width = 50, Watermark = "tự" };
+                var t = new TextBox { Text = specs[i].t > 0 ? specs[i].t.ToString(CultureInfo.InvariantCulture) : "", Width = 50, PlaceholderText = "tự" };
                 n.TextChanged += (_, _) => { specs[idx] = (specs[idx].tok, (int)Math.Max(0, Math.Floor(C3dJson.Num(n.Text))), specs[idx].t); Preview(); };
                 cb.SelectionChanged += (_, _) => { specs[idx] = (toks[Math.Max(0, cb.SelectedIndex)].Item1, specs[idx].n, specs[idx].t); Preview(); };
                 t.TextChanged += (_, _) => { specs[idx] = (specs[idx].tok, specs[idx].n, (int)Math.Max(0, Math.Floor(C3dJson.Num(t.Text)))); Preview(); };
@@ -618,7 +618,7 @@ public sealed class C3dView : UserControl, IPage, IReloadOnShow
         opts.AddRange(C3dEngine.Perms.Select(q => (q, OriLabel(q, sk))));
         box.Children.Add(Muted($"{sk.Code} {sk.Size} · dãy thứ {r.Wall + 1} của mặt hàng"));
         var cb = new ComboBox { ItemsSource = opts.Select(o => o.t).ToList(), SelectedIndex = Math.Max(0, opts.FindIndex(o => o.v == cur)), Width = 230, FontSize = 12 };
-        var tx = new TextBox { Text = System.Text.RegularExpressions.Regex.IsMatch(cur, @"\d") ? cur : "", Watermark = "hoặc mẫu riêng: 6 nằm 2 đứng", Width = 230, FontSize = 12 };
+        var tx = new TextBox { Text = System.Text.RegularExpressions.Regex.IsMatch(cur, @"\d") ? cur : "", PlaceholderText = "hoặc mẫu riêng: 6 nằm 2 đứng", Width = 230, FontSize = 12 };
         box.Children.Add(cb); box.Children.Add(tx);
         var bs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         bs.Children.Add(Btn("Áp dụng", () =>

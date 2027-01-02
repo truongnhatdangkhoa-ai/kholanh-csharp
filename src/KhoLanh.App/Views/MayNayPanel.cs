@@ -16,7 +16,7 @@ public static class MayNayPanel
     public static Border Build(Control owner)
     {
         var s = App.Services;
-        var name = new TextBox { Text = s.Settings.Get(SettingsService.WarehouseName), Watermark = "VD: Kho lạnh số 1" };
+        var name = new TextBox { Text = s.Settings.Get(SettingsService.WarehouseName), PlaceholderText = "VD: Kho lạnh số 1" };
         ToolTip.SetTip(name, "Hiện dưới chữ KHO LẠNH trên thanh menu");
         var save = new Button { Content = "Lưu", IsVisible = s.Session.Can("backup") };
         save.Click += async (_, _) =>

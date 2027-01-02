@@ -53,7 +53,7 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
     private readonly GridModel _rm = new() { ReadOnly = true };
     private readonly SheetGrid _rg;
     private readonly TextBlock _rInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBox _q = new() { Watermark = "Tìm mã, tên hàng…", Width = 240 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm mã, tên hàng…", Width = 240 };
     private List<Row> _rows = new();
 
     private readonly GridModel _sm = new();

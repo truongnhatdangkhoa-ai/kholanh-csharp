@@ -26,7 +26,7 @@ public sealed class KiemTraViTriView : UserControl, IPage
     private readonly SheetGrid _gSai, _gLech;
     private readonly TextBlock _dot = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox _kho = new() { MinWidth = 110 };
-    private readonly TextBox _tim = new() { Watermark = "Tìm mã, vị trí…", MinWidth = 200 };
+    private readonly TextBox _tim = new() { PlaceholderText = "Tìm mã, vị trí…", MinWidth = 200 };
     private readonly TextBlock _sum = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6) };
     private readonly TextBlock _hSai = Head(), _hLech = Head();
     private bool _loading;

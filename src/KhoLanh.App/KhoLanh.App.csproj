@@ -30,17 +30,16 @@
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="11.3.23" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
-    <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <PackageReference Include="QRCoder" Version="1.9.0" />
     <PackageReference Include="bblanchon.PDFium.Linux" Version="159.0.8138" />
     <PackageReference Include="bblanchon.PDFium.Win32" Version="159.0.8138" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\KhoLanh.Core\KhoLanh.Core.csproj" />
-    <ProjectReference Include="..\KhoLanh.PhongChu\KhoLanh.PhongChu.csproj" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia.Input.Platform;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -39,7 +40,7 @@ public sealed class TimNhanhWindow : Window
     private readonly StackPanel _cfPanel = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private bool _cfBusy;
     private List<GsRow> _base = new();
-    private readonly TextBox _q = new() { Watermark = "Tìm mã hàng, size (BTP 50), vị trí, hợp đồng, lô, đặc tính hoặc tên module…", FontSize = 15, Padding = new Thickness(10, 7) };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm mã hàng, size (BTP 50), vị trí, hợp đồng, lô, đặc tính hoặc tên module…", FontSize = 15, Padding = new Thickness(10, 7) };
     private readonly TextBlock _status = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Classes = { "muted" } };
     private readonly WrapPanel _modPanel = new();
     private readonly GridModel _m = new() { ReadOnly = true };

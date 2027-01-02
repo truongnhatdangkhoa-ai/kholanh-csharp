@@ -154,7 +154,7 @@ public sealed class XuLyTepView : UserControl, IPage
                 s.Children.Add(H("Tách / lấy trang"));
                 var (ui, get) = OnePdf(); s.Children.Add(ui);
                 var how = Combo("Lấy một số trang thành 1 file mới", "Tách MỖI trang thành 1 file", "Tách mỗi N trang thành 1 file");
-                var range = new TextBox { Watermark = "VD: 1-3, 5, 8-", Width = 220 }; var n = new TextBox { Text = "2", Width = 60 };
+                var range = new TextBox { PlaceholderText = "VD: 1-3, 5, 8-", Width = 220 }; var n = new TextBox { Text = "2", Width = 60 };
                 s.Children.Add(how); s.Children.Add(Row(Lb("Trang"), range, Lb("N ="), n));
                 s.Children.Add(Btn("Tách & lưu", () => Do("Đang tách…", async () =>
                 {
@@ -176,7 +176,7 @@ public sealed class XuLyTepView : UserControl, IPage
             {
                 s.Children.Add(H("Xoay / xóa trang"));
                 var (ui, get) = OnePdf(); s.Children.Add(ui);
-                var pages = new TextBox { Watermark = "VD: 2, 4-6 (để trống khi xoay = mọi trang)", Width = 320 };
+                var pages = new TextBox { PlaceholderText = "VD: 2, 4-6 (để trống khi xoay = mọi trang)", Width = 320 };
                 var deg = Combo("Phải 90°", "Trái 90°", "180°");
                 s.Children.Add(Row(Lb("Trang"), pages)); s.Children.Add(Row(Lb("Xoay"), deg));
                 s.Children.Add(Row(
