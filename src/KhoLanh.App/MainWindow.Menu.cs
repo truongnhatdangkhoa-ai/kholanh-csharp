@@ -38,14 +38,14 @@ public partial class MainWindow
 
     // ------------------------------------------------------------------ dựng thanh menu
 
-    private sealed record NavEntry(Button Btn, string[] Keys, Func<MenuItem> Overflow);
+    private sealed record NavEntry(Button Btn, string[] Keys, Func<MenuItem> Overflow, StackPanel? Con = null);
     private readonly List<NavEntry> _navEntries = new();
     private Button? _more; private TextBlock? _moreCnt; private Border? _moreBox;
     private bool _relaying;
 
     private void BuildNav()
     {
-        LoadLayout();
+        LoadLayout(); DatKieuMenu(); _more = null;
         NavPanel.Children.Clear(); _navEntries.Clear(); _buttons.Clear(); _navGroups.Clear(); _badges.Clear(); _menuItems.Clear();
         var byKey = _menu.SelectMany(g => g.items).GroupBy(i => i.Key).ToDictionary(g => g.Key, g => g.First());
         foreach (var top in _layout.Tops)
@@ -56,14 +56,11 @@ public partial class MainWindow
             if (visible.Count == 0) continue;
             if (visible.Count == 1) { AddSingle(visible[0]); continue; }
             var name = GroupName(g);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
             var cnt = CountBadge(out var cntText);
-            row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center });
-            row.Children.Add(cnt);
-            row.Children.Add(Controls.Icon.Make("chevron-down", 12));
-            var head = new Button { Classes = { "navtab" }, Content = row };
+            var head = NutMenu(name, GroupIcons.GetValueOrDefault(g.Id, "folder"), cnt, cum: true);
             var grp = new NavGroup { Head = head, Count = cntText, CountBox = cnt, Keys = visible.Select(i => i.Key).ToList() };
-            var fl = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+            if (KieuNav == "rong") { AddCumRong(name, head, grp, visible); continue; }   // 1.537
+            var fl = new MenuFlyout { Placement = ChoThaXuong };
             foreach (var item in visible)
             {
                 var ib = CountBadge(out var it2);
@@ -89,18 +86,16 @@ public partial class MainWindow
         RelayoutNav();
         PaintTabs();   // 1.476: tên module người dùng tự đặt
         if (_current.Length > 0 && _buttons.TryGetValue(_current, out var cur)) cur.Classes.Add("active");
+        MoCum(_current);
         foreach (var (k, n) in _badgeN.ToList()) SetBadge(k, n);
     }
 
     /// <summary>Nút 1 module trên thanh menu (module đứng riêng, hoặc cụm chỉ còn 1 module hiện).</summary>
     private void AddSingle(NavItem item)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
         var cnt = CountBadge(out var cntText);
         var label = LabelOf(item);
-        row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
-        row.Children.Add(cnt);
-        var b = new Button { Classes = { "navtab" }, Content = row };
+        var b = NutMenu(label, item.Key == "m13" ? "truck" : NavIcons.GetValueOrDefault(item.Key, "doc"), cnt);
         var key = item.Key; b.Click += (_, _) => Navigate(key);
         _badges[item.Key] = (cntText, cnt);
         _navEntries.Add(new NavEntry(b, new[] { item.Key }, () => { var mi = new MenuItem { Header = label }; mi.Click += (_, _) => Navigate(key); return mi; }));
@@ -113,29 +108,39 @@ public partial class MainWindow
         try
         {
             NavPanel.Children.Clear();
-            foreach (var en in _navEntries) { NavPanel.Children.Add(en.Btn); foreach (var k in en.Keys) _buttons[k] = en.Btn; }
-            var avail = NavScroll.Bounds.Width;
+            foreach (var en in _navEntries) { NavPanel.Children.Add(en.Btn); if (en.Con is not null) NavPanel.Children.Add(en.Con); else foreach (var k in en.Keys) _buttons[k] = en.Btn; }
+            if (KieuNav == "rong") return;   // dọc rộng: dài quá thì cuộn
+            var doc = KieuNav == "gon";
+            var avail = doc ? NavScroll.Bounds.Height : NavScroll.Bounds.Width;
             if (avail < 60 || _navEntries.Count == 0) return;
             NavPanel.UpdateLayout();
-            var w = _navEntries.Select(en => en.Btn.Bounds.Width + en.Btn.Margin.Left + en.Btn.Margin.Right).ToList();
+            var w = _navEntries.Select(en => doc ? en.Btn.Bounds.Height : en.Btn.Bounds.Width + en.Btn.Margin.Left + en.Btn.Margin.Right).ToList();
             if (w.Sum() <= avail) { SyncMoreBadge(); return; }
-            const double moreW = 92;
+            var moreW = doc ? 50.0 : 92;
             var n = 0; double sum = 0;
             while (n < w.Count && sum + w[n] + moreW <= avail) { sum += w[n]; n++; }
             var rest = _navEntries.Skip(n).ToList();
             if (_more is null)
             {
                 var cnt = CountBadge(out var ct); _moreCnt = ct; _moreBox = cnt;
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
-                row.Children.Add(new TextBlock { Text = "⋯ Thêm", VerticalAlignment = VerticalAlignment.Center }); row.Children.Add(cnt);
-                _more = new Button { Classes = { "navtab" }, Content = row };
+                _more = NutMenu("⋯ Thêm", "list", cnt);
             }
-            var fl = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+            var fl = new MenuFlyout { Placement = ChoThaXuong };
             foreach (var en in rest) { NavPanel.Children.Remove(en.Btn); fl.Items.Add(en.Overflow()); foreach (var k in en.Keys) _buttons[k] = _more; }
             _more.Flyout = fl; NavPanel.Children.Add(_more);
             SyncMoreBadge();
         }
-        finally { _relaying = false; }
+        finally
+        {
+            _relaying = false;
+            // 1.537: nút vào / ra «⋯ Thêm» thì dấu đang mở phải theo nút mới (trước: nới cửa sổ xong không còn nút nào sáng)
+            if (KieuNav != "rong" && _current.Length > 0)
+            {
+                foreach (var b in _buttons.Values) b.Classes.Remove("active");
+                _more?.Classes.Remove("active");
+                if (_buttons.TryGetValue(_current, out var cur)) cur.Classes.Add("active");
+            }
+        }
     }
     /// <summary>Số việc cần xử lý của các mục nằm trong «⋯ Thêm».</summary>
     private void SyncMoreBadge()

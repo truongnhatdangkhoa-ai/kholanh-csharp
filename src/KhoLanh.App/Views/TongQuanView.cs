@@ -246,7 +246,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         _sub = "Cập nhật " + DateTime.Now.ToString("HH:mm dd/MM/yyyy") + " · lịch xuất container dùng chung với app cũ";
         // 1.62: không hiện dòng mô tả cạnh tiêu đề (chỉ còn trong nút ⓘ)
         PaintKpi(); PaintDay(); PaintRecent(); PaintTodo(); PaintQuick(); PaintEmailBadge();
-        if (_tk is not null) PaintStats();   // 1.536: đã mở tab Thống kê thì số theo phiếu cũng phải mới
+        if (_tk is not null) PaintStats();   // 1.538: đã mở tab Thống kê thì số theo phiếu cũng phải mới
     }
 
     private void PaintKpi()
@@ -641,7 +641,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
             var dem = string.Join(" · ", new[] { cont > 0 || nXe == 0 ? $"{cont} cont" : "", nXe > 0 ? $"{nXe} xe" : "" }.Where(z => z.Length > 0));
             hd.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { hv, new TextBlock { Text = $"{dem} · {Tan(day.Sum(r => r.Kg))} tấn", Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } } });
             _monthBody.Children.Add(new Border { Background = B(bg), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 5), Margin = new Thickness(0, 6, 0, 2), Child = hd });
-            foreach (var g in day.OrderBy(r => r.Id, StringComparer.Ordinal).GroupBy(ContKey))
+            foreach (var g in Enumerable.Reverse(day.OrderBy(r => r.Id, StringComparer.Ordinal).GroupBy(ContKey).ToList()))   // 1.534: số lớn ở trên → cả tháng chạy liền từ dưới lên
             {
                 var x = Mk(g.ToList(), DateTime.Now, Svc.StateOf);
                 var cx = x.ContHien.Length > 0 ? x.ContHien : "—";

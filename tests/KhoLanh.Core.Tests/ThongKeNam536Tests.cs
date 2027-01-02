@@ -5,7 +5,7 @@ using Xunit;
 
 namespace KhoLanh.Core.Tests;
 
-/// <summary>1.536 — Thống kê năm: số kg theo phiếu xuất kho đã tạo, không theo tồn ghi trên lịch (người dùng chốt 02/01/2027).</summary>
+/// <summary>1.538 — Thống kê năm: số kg theo phiếu xuất kho đã tạo, không theo tồn ghi trên lịch (người dùng chốt 02/01/2027).</summary>
 public class ThongKeNam536Tests
 {
     private static readonly DateTime Now = new(2027, 1, 2, 9, 0, 0);

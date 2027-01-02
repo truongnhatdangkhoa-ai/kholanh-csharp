@@ -7,7 +7,7 @@ using static KhoLanh.Core.LichXuat.LichXuatCore;
 namespace KhoLanh.Core.LichXuat;
 
 /// <summary>
-/// 1.536 — Tổng quan › Thống kê (người dùng chốt 02/01/2027: số kg lấy theo PHIẾU XUẤT KHO đã tạo, không theo tồn kho ghi trên lịch).
+/// 1.538 — Tổng quan › Thống kê (người dùng chốt 02/01/2027: số kg lấy theo PHIẾU XUẤT KHO đã tạo, không theo tồn kho ghi trên lịch).
 /// Mỗi chuyến = 1 nhóm lịch (LSX chung cont) kèm phiếu xuất khẩu của nó; phiếu không thuộc lịch nào = 1 chuyến riêng; lịch chưa có phiếu vẫn đếm chuyến nhưng chưa có kg.
 /// Mỗi phiếu chỉ tính đúng 1 lần.
 /// </summary>
@@ -160,7 +160,7 @@ public static class ThongKeNam
 
 public sealed partial class LichXuatService
 {
-    /// <summary>1.536: xem được số kg ở Thống kê (số kg nằm trên Phiếu xuất kho).</summary>
+    /// <summary>1.538: xem được số kg ở Thống kê (số kg nằm trên Phiếu xuất kho).</summary>
     public bool XemKgPhieu => _session.Can(PhieuKhoService.PermKey, Perm.View);
     public bool CanXuatThongKe => CanView && _session.Can(PhieuKhoService.PermKey, Perm.Export);
     public ThongKeNam.Data ThongKe(int nam) { AutoDone(Rows, Now()); return ThongKeNam.Build(Rows, Phieus, nam, Now()); }

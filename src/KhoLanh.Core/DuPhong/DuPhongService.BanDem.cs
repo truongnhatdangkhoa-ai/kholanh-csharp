@@ -154,7 +154,7 @@ public sealed partial class DuPhongService
         throw new BusinessException("Nhiều máy cùng lưu một bảng, đang gửi lại.");
     }
 
-    /// <summary>1.536: máy khác vừa gửi bảng tồn mà chưa kịp gửi bảng phiếu → bảng phiếu đi kèm bảng tồn mới là bản khớp.</summary>
+    /// <summary>1.538: máy khác vừa gửi bảng tồn mà chưa kịp gửi bảng phiếu → bảng phiếu đi kèm bảng tồn mới là bản khớp.</summary>
     private string? PhieuCua(LanService.BanDem? ton, string maPhieu) => ton?.Phieu is { } p && (_dem.GetValueOrDefault(maPhieu)?.Ver ?? 0) < ton.Ver ? p : null;
 
     /// <summary>Bản gốc của lần sửa: lần gửi trước của chính mục này đã nằm trong bản đêm thì so với nội dung lần đó (cùng luật với ApplySyncItem).</summary>
@@ -209,7 +209,7 @@ public sealed partial class DuPhongService
             try { ds.Add((MoDem(khoa, ma, ver, d), g is null ? null : khoa.Mo(ma, g).Json)); xong.Add((ma, ver)); }
             catch (InvalidDataException) { /* khối hỏng: để nguyên trên Supabase, máy con còn giữ phần sửa trong sổ chờ */ }
         }
-        // 1.536: có bảng tồn mà bảng phiếu chưa kịp gửi → cần bản gốc của bảng phiếu (bản máy chủ chép lên trước khi tắt)
+        // 1.538: có bảng tồn mà bảng phiếu chưa kịp gửi → cần bản gốc của bảng phiếu (bản máy chủ chép lên trước khi tắt)
         var goc = new Dictionary<string, string?>();
         foreach (var (b, _) in ds)
             if (b.Phieu is not null && PhieuMerge.CuaTon(b.Db, b.Sheet) is { } cap && !ds.Any(x => x.Item1.Db == cap.Db && x.Item1.Sheet == cap.Phieu))

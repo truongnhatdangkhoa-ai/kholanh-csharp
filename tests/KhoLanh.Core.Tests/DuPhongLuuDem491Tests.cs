@@ -311,7 +311,7 @@ public class DuPhongLuuDem491Tests : IDisposable
     }
 
     /// <summary>
-    /// 1.536: máy chủ mở lại đúng lúc máy A mới gửi xong bảng tồn, chưa kịp gửi bảng phiếu; máy B gửi thẳng cặp của mình trước.
+    /// 1.538: máy chủ mở lại đúng lúc máy A mới gửi xong bảng tồn, chưa kịp gửi bảng phiếu; máy B gửi thẳng cặp của mình trước.
     /// Hai máy trừ cùng số lượng → tồn hai bên giống hệt nhau, trước đây coi là «không đổi gì thêm» nên thiếu trừ một phiếu (CI đỏ chập chờn).
     /// </summary>
     [Theory]

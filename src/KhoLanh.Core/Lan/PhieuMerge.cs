@@ -36,7 +36,7 @@ public static class PhieuMerge
         return SheetMerge.ThreeWay(goc, may, chu);
     }
 
-    /// <summary>1.536: bảng phiếu sau khi gộp đúng như <see cref="Gop"/> đã tính vào bảng tồn (null = không theo phiếu).</summary>
+    /// <summary>1.538: bảng phiếu sau khi gộp đúng như <see cref="Gop"/> đã tính vào bảng tồn (null = không theo phiếu).</summary>
     public static string? PhieuSauGop(Kem kem) =>
         GopPhieu(kem.Goc, kem.May, kem.Chu) is { Clean: true } r ? r.Merged : null;
 

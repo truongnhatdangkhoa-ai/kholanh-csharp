@@ -16,7 +16,7 @@ namespace KhoLanh.Core.Lan;
 public sealed partial class LanService
 {
     /// <summary>Một bản đêm. <paramref name="Json"/> null = bảng bị xóa; <paramref name="Ops"/> = mã các lần sửa đã nằm trong bản này.
-    /// <paramref name="Phieu"/> (1.536) = bảng phiếu khớp với bảng tồn này: máy chủ mở lại đúng lúc phiếu chưa kịp gửi thì vẫn biết tồn đã trừ những phiếu nào.</summary>
+    /// <paramref name="Phieu"/> (1.538) = bảng phiếu khớp với bảng tồn này: máy chủ mở lại đúng lúc phiếu chưa kịp gửi thì vẫn biết tồn đã trừ những phiếu nào.</summary>
     internal sealed record BanDem(string Db, string Sheet, long Ver, string? Json, List<string> Ops, List<string> Ai, string May, string? Phieu = null);
     internal sealed record HangCho(string Db, string Sheet, string Op, string? Data, string? Goc, string Ai, string Prev, string DemOp);
 
@@ -151,7 +151,7 @@ public sealed partial class LanService
                 {
                     string? Cur(string sh) => Exists(cap.Db, sh) ? _store.ReadVersioned(cap.Db, sh).Json : null;
                     var cp = het.FirstOrDefault(x => x.Ban.Db == cap.Db && x.Ban.Sheet == cap.Phieu);
-                    // 1.536: bảng phiếu chưa kịp gửi, hoặc gửi trước lần trừ tồn sau cùng → theo danh sách phiếu đi kèm bảng tồn
+                    // 1.538: bảng phiếu chưa kịp gửi, hoặc gửi trước lần trừ tồn sau cùng → theo danh sách phiếu đi kèm bảng tồn
                     if (b.Phieu is not null && (cp.Ban is null || cp.Ban.Ver < b.Ver)) kem = new(cp.Ban is null ? banGoc?.Invoke(cap.Db, cap.Phieu) : cp.Goc, b.Phieu, Cur(cap.Phieu), Cur(cap.Meta));
                     else if (cp.Ban is { } bp && !Applied($"dem:{bp.Db}/{bp.Sheet}:{bp.Ver}")) kem = new(cp.Goc, bp.Json, Cur(cap.Phieu), Cur(cap.Meta));
                 }

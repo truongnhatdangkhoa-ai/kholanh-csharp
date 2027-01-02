@@ -10,7 +10,7 @@ using KhoLanh.Core.LichXuat;
 
 namespace KhoLanh.App.Views;
 
-/// <summary>1.536 — Tổng quan › Thống kê (mẫu A người dùng duyệt 02/01/2027): 4 số chính, biểu đồ cột theo tháng (bấm tháng → khách hàng tháng đó), khách hàng, bảng chi tiết.
+/// <summary>1.538 — Tổng quan › Thống kê (mẫu A người dùng duyệt 02/01/2027): 4 số chính, biểu đồ cột theo tháng (bấm tháng → khách hàng tháng đó), khách hàng, bảng chi tiết.
 /// Số kg theo phiếu xuất kho đã tạo (<see cref="ThongKeNam"/>).</summary>
 public partial class TongQuanView
 {

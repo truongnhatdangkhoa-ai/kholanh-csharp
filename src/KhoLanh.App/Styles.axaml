@@ -181,6 +181,27 @@
   <Style Selector="Button.navtab TextBlock"><Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}"/></Style>
   <Style Selector="Button.navtab Path"><Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}"/></Style>
   <Style Selector="Button.navtab Border.navbadge TextBlock"><Setter Property="Foreground" Value="White"/></Style>
+  <!-- 1.537: menu nằm dọc (gọn / rộng) -->
+  <Style Selector="Button.navtab.navdoc">
+    <Setter Property="Height" Value="NaN"/>
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="BorderThickness" Value="3,0,0,0"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  </Style>
+  <Style Selector="Button.navtab.navgon">
+    <Setter Property="Padding" Value="1,6,4,6"/>
+    <Setter Property="FontSize" Value="10.5"/>
+  </Style>
+  <Style Selector="Button.navtab.navrong">
+    <Setter Property="Padding" Value="10,0,10,0"/>
+    <Setter Property="MinHeight" Value="31"/>
+  </Style>
+  <Style Selector="Button.navtab.navcon">
+    <Setter Property="Padding" Value="37,0,10,0"/>
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="FontWeight" Value="Medium"/>
+  </Style>
   <Style Selector="Border.navbadge">
     <Setter Property="CornerRadius" Value="9"/>
     <Setter Property="Padding" Value="6,0"/>
