@@ -3478,6 +3478,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "seal467")
         var (p0, _, _) = lx.CreatePhieu(new[] { l0.Id });
         s.PhieuKho.Load(); var px = s.PhieuKho.List.First(z => z.Id == p0.Id); px.Xe.Cont = "HMMU540029" + i; px.Xe.SoXe = "50E-887.2" + i; px.Xe.Seal = seals[i]; s.PhieuKho.Save(px);
     }
+    var nk = KhoLanh.Core.LichXuat.LichXuatCore.Iso(DateTime.Today.AddDays(DateTime.Today.Day == 1 ? 1 : -1));   // 1.534: thêm ngày thứ hai cùng tháng
+    for (var i = 0; i < 3; i++) lx.Add(new() { Ngay = nk, Lsx = "26.12.30" + (i + 1), ContSo = "TEMU540030" + i });
     lx.Load();
     var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P(30);
     hw.Navigate("lx"); P(60);
@@ -3501,8 +3503,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "seal467")
     var tabs = tqv.GetVisualDescendants().OfType<TabControl>().First(); tabs.SelectedIndex = 1; P(30);
     var ok2 = Txt().Contains("NMTS ANAN 00132");
     Console.WriteLine($"[seal467] theo tháng: {(ok2 ? "đạt" : "HỎNG")}");
+    // 1.534: số thứ tự chạy liền từ dưới lên: trên cùng = lớn nhất, dưới cùng = 1
+    var so = tqv.GetVisualDescendants().OfType<TextBlock>().Where(z => z.IsEffectivelyVisible && z.Parent is Grid && Grid.GetColumn(z) == 0 && int.TryParse(z.Text, out _))
+        .OrderBy(z => z.TranslatePoint(new Point(0, 0), tqv)?.Y ?? 0).Select(z => int.Parse(z.Text!)).ToList();
+    var ok5 = so.Count >= 6 && so.SequenceEqual(Enumerable.Range(1, so.Count).Reverse());
+    Console.WriteLine($"[seal467] số chạy liền từ dưới lên: {string.Join(",", so)} {(ok5 ? "đạt" : "HỎNG")}");
     Snap(hw, "v467c-thang-seal");
-    ok = ok && ok2 && ok4;
+    ok = ok && ok2 && ok4 && ok5;
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (seal467) — ĐẠT: " : "Xong (seal467) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 
