@@ -210,7 +210,7 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
         keepId = force ?? (_groups.ItemAt(_lg.Row) is var ki && ki >= 0 && ki < _shown.Count ? _shown[ki].Id : null);
         _shown = Svc.List.Where(p => p.Loai == "xuat_khau").ToList();
         if (force is { Length: > 0 } && _shown.Find(p => p.Id == force) is { } kp) _groups.Open(MonthGroups.KeyOf(kp.Ngay));
-        var rows = _groups.Build(_shown, p => p.Ngay, p =>
+        var rows = _groups.Build(_shown, p => p.Ngay, p => p.SoPhieu, p =>
         {
             var t = TotalsOf(p);
             var tt = string.Join(" · ", new[] { PhieuKhoService.TagOf(p) is null ? "" : Svc.IsNew(p) ? "⚡ Tự động (mới)" : "⚡ Tự động", p.XuatLuc.Length > 0 ? "✓ Đã xuất Excel" : "" }.Where(x => x.Length > 0));

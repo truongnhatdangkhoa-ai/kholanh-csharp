@@ -60,8 +60,8 @@ public sealed class MonthGroups
     public void OnlyNewest() { for (var i = 0; i < _keys.Count; i++) Set(_keys[i], i == 0); }
     public void Open(string key) { if (!IsOpen(key)) Set(key, true); }
 
-    /// <summary>Dựng các dòng bảng: nhóm theo tháng (mới → cũ, "chưa có ngày" cuối), trong tháng ngày mới trước.</summary>
-    public List<string[]> Build<T>(IReadOnlyList<T> items, Func<T, string> ngay, Func<T, string[]> row, Func<string, List<T>, bool, string[]> header)
+    /// <summary>Dựng các dòng bảng: nhóm theo tháng (mới → cũ, "chưa có ngày" cuối), trong tháng số phiếu lớn trước (1.533; cùng số / chưa có số: ngày mới trước).</summary>
+    public List<string[]> Build<T>(IReadOnlyList<T> items, Func<T, string> ngay, Func<T, string> so, Func<T, string[]> row, Func<string, List<T>, bool, string[]> header)
     {
         Map.Clear(); RowKey.Clear();
         var groups = items.Select((x, i) => (x, i)).GroupBy(t => KeyOf(ngay(t.x)))
@@ -71,7 +71,7 @@ public sealed class MonthGroups
         foreach (var g in groups)
         {
             var open = IsOpen(g.Key);
-            var list = g.OrderByDescending(t => ngay(t.x), StringComparer.Ordinal).ToList();
+            var list = g.OrderByDescending(t => KhoLanh.Core.PhieuKho.PhieuKhoCore.ThuTuSo(so(t.x), ngay(t.x))).ThenByDescending(t => ngay(t.x), StringComparer.Ordinal).ToList();
             rows.Add(header(g.Key, list.Select(t => t.x).ToList(), open)); Map.Add(-1); RowKey.Add(g.Key);
             if (!open) continue;
             foreach (var (x, i) in list) { rows.Add(row(x)); Map.Add(i); RowKey.Add(g.Key); }

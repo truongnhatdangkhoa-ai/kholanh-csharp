@@ -191,7 +191,7 @@ public sealed partial class CargoView : UserControl
         keepId = force ?? (_groups.ItemAt(_cg.Row) is var ki && ki >= 0 && ki < _list.Count ? _list[ki].Id : null);
         if (force is { Length: > 0 } && _list.Find(c => c.Id == force) is { } kc) _groups.Open(MonthGroups.KeyOf(kc.Ngay));
         static double Kien(CargoRec c) => CargoTp.RecKien(c);
-        var rows = _groups.Build(_list, c => c.Ngay, c => new[]
+        var rows = _groups.Build(_list, c => c.Ngay, c => c.SoPhieu, c => new[]
         {
             "   " + (c.SoPhieu.Length > 0 ? c.SoPhieu : "(chưa số)"), c.Ngay.Length >= 10 ? $"{c.Ngay[8..10]}/{c.Ngay[5..7]}/{c.Ngay[..4]}" : c.Ngay, c.ContSo, c.NguoiNhan,
             c.ContXe, c.Seal, c.Kho, Kien(c).ToString("#,0.##", Ui.Vi),
