@@ -6,14 +6,18 @@
         Background="{DynamicResource PageBg}">
   <!-- 1.83 "header gọn" (1.390 thu nhỏ: 36px + hàng tên trang 30px): 1 thanh 44px (logo · menu · LAN / Trợ lý / cập nhật · tài khoản), rồi 1 hàng 36px tên trang + tab cấp 1 của trang
        (TabControl đầu trang được kéo lên chung hàng — AlignPageTabs). Bỏ "Nhóm ›", mô tả (vào ⓘ), phiên bản vào menu tài khoản. -->
-  <DockPanel>
-    <Border DockPanel.Dock="Top" Background="{DynamicResource NavBg}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="10,0,8,0" Height="36">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <Image x:Name="LogoImage" Source="/Assets/logo.png" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,6,0"/>
+  <!-- 1.537: thanh menu ngang / dọc gọn / dọc rộng — NavBar chuyển chỗ ở MainWindow.MenuDoc.cs (DatKieuMenu) -->
+  <DockPanel x:Name="RootDock">
+    <Border x:Name="NavBar" DockPanel.Dock="Top" Background="{DynamicResource NavBg}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="10,0,8,0" Height="36">
+      <Grid x:Name="NavGrid" ColumnDefinitions="Auto,*,Auto">
+        <StackPanel x:Name="LogoBox" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+          <Image x:Name="LogoImage" Source="/Assets/logo.png" Width="22" Height="22" VerticalAlignment="Center"/>
+          <TextBlock x:Name="LogoText" Text="Kho Lạnh" IsVisible="False" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="9,0,0,0"/>
+        </StackPanel>
         <ScrollViewer x:Name="NavScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
           <StackPanel x:Name="NavPanel" Orientation="Horizontal"/>
         </ScrollViewer>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2" Margin="8,0,0,0">
+        <StackPanel x:Name="NavRight" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2" Margin="8,0,0,0">
           <Button x:Name="SearchButton" Classes="topnav" Click="OnSearchClick"/>
           <Button x:Name="RefreshButton" Classes="topnav" Click="OnRefreshClick"/>
           <Button x:Name="KhoModeButton" Classes="topnav" Click="OnKhoMode"/>

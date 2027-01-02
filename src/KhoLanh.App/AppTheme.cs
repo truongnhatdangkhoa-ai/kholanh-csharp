@@ -140,6 +140,12 @@ public static class AppTheme
     public static void SetDensity(string d) { Density = d is "gon" or "thoang" ? d : "vua"; Changed?.Invoke(); }
     public static string KeyDensity(string user) => "ui_density:" + user.ToLowerInvariant();
 
+    /// <summary>1.537: kiểu menu chính — "ngang" (mặc định) · "gon" (dọc, biểu tượng + tên cụm) · "rong" (dọc, hiện tên module). Lưu theo tài khoản trên từng máy: ui_menu_kieu:&lt;tk&gt;.</summary>
+    public static string NavMode { get; private set; } = "ngang";
+    public static readonly (string Key, string Label)[] NavModes = { ("ngang", "Nằm ngang, trên cùng (chuẩn)"), ("gon", "Nằm dọc, gọn"), ("rong", "Nằm dọc, rộng") };
+    public static void SetNavMode(string? m) => NavMode = m is "gon" or "rong" ? m : "ngang";
+    public static string KeyNavMode(string user) => "ui_menu_kieu:" + user.ToLowerInvariant();
+
     public static string KeyTheme(string user) => "ui_theme:" + user.ToLowerInvariant();
     public static string KeyScale(string user) => "ui_scale:" + user.ToLowerInvariant();
 
@@ -150,6 +156,7 @@ public static class AppTheme
         var m = st.Get(KeyTheme(user), "light") == "dark" ? Mode.Dark : Mode.Light;
         var sc = double.TryParse(st.Get(KeyScale(user), "1"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 1;
         Density = st.Get(KeyDensity(user), "vua") is var d && d is "gon" or "thoang" ? st.Get(KeyDensity(user), "vua") : "vua";
+        SetNavMode(st.Get(KeyNavMode(user), "ngang"));
         Motion.Enabled = st.Get(Motion.Key(user), "1") != "0";
         Apply(m, sc);
     }
@@ -160,6 +167,7 @@ public static class AppTheme
         st.Set(KeyTheme(user), Current == Mode.Dark ? "dark" : "light");
         st.Set(KeyScale(user), Scale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
         st.Set(KeyDensity(user), Density);
+        st.Set(KeyNavMode(user), NavMode);
         st.Set(Motion.Key(user), Motion.Enabled ? "1" : "0");
     }
 
