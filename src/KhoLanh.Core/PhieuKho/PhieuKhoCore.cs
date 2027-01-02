@@ -441,6 +441,20 @@ public static class PhieuKhoCore
         return kt > ka || (kt == ka && ut > ua) ? "TP" : "AA";
     }
 
+    /// <summary>
+    /// 1.533: thứ tự trong danh sách theo SỐ PHIẾU «NN.MM …» (so bằng số, không theo ngày xuất / lúc tạo): số lớn hơn → giá trị lớn hơn.
+    /// Phiếu mang số của tháng khác tháng xuất thì nằm theo tháng của số (12 → 01 tính là tháng trước). Chưa có số → lớn nhất (trên cùng, dễ thấy để điền).
+    /// </summary>
+    public static int ThuTuSo(string soPhieu, string ngay)
+    {
+        var m = Regex.Match(soPhieu ?? "", @"^\s*(\d{1,5})\s*\.\s*(\d{1,2})(?!\d)");
+        if (!m.Success) return int.MaxValue;
+        var mm = int.Parse(m.Groups[2].Value);
+        var t = Regex.Match(ngay ?? "", @"^\d{4}-(\d{2})"); var lech = t.Success ? mm - int.Parse(t.Groups[1].Value) : 0;
+        if (lech > 6) lech -= 12; else if (lech < -6) lech += 12;
+        return lech * 100_000 + int.Parse(m.Groups[1].Value);
+    }
+
     /// <summary>"NN.MM XKAA KK": MM = tháng ngày xuất; NN = số phiếu trong tháng; KK = số phiếu trong tháng THEO HÀNG (AA / TP). Sang tháng mới / năm mới → về 01.</summary>
     public static (string SoPhieu, string O40) NextNumbers(IEnumerable<Phieu> list, Phieu p, string? side = null)
     {
