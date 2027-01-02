@@ -6230,6 +6230,31 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tlt540")
     Console.WriteLine(ok ? "[TLT540] TẤT CẢ ĐẠT" : "[TLT540] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
     s.Lan.Dispose(); return;
 }
+// 1.541: SHOTS_ONLY=cho541 — Tổng quan › thẻ «Chỗ trống trong kho» + bảng theo khu. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "cho541")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[CHO541] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    main.Width = 1366; main.Height = 768; main.Navigate("lx"); W(2500);
+    var tq = main.PageHost.GetVisualDescendants().OfType<TongQuanView>().First();
+    var kq = (KhoLanh.Core.SoDo.ChoTrong.KetQua?)typeof(TongQuanView).GetField("_choKq", bf)!.GetValue(tq);
+    var card = (StackPanel)typeof(TongQuanView).GetField("_cho", bf)!.GetValue(tq)!;
+    s.SoDo.Load(); var tk = KhoLanh.Core.SoDo.ChoTrong.Tinh(s.SoDo.B);
+    Check(kq is { Co: true } && card.IsVisible, $"thẻ hiện: còn {kq?.Tong.ChoCon} / {kq?.Tong.SucChua} chỗ pallet, {kq?.Tong.TangTrong} tầng trống, {kq?.Tong.TangVuot} tầng vượt");
+    Check(kq is not null && kq.Tong == tk.Tong, "số trên thẻ khớp Sơ đồ kho");
+    Check(kq is not null && kq.Tong.ChoCon == kq.Khu.Sum(d => d.ChoCon) && kq.Kho.Count == kq.Khu.Select(d => d.Kho).Distinct().Count(), "cộng theo khu = cộng theo kho");
+    Snap(main, "541a-tong-quan-cho-trong");
+    _ = (Task)typeof(TongQuanView).GetMethod("ChoTrongDialog", bf)!.Invoke(tq, null)!;
+    Window? d = null; for (var i = 0; i < 60 && main.OwnedWindows.Count == 0; i++) W(30); d = main.OwnedWindows.LastOrDefault();
+    Check(d is not null && d.Title.StartsWith("Chỗ trống theo khu"), "mở bảng Chỗ trống theo khu");
+    if (d is not null) { W(400); Snap(d, "541b-cho-trong-theo-khu"); d.Close(); W(200); }
+    // tài khoản không có quyền Sơ đồ kho: thẻ ẩn
+    typeof(TongQuanView).GetField("_choKq", bf)!.SetValue(tq, null); typeof(TongQuanView).GetMethod("PaintCho", bf)!.Invoke(tq, null);
+    Check(!card.IsVisible, "không có số liệu sơ đồ → ẩn thẻ");
+    Console.WriteLine(ok ? "[CHO541] TẤT CẢ ĐẠT" : "[CHO541] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
+    s.Lan.Dispose(); return;
+}
 // 1.508: SHOTS_ONLY=ton508 — Tồn kiểm kê: nút «Ẩn mã đã xuất» chỉ ẩn dòng đã xuất hết
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton508")
 {

@@ -180,7 +180,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         // 1.329: thứ tự khối theo bố cục của tài khoản / mẫu theo vai (chỉ đổi chỗ; khối mới của bản cập nhật thêm cuối)
         var blocks = new Dictionary<string, Control>
         {
-            ["kpi"] = new StackPanel { Spacing = 12, Children = { _kpi, _warn } },
+            ["kpi"] = new StackPanel { Spacing = 12, Children = { _kpi, _warn, _cho } },
             ["ngay"] = Card(KemTraKhangSinh(dayTabs)),
         };
         var root = new StackPanel { Spacing = 12 };
@@ -232,7 +232,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
     {
         try
         {
-            await Ui.TaiTrang(() => { Svc.Load(); _stock = Svc.Stock(); });
+            await Ui.TaiTrang(() => { Svc.Load(); _stock = Svc.Stock(); LoadCho(); });
             _loaded = true;
         }
         catch (Exception e) { _warn.Text = "Không đọc được lịch xuất: " + e.Message; _warn.IsVisible = true; return; }
@@ -245,7 +245,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         if (!_loaded) return;
         _sub = "Cập nhật " + DateTime.Now.ToString("HH:mm dd/MM/yyyy") + " · lịch xuất container dùng chung với app cũ";
         // 1.62: không hiện dòng mô tả cạnh tiêu đề (chỉ còn trong nút ⓘ)
-        PaintKpi(); PaintDay(); PaintRecent(); PaintTodo(); PaintQuick(); PaintEmailBadge();
+        PaintKpi(); PaintCho(); PaintDay(); PaintRecent(); PaintTodo(); PaintQuick(); PaintEmailBadge();
         if (_tk is not null) PaintStats();   // 1.538: đã mở tab Thống kê thì số theo phiếu cũng phải mới
     }
 
