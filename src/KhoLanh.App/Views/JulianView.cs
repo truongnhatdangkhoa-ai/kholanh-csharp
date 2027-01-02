@@ -32,7 +32,7 @@ public sealed class JulianView : UserControl, IPage
 
     public int Nam => _nam;
     public TextBox TraBox => _tra;
-    /// <summary>1.534: ô đang rê chuột ở bảng năm (ngày, tháng); (0, 0) = không rê.</summary>
+    /// <summary>1.535: ô đang rê chuột ở bảng năm (ngày, tháng); (0, 0) = không rê.</summary>
     public (int R, int C) DangRe => _re;
     public Border OBang(int ngay, int thang) => _o[ngay, thang];
     public string KetQua => _kq.Text ?? "";
@@ -137,7 +137,7 @@ public sealed class JulianView : UserControl, IPage
         _bang.Child = p;
     }
 
-    /// <summary>1.534: rê chuột → tô sáng cả dòng ngày + tên tháng, ô dưới chuột đậm hơn. Ô hôm nay / đang tra giữ màu riêng.</summary>
+    /// <summary>1.535: rê chuột → tô sáng cả dòng ngày + tên tháng, ô dưới chuột đậm hơn. Ô hôm nay / đang tra giữ màu riêng.</summary>
     private void Re(int r, int c)
     {
         if (_re == (r, c)) return;
