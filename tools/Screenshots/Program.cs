@@ -1460,6 +1460,22 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v228")
     if (bg.Model.Get(2, 1).Length == 0) Bad("chọn gợi ý không điền Size-quy cách");
     hw.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v228) — ĐẠT: " : "Xong (v228) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.533: SHOTS_ONLY=so533 — Phiếu xuất kho xếp theo số phiếu trong tháng (lưu lộn thứ tự, cùng ngày / khác ngày). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "so533")
+{
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    s.PhieuKho.Load(); foreach (var old in s.PhieuKho.List.ToList()) s.PhieuKho.Delete(old.Id);
+    foreach (var (so, ngay, lsx) in new[] { ("35.12 XKAA 35", "2026-12-31", "26.12.077"), ("30.12 XKAA 30", "2026-12-29", "26.12.100"), ("9.12 XKAA 09", "2026-12-30", "26.12.050"), ("29.12 XKAA 29", "2026-12-29", "26.12.046"), ("10.12 XKAA 10", "2026-12-08", "26.12.051"), ("34.12 XKAA 34", "2026-12-31", "27.01.083") })
+    { var p = s.PhieuKho.NewPhieu(); p.SoPhieu = so; p.Ngay = ngay; p.Lsx = lsx; s.PhieuKho.Save(p); }
+    var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P();
+    hw.Navigate("m13"); P(40);
+    var v = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.PhieuKhoView>().First();
+    var lm = (KhoLanh.Core.Grid.GridModel)typeof(KhoLanh.App.Views.PhieuKhoView).GetField("_lm", bf)!.GetValue(v)!;
+    var got = string.Join(" ", Enumerable.Range(0, lm.RowCount).Select(r => lm.Get(r, 0).Trim()).Where(x => x.Contains("XKAA")).Select(x => x.Split('.')[0]));
+    var ok = got == "35 34 30 29 10 9"; Console.WriteLine($"[so533] {got}: {(ok ? "ĐẠT" : "HỎNG")}"); Snap(hw, "533-theo-so-phieu");
+    hw.Close(); s.Lan.Dispose(); if (!ok) Environment.Exit(1); return;
+}
 // 1.513: SHOTS_ONLY=loai513 — Phiếu xuất kho: menu sổ «Loại phiếu» ở 2 tab, chọn từng loại → đúng tab + đúng danh sách, về lại Xuất khẩu. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loai513")
 {
