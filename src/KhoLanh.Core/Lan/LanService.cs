@@ -1432,9 +1432,12 @@ public sealed partial class LanService : ISheetSource, IDisposable
 
     private List<(string db_key, string sheet, string op_id, string? data, long base_version, string? base_data, string username, string prev_ops)> PendingRows()
     {
-        using var c = _db.Open();
-        return c.Query<(string, string, string, string?, long, string?, string, string)>(
-            "SELECT db_key, sheet, op_id, data, base_version, base_data, username, prev_ops FROM lan_pending ORDER BY created_at").ToList();
+        lock (_dataLock)   // bảng tồn + bảng phiếu ghi hai lệnh liền nhau: đừng đọc vào giữa (gửi lẻ một bảng)
+        {
+            using var c = _db.Open();
+            return c.Query<(string, string, string, string?, long, string?, string, string)>(
+                "SELECT db_key, sheet, op_id, data, base_version, base_data, username, prev_ops FROM lan_pending ORDER BY created_at").ToList();
+        }
     }
 
     /// <summary>Đánh dấu các mục sổ chờ sắp gửi đi (máy chủ có thể áp xong mà câu trả lời không về được).</summary>

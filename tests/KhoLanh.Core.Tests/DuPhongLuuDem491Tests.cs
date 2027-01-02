@@ -310,6 +310,31 @@ public class DuPhongLuuDem491Tests : IDisposable
         Cho(() => TonVt(_a) == TonVt(_chu) && TonVt(_b) == TonVt(_chu) && Phieu(_a) == Phieu(_chu) && Phieu(_b) == Phieu(_chu), "ba máy giống nhau");
     }
 
+    /// <summary>
+    /// 1.538: máy chủ mở lại đúng lúc máy A mới gửi xong bảng tồn, chưa kịp gửi bảng phiếu; máy B gửi thẳng cặp của mình trước.
+    /// Hai máy trừ cùng số lượng → tồn hai bên giống hệt nhau, trước đây coi là «không đổi gì thêm» nên thiếu trừ một phiếu (CI đỏ chập chờn).
+    /// </summary>
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(6, 7)]
+    public async Task May_chu_mo_lai_giua_luc_gui_ton_va_phieu_536(double qa, double qb)
+    {
+        DenDem(bLuu: false, truocKhiTat: ChoVt);
+        Cho(() => TonVt(_a) == 49 && TonVt(_b) == 49, "máy con có tồn vị trí");
+        _g.DutMang = true; _g.ConGhi = 1;
+        Lap(_a, qa); Lap(_b, qb);
+        _g.DutMang = false; _a.Lan.RetryNow();
+        Cho(() => _g.ConGhi == 0 && _a.Lan.ChuaGui() == 1, "A gửi được bảng tồn, chưa gửi được phiếu");
+        _g.DutMang = true;   // máy chủ chưa lấy được bản đêm thì B đã gửi thẳng
+        _chu = Mo(_pc); Cho(() => _chu.Lan.Serving && _b.Lan.Online && _b.Lan.PendingCount() == 0, "B gửi thẳng lên máy chủ");
+        Assert.Equal(49 - qb, TonVt(_chu));
+        _g.DutMang = false; await _dp[_chu].ChayAsync();
+        Cho(() => _a.Lan.Online && _a.Lan.PendingCount() == 0, "A gửi hết sổ chờ");
+        Assert.Equal(0, _chu.Lan.ConflictCount());
+        Assert.Equal(49 - qa - qb, TonVt(_chu)); Assert.Equal(3, VtMoi(_chu).Slips.Select(x => x.Id).Distinct().Count());
+        Cho(() => TonVt(_a) == TonVt(_chu) && TonVt(_b) == TonVt(_chu) && Phieu(_a) == Phieu(_chu) && Phieu(_b) == Phieu(_chu), "ba máy giống nhau");
+    }
+
     /// <summary>1.511: máy con cũ hơn máy chủ thì được nhắc; máy chủ thấy bản của từng máy.</summary>
     [Fact]
     public void May_con_biet_minh_chay_ban_cu_511()

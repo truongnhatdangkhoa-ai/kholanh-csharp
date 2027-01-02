@@ -60,7 +60,6 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
     private readonly CalendarDatePicker _pick = new() { Width = 120, SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "dd/MM/yyyy" };
     private readonly StackPanel _monthBody = new() { Spacing = 4 };
     private readonly TextBlock _monthLb = new() { FontSize = 15, FontWeight = FontWeight.Bold, Foreground = Dark, VerticalAlignment = VerticalAlignment.Center, MinWidth = 150, TextAlignment = TextAlignment.Center };
-    private readonly StackPanel _stats = new() { Spacing = 8 };
     private readonly TextBlock _warn = new() { FontSize = 12, Foreground = B("#B45309"), TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private bool _picking;
 
@@ -73,6 +72,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         deb.Tick += (_, _) => { deb.Stop(); _recentSv.ScrollToHome(); PaintRecent(); };
         _rq.TextChanged += (_, _) => { deb.Stop(); deb.Start(); };
 
+        _tkXuat = TaoNutXuatThongKe();
         var tabs = new TabControl();
         tabs.Items.Add(new TabItem { Header = "Tổng quan", Content = VuaKhung(Scroll(HomeTab())) });
         tabs.Items.Add(new TabItem { Header = "Lịch xuất theo tháng", Content = Scroll(MonthTab()) });
@@ -246,6 +246,7 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
         _sub = "Cập nhật " + DateTime.Now.ToString("HH:mm dd/MM/yyyy") + " · lịch xuất container dùng chung với app cũ";
         // 1.62: không hiện dòng mô tả cạnh tiêu đề (chỉ còn trong nút ⓘ)
         PaintKpi(); PaintDay(); PaintRecent(); PaintTodo(); PaintQuick(); PaintEmailBadge();
+        if (_tk is not null) PaintStats();   // 1.538: đã mở tab Thống kê thì số theo phiếu cũng phải mới
     }
 
     private void PaintKpi()
@@ -653,53 +654,6 @@ public sealed partial class TongQuanView : UserControl, IPage, IReloadOnShow
                 _monthBody.Children.Add(r);
             }
         }
-    }
-
-    // ------------------------------------------------------------------ thống kê
-
-    private readonly TextBlock _yearLb = new() { FontSize = 15, FontWeight = FontWeight.Bold, Foreground = Dark, VerticalAlignment = VerticalAlignment.Center };
-    private Control StatsTab()
-    {
-        var head = new WrapPanel { ItemSpacing = 6, Margin = new Thickness(0, 0, 0, 8) };
-        head.Children.Add(Btn("‹", () => { _year--; PaintStats(); return Task.CompletedTask; })); head.Children.Add(_yearLb);
-        head.Children.Add(Btn("›", () => { _year++; PaintStats(); return Task.CompletedTask; }));
-        var s = new StackPanel(); s.Children.Add(head); s.Children.Add(_stats);
-        return Card(s);
-    }
-
-    private void PaintStats()
-    {
-        if (!_loaded) return;
-        _yearLb.Text = "Năm " + _year; _stats.Children.Clear();
-        var rows = Svc.Rows.Where(r => r.Ngay.StartsWith(_year + "-", StringComparison.Ordinal)).ToList();
-        // 1.396: tách Cont / Xe (phiếu xuất khẩu loại «Xe»); An An / Thuận Phước đếm số chuyến đã xuất (cont + xe)
-        string[] hs = { "Tháng", "Cont đã xuất", "Cont dự kiến", "Xe đã xuất", "Xe dự kiến", "Tấn đã xuất", "An An (chuyến)", "Thuận Phước (chuyến)", "" };
-        var ms = Enumerable.Range(1, 12).Select(mm => MonthSplit(rows, $"{_year}-{mm:00}", Svc.IsXe)).ToList();
-        var maxKg = ms.Select(k => k.KgDone).DefaultIfEmpty(0).Max();
-        _stats.Children.Add(StatRow(hs, true, 0, maxKg));
-        int cd = 0, cp = 0, xd = 0, xp = 0; double tk = 0;
-        for (var mm = 1; mm <= 12; mm++)
-        {
-            var m = $"{_year}-{mm:00}"; var k = ms[mm - 1];
-            var byCo = rows.Where(r => MonthOf(r.Ngay) == m).GroupBy(ContKey).Where(g => g.All(z => z.TrangThai == "ok")).GroupBy(g => CoOf(g.First())).ToDictionary(g => g.Key, g => g.Count());
-            cd += k.ContDone; cp += k.ContPlan; xd += k.XeDone; xp += k.XePlan; tk += k.KgDone;
-            _stats.Children.Add(StatRow(new[] { $"{mm:00}/{_year}", k.ContDone.ToString(), k.ContPlan.ToString(), k.XeDone.ToString(), k.XePlan.ToString(), Tan(k.KgDone), byCo.GetValueOrDefault("an").ToString(), byCo.GetValueOrDefault("tp").ToString(), "" }, false, k.KgDone, maxKg));
-        }
-        _stats.Children.Add(StatRow(new[] { "Cả năm", cd.ToString(), cp.ToString(), xd.ToString(), xp.ToString(), Tan(tk), "", "", "" }, true, 0, maxKg));
-        var top = rows.Where(r => r.TrangThai == "ok" && r.Khach.Length > 0).GroupBy(r => r.Khach.Split(" · ")[0]).Select(g => (g.Key, Kg: g.Sum(r => r.Kg), N: g.GroupBy(ContKey).Count(), X: g.GroupBy(ContKey).Count(c => Svc.IsXe(c.ToList())))).OrderByDescending(x => x.Kg).Take(8).ToList();
-        if (top.Count > 0)
-        {
-            _stats.Children.Add(H2("Khách hàng xuất nhiều nhất năm " + _year).Also(t => t.Margin = new Thickness(0, 14, 0, 4)));
-            foreach (var x in top) _stats.Children.Add(new TextBlock { Text = $"{x.Key} — {Tan(x.Kg)} tấn · {x.N - x.X} cont" + (x.X > 0 ? $" · {x.X} xe" : ""), FontSize = 12.5 });
-        }
-    }
-
-    private static Control StatRow(string[] c, bool head, double kg, double max)
-    {
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("80,96,96,84,84,96,110,140,*") };
-        for (var i = 0; i < 8; i++) { var t = new TextBlock { Text = c[i], FontSize = head ? 11.5 : 12.5, FontWeight = head ? FontWeight.SemiBold : FontWeight.Normal, Foreground = head ? Muted : AppTheme.Text, Margin = new Thickness(4, 0) }; Grid.SetColumn(t, i); g.Children.Add(t); }
-        if (!head && max > 0) { var b = new Border { Background = B("#3FB950"), Height = 10, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, 200 * kg / max), VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(b, 8); g.Children.Add(b); }
-        return new Border { Child = g, Padding = new Thickness(0, 5), BorderBrush = Line_, BorderThickness = new Thickness(0, 0, 0, 1) };
     }
 
     private void PaintEmailBadge()

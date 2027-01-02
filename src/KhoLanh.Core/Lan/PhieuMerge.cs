@@ -36,6 +36,10 @@ public static class PhieuMerge
         return SheetMerge.ThreeWay(goc, may, chu);
     }
 
+    /// <summary>1.538: bảng phiếu sau khi gộp đúng như <see cref="Gop"/> đã tính vào bảng tồn (null = không theo phiếu).</summary>
+    public static string? PhieuSauGop(Kem kem) =>
+        GopPhieu(kem.Goc, kem.May, kem.Chu) is { Clean: true } r ? r.Merged : null;
+
     /// <summary>Phần sửa của máy con có làm đổi tồn không (bảng tồn chờ Quản trị chọn thì bảng phiếu cũng phải chờ).</summary>
     public static bool CoTru(string db, string sheet, string? goc, string? may) =>
         CuaPhieu(db, sheet) is { } cap && Doc(goc) is { } g && Doc(may) is { } m && Tru(cap, g, m).Count > 0;
