@@ -1,3 +1,4 @@
+using KhoLanh.Core.KiemKe;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -665,6 +666,15 @@ public sealed partial class EntryService
         if (pages.Count == 0) throw new BusinessException("Không có vị trí nào để xuất.");
         XuatPhieuViTri.Write(path, pages, wb => { if (extra is not null) foreach (var s in extra) WriteSheet(wb, s.Name, s.Columns, s.Rows); });
         _audit.Log(_session.Username, _ten + ": xuất Excel", $"{pages.Count} sheet phiếu in vị trí → {path}");
+    }
+
+    /// <summary>1.539: Tồn kiểm kê — bản in kiểm tra, mã rút gọn (<see cref="TonKkIn"/>).</summary>
+    public void ExportTonIn(string path, string title, string sub, IReadOnlyList<TonKkIn.Dong> rows, Func<string, string, string> tagOf)
+    {
+        Require(Perm.Export);
+        if (rows.Count == 0) throw new BusinessException("Không có dòng nào để xuất.");
+        TonKkIn.Write(path, title, sub, rows, tagOf);
+        _audit.Log(_session.Username, _ten + ": xuất Excel", $"Bản in kiểm tra (mã rút gọn) · {rows.Count} dòng → {path}");
     }
 
     /// <summary>1.248: xuất nhiều trang vào 1 file Excel — mỗi trang 1 sheet (tên trang; trùng tên thì thêm số).</summary>
