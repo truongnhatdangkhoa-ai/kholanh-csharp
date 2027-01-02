@@ -1460,6 +1460,22 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v228")
     if (bg.Model.Get(2, 1).Length == 0) Bad("chọn gợi ý không điền Size-quy cách");
     hw.Close(); s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v228) — ĐẠT: " : "Xong (v228) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.533: SHOTS_ONLY=so533 — Phiếu xuất kho xếp theo số phiếu trong tháng (lưu lộn thứ tự, cùng ngày / khác ngày). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "so533")
+{
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    s.PhieuKho.Load(); foreach (var old in s.PhieuKho.List.ToList()) s.PhieuKho.Delete(old.Id);
+    foreach (var (so, ngay, lsx) in new[] { ("35.12 XKAA 35", "2026-12-31", "26.12.077"), ("30.12 XKAA 30", "2026-12-29", "26.12.100"), ("9.12 XKAA 09", "2026-12-30", "26.12.050"), ("29.12 XKAA 29", "2026-12-29", "26.12.046"), ("10.12 XKAA 10", "2026-12-08", "26.12.051"), ("34.12 XKAA 34", "2026-12-31", "27.01.083") })
+    { var p = s.PhieuKho.NewPhieu(); p.SoPhieu = so; p.Ngay = ngay; p.Lsx = lsx; s.PhieuKho.Save(p); }
+    var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P();
+    hw.Navigate("m13"); P(40);
+    var v = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.PhieuKhoView>().First();
+    var lm = (KhoLanh.Core.Grid.GridModel)typeof(KhoLanh.App.Views.PhieuKhoView).GetField("_lm", bf)!.GetValue(v)!;
+    var got = string.Join(" ", Enumerable.Range(0, lm.RowCount).Select(r => lm.Get(r, 0).Trim()).Where(x => x.Contains("XKAA")).Select(x => x.Split('.')[0]));
+    var ok = got == "35 34 30 29 10 9"; Console.WriteLine($"[so533] {got}: {(ok ? "ĐẠT" : "HỎNG")}"); Snap(hw, "533-theo-so-phieu");
+    hw.Close(); s.Lan.Dispose(); if (!ok) Environment.Exit(1); return;
+}
 // 1.513: SHOTS_ONLY=loai513 — Phiếu xuất kho: menu sổ «Loại phiếu» ở 2 tab, chọn từng loại → đúng tab + đúng danh sách, về lại Xuất khẩu. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "loai513")
 {
@@ -3462,6 +3478,8 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "seal467")
         var (p0, _, _) = lx.CreatePhieu(new[] { l0.Id });
         s.PhieuKho.Load(); var px = s.PhieuKho.List.First(z => z.Id == p0.Id); px.Xe.Cont = "HMMU540029" + i; px.Xe.SoXe = "50E-887.2" + i; px.Xe.Seal = seals[i]; s.PhieuKho.Save(px);
     }
+    var nk = KhoLanh.Core.LichXuat.LichXuatCore.Iso(DateTime.Today.AddDays(DateTime.Today.Day == 1 ? 1 : -1));   // 1.534: thêm ngày thứ hai cùng tháng
+    for (var i = 0; i < 3; i++) lx.Add(new() { Ngay = nk, Lsx = "26.12.30" + (i + 1), ContSo = "TEMU540030" + i });
     lx.Load();
     var hw = new MainWindow { Width = 1366, Height = 768, WindowState = WindowState.Normal }; hw.Show(); P(30);
     hw.Navigate("lx"); P(60);
@@ -3485,8 +3503,13 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "seal467")
     var tabs = tqv.GetVisualDescendants().OfType<TabControl>().First(); tabs.SelectedIndex = 1; P(30);
     var ok2 = Txt().Contains("NMTS ANAN 00132");
     Console.WriteLine($"[seal467] theo tháng: {(ok2 ? "đạt" : "HỎNG")}");
+    // 1.534: số thứ tự chạy liền từ dưới lên: trên cùng = lớn nhất, dưới cùng = 1
+    var so = tqv.GetVisualDescendants().OfType<TextBlock>().Where(z => z.IsEffectivelyVisible && z.Parent is Grid && Grid.GetColumn(z) == 0 && int.TryParse(z.Text, out _))
+        .OrderBy(z => z.TranslatePoint(new Point(0, 0), tqv)?.Y ?? 0).Select(z => int.Parse(z.Text!)).ToList();
+    var ok5 = so.Count >= 6 && so.SequenceEqual(Enumerable.Range(1, so.Count).Reverse());
+    Console.WriteLine($"[seal467] số chạy liền từ dưới lên: {string.Join(",", so)} {(ok5 ? "đạt" : "HỎNG")}");
     Snap(hw, "v467c-thang-seal");
-    ok = ok && ok2 && ok4;
+    ok = ok && ok2 && ok4 && ok5;
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (seal467) — ĐẠT: " : "Xong (seal467) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 
