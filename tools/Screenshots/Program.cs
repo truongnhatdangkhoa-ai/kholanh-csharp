@@ -3490,6 +3490,44 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "seal467")
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (seal467) — ĐẠT: " : "Xong (seal467) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
 }
 
+// 1.536: SHOTS_ONLY=tk536 — Tổng quan › Thống kê (số kg theo phiếu xuất kho, không theo tồn ghi trên lịch). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tk536")
+{
+    void P(int n = 20) { for (var i = 0; i < n; i++) { Thread.Sleep(20); Pump(); } }
+    var ok = true; void Kt(string ten, bool d) { Console.WriteLine($"[tk536] {ten}: {(d ? "đạt" : "HỎNG")}"); ok &= d; }
+    var nam = DateTime.Today.Year - 1; var khs = new[] { "UMIOS FOOD UK", "CGC JAPAN", "NORDIC SEAFOOD A/S", "PACIFIC TRADING CO., LTD", "HANWA", "OCEAN GARDEN", "SEAFRESH EU", "LOTTE", "MARUHA", "TESCO" };
+    s.LichXuat.Mutate(l => { l.RemoveAll(r => r.Ngay.StartsWith(nam + "-")); for (var m = 1; m <= 12; m++) for (var c = 0; c < 4 + m % 4 && m > 2; c++) l.Add(new() { Id = $"tk{m}-{c}", Ngay = $"{nam}-{m:00}-{3 + c * 3:00}", Lsx = $"{nam % 100}.{m:00}.{c + 1:000}", Khach = khs[(m * 3 + c * c) % 10] + " · EU", TrangThai = "ok", Kg = 999999 }); });
+    s.PhieuKho.Load(); double tong;
+    for (var m = 3; m <= 12; m++) for (var c = 0; c < 4 + m % 4; c++)
+    {
+        if (m == 5 && c == 1) continue;   // 1 chuyến chưa có phiếu
+        var p = s.PhieuKho.NewPhieu(); p.Ngay = $"{nam}-{m:00}-{3 + c * 3:00}"; p.Lsx = $"{nam % 100}.{m:00}.{c + 1:000}"; if (c == 3) p.LoaiCont = "Xe";
+        var kien = 850 + (m * 137 + c * 211) % 400;
+        p.Mh = new() { new() { Ten = "TÔM SÚ PTO", Ma = m % 3 == 0 && c == 0 ? "PTOM" : "VTOM", DongList = new() { new() { Date = $"01.{m:00}.{nam}", Size = "16/20", Packing = "1.0 kg x 10", Kien = kien.ToString() } } } };
+        s.PhieuKho.Save(p);
+    }
+    tong = s.PhieuKho.List.Where(p => p.Loai == "xuat_khau" && p.Ngay.StartsWith(nam + "-")).Sum(p => KhoLanh.Core.PhieuKho.PhieuKhoCore.TotalsOf(p).Kg);   // gồm cả phiếu mẫu có sẵn
+    void Chup(int w, int h, string ten, Action<KhoLanh.App.Views.TongQuanView>? lam = null)
+    {
+        var hw = new MainWindow { Width = w, Height = h, WindowState = WindowState.Normal }; hw.Show(); P(25); hw.Navigate("lx"); P(40);
+        var v = hw.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.TongQuanView>().First(); v.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 2; P(15);
+        v.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && ToolTip.GetTip(b) as string == "Năm trước").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(15);
+        lam?.Invoke(v); P(10); Snap(hw, ten); hw.Close(); P(5);
+    }
+    string Txt(Visual v) => string.Join(" | ", v.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? ""));
+    Chup(1366, 768, "536a-thong-ke", v => { var t = Txt(v); Kt("tổng tấn = tổng phiếu", t.Contains((tong / 1000).ToString("#,0.00", System.Globalization.CultureInfo.InvariantCulture))); Kt("nhắc chuyến chưa có phiếu", t.Contains("1 chuyến đã xuất chưa có đủ số kg")); Kt("không lấy kg tồn", !t.Contains("999.99") && !t.Contains("1,000.00")); });
+    Chup(1366, 1150, "536b-thong-ke-chon-thang", v =>
+    {
+        var w = TopLevel.GetTopLevel(v)!; var cot = v.GetVisualDescendants().OfType<Border>().First(b => b.Tag as string == "tk-cot9"); var q = cot.TranslatePoint(new Point(cot.Bounds.Width / 2, 150), w)!.Value;
+        w.MouseDown(q, Avalonia.Input.MouseButton.Left); w.MouseUp(q, Avalonia.Input.MouseButton.Left); P(10);
+        Kt("bấm tháng 10 → khách hàng tháng 10", Txt(v).Contains($"Tháng 10/{nam} · tấn và tỷ trọng"));
+    });
+    Chup(760, 1000, "536c-thong-ke-hep");
+    Chup(1366, 1150, "536d-thong-ke-chuyen", v => { var b = v.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(x => x.Content as string == "Chuyến"); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(10); Kt("đổi sang chuyến", Txt(v).Contains("Số chuyến xuất theo tháng")); });
+    KhoLanh.App.AppTheme.Apply(KhoLanh.App.AppTheme.Mode.Dark, 1.0); P(10);
+    Chup(1366, 768, "536e-thong-ke-toi");
+    Console.WriteLine((ok ? "Xong (tk536) — ĐẠT: " : "Xong (tk536) — HỎNG: ") + outDir); s.Lan.Dispose(); if (!ok) Environment.Exit(1); return;
+}
 // 1.396: SHOTS_ONLY=v395 — Lịch xuất: thống kê tách Cont / Xe (thẻ Xuất tháng ở Tổng quan, Lịch xuất theo tháng, Thống kê năm). Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v395")
 {
