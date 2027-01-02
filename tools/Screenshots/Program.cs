@@ -5233,6 +5233,70 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "sodo380")
     }
     s.Lan.Dispose(); Console.WriteLine("Xong (sodo380): " + outDir); if (!ok) Environment.Exit(1); return;
 }
+// 1.537: SHOTS_ONLY=menu537 — menu chính ngang / dọc gọn / dọc rộng: đổi kiểu ngay, đủ module, sáng đúng nút, số việc, bố cục riêng, cửa sổ hẹp, «⋯ Thêm», lưu theo tài khoản, hộp Giao diện. Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu537")
+{
+    void P(int n = 10) { for (var i = 0; i < n; i++) { Thread.Sleep(30); Pump(); } }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var T = typeof(KhoLanh.App.MainWindow); var ok = true; var me = s.Session.Username;
+    void Chk(bool c, string msg) { Console.WriteLine((c ? "[menu537] đạt: " : "[menu537] HỎNG: ") + msg); if (!c) ok = false; }
+    void Kieu(string k) { KhoLanh.App.AppTheme.SetNavMode(k); T.GetMethod("DoiKieuMenu", bf)!.Invoke(main, null); P(12); }
+    Dictionary<string, Button> Btns() => (Dictionary<string, Button>)T.GetField("_buttons", bf)!.GetValue(main)!;
+    HashSet<string> Keys() => ((System.Collections.IEnumerable)T.GetField("_navEntries", bf)!.GetValue(main)!).Cast<object>().SelectMany(e => (string[])e.GetType().GetProperty("Keys")!.GetValue(e)!).ToHashSet();
+    List<Button> Sang() => main.NavPanel.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("active") && b.IsEffectivelyVisible).ToList();
+    Button Dau(string ten) => main.NavPanel.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && !b.Classes.Contains("navcon") && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == ten));
+    bool TrongKhung() => main.NavRight.Children.OfType<Button>().Where(b => b.IsVisible).All(b => b.TranslatePoint(default, main) is { } p && p.Y >= 0 && p.Y + b.Bounds.Height <= main.Bounds.Height + 1 && p.X + b.Bounds.Width <= (main.KieuNav == "ngang" ? main.Bounds.Width : main.NavBar.Bounds.Width) + 1);
+    main.Width = 1366; main.Height = 768; main.Navigate("lx"); P(30); main.Navigate("m9"); P(50);
+    main.SetBadge("m3dm", 7); main.SetBadge("m9", 120);
+    var page = main.PageHost.Content; var all = Keys();
+    Chk(main.KieuNav == "ngang" && main.NavBar.Bounds.Height == 36, "mặc định vẫn nằm ngang, cao 36");
+    Snap(main, "537a-ngang");
+    Kieu("gon");
+    Chk(main.NavBar.Bounds.Width == 64 && main.NavBar.Bounds.Height > 760, $"dọc gọn: rộng {main.NavBar.Bounds.Width:0}, suốt chiều cao");
+    Chk(Keys().SetEquals(all), "dọc gọn: đủ module"); Chk(ReferenceEquals(page, main.PageHost.Content), "đổi kiểu không dựng lại trang đang mở");
+    Chk(Sang().Count == 1 && ReferenceEquals(Sang()[0], Dau("Chức năng")), "dọc gọn: sáng đúng cụm Chức năng"); Chk(TrongKhung(), "dọc gọn: nút dưới cùng nằm trọn trong khung");
+    Chk(main.PageArea.TranslatePoint(default, main)!.Value.X == 64, "trang bắt đầu ngay sau menu");
+    Snap(main, "537b-doc-gon");
+    var tk = Dau("Tồn kho"); tk.Flyout!.ShowAt(tk); P(8);
+    Chk(tk.Flyout is MenuFlyout { Placement: PlacementMode.RightEdgeAlignedTop, Items.Count: 8 }, "dọc gọn: cụm Tồn kho bung sang phải, 8 module"); Snap(main, "537c-doc-gon-ton-kho"); tk.Flyout.Hide(); P(4);
+    main.Height = 480; P(12);
+    Chk(main.NavPanel.Bounds.Height <= main.NavScroll.Bounds.Height + 1 && TrongKhung(), $"cửa sổ thấp 480: menu {main.NavPanel.Bounds.Height:0}/{main.NavScroll.Bounds.Height:0}, không tràn");
+    Chk(Btns().Values.Any(b => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Thêm")), "cửa sổ thấp: có «Thêm»"); Snap(main, "537d-doc-gon-thap"); main.Height = 768; P(12);
+    Kieu("rong");
+    Chk(main.NavBar.Bounds.Width == 208 && Keys().SetEquals(all), "dọc rộng: 208, đủ module"); Chk(TrongKhung(), "dọc rộng: nút dưới cùng nằm trọn trong khung");
+    Chk(Sang().Count == 1 && ReferenceEquals(Sang()[0], Btns()["m9"]), "dọc rộng: mở cụm Chức năng, sáng dòng Kiểm kê"); Snap(main, "537e-doc-rong");
+    void Bam(Button b) { b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); P(6); }
+    Bam(Dau("Tồn kho"));
+    Chk(Btns()["m7"].IsEffectivelyVisible && !Btns()["m9"].IsEffectivelyVisible && Sang().Count == 1 && ReferenceEquals(Sang()[0], Dau("Chức năng")), "bấm Tồn kho: cụm khác gập lại, Chức năng sáng vì đang ở Kiểm kê"); Snap(main, "537f-doc-rong-ton-kho");
+    Bam(Dau("Tồn kho")); Chk(!Btns()["m7"].IsEffectivelyVisible, "bấm lần nữa: gập");
+    Bam(Dau("Tồn kho")); Bam(Btns()["m7"]); P(40);
+    Chk(main.PageHost.Content is ViTriView && ReferenceEquals(Sang().Single(), Btns()["m7"]), "bấm Tồn vị trí trong menu: mở đúng, sáng đúng");
+    main.Width = 900; P(20); Chk(main.KieuNav == "gon", "cửa sổ 900: tự thu về dọc gọn"); main.Width = 1366; P(20); Chk(main.KieuNav == "rong", "nới lại 1366: về dọc rộng");
+    // bố cục riêng + tên tự đặt
+    s.BoCuc.SetOwn(me, KhoLanh.Core.Services.BoCuc.KMenu2, "{\"v\":2,\"t\":[{\"k\":\"m\",\"i\":\"lx\"},{\"k\":\"m\",\"i\":\"m9\"},{\"k\":\"g\",\"i\":\"TỒN KHO\",\"n\":\"Kho của tôi\",\"m\":[\"m8\",\"m1\",\"m2\"]}],\"l\":{\"m9\":\"Kiểm đếm\"}}");
+    foreach (var k in new[] { "ngang", "gon", "rong" }) { Kieu(k); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(8); Chk(Dau("Kho của tôi") is not null && Dau("Kiểm đếm") is not null && Keys().SetEquals(all), k + ": theo đúng «Sắp xếp menu…» của tài khoản"); }
+    s.BoCuc.ResetOwn(me); T.GetMethod("BuildNav", bf)!.Invoke(main, null); P(8);
+    // lưu theo tài khoản
+    KhoLanh.App.AppTheme.SaveFor(me); KhoLanh.App.AppTheme.SetNavMode("ngang"); KhoLanh.App.AppTheme.LoadFor(me); Chk(KhoLanh.App.AppTheme.NavMode == "rong", "lưu và nạp lại theo tài khoản");
+    KhoLanh.App.AppTheme.LoadFor("nguoi-khac"); Chk(KhoLanh.App.AppTheme.NavMode == "ngang", "tài khoản khác vẫn ngang"); KhoLanh.App.AppTheme.LoadFor(me);
+    // màn hình kho (chữ lớn), nền tối
+    foreach (var k in new[] { "gon", "rong" })
+    {
+        Kieu(k); T.GetMethod("SetKhoMode", bf)!.Invoke(main, new object[] { true, false }); P(20);
+        var z = KhoLanh.App.AppTheme.Scale; var duoi = main.NavRight.TranslatePoint(new Point(0, main.NavRight.Bounds.Height), main)!.Value.Y;
+        Chk(duoi <= main.Bounds.Height + 1 && main.NavScroll.Bounds.Height > 100, $"{k} + Màn hình kho ×{z}: {main.KieuNav}, không tràn"); Snap(main, "537g-man-hinh-kho-" + k);
+        T.GetMethod("SetKhoMode", bf)!.Invoke(main, new object[] { false, false }); P(10);
+    }
+    KhoLanh.App.AppTheme.Apply(KhoLanh.App.AppTheme.Mode.Dark, 1); KhoLanh.App.AppTheme.SetNavMode("gon"); T.GetMethod("DoiKieuMenu", bf)!.Invoke(main, null); P(12); Snap(main, "537h-doc-gon-toi");
+    KhoLanh.App.AppTheme.Apply(KhoLanh.App.AppTheme.Mode.Light, 1); Kieu("ngang");
+    Chk(main.NavBar.Bounds.Height == 36 && Sang().Count == 1 && TrongKhung() && main.NavPanel.Bounds.Width <= main.NavScroll.Bounds.Width + 1, $"về lại ngang: như cũ (cao {main.NavBar.Bounds.Height:0}, sáng {Sang().Count}, trong khung {TrongKhung()}, nút {main.NavPanel.Bounds.Width:0}/{main.NavScroll.Bounds.Width:0})"); Snap(main, "537i-ngang-lai");
+    // hộp Giao diện & cỡ chữ: chọn xem trước ngay, Đóng thì trả lại
+    main.OpenThemeForTest(); P(12); var tw = main.ThemeWindow!;
+    var cb = tw.GetVisualDescendants().OfType<ComboBox>().First(c => c.ItemCount == 3 && c.Items[0]!.ToString()!.StartsWith("Nằm ngang"));
+    cb.SelectedIndex = 1; P(10); Chk(main.KieuNav == "gon", "chọn trong hộp: đổi ngay"); Snap(tw, "537j-hop-giao-dien");
+    tw.Close(); P(15); Chk(main.KieuNav == "ngang", "đóng không lưu: về kiểu cũ");
+    s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (menu537) — ĐẠT: " : "Xong (menu537) — HỎNG: ") + outDir); if (!ok) Environment.Exit(1); return;
+}
 // 1.400: SHOTS_ONLY=menu400 — bỏ «Mẫu bố cục theo vai»; Gia công nằm trong cụm Tồn kho; bố cục riêng cũ (v2) có Gia công là nút riêng → tự về Tồn kho. Thoát mã 1 nếu hỏng.
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu400")
 {
@@ -5743,6 +5807,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "khuat474")
 {
     var bad = new List<string>(); var nCheck = 0;
     void W(int ms) { var t0 = Environment.TickCount64; do { Dispatcher.UIThread.RunJobs(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); Thread.Sleep(8); } while (Environment.TickCount64 - t0 < ms); Dispatcher.UIThread.RunJobs(); }
+    KhoLanh.App.AppTheme.SetNavMode(Environment.GetEnvironmentVariable("NAV")); KhoLanh.App.AppTheme.SaveFor(s.Session.Username);   // 1.537: NAV=gon|rong — rà với menu dọc
     KhoLanh.App.MainWindow.CacheEnabled = true;
     // Gia công: 1 trang nguyên liệu nhiều dòng để dòng tổng dài như thật
     {

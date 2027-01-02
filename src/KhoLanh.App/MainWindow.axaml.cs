@@ -234,25 +234,20 @@ public partial class MainWindow : Window
         LoadHidden(); HideModulesItem.IsVisible = CanHideModules;
         // 1.483: thu / nới cửa sổ (nửa màn hình) → xếp lại dải tab + phần đầu trang; trước giữ bề rộng lúc mở trang nên đè lên nhau
         PageArea.SizeChanged += (_, e) => { if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5 && !_alignQueued) QueueAlign(); };
-        NavScroll.SizeChanged += (_, e) => { if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5) RelayoutNav(); };
+        NavScroll.SizeChanged += (_, e) => { if (Math.Abs(KieuNav == "gon" ? e.NewSize.Height - e.PreviousSize.Height : e.NewSize.Width - e.PreviousSize.Width) > 0.5) RelayoutNav(); };
+        RootDock.SizeChanged += (_, _) => { if (KieuMenuDung() != KieuNav) DoiKieuMenu(); };   // 1.537: cửa sổ hẹp → dọc rộng tự thu về dọc gọn
         BuildNav();
         HelpButton.Content = Controls.Icon.Make("info", 17);
-        SearchButton.Content = Controls.Icon.Make("search", 16);   // 1.161: Tìm nhanh (Alt + H / Ctrl + K)
         ToolTip.SetTip(SearchButton, "Tìm nhanh (Alt + H)");
-        RefreshButton.Content = Controls.Icon.Make("refresh", 16);   // 1.139: làm mới trang đang mở
         ToolTip.SetTip(RefreshButton, "Làm mới");
-        KhoModeButton.Content = Controls.Icon.Make("expand", 16);
         if (App.Services.Settings.Get(KhoModeKey, "0") == "1") SetKhoMode(true, save: false);
         else PaintKhoMode();
         // 1.328: bỏ biểu tượng «Kiểm tra cập nhật» trên thanh menu (đã có «Kiểm tra cập nhật phần mềm…» trong menu tài khoản);
         // chỉ còn nút xanh «Cập nhật» khi đã có bản tải sẵn.
         // 1.97: biểu tượng tài khoản theo quyền (phương án B): ô màu + hình khiên / cặp / người, tên, nhãn quyền
         var shownName = string.IsNullOrWhiteSpace(u.FullName) ? u.Username : u.FullName;
-        UserButton.Content = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children =
-        {
-            Controls.RoleBadge.Line(u.Role, shownName, 26, 13),
-            Controls.Icon.Make("chevron-down", 13),
-        } };
+        _navVai = u.Role; _navTen = shownName;
+        PaintNavRight();   // 1.537: chữ / biểu tượng theo kiểu menu
         ToolTip.SetTip(UserButton, $"{u.FullName} · {u.RoleLabel}");
         UserInfo.Header = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10, Children =
         {
@@ -499,7 +494,7 @@ public partial class MainWindow : Window
 
     private void OnUpdateReady(Version v) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
     {
-        UpdateButton.Content = Controls.Icon.Label("Cập nhật", "download");
+        PaintUpdateButton();
         ToolTip.SetTip(UpdateButton, $"Đã tải xong bản {v}. Bấm để dùng ngay (app tự mở lại, dữ liệu giữ nguyên).");
         UpdateButton.IsVisible = true;
     });
@@ -722,6 +717,7 @@ public partial class MainWindow : Window
         if (page is IPage p) { PageTitle.Text = _layout.Labels.TryGetValue(key, out var customTitle) && !(key == "m7" && customTitle == "Tồn kho theo vị trí") ? customTitle : p.Title; PageSubtitle.Text = ""; }   // 1.344: tên module do người dùng đặt
         foreach (var b in _buttons.Values) b.Classes.Remove("active");
         if (_buttons.TryGetValue(key, out var act)) act.Classes.Add("active");
+        MoCum(key);   // 1.537: menu dọc rộng — mở cụm chứa màn hình này
         foreach (var (k, mi) in _menuItems) mi.Classes.Set("current", k == key);
         _hiddenTabs = null; QueueAlign();
         if (!_goingBack && _current.Length > 0 && _current != key)
@@ -1197,10 +1193,12 @@ public partial class MainWindow : Window
 
     private async void OnThemeSettings(object? sender, RoutedEventArgs e)
     {
-        var mode0 = AppTheme.Current; var scale0 = AppTheme.Scale; var dens0 = AppTheme.Density; var anim0 = Motion.Enabled;
+        var mode0 = AppTheme.Current; var scale0 = AppTheme.Scale; var dens0 = AppTheme.Density; var nav0 = AppTheme.NavMode; var anim0 = Motion.Enabled;
         var anim = new CheckBox { Content = "Hiệu ứng mờ dần khi đổi trang / tab / mở hộp thoại", IsChecked = anim0 };
         anim.IsCheckedChanged += (_, _) => Motion.Enabled = anim.IsChecked == true;
         var dens = new ComboBox { ItemsSource = AppTheme.Densities.Select(x => x.Label).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(AppTheme.Densities, x => x.Key == dens0)), MinWidth = 220 };
+        var nav = new ComboBox { ItemsSource = AppTheme.NavModes.Select(x => x.Label).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(AppTheme.NavModes, x => x.Key == nav0)), MinWidth = 220 };   // 1.537
+        nav.SelectionChanged += (_, _) => { AppTheme.SetNavMode(AppTheme.NavModes[Math.Max(0, nav.SelectedIndex)].Key); DoiKieuMenu(); };
         var light = new RadioButton { Content = "Sáng dịu — nền xám lạnh nhạt, đỡ chói", GroupName = "th", IsChecked = mode0 == AppTheme.Mode.Light };
         var dark = new RadioButton { Content = "Tối — nền xám đen", GroupName = "th", IsChecked = mode0 == AppTheme.Mode.Dark };
         var scales = new[] { 0.9, 1.0, 1.1, 1.2, 1.3 };
@@ -1219,6 +1217,9 @@ public partial class MainWindow : Window
         body.Children.Add(new TextBlock { Text = "Lưu riêng cho tài khoản này trên máy này. Phím tắt: Ctrl + / Ctrl − / Ctrl 0.", Classes = { "muted" }, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         body.Children.Add(new TextBlock { Text = "Mật độ bảng (chiều cao dòng)", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 6, 0, 0) });
         body.Children.Add(dens);
+        body.Children.Add(new TextBlock { Text = "Menu chính", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 6, 0, 0) });
+        body.Children.Add(nav);
+        body.Children.Add(new TextBlock { Text = "«Dọc, rộng» hợp màn hình lớn; cửa sổ hẹp thì tự thu về «Dọc, gọn».", Classes = { "muted" }, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         body.Children.Add(new TextBlock { Text = "Hiệu ứng", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 6, 0, 0) });
         body.Children.Add(anim);
         body.Children.Add(Ui.Buttons(cancel, ok));
@@ -1226,7 +1227,7 @@ public partial class MainWindow : Window
         ThemeWindow = w;
         ok.Click += (_, _) => { saved = true; w.Close(); }; cancel.Click += (_, _) => w.Close();
         await Ui.Show(this, w);
-        if (!saved) { AppTheme.SetDensity(dens0); AppTheme.Apply(mode0, scale0); ApplyZoom(); Motion.Enabled = anim0; }
+        if (!saved) { AppTheme.SetDensity(dens0); AppTheme.Apply(mode0, scale0); ApplyZoom(); Motion.Enabled = anim0; AppTheme.SetNavMode(nav0); DoiKieuMenu(); }
         else AppTheme.SaveFor(App.Services.Session.Username);
         ReloadPage();
     }
