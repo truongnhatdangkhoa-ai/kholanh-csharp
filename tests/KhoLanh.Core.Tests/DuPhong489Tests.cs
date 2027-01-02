@@ -33,6 +33,7 @@ public class DuPhong489Tests : IDisposable
         public readonly List<string> Than = new();
         public string? Ma, Pc; public long? KyXong, Seq; public DateTimeOffset DongBo; public long Ky, DungLuong = 10_000_000;
         public readonly Dictionary<string, (long V, byte[] D, byte[]? G)> Dem = new(); public long DemSo; public bool Dong;
+        public int ConGhi = int.MaxValue;   // số lần ghi bản đêm còn nhận, hết thì như máy chủ vừa mở
         public bool DutMang; public int DutSauKhiGhi;   // ghi xong rồi mới mất câu trả lời
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
@@ -81,7 +82,8 @@ public class DuPhong489Tests : IDisposable
                         { ["m"] = m, ["v"] = Dem[m].V, ["d"] = Convert.ToBase64String(Dem[m].D), ["g"] = b["p_goc"]!.GetValue<bool>() && Dem[m].G is { } g ? Convert.ToBase64String(g) : null }).ToArray()).ToJsonString());
                 case "kl_dem_ghi":
                 {
-                    if (!Dong) return Loi("KL_MAY_CHU_MO");
+                    if (!Dong || ConGhi <= 0) return Loi("KL_MAY_CHU_MO");
+                    ConGhi--;
                     if (KyXong != Ky || Ky != b["p_ky"]!.GetValue<long>() || Seq != b["p_seq"]!.GetValue<long>()) return Loi("KL_NEN_CU");
                     var m = b["p_bang"]!.ToString();
                     if ((Dem.TryGetValue(m, out var cu) ? cu.V : 0) != b["p_ver"]!.GetValue<long>()) return Tra(HttpStatusCode.OK, new JsonObject { ["ok"] = false, ["so"] = DemSo }.ToJsonString());

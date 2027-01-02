@@ -128,11 +128,12 @@ public sealed partial class DuPhongService
             var cur = await DangCo(x.Sheet).ConfigureAwait(false);
             PhieuMerge.Kem? kem = null;
             if (PhieuMerge.CuaTon(x.Db, x.Sheet) is { } cap && lan.HangChoDem().FirstOrDefault(y => y.Db == cap.Db && y.Sheet == cap.Phieu && y.DemOp != y.Op) is { } p)
-                kem = new(BanGoc(p, _dem.GetValueOrDefault(khoa.Ma(p.Db, p.Sheet))), p.Data, await DangCo(cap.Phieu).ConfigureAwait(false), await DangCo(cap.Meta).ConfigureAwait(false));
+                kem = new(BanGoc(p, _dem.GetValueOrDefault(khoa.Ma(p.Db, p.Sheet))), p.Data, PhieuCua(dau, khoa.Ma(p.Db, p.Sheet)) ?? await DangCo(cap.Phieu).ConfigureAwait(false), await DangCo(cap.Meta).ConfigureAwait(false));
             var m = PhieuMerge.Gop(x.Db, x.Sheet, BanGoc(x, dau), x.Data, cur, kem);
             if (!m.Clean) { _trung[ma] = (x.Op, dau?.Ver ?? 0); return false; }
             var moi = new LanService.BanDem(x.Db, x.Sheet, 0, m.Merged, (dau?.Ops ?? new()).Append(x.Op).TakeLast(GiuOp).ToList(),
-                (dau?.Ai ?? new()).Where(a => a != x.Ai).Append(x.Ai).ToList(), lan.MachineName);
+                (dau?.Ai ?? new()).Where(a => a != x.Ai).Append(x.Ai).ToList(), lan.MachineName,
+                kem is not null ? PhieuMerge.PhieuSauGop(kem) : PhieuMerge.CuaTon(x.Db, x.Sheet) is { } c1 ? PhieuCua(dau, khoa.Ma(c1.Db, c1.Phieu)) : null);
             lan.DanhDauGui(x.Op);   // trước khi gửi: người dùng sửa tiếp lúc này thì lần sửa đó nhớ được bản đã gửi
             var r = await Goi(noi, "kl_dem_ghi", new JsonObject
             {
@@ -153,6 +154,9 @@ public sealed partial class DuPhongService
         throw new BusinessException("Nhiều máy cùng lưu một bảng, đang gửi lại.");
     }
 
+    /// <summary>1.536: máy khác vừa gửi bảng tồn mà chưa kịp gửi bảng phiếu → bảng phiếu đi kèm bảng tồn mới là bản khớp.</summary>
+    private string? PhieuCua(LanService.BanDem? ton, string maPhieu) => ton?.Phieu is { } p && (_dem.GetValueOrDefault(maPhieu)?.Ver ?? 0) < ton.Ver ? p : null;
+
     /// <summary>Bản gốc của lần sửa: lần gửi trước của chính mục này đã nằm trong bản đêm thì so với nội dung lần đó (cùng luật với ApplySyncItem).</summary>
     private static string? BanGoc(LanService.HangCho x, LanService.BanDem? dau)
     {
@@ -165,14 +169,14 @@ public sealed partial class DuPhongService
     private static byte[] GoiDem(DuPhongKhoa khoa, LanService.BanDem b) => khoa.GoiDem(new JsonObject
     {
         ["db"] = b.Db, ["sheet"] = b.Sheet, ["xoa"] = b.Json is null, ["may"] = b.May,
-        ["ops"] = new JsonArray(b.Ops.Select(x => (JsonNode)x).ToArray()), ["ai"] = new JsonArray(b.Ai.Select(x => (JsonNode)x).ToArray()),
+        ["ops"] = new JsonArray(b.Ops.Select(x => (JsonNode)x).ToArray()), ["ai"] = new JsonArray(b.Ai.Select(x => (JsonNode)x).ToArray()), ["phieu"] = b.Phieu,
     }, b.Json ?? "");
 
     private static LanService.BanDem MoDem(DuPhongKhoa khoa, string ma, long ver, byte[] khoi)
     {
         var (h, json) = khoa.MoDem(ma, khoi);
         List<string> Ds(string k) => (h[k] as JsonArray ?? new()).Select(x => x!.ToString()).ToList();
-        return new(h["db"]!.ToString(), h["sheet"]!.ToString(), ver, h["xoa"]?.GetValue<bool>() == true ? null : json, Ds("ops"), Ds("ai"), h["may"]?.ToString() ?? "");
+        return new(h["db"]!.ToString(), h["sheet"]!.ToString(), ver, h["xoa"]?.GetValue<bool>() == true ? null : json, Ds("ops"), Ds("ai"), h["may"]?.ToString() ?? "", h["phieu"]?.ToString());
     }
 
     private static List<(string Ma, long Ver, long Co)> MucDem(JsonNode? r) =>
@@ -205,7 +209,15 @@ public sealed partial class DuPhongService
             try { ds.Add((MoDem(khoa, ma, ver, d), g is null ? null : khoa.Mo(ma, g).Json)); xong.Add((ma, ver)); }
             catch (InvalidDataException) { /* khối hỏng: để nguyên trên Supabase, máy con còn giữ phần sửa trong sổ chờ */ }
         }
-        lan.GopBanDem(ds);
+        // 1.536: có bảng tồn mà bảng phiếu chưa kịp gửi → cần bản gốc của bảng phiếu (bản máy chủ chép lên trước khi tắt)
+        var goc = new Dictionary<string, string?>();
+        foreach (var (b, _) in ds)
+            if (b.Phieu is not null && PhieuMerge.CuaTon(b.Db, b.Sheet) is { } cap && !ds.Any(x => x.Item1.Db == cap.Db && x.Item1.Sheet == cap.Phieu))
+            {
+                var mp = khoa.Ma(cap.Db, cap.Phieu);
+                goc[mp] = (await Tai(khoa, NoiChu, new List<string> { mp }, ct).ConfigureAwait(false)) is { Count: > 0 } t ? khoa.Mo(mp, t[0].Khoi).Json : "[]";
+            }
+        lan.GopBanDem(ds, (db, sheet) => goc.GetValueOrDefault(khoa.Ma(db, sheet)));
         return xong;
     }
 

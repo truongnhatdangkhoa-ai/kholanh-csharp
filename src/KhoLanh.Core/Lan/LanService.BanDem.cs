@@ -15,8 +15,9 @@ namespace KhoLanh.Core.Lan;
 /// </summary>
 public sealed partial class LanService
 {
-    /// <summary>Một bản đêm. <paramref name="Json"/> null = bảng bị xóa; <paramref name="Ops"/> = mã các lần sửa đã nằm trong bản này.</summary>
-    internal sealed record BanDem(string Db, string Sheet, long Ver, string? Json, List<string> Ops, List<string> Ai, string May);
+    /// <summary>Một bản đêm. <paramref name="Json"/> null = bảng bị xóa; <paramref name="Ops"/> = mã các lần sửa đã nằm trong bản này.
+    /// <paramref name="Phieu"/> (1.536) = bảng phiếu khớp với bảng tồn này: máy chủ mở lại đúng lúc phiếu chưa kịp gửi thì vẫn biết tồn đã trừ những phiếu nào.</summary>
+    internal sealed record BanDem(string Db, string Sheet, long Ver, string? Json, List<string> Ops, List<string> Ai, string May, string? Phieu = null);
     internal sealed record HangCho(string Db, string Sheet, string Op, string? Data, string? Goc, string Ai, string Prev, string DemOp);
 
     /// <summary>Máy con: Quản trị cho tài khoản đang đăng nhập lưu khi máy chủ tắt.</summary>
@@ -47,10 +48,13 @@ public sealed partial class LanService
 
     internal List<HangCho> HangChoDem()
     {
+        lock (_dataLock)   // bảng tồn + bảng phiếu ghi hai lệnh liền nhau: đừng đọc vào giữa
+        {
         using var c = _db.Open();
         return c.Query<(string, string, string, string?, string?, string, string, string)>(
                 "SELECT db_key, sheet, op_id, data, base_data, username, prev_ops, dem_op FROM lan_pending ORDER BY created_at")
             .Select(x => new HangCho(x.Item1, x.Item2, x.Item3, x.Item4, x.Item5, x.Item6, x.Item7, x.Item8)).ToList();
+        }
     }
 
     /// <summary>Mã lần sửa đã từng nằm trên Supabase (kể cả sau đó người dùng sửa tiếp).</summary>
@@ -130,7 +134,7 @@ public sealed partial class LanService
     }
 
     /// <summary>Máy chủ: gộp các bản đêm vào database chính. Làm lại lần nữa cũng vô hại (đánh dấu theo phiên bản đêm).</summary>
-    internal void GopBanDem(IEnumerable<(BanDem Ban, string? Goc)> ds)
+    internal void GopBanDem(IEnumerable<(BanDem Ban, string? Goc)> ds, Func<string, string, string?>? banGoc = null)
     {
         var het = ds.OrderBy(x => PhieuMerge.CuaPhieu(x.Ban.Db, x.Ban.Sheet) is null ? 0 : 1).ToList();
         var tonCho = new HashSet<string>();   // bảng tồn vừa thành «Trùng sửa» → bảng phiếu đi cùng cũng chờ
@@ -143,10 +147,13 @@ public sealed partial class LanService
                 var ai = b.Ai.LastOrDefault() ?? ""; var may = b.May + " (lưu lúc máy chủ tắt)";
                 var cam = b.Ai.Count == 0 ? "?" : b.Ai.FirstOrDefault(x => !DuocSua(x, b.Db));
                 var cap = PhieuMerge.CuaTon(b.Db, b.Sheet); PhieuMerge.Kem? kem = null;
-                if (cap is not null && het.FirstOrDefault(x => x.Ban.Db == cap.Db && x.Ban.Sheet == cap.Phieu) is { Ban: { } bp } cp && !Applied($"dem:{bp.Db}/{bp.Sheet}:{bp.Ver}"))
+                if (cap is not null)
                 {
                     string? Cur(string sh) => Exists(cap.Db, sh) ? _store.ReadVersioned(cap.Db, sh).Json : null;
-                    kem = new(cp.Goc, bp.Json, Cur(cap.Phieu), Cur(cap.Meta));
+                    var cp = het.FirstOrDefault(x => x.Ban.Db == cap.Db && x.Ban.Sheet == cap.Phieu);
+                    // 1.536: bảng phiếu chưa kịp gửi, hoặc gửi trước lần trừ tồn sau cùng → theo danh sách phiếu đi kèm bảng tồn
+                    if (b.Phieu is not null && (cp.Ban is null || cp.Ban.Ver < b.Ver)) kem = new(cp.Ban is null ? banGoc?.Invoke(cap.Db, cap.Phieu) : cp.Goc, b.Phieu, Cur(cap.Phieu), Cur(cap.Meta));
+                    else if (cp.Ban is { } bp && !Applied($"dem:{bp.Db}/{bp.Sheet}:{bp.Ver}")) kem = new(cp.Goc, bp.Json, Cur(cap.Phieu), Cur(cap.Meta));
                 }
                 var cho = PhieuMerge.CuaPhieu(b.Db, b.Sheet) is { } c2 && tonCho.Contains(K(c2.Db, c2.Ton)) && PhieuMerge.CoTru(b.Db, b.Sheet, goc, b.Json);
                 var r = cam is not null ? null : ApplySyncItem(new JsonObject { ["op"] = opId, ["db"] = b.Db, ["sheet"] = b.Sheet, ["bv"] = -1L, ["bd"] = goc, ["d"] = b.Json }, ai, may, false, kem, cho);
