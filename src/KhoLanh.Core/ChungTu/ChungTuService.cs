@@ -78,9 +78,10 @@ public sealed class ChungTuService
         /// <summary>1.282: ước số tờ A4 khi in theo mẫu chuẩn (chưa thu gọn) — khớp trang in HTML: mỗi dòng = dòng mã + các dòng tên hàng ~62 ký tự / dòng; chữ ký không đứng một mình nên sang tờ 2 là kèm ≥ 3 dòng cuối.</summary>
         public int EstPagesBase() => Est(12, 12, false, false, 1);
 
-        /// <summary>Số tờ A4 thực in: phiếu nhiều tờ được tự thu gọn (1.447) nếu nhờ đó bớt được 1 tờ.</summary>
-        public int EstPages()
+        /// <summary>Số tờ A4 thực in: phiếu nhiều tờ được tự thu gọn (1.447) nếu nhờ đó bớt được 1 tờ; 1.540: thiết lập chỉnh tay thì in đúng mức đó.</summary>
+        public int EstPages(ThietLapTrang? tl = null)
         {
+            if (tl is { Tay: true }) { var t = tl.Chuan(); return Est(t.LeTren, t.LeTrai, t.GonKy, t.GonO, t.K); }
             var b = EstPagesBase();
             if (b <= 1) return b;
             foreach (var l in Gon) { var n = Est(l.Pt, l.Pl, l.Sign, l.Cell, l.K, 12); if (n < b) return n; }   // ước thận trọng hơn 12 px: trang in đo thật, app chỉ báo trước
@@ -89,6 +90,9 @@ public sealed class ChungTuService
 
         /// <summary>Phiếu sẽ được tự thu gọn khi in.</summary>
         public bool Compacted => EstPages() < EstPagesBase();
+
+        /// <summary>1.540: phiếu sẽ được tự thu gọn với thiết lập này (chỉnh tay → không tự thu gọn).</summary>
+        public bool CompactedWith(ThietLapTrang? tl) => tl is not { Tay: true } && Compacted;
 
         private int Est(double pt, double pl, bool sign, bool cell, double k, double safe = 0)
         {
@@ -726,8 +730,9 @@ public sealed class ChungTuService
     private static string H(string? s) => System.Net.WebUtility.HtmlEncode(s ?? "");
 
     /// <summary>Trang HTML in các phiếu (mỗi phiếu × số bản, sang trang mới) — mở bằng trình duyệt rồi In / Lưu PDF.</summary>
-    public string PrintHtml(string mod, IReadOnlyList<Group> groups, int copies)
+    public string PrintHtml(string mod, IReadOnlyList<Group> groups, int copies, ThietLapTrang? tl = null)
     {
+        var tay = (tl ?? ThietLapTrang.MacDinh).Chuan();
         RequireExport();
         var meta = Meta();
         var k = K(mod);
@@ -795,6 +800,7 @@ public sealed class ChungTuService
               var KEEP=3;   // phiếu sang trang 2: luôn kèm ít nhất 3 dòng số liệu + dòng Tổng kiện cùng khối chữ ký (không để chữ ký đứng một mình)
               var MM=96/25.4;
               // 1.447: các mức thu gọn (cộng dồn) — thử lần lượt, dừng ở mức đầu tiên làm phiếu BỚT được 1 tờ. Không đổi mẫu, chỉ lề / khoảng trống / cỡ (co ≥ 88%).
+              var TAY=__TAY__;   // 1.540: Thiết lập trang chỉnh tay — mọi phiếu in đúng mức này, không tự thu gọn
               var LV=[{pt:6},{pt:6,pl:7},{pt:6,pl:7,sign:1},{pt:6,pl:7,sign:1,cell:1},
                       {pt:6,pl:7,sign:1,cell:1,k:.97},{pt:6,pl:7,sign:1,cell:1,k:.94},{pt:6,pl:7,sign:1,cell:1,k:.91},{pt:6,pl:7,sign:1,cell:1,k:.88}];
               function apply(pg,l){
@@ -821,6 +827,7 @@ public sealed class ChungTuService
               function fit(){
                 var info=[], gon=0, saved=0;
                 document.querySelectorAll('.dn-page').forEach(function(pg){
+                  if(TAY){apply(pg,TAY); var pt=measure(pg,TAY); if(pt>1) info.push(pg.getAttribute('data-so')+' ('+pt+' trang)'); return;}
                   apply(pg,null);
                   var base=measure(pg,null), pages=base;
                   if(base>1){
@@ -833,7 +840,7 @@ public sealed class ChungTuService
                 });
                 var u=info.filter(function(x,i){return info.indexOf(x)===i}).join(', ');
                 var e=document.getElementById('fit'); if(e){e.textContent=u?('Phiếu in nhiều trang: '+u+' — chữ ký luôn nằm cùng các dòng số liệu cuối.'):''; e.style.display=u?'inline':'none';}
-                var g=document.getElementById('gon'); if(g){g.textContent=gon?('Đã tự thu gọn '+gon+' bản phiếu để bớt '+saved+' tờ (lề / khoảng trống / cỡ chữ ≥ 88%, mẫu giữ nguyên).'):''; g.style.display=gon?'inline':'none';}
+                var g=document.getElementById('gon'); if(g&&TAY){g.textContent=__MOTA__; g.style.display='inline';} else if(g){g.textContent=gon?('Đã tự thu gọn '+gon+' bản phiếu để bớt '+saved+' tờ (lề / khoảng trống / cỡ chữ ≥ 88%, mẫu giữ nguyên).'):''; g.style.display=gon?'inline':'none';}
                 document.body.setAttribute('data-fit','1');
               }
               window.addEventListener('load',fit); window.addEventListener('beforeprint',fit);
@@ -841,28 +848,28 @@ public sealed class ChungTuService
             </script>
             """);
         sb.Append("</body></html>");
-        return sb.ToString();
+        return sb.ToString().Replace("__TAY__", tay.JsTay()).Replace("__MOTA__", System.Text.Json.JsonSerializer.Serialize(tay.MoTa + " (Chứng từ › Thiết lập trang…)"));
     }
 
     /// <summary>Ghi trang in ra file .html (thư mục tạm) — người dùng mở bằng trình duyệt để in / lưu PDF.</summary>
-    public string WritePrintFile(string mod, IReadOnlyList<Group> groups, int copies, string dir)
+    public string WritePrintFile(string mod, IReadOnlyList<Group> groups, int copies, string dir, ThietLapTrang? tl = null)
     {
         Directory.CreateDirectory(dir);
         foreach (var old in Directory.GetFiles(dir, "chung-tu-*.html").Where(f => File.GetLastWriteTime(f) < DateTime.Now.AddDays(-2)))
             try { File.Delete(old); } catch { }
         var name = groups.Count == 1 ? groups[0].SoPhieu : K(mod).Prefix + "-" + groups.Count + "phieu";
         var path = Path.Combine(dir, $"chung-tu-{name}-{DateTime.Now:HHmmss}.html");
-        File.WriteAllText(path, PrintHtml(mod, groups, copies), Encoding.UTF8);
+        File.WriteAllText(path, PrintHtml(mod, groups, copies, tl), Encoding.UTF8);
         Log("In phiếu", $"{K(mod).Label}: {groups.Count} phiếu × {copies} bản");
         return path;
     }
 
     /// <summary>1.194: xuất thẳng PDF (A4, đúng như trang in) — không mở trình duyệt, không cần chọn máy in.</summary>
-    public void WritePdf(string mod, IReadOnlyList<Group> groups, int copies, string pdfPath, string tmpDir)
+    public void WritePdf(string mod, IReadOnlyList<Group> groups, int copies, string pdfPath, string tmpDir, ThietLapTrang? tl = null)
     {
         Directory.CreateDirectory(tmpDir);
         var html = Path.Combine(tmpDir, $"chung-tu-pdf-{Guid.NewGuid().ToString("N")[..8]}.html");
-        File.WriteAllText(html, PrintHtml(mod, groups, copies), Encoding.UTF8);
+        File.WriteAllText(html, PrintHtml(mod, groups, copies, tl), Encoding.UTF8);
         try { HtmlPdf.Convert(html, pdfPath); }
         finally { try { File.Delete(html); } catch { } }
         Log("Xuất PDF", $"{K(mod).Label}: {groups.Count} phiếu × {copies} bản");

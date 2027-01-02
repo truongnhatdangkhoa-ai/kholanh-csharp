@@ -63,7 +63,7 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
     public ChungTuView()
     {
         _edit = Svc.CanEdit; _export = Svc.CanExport;
-        _gg = new SheetGrid(_gm) { SpareRows = 0, CellBackground = (r, c) => r < _groups.Count ? (c == 2 && _groups[r].EstPages() > 1 ? WarnBg : _groups[r].Tach ? TachBg : _groups[r].IsMerged ? MergedBg : null) : null };
+        _gg = new SheetGrid(_gm) { SpareRows = 0, CellBackground = (r, c) => r < _groups.Count ? (c == 2 && _groups[r].EstPages(Tl) > 1 ? WarnBg : _groups[r].Tach ? TachBg : _groups[r].IsMerged ? MergedBg : null) : null };
         _gg.SelectionChanged += ShowItems;
         _gg.RowChecks = true; _gg.ChecksChanged += ShowItems;   // 1.93: ô tích chọn ngày in / gộp / xuất (ô tiêu đề = tích hết)
         _ig = new SheetGrid(_im) { SpareRows = 0 };
@@ -262,6 +262,7 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
             tools.Children.Add(ToolRow.More(Btn("Xuất PDF tất cả", async () => await PdfSel(true))));
             tools.Children.Add(ToolRow.More(Btn("Xuất Excel tất cả", async () => await ExcelSel(true))));
             tools.Children.Add(ToolRow.More(Btn("🖨 In tất cả các ngày…", async () => await PrintSel(true))));
+            tools.Children.Add(ToolRow.More(Btn("Thiết lập trang in…", async () => await PageSetupDialog(), tip: "Chỉnh tay lề, tỷ lệ in cho mọi phiếu (lưu theo máy này)")));
         }
         if (_edit && App.Services.Session.CanXoaHet) tools.Children.Add(ToolRow.More(Btn("Xóa dữ liệu", async () => await ClearData(), danger: true)));
         if (_export)
@@ -307,11 +308,80 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
     }
 
     /// <summary>1.447: số tờ in — phiếu chỉ tràn ít sang tờ sau được tự thu gọn (lề / khoảng trống / cỡ ≥ 88%, giữ nguyên mẫu).</summary>
-    private static string TrangIn(ChungTuService.Group g)
+    private string TrangIn(ChungTuService.Group g)
     {
-        var n = g.EstPages();
-        var gon = n < g.EstPagesBase() ? " (thu gọn)" : "";
+        var n = g.EstPages(Tl);
+        var gon = Tl.Tay ? " (chỉnh tay)" : n < g.EstPagesBase() ? " (thu gọn)" : "";
         return (n > 1 ? $"⚠ {n} trang" : "1 trang") + gon;
+    }
+
+    // ------------------------------------------------------------------ 1.540: Thiết lập trang in
+
+    private ThietLapTrang? _tl;
+    /// <summary>Thiết lập trang in của máy này (mặc định: tự thu gọn như 1.447).</summary>
+    private ThietLapTrang Tl => _tl ??= ThietLapTrang.Load(App.Services.Settings);
+
+    private async Task PageSetupDialog()
+    {
+        var cur = Tl;
+        var rAuto = new RadioButton { Content = "Tự thu gọn (như hiện nay): phiếu chỉ tràn ít sang tờ sau được co lại, tối thiểu 88%", GroupName = "tlt", FontSize = 12.5, IsChecked = !cur.Tay };
+        var rTay = new RadioButton { Content = "Chỉnh tay: mọi phiếu in đúng lề và tỷ lệ dưới đây", GroupName = "tlt", FontSize = 12.5, IsChecked = cur.Tay };
+        NumericUpDown Num(double v, double min, double max, string fmt, decimal step) => new() { Value = (decimal)v, Minimum = (decimal)min, Maximum = (decimal)max, Increment = step, Width = 130, FormatString = fmt };
+        var leTren = Num(cur.LeTren, ThietLapTrang.LeMin, ThietLapTrang.LeMax, "0.#", 1);
+        var leTrai = Num(cur.LeTrai, ThietLapTrang.LeMin, ThietLapTrang.LeMax, "0.#", 1);
+        var tyLe = Num(cur.TyLe, ThietLapTrang.TyLeMin, ThietLapTrang.TyLeMax, "0", 1);
+        var gonKy = new CheckBox { Content = "Thu gọn chỗ ký (bớt khoảng trống dưới chữ ký)", IsChecked = cur.GonKy, FontSize = 12.5 };
+        var gonO = new CheckBox { Content = "Thu gọn đệm ô (dòng bảng thấp hơn)", IsChecked = cur.GonO, FontSize = 12.5 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("200,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto"), Margin = new Thickness(22, 6, 0, 4) };
+        void Row(int r, string label, Control c)
+        {
+            var t = new TextBlock { Text = label, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3) };
+            Grid.SetRow(t, r); Grid.SetRow(c, r); Grid.SetColumn(c, 1); c.Margin = new Thickness(0, 3);
+            grid.Children.Add(t); grid.Children.Add(c);
+        }
+        Row(0, "Lề trên / dưới (mm)", leTren); Row(1, "Lề trái / phải (mm)", leTrai); Row(2, "Tỷ lệ in (%)", tyLe);
+        var opts = new StackPanel { Spacing = 2 };
+        opts.Children.Add(grid);
+        var chk = new StackPanel { Spacing = 2, Margin = new Thickness(22, 0, 0, 0) }; chk.Children.Add(gonKy); chk.Children.Add(gonO);
+        opts.Children.Add(chk);
+        var live = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 0), Foreground = AppTheme.Muted };
+        var sample = Selected().ToList(); if (sample.Count == 0) sample = _groups.ToList();
+        ThietLapTrang Read() => new ThietLapTrang(rTay.IsChecked == true, (double)(leTren.Value ?? 12), (double)(leTrai.Value ?? 12), (int)(tyLe.Value ?? 100), gonKy.IsChecked == true, gonO.IsChecked == true).Chuan();
+        void Recalc()
+        {
+            var t = Read();
+            opts.IsEnabled = t.Tay;
+            if (sample.Count == 0) { live.Text = t.MoTa; return; }
+            var a = sample.Sum(g => g.EstPages(Tl)); var b = sample.Sum(g => g.EstPages(t));
+            live.Text = $"{t.MoTa}.\nƯớc tính với {(sample.Count == 1 ? "phiếu " + sample[0].SoPhieu : sample.Count + " phiếu")}: {b} tờ A4 / bản (hiện nay {a} tờ). Số tờ thật đo lại trên trang in.";
+        }
+        foreach (var n in new[] { leTren, leTrai, tyLe }) n.ValueChanged += (_, _) => Recalc();
+        foreach (var c in new ToggleButton[] { rAuto, rTay, gonKy, gonO }) c.IsCheckedChanged += (_, _) => Recalc();
+        var reset = new Button { Content = "Về mặc định" };
+        reset.Click += (_, _) =>
+        {
+            var d = ThietLapTrang.MacDinh;
+            rAuto.IsChecked = true; leTren.Value = (decimal)d.LeTren; leTrai.Value = (decimal)d.LeTrai; tyLe.Value = d.TyLe; gonKy.IsChecked = false; gonO.IsChecked = false;
+        };
+        var go = new Button { Content = "Lưu", Classes = { "primary" }, IsDefault = true };
+        var close = new Button { Content = "Đóng", IsCancel = true };
+        var body = new StackPanel();
+        body.Children.Add(new TextBlock { Text = "Áp cho In phiếu và Xuất PDF của cả ba loại phiếu (Xuất TBB, Xuất Xả, Xuất Kiểm). Lưu theo máy này, vì mỗi máy in lệch khổ một kiểu. Lề nhỏ quá có thể bị máy in cắt mất chữ sát mép.", TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 8) });
+        body.Children.Add(rAuto); body.Children.Add(rTay); body.Children.Add(opts); body.Children.Add(live);
+        var btns = Ui.Buttons(reset, close, go);
+        body.Children.Add(btns);
+        var w = Ui.Dialog("Thiết lập trang in", body, 560);
+        var save = false;
+        go.Click += (_, _) => { save = true; w.Close(); };
+        close.Click += (_, _) => w.Close();
+        Recalc();
+        await Ui.Show(this, w);
+        if (!save) return;
+        var tl = Read();
+        ThietLapTrang.Save(App.Services.Settings, tl);
+        _tl = tl;
+        RenderGroups();
+        _status.Text = "Đã lưu thiết lập trang in: " + tl.MoTa;
     }
 
     /// <summary>Phiếu cần in / gộp / xuất: các ngày đã TÍCH; chưa tích ngày nào thì dùng các dòng đang chọn (bôi đen).</summary>
@@ -375,8 +445,8 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
         n = Math.Min(20, n);
         _form["fSoBanMoiNgay"].Text = n.ToString(); SaveForm();
         var dir = KhoLanh.Core.Data.ThuMucDuLieu.InChungTuDir(App.DataFolder);
-        string path = "";
-        if (await Act(() => path = Svc.WritePrintFile(_mod, list, n, dir)))
+        string path = ""; var tl = Tl;
+        if (await Act(() => path = Svc.WritePrintFile(_mod, list, n, dir, tl)))
         {
             Ui.OpenExternal(path);
             _status.Text = "Đã mở trang in trong trình duyệt — bấm In hoặc chọn \"Lưu dưới dạng PDF\". " + path;
@@ -397,8 +467,8 @@ public sealed class ChungTuView : UserControl, IPage, IReloadOnShow
         var path = await Ui.SaveFile(this, "Xuất PDF phiếu xuất", Ui.SafeFileName(name) + ".pdf", "pdf", "PDF");
         if (path is null) return;
         var tmp = KhoLanh.Core.Data.ThuMucDuLieu.InChungTuDir(App.DataFolder);
-        _status.Text = "Đang tạo PDF…";
-        if (await Act(() => Svc.WritePdf(_mod, list, n, path, tmp), $"Đã xuất {list.Count} phiếu ra {Path.GetFileName(path)}")) Ui.Exported(this, path);
+        _status.Text = "Đang tạo PDF…"; var tl = Tl;
+        if (await Act(() => Svc.WritePdf(_mod, list, n, path, tmp, tl), $"Đã xuất {list.Count} phiếu ra {Path.GetFileName(path)}")) Ui.Exported(this, path);
         else if (_status.Text == "Đang tạo PDF…") _status.Text = "";
     }
 

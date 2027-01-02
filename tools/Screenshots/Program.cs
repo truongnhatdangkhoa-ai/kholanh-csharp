@@ -6201,6 +6201,35 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "in539")
     Console.WriteLine(ok ? "[IN539] TẤT CẢ ĐẠT" : "[IN539] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
     s.Lan.Dispose(); return;
 }
+// 1.540: SHOTS_ONLY=tlt540 — In chứng từ kho › ⋯ › Thiết lập trang in (chỉnh tay lề / tỷ lệ, lưu theo máy). Thoát mã 1 nếu hỏng.
+if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "tlt540")
+{
+    void W(int ms) { for (var i = 0; i < ms / 30; i++) { Thread.Sleep(30); Pump(); } }
+    var ok = true; void Check(bool c, string what) { Console.WriteLine($"[TLT540] {what}: {(c ? "ĐẠT" : "HỎNG")}"); ok &= c; }
+    var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    main.Width = 1366; main.Height = 768; main.Navigate("m12"); W(1200);
+    var cv = main.PageHost.GetVisualDescendants().OfType<ChungTuView>().First();
+    var gm = (KhoLanh.Core.Grid.GridModel)typeof(ChungTuView).GetField("_gm", bf)!.GetValue(cv)!;
+    Check(gm.RowCount > 0 && !gm.Get(0, 2).Contains("chỉnh tay"), "lúc đầu tự thu gọn: " + gm.Get(0, 2));
+    _ = (Task)typeof(ChungTuView).GetMethod("PageSetupDialog", bf)!.Invoke(cv, null)!;
+    Window? d = null; for (var i = 0; i < 60 && main.OwnedWindows.Count == 0; i++) W(30); d = main.OwnedWindows.LastOrDefault();
+    Check(d is not null && d.Title == "Thiết lập trang in", "mở hộp Thiết lập trang in");
+    if (d is null) { s.Lan.Dispose(); Environment.Exit(1); }
+    W(300); Snap(d!, "540a-thiet-lap-trang-tu-dong");
+    var tay = d!.GetVisualDescendants().OfType<RadioButton>().First(r => (r.Content as string)?.StartsWith("Chỉnh tay") == true);
+    tay.IsChecked = true; W(200);
+    var nums = d.GetVisualDescendants().OfType<NumericUpDown>().ToList();
+    Check(nums.Count == 3 && nums.All(n => n.IsEffectivelyEnabled), "chọn Chỉnh tay → mở 3 ô lề / tỷ lệ");
+    nums[0].Value = 8; nums[1].Value = 7; nums[2].Value = 95; W(300);
+    Snap(d, "540b-thiet-lap-trang-chinh-tay");
+    d.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string) == "Lưu").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); W(800);
+    var saved = KhoLanh.Core.ChungTu.ThietLapTrang.Load(s.Settings);
+    Check(saved.Tay && saved.LeTren == 8 && saved.LeTrai == 7 && saved.TyLe == 95, $"đã lưu theo máy: {saved.MoTa}");
+    Check(gm.Get(0, 2).Contains("chỉnh tay"), "cột Số trang in ghi (chỉnh tay): " + gm.Get(0, 2));
+    Snap(main, "540c-danh-sach-chinh-tay");
+    Console.WriteLine(ok ? "[TLT540] TẤT CẢ ĐẠT" : "[TLT540] CÓ MỤC HỎNG"); if (!ok) Environment.ExitCode = 1;
+    s.Lan.Dispose(); return;
+}
 // 1.508: SHOTS_ONLY=ton508 — Tồn kiểm kê: nút «Ẩn mã đã xuất» chỉ ẩn dòng đã xuất hết
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ton508")
 {
