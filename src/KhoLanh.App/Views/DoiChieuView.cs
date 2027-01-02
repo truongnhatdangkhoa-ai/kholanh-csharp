@@ -43,7 +43,7 @@ public sealed partial class DoiChieuView : UserControl, IPage, IReloadOnShow
     // ---------- tab Đối chiếu
     private readonly RadioButton _p1 = new() { Content = "Xuất thay thùng", GroupName = "dcxpair", IsChecked = true }, _p2 = new() { Content = "Xuất rã đông", GroupName = "dcxpair" };
     private readonly ComboBox _day = new() { MinWidth = 150 }, _filter = new() { MinWidth = 150 };
-    private readonly TextBox _q = new() { Watermark = "Tìm mã / tên hàng…", Width = 200 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm mã / tên hàng…", Width = 200 };
     private readonly CheckBox _hideZero = new() { Content = "Ẩn dòng 0", FontSize = 12.5 };
     private readonly TextBlock _summary = new() { FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 4) };
     private readonly TextBlock _note = new() { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
@@ -957,7 +957,7 @@ public sealed partial class DoiChieuView : UserControl, IPage, IReloadOnShow
             var ma = new AutoCompleteBox { Text = src is { TheoSize: false } ? src.Ma : "", Width = 300, FilterMode = AutoCompleteFilterMode.ContainsOrdinal, ItemsSource = Svc.CodeCandidates(), MinimumPrefixLength = 2 };
             var ten = new TextBox { Width = 300 };
             var sl = new TextBox { Text = src?.XSl is > 0 && src.Status == "chi_xuong" ? Inv(src.XSl) : "", Width = 120 };
-            var tl = new TextBox { Width = 120, Watermark = "kg / đơn vị" };
+            var tl = new TextBox { Width = 120, PlaceholderText = "kg / đơn vị" };
             var info = new TextBlock { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap };
             var err = new TextBlock { Foreground = AppTheme.Danger, TextWrapping = TextWrapping.Wrap };
             void Lookup()

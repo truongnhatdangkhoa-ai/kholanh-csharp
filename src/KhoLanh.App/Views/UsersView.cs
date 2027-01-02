@@ -36,7 +36,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
     private string _role = Roles.Staff;
 
     // ── bên trái ──
-    private readonly TextBox _search = new() { Watermark = "Tìm tài khoản…", Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly TextBox _search = new() { PlaceholderText = "Tìm tài khoản…", Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly StackPanel _listPanel = new() { Spacing = 2 };
     private readonly TextBlock _countText = new() { Classes = { "muted" }, FontSize = 12, Tag = "keep" };
     /// <summary>Nút của từng tài khoản trong danh sách (công cụ chụp màn hình kiểm tra).</summary>
@@ -55,7 +55,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
     // ── tab Thông tin ──
     private readonly TextBox _userBox = new();
     private readonly TextBox _nameBox = new();
-    private readonly TextBox _googleBox = new() { Watermark = "ten@gmail.com" };
+    private readonly TextBox _googleBox = new() { PlaceholderText = "ten@gmail.com" };
     private readonly TextBox _passBox = new() { PasswordChar = '•' };
     private readonly StackPanel _passPanel = new() { Spacing = 4 };
     private readonly Dictionary<string, ToggleButton> _roleBtns = new();
@@ -63,7 +63,7 @@ public partial class UsersView : UserControl, IPage, IUnsaved
     // ── tab Quyền trên máy tính ──
     private readonly TextBlock _permHint = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Tag = "keep" };
     private readonly Button _defaultBtn = Icon.Button("Về mặc định vai trò", "undo");
-    internal readonly TextBox PermSearch = new() { Watermark = "Tìm màn hình…", Width = 190, Height = 30, VerticalContentAlignment = VerticalAlignment.Center };
+    internal readonly TextBox PermSearch = new() { PlaceholderText = "Tìm màn hình…", Width = 190, Height = 30, VerticalContentAlignment = VerticalAlignment.Center };
     internal readonly Dictionary<string, LevelPicker> Pickers = new();
     /// <summary>Việc tắt riêng («m7.nap», «m7.file») → nút Tắt / Full trong «Chi tiết».</summary>
     internal readonly Dictionary<string, LevelPicker> Viecs = new();

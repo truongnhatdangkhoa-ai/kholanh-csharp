@@ -37,7 +37,7 @@ public sealed class TongHopView : UserControl, IPage, IReloadOnShow
     private readonly TextBlock _segInfo = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly StackPanel _segButtons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private int _seg = 1; // đoạn mã đang xem (1…; Danh sách mã hàng ở Danh mục mã hàng)
-    private readonly TextBox _find = new() { Watermark = "Tìm mã / diễn giải (Enter = tìm tiếp)", Width = 280 };
+    private readonly TextBox _find = new() { PlaceholderText = "Tìm mã / diễn giải (Enter = tìm tiếp)", Width = 280 };
 
     // --- Dữ liệu tổng hợp
     private readonly GridModel _t1 = new() { ReadOnly = true }, _t2 = new() { ReadOnly = true };
@@ -49,7 +49,7 @@ public sealed class TongHopView : UserControl, IPage, IReloadOnShow
     private readonly GridModel _axRules = new(), _axCombos = new(), _axSegs = new();
     private readonly SheetGrid _axRulesGrid, _axCombosGrid, _axSegsGrid;
     private readonly WrapPanel _axOpts = new() { ItemSpacing = 12, LineSpacing = 4 };
-    private readonly TextBox _axTest = new() { Watermark = "Thử một mã hàng 21 ký tự…", Width = 260 };
+    private readonly TextBox _axTest = new() { PlaceholderText = "Thử một mã hàng 21 ký tự…", Width = 260 };
     private readonly TextBlock _axTestOut = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly Dictionary<string, CheckBox> _optBoxes = new();
 

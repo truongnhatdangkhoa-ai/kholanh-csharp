@@ -38,7 +38,7 @@ public partial class EntryView
         private readonly GridModel _lm = new() { ReadOnly = true };
         private SheetGrid? _lg;
         private readonly ComboBox _lKho = new() { MinWidth = 110 }, _lKhu = new() { MinWidth = 120 };
-        private readonly TextBox _lQ = new() { Watermark = "Tìm tổng hợp: vị trí, mã, size, đặc tính, hợp đồng, lô, ngày nhập…", Width = 380, Name = "SdLQ" };
+        private readonly TextBox _lQ = new() { PlaceholderText = "Tìm tổng hợp: vị trí, mã, size, đặc tính, hợp đồng, lô, ngày nhập…", Width = 380, Name = "SdLQ" };
         private readonly CheckBox _lHide = new() { Content = "Ẩn dòng đã thêm", Name = "SdLHide", VerticalAlignment = VerticalAlignment.Center, IsChecked = true };
         private readonly Button _lAll = new() { Content = "Chọn tất cả", Name = "SdLAll" }, _lNone = new() { Content = "Bỏ chọn", Name = "SdLNone", Classes = { "ghost" } };
         private readonly Button _lAdd = new() { Classes = { "primary" }, Name = "SdLAdd" };

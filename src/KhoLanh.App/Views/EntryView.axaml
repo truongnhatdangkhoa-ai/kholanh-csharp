@@ -56,7 +56,7 @@
       <DockPanel Margin="0,8,0,0">
         <Border DockPanel.Dock="Top" Classes="card" Padding="8,6" Margin="0,0,0,6">
           <WrapPanel ItemSpacing="8" LineSpacing="6">
-            <TextBox x:Name="SearchBox" Watermark="Tìm trang…" Width="280"/>
+            <TextBox x:Name="SearchBox" PlaceholderText="Tìm trang…" Width="280"/>
             <ToggleButton x:Name="TrashToggle" Content="Thùng rác" IsCheckedChanged="OnTrashToggle"/>
             <ComboBox x:Name="LoaiFilter" Width="190" ToolTip.Tip="Lọc trang theo phân loại file (mẫu đã dùng để tạo trang)"/>
             <TextBlock x:Name="CountText" Classes="muted" FontSize="12" VerticalAlignment="Center"/>

@@ -26,10 +26,10 @@ public sealed class VtbView : UserControl, IPage, IReloadOnShow
     private static readonly IBrush Line_ = B("#D0D7E2"), Dark = B("#0B2A45"), Pick = B("#FFF4CC");
     private readonly GridModel _m = new();
     private readonly SheetGrid _g;
-    private readonly TextBox _q = new() { Watermark = "Tìm vị trí, mã hàng, ghi chú… (không dấu cũng được)", Width = 320 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm vị trí, mã hàng, ghi chú… (không dấu cũng được)", Width = 320 };
     private readonly TextBlock _info = new() { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Tag = "keep" };
     private readonly TextBlock _pickInfo = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBox _note = new() { Watermark = "Ghi chú phiếu (không bắt buộc)", Width = 260 };
+    private readonly TextBox _note = new() { PlaceholderText = "Ghi chú phiếu (không bắt buộc)", Width = 260 };
     private readonly StackPanel _slips = new() { Spacing = 4 };
     private List<int> _view = new();             // chỉ số dòng trong Svc.Rows đang hiện
     private readonly Dictionary<int, double> _picks = new();

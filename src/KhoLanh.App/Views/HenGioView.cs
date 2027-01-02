@@ -25,7 +25,7 @@ public sealed class HenGioView : UserControl, IPage
     private readonly RadioButton _byMin = new() { Content = "Sau số phút", GroupName = "hg-mode", IsChecked = true };
     private readonly RadioButton _byClock = new() { Content = "Vào giờ đồng hồ", GroupName = "hg-mode" };
     private readonly TextBox _min = new() { Text = "60", Width = 80, HorizontalContentAlignment = HorizontalAlignment.Right };
-    private readonly TextBox _clock = new() { Text = "22:30", Width = 80, Watermark = "HH:mm" };
+    private readonly TextBox _clock = new() { Text = "22:30", Width = 80, PlaceholderText = "HH:mm" };
     private readonly TextBlock _unit = new() { Text = "phút", VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _set, _cancel;
     private readonly TextBlock _big = new() { FontSize = 22, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };

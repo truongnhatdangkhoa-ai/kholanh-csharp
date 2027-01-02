@@ -44,7 +44,7 @@ public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved, IReloa
     private readonly ToggleButton _bKl = new() { Content = "Kiểm lại", Padding = new Thickness(10, 4), FontSize = 12.5 };
     private readonly ComboBox _day = new() { MinWidth = 150 };
     private readonly ToggleButton _allDays = new() { Content = "Tất cả ngày", Padding = new Thickness(10, 4), FontSize = 12.5 };
-    private readonly TextBox _q = new() { Watermark = "Tìm nhanh — VD: L1 3/5/2026 · MKS2 9.9.26 · MC3 · mẫu chờ 2 · 46.EU", Width = 460 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm nhanh — VD: L1 3/5/2026 · MKS2 9.9.26 · MC3 · mẫu chờ 2 · 46.EU", Width = 460 };
     private readonly TextBox[] _colF;
     private static readonly string[] ColFNames = { "Lô hàng", "Kết quả", "Ký hiệu", "KQ kiểm lại", "Ghi chú" };
     private readonly TextBlock _hInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
@@ -56,7 +56,7 @@ public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved, IReloa
     private bool _busy;
 
     // ---------- Tra cứu nhanh
-    private readonly TextBox[] _in = Fields.Select(f => new TextBox { Watermark = "ND", Width = 90 }).ToArray();
+    private readonly TextBox[] _in = Fields.Select(f => new TextBox { PlaceholderText = "ND", Width = 90 }).ToArray();
     private readonly Border _res = new() { CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10), BorderThickness = new Thickness(1), BorderBrush = Line_, IsVisible = false };
 
     // ---------- Nhập theo lô
@@ -93,7 +93,7 @@ public sealed partial class KhangSinhView : UserControl, IPage, IUnsaved, IReloa
     public KhangSinhView()
     {
         _edit = Svc.CanEdit; _export = Svc.CanExport;
-        _colF = ColFNames.Select(n => new TextBox { Watermark = n, Width = 130, FontSize = 12 }).ToArray();
+        _colF = ColFNames.Select(n => new TextBox { PlaceholderText = n, Width = 130, FontSize = 12 }).ToArray();
         _hg = new SheetGrid(_hm) { SpareRows = 0, CellBackground = HBg };
         _hg.SelectionChanged += () => { if (_hg.Row >= 0 && _hg.Row < _shown.Count) ShowDetail(_shown[_hg.Row]); };
         _bg = new SheetGrid(_bm) { SpareRows = 30, CellBackground = BBg };

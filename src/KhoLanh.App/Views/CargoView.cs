@@ -143,7 +143,7 @@ public sealed partial class CargoView : UserControl
     private void Dirty() { if (_loading) return; _dirty = true; RefreshAll(); }
     private TextBox Tb(string value, Action<string> set, double w = 150, string? watermark = null)
     {
-        var tb = new TextBox { Text = value, Width = w, FontSize = 12.5, IsReadOnly = !_edit, Watermark = watermark }; var last = value;
+        var tb = new TextBox { Text = value, Width = w, FontSize = 12.5, IsReadOnly = !_edit, PlaceholderText = watermark }; var last = value;
         tb.TextChanged += (_, _) => { var t = tb.Text ?? ""; if (_loading || t == last) return; last = t; set(t); Dirty(); };
         return tb;
     }
@@ -792,7 +792,7 @@ public sealed partial class CargoView : UserControl
     private async Task PasteXe()
     {
         if (_cur is null) return;
-        var box = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 220, Watermark = "Dán email / bảng có: Họ tên tài xế, SĐT, Số xe, Số cont, Seal, Ngày xuất…" };
+        var box = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 220, PlaceholderText = "Dán email / bảng có: Họ tên tài xế, SĐT, Số xe, Số cont, Seal, Ngày xuất…" };
         if (TopLevel.GetTopLevel(this)?.Clipboard is { } cb) { try { var t = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(cb); if (!string.IsNullOrWhiteSpace(t)) box.Text = t; } catch { } }
         var ok = new Button { Content = "Nhận thông tin xe", Classes = { "primary" } }; var close = new Button { Content = "Đóng", IsCancel = true };
         var body = new StackPanel(); body.Children.Add(new TextBlock { Text = "Dán nội dung thông tin xe — app tách tài xế + SĐT (→ Người nhận hàng), số xe + cont (→ Cont / Xe), seal và ngày xuất.", TextWrapping = TextWrapping.Wrap, FontSize = 12.5 });

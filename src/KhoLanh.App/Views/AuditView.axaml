@@ -3,7 +3,7 @@
              x:Class="KhoLanh.App.Views.AuditView">
   <DockPanel>
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10">
-      <TextBox x:Name="SearchBox" Width="360" Watermark="Tìm theo người dùng, thao tác, nội dung… (Enter)"/>
+      <TextBox x:Name="SearchBox" Width="360" PlaceholderText="Tìm theo người dùng, thao tác, nội dung… (Enter)"/>
       <Button Content="Tìm" Classes="primary" Click="OnSearch"/>
       <TextBlock x:Name="CountText" Classes="muted" VerticalAlignment="Center" Tag="keep"/>
     </StackPanel>

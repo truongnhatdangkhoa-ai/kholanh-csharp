@@ -17,7 +17,7 @@
     <TextBlock x:Name="SubHeading" Classes="muted" TextWrapping="Wrap" IsVisible="False"/>
     <StackPanel x:Name="FullNamePanel" IsVisible="False" Spacing="3" Margin="0,6,0,0">
       <TextBlock Text="Họ tên" Classes="label"/>
-      <TextBox x:Name="FullNameBox" Watermark="Ví dụ: Nguyễn Văn A"/>
+      <TextBox x:Name="FullNameBox" PlaceholderText="Ví dụ: Nguyễn Văn A"/>
     </StackPanel>
     <TextBlock Text="Tên đăng nhập" Classes="label" Margin="0,8,0,0"/>
     <TextBox x:Name="UserBox"/>

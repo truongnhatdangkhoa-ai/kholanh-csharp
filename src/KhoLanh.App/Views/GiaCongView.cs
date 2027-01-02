@@ -222,7 +222,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             var p1 = new StackPanel { Spacing = 8 }; p1.Children.Add(quickTxt); p1.Children.Add(quickCount); p1.Children.Add(Framed(qg));
 
             // 2) tích từng dòng
-            var q = new TextBox { Watermark = "Tìm mã / tên / size / đặc tính / INV / vị trí…" };
+            var q = new TextBox { PlaceholderText = "Tìm mã / tên / size / đặc tính / INV / vị trí…" };
             var tm = new GridModel { ReadOnly = true }; var tg = new SheetGrid(tm) { SpareRows = 0, Height = 260, RowChecks = true, EmptyText = "Không có dòng nào khớp." };
             List<GcLive> tShown = new();
             void PaintT() { var s = Q(q); tShown = all.Where(l => Hit(s, l.Ma, l.Ten, l.Size, l.Dt, l.Hd, l.Vt)).Take(800).ToList(); LoadRows(tm, tShown, Have()); tg.Refresh(); }
@@ -231,7 +231,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             p2.Children.Add(Muted("Tích ô đầu dòng (hoặc bôi đen nhiều dòng) rồi bấm «Tạo trang». Dòng ghi «đã có» được bỏ qua."));
 
             // 3) dán danh sách mã
-            var paste = new TextBox { AcceptsReturn = true, Height = 150, FontFamily = new FontFamily("Consolas, monospace"), Watermark = "1100235\tGC-118\n1100236" };
+            var paste = new TextBox { AcceptsReturn = true, Height = 150, FontFamily = new FontFamily("Consolas, monospace"), PlaceholderText = "1100235\tGC-118\n1100236" };
             var pmsg = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
             List<GcLive> pFound = new();
             void PaintP()
@@ -321,7 +321,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         private readonly GiaCongView _host;
         private readonly ComboBox _loai = LoaiBox(), _lsx = new() { Width = 160, VerticalAlignment = VerticalAlignment.Center };
         private readonly CalendarDatePicker _from = Date(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-2)), _to = Date();
-        private readonly TextBox _q = new() { Width = 200, Watermark = "Tìm mã / vị trí / INV / trang…" };
+        private readonly TextBox _q = new() { Width = 200, PlaceholderText = "Tìm mã / vị trí / INV / trang…" };
         private readonly GridModel _m = new() { ReadOnly = true }; private readonly SheetGrid _g;
         private readonly TextBlock _sum = SumText();
         private readonly TextBlock _msg = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
@@ -460,10 +460,10 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
             var ton = s.Rows.Where(r => !r.DaXuat && r.Sl > 1e-9).ToList();
             if (ton.Count == 0) { await Ui.Message(this, "Chưa có dòng nào đang tồn trên các trang Gia công. Nhập ở tab «Nhập» trước."); return; }
             var loai = LoaiBox(); loai.SelectedIndex = 1;
-            var q = new TextBox { Width = 240, Watermark = "Tìm mã / vị trí / INV / LSX / trang…" };
+            var q = new TextBox { Width = 240, PlaceholderText = "Tìm mã / vị trí / INV / LSX / trang…" };
             var ngay = Date();
             var lsxs = s.Rows.Select(r => r.LsxDm).Concat(s.Rows.Select(r => r.Hd)).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.Ordinal).ToList();
-            var lsx = new AutoCompleteBox { Width = 160, Watermark = "vd LSX 25-118", FilterMode = AutoCompleteFilterMode.Contains, MinimumPrefixLength = 0, ItemsSource = lsxs };
+            var lsx = new AutoCompleteBox { Width = 160, PlaceholderText = "vd LSX 25-118", FilterMode = AutoCompleteFilterMode.Contains, MinimumPrefixLength = 0, ItemsSource = lsxs };
             var m = new GridModel(); var g = new SheetGrid(m) { SpareRows = 0, Height = 380, RowChecks = true, EmptyText = "Không có dòng nào khớp." };
             var sum = SumText(); var msg = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
             List<GcRow> shown = new(); const int cSl = 10;
@@ -560,7 +560,7 @@ public sealed class GiaCongView : UserControl, IPage, IReloadOnShow, IUnsaved
         private readonly CalendarDatePicker _day = Date();
         private readonly ComboBox _loai = LoaiBox();
         private readonly CheckBox _gop = new() { Content = "Gộp theo mã", VerticalAlignment = VerticalAlignment.Center };
-        private readonly TextBox _q = new() { Width = 200, Watermark = "Tìm mã / vị trí / INV / LSX…" };
+        private readonly TextBox _q = new() { Width = 200, PlaceholderText = "Tìm mã / vị trí / INV / LSX…" };
         private readonly GridModel _tm = new() { ReadOnly = true }; private readonly SheetGrid _tg;
         private readonly TextBlock _tsum = SumText();
         // định mức

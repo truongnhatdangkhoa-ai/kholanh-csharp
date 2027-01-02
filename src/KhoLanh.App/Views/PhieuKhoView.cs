@@ -1,3 +1,4 @@
+using Avalonia.Input.Platform;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -165,7 +166,7 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
 
     private TextBox Tb(string value, Action<string> set, double w = 150, string? watermark = null)
     {
-        var tb = new TextBox { Text = value, Width = w, FontSize = 12.5, IsReadOnly = !_edit, Watermark = watermark };
+        var tb = new TextBox { Text = value, Width = w, FontSize = 12.5, IsReadOnly = !_edit, PlaceholderText = watermark };
         var last = value;   // Avalonia bắn TextChanged trễ kể cả cho giá trị khởi tạo → chỉ tính khi chữ thật sự đổi
         tb.TextChanged += (_, _) => { var t = tb.Text ?? ""; if (_loading || t == last) return; last = t; set(t); Dirty(); };
         return tb;
@@ -799,7 +800,7 @@ public sealed class PhieuKhoView : UserControl, IPage, IReloadOnShow, IUnsaved
     private async Task PasteXe()
     {
         if (_cur is null) return;
-        var box = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 240, Watermark = "Dán email có các dòng: Họ tên tài xế: … / Số điện thoại: … / Số xe: … / Số cont: … / Số seal: … / Số booking: … / Nhiệt độ cài đặt cont: …" };
+        var box = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 240, PlaceholderText = "Dán email có các dòng: Họ tên tài xế: … / Số điện thoại: … / Số xe: … / Số cont: … / Số seal: … / Số booking: … / Nhiệt độ cài đặt cont: …" };
         if (TopLevel.GetTopLevel(this)?.Clipboard is { } cb) { try { var t = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(cb); if (!string.IsNullOrWhiteSpace(t) && t.Contains(':')) box.Text = t; } catch { } }
         var msg = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
         var ok = new Button { Content = "Nhận thông tin xe", Classes = { "primary" }, IsDefault = false };

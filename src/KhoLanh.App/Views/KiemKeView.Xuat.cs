@@ -24,7 +24,7 @@ public sealed partial class KiemKeView
 {
     private static EntryService Ent => App.Services.Entry;
     private readonly ComboBox _xtDot = new() { MinWidth = 230, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBox _xtFrom = new() { Width = 150, FontSize = 12.5, Watermark = "dd/MM/yyyy HH:mm" }, _xtTo = new() { Width = 150, FontSize = 12.5, Watermark = "dd/MM/yyyy HH:mm" };
+    private readonly TextBox _xtFrom = new() { Width = 150, FontSize = 12.5, PlaceholderText = "dd/MM/yyyy HH:mm" }, _xtTo = new() { Width = 150, FontSize = 12.5, PlaceholderText = "dd/MM/yyyy HH:mm" };
     private readonly ComboBox _xtTpl = new() { MinWidth = 180, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox _xtKho = new() { MinWidth = 120, VerticalAlignment = VerticalAlignment.Center }, _xtKhu = new() { MinWidth = 110, VerticalAlignment = VerticalAlignment.Center }, _xtDay = new() { MinWidth = 110, VerticalAlignment = VerticalAlignment.Center };
     private readonly GridModel _xtm = new() { ReadOnly = true };

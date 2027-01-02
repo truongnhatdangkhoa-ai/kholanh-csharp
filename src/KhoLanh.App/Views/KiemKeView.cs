@@ -57,8 +57,8 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
     private readonly ComboBox _flt = new() { MinWidth = 170 };
     private readonly ComboBox _grp = new() { MinWidth = 160 };
     private string _grpKey = "";
-    private readonly TextBox _chot = new() { Watermark = "yyyy-mm-dd", Width = 110, FontSize = 12 };
-    private readonly TextBox _q = new() { Watermark = "Tìm mã, tên…", Width = 240 };
+    private readonly TextBox _chot = new() { PlaceholderText = "yyyy-mm-dd", Width = 110, FontSize = 12 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm mã, tên…", Width = 240 };
     private readonly TextBlock _gridInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly GridModel _am = new() { ReadOnly = true };
     internal readonly SheetGrid _ag;
@@ -351,7 +351,7 @@ public sealed partial class KiemKeView : UserControl, IPage, IUnsaved, IReloadOn
     private readonly List<TextBox> _ngayBoxes = new();
     private Control TonNgayBox()
     {
-        var tb = new TextBox { Width = 100, FontSize = 12.5, Watermark = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center, Text = Svc.TonNgay.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) };
+        var tb = new TextBox { Width = 100, FontSize = 12.5, PlaceholderText = "dd/MM/yyyy", VerticalAlignment = VerticalAlignment.Center, Text = Svc.TonNgay.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) };
         ToolTip.SetTip(tb, "Số còn lại của các trang kiểm kê tính đến hết ngày này (Số lượng − số đã xuất đến ngày đó). Mặc định hôm nay; chỉ để đối chiếu, không đổi dữ liệu trang.");
         _ngayBoxes.Add(tb);
         async Task Commit()

@@ -177,7 +177,7 @@ public sealed class DieuKienLocPanel : DockPanel
     {
         var all = _a.PickRows();
         if (all.Count == 0) { await Ui.Message(this, "Chưa có dữ liệu — nạp file trước."); return; }
-        var q = new TextBox { Watermark = "Tìm mã hàng / tên hàng / đặc tính…", Width = 320 };
+        var q = new TextBox { PlaceholderText = "Tìm mã hàng / tên hàng / đặc tính…", Width = 320 };
         var tgt = new ComboBox { Width = 220, ItemsSource = _a.Groups.Select(g => g.Label).ToList(), SelectedIndex = 0 };
         var m = new GridModel { ReadOnly = true };
         var cols = new[] { new GridColumn("ma", "Mã hàng", 190), new GridColumn("ten", "Tên hàng", 240), new GridColumn("dt", "Đặc tính", 110), new GridColumn("k3", _a.Khoa3Label, 110), new GridColumn("g", "Đang ở nhóm", 140) };
@@ -372,8 +372,8 @@ public sealed class DieuKienLocPanel : DockPanel
     private sealed class CondRow
     {
         public readonly ComboBox Col = new() { Width = 275 }, Op = new() { Width = 190 };
-        public readonly AutoCompleteBox Val = new() { Width = 260, FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 0, Watermark = "giá trị (nhiều giá trị: cách nhau bằng ;)" };
-        public readonly TextBox From = new() { Width = 46, Watermark = "từ" }, To = new() { Width = 46, Watermark = "đến" };
+        public readonly AutoCompleteBox Val = new() { Width = 260, FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 0, PlaceholderText = "giá trị (nhiều giá trị: cách nhau bằng ;)" };
+        public readonly TextBox From = new() { Width = 46, PlaceholderText = "từ" }, To = new() { Width = 46, PlaceholderText = "đến" };
         public readonly StackPanel Root = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
         public PhanLoaiM1.CustomFilter Read()
         {
@@ -389,7 +389,7 @@ public sealed class DieuKienLocPanel : DockPanel
     {
         var cols = _a.Columns();
         var r = old?.Clone() ?? new QuyTac { Target = target, Kind = "in" };
-        var name = new TextBox { Text = r.Ten, Watermark = "vd: Tôm Hàn Quốc vào Nhập Khẩu", Width = 420 };
+        var name = new TextBox { Text = r.Ten, PlaceholderText = "vd: Tôm Hàn Quốc vào Nhập Khẩu", Width = 420 };
         var kIn = new RadioButton { Content = "Đưa vào nhóm", GroupName = "qtk", IsChecked = r.IsIn };
         var kOut = new RadioButton { Content = "Loại khỏi nhóm", GroupName = "qtk", IsChecked = !r.IsIn };
         var mAll = new RadioButton { Content = "Tất cả điều kiện chính", GroupName = "qtm", IsChecked = !r.Any };

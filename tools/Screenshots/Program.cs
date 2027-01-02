@@ -5,7 +5,6 @@ using Avalonia.Threading;
 using KhoLanh.App;
 using KhoLanh.App.Views;
 using KhoLanh.Core.Models;
-using KhoLanh.PhongChu;
 using Avalonia.VisualTree;
 
 // Công cụ nội bộ: tạo dữ liệu mẫu và chụp ảnh các màn hình chính (không cần màn hình thật).
@@ -20,22 +19,32 @@ AppBuilder.Configure<App>()
     .UseSkia()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .WithInterFont()
-    .DungPhongChuAnToan()
     .SetupWithoutStarting();
 
 var data = Path.Combine(Path.GetTempPath(), "kholanh-demo-" + Guid.NewGuid().ToString("N")[..6]);
 App.InitServices(data); KhoLanh.App.MainWindow.CacheEnabled = false; KhoLanh.App.Motion.ForceOff = Environment.GetEnvironmentVariable("SHOTS_MOTION") != "1";   // ảnh chụp cần màn hình mới mỗi lần mở; 1.414: không bắt giữa lúc mờ
 var s = App.Services;
-// 1.499: SHOTS_ONLY=phongchu — đọc file phông trong lúc bộ dọn rác chạy liên tục (bản Avalonia gốc văng cả tiến trình, try/catch không bắt được)
+// 1.499: SHOTS_ONLY=phongchu — đọc file phông trong lúc bộ dọn rác chạy liên tục (Avalonia 11.3 văng cả tiến trình, try/catch không bắt được).
+// 1.543: lên Avalonia 12 (đã sửa chỗ đọc phông) → bỏ bộ phông tự vá KhoLanh.PhongChu; cảnh này giờ đọc qua đúng đường của Avalonia 12.
+static int ThuDoc(Avalonia.Media.Typeface tf, int lan)
+{
+    if (!Avalonia.Media.FontManager.Current.TryGetGlyphTypeface(tf, out var gt)) return 0;
+    var dai = 0;
+    for (var i = 0; i < lan; i++)
+    {
+        if (!gt.PlatformTypeface.TryGetStream(out var st)) return 0;
+        using (st) { var b = new byte[st.Length]; var n = 0; while (n < b.Length) { var r = st.Read(b, n, b.Length - n); if (r <= 0) break; n += r; } if (n != b.Length) return 0; dai = n; }
+    }
+    return dai;
+}
 if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "phongchu")
 {
-    if (!PhongChuAnToan.DaGan) throw new Exception("Chưa gắn bộ phông đã sửa");
     var dung = false;
     var don = new Thread(() => { while (!Volatile.Read(ref dung)) { GC.Collect(0); GC.WaitForPendingFinalizers(); } }) { IsBackground = true }; don.Start();
     var ho = Avalonia.Media.FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().ToList();
     var dem = 0; long tong = 0; var dh = System.Diagnostics.Stopwatch.StartNew();
     while (dh.Elapsed.TotalSeconds < 20)
-        foreach (var h in ho) { var dai = PhongChuAnToan.ThuDoc(new Avalonia.Media.Typeface(h), 200); if (dai > 0) { dem += 200; tong += dai * 200; } if (dh.Elapsed.TotalSeconds >= 20) break; }
+        foreach (var h in ho) { var dai = ThuDoc(new Avalonia.Media.Typeface(h), 200); if (dai > 0) { dem += 200; tong += dai * 200; } if (dh.Elapsed.TotalSeconds >= 20) break; }
     Volatile.Write(ref dung, true);
     if (dem == 0) throw new Exception("Không đọc được phông nào");
     // chữ đậm / nghiêng vẫn vẽ được qua bộ phông đã sửa
@@ -799,7 +808,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "menu-phai")
                         try
                         {
                             var op = false; cm.Opened += (_, _) => op = true;
-                            surf.RaiseEvent(new ContextRequestedEventArgs());   // như bấm chuột phải
+                            surf.RaiseEvent(new Avalonia.Input.ContextRequestedEventArgs());   // như bấm chuột phải
                             Pump(); if (!op) cm.Open(surf); Pump(); cm.Close(); Pump(); n++;
                         }
                         catch (Exception ex) { Console.WriteLine($"[MENU-PHAI] LỖI ({key} tab {t}.{u}): {ex.GetType().Name}: {ex.Message}"); s.Lan.Dispose(); Environment.Exit(1); }
@@ -954,7 +963,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "giu-trang")
         var tabs = page?.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => t.ItemCount > 1);
         var tabIdx = tabs is null ? -1 : tabs.ItemCount - 1;
         if (tabs is not null) { tabs.SelectedIndex = tabIdx; Wait(600); }
-        var box = page?.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.IsEffectivelyVisible && t.IsEnabled && !t.IsReadOnly && (t.Watermark ?? "").Contains("Tìm", StringComparison.OrdinalIgnoreCase));   // ô tìm / lọc
+        var box = page?.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.IsEffectivelyVisible && t.IsEnabled && !t.IsReadOnly && (t.PlaceholderText ?? "").Contains("Tìm", StringComparison.OrdinalIgnoreCase));   // ô tìm / lọc
         if (box is not null) { box.Text = "giu-tim-" + k; Wait(300); }
         main.Navigate("lx"); Wait(400);
         vf.Sha = "giu-" + k + DateTime.Now.Ticks; s.ViTri.Import(vf); Wait(300);
@@ -1406,7 +1415,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v228")
 
     // mở cont đầu, mục 1 có 1 dòng BTP → Chọn từ tồn lọc sẵn Tôm HLSO
     var lg = cg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
-    lg.Select(1, 0); lg.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.Gestures.DoubleTappedEvent, null!)); P(25);
+    lg.Select(1, 0); lg.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.InputElement.DoubleTappedEvent, null!)); P(25);
     var cur = (KhoLanh.Core.PhieuKho.CargoRec)typeof(KhoLanh.App.Views.CargoView).GetField("_cur", bf)!.GetValue(cg)!;
     var b0 = cur.Blocks.First(b => b.Loai != "khac");
     var bi = cur.Blocks.IndexOf(b0);
@@ -1786,7 +1795,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v253")
     w.Navigate("m10"); P(40);
     var tabs = w.PageHost.GetVisualDescendants().OfType<TabControl>().First(t => t.IsEffectivelyVisible && t.Items.OfType<TabItem>().Any(i => (i.Header as string) == "Tôm nhập khẩu"));
     tabs.SelectedIndex = 6; P(30);
-    var box = w.PageHost.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => (t.Watermark ?? "").StartsWith("Tìm — VD: TP143"));
+    var box = w.PageHost.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => (t.PlaceholderText ?? "").StartsWith("Tìm — VD: TP143"));
     if (box is null) Bad("không thấy ô tìm Tôm nhập khẩu");
     else
     {
@@ -2840,7 +2849,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v212")
     var ok = true;
     var lv = new KhoLanh.App.Views.LanView();
     main.Show("lan", lv); P(40);
-    bool Right(TextBlock t) { var e = new ContextRequestedEventArgs { RoutedEvent = Control.ContextRequestedEvent }; t.RaiseEvent(e); P(5); return e.Handled; }
+    bool Right(TextBlock t) { var e = new Avalonia.Input.ContextRequestedEventArgs { RoutedEvent = Control.ContextRequestedEvent }; t.RaiseEvent(e); P(5); return e.Handled; }
     var plain = main.PageHost.GetVisualDescendants().OfType<TextBlock>().First(t => t.IsEffectivelyVisible && t is not SelectableTextBlock && (t.Text?.Length ?? 0) > 3 && KhoLanh.App.Controls.CopyText.Eligible(t));
     var inBtn = main.PageHost.GetVisualDescendants().OfType<Button>().SelectMany(b => b.GetVisualDescendants().OfType<TextBlock>()).First(t => (t.Text?.Length ?? 0) > 0);
     var h1 = Right(plain); var h2 = Right(inBtn);
@@ -4503,7 +4512,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v232")
     // bấm đúp dòng của phiếu B → tab Phiếu xuất chọn đúng phiếu B
     var rb = v._xRows.FindIndex(x => x.SlipId == b.Id);
     v._xg!.Select(rb, 0); P(5);
-    v._xg.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.Gestures.DoubleTappedEvent, null!)); P(40);
+    v._xg.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.InputElement.DoubleTappedEvent, null!)); P(40);
     Console.WriteLine($"[V232] bấm đúp phiếu {b.Id} → tab {tabs.SelectedIndex}");
     if (tabs.SelectedIndex != 1) Bad("bấm đúp không mở tab Phiếu xuất");
     s.Lan.Dispose(); Console.WriteLine((ok ? "Xong (v232) — ĐẠT: " : "Xong (v232) — CHƯA ĐẠT: ") + outDir); if (!ok) Environment.Exit(1); return;
@@ -4539,7 +4548,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "v233")
     main.KeyPress(Avalonia.Input.Key.C, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.C, "c");
     main.KeyRelease(Avalonia.Input.Key.C, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.C, "c"); P(10);
     string? clip = null;
-    try { var task = main.Clipboard!.GetTextAsync(); for (var i = 0; i < 50 && !task.IsCompleted; i++) P(1); clip = task.Result; } catch (Exception e) { Console.WriteLine("[V233] (không đọc được khay chép ở chế độ không màn hình: " + e.GetType().Name + ")"); }
+    try { var task = Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(main.Clipboard!); for (var i = 0; i < 50 && !task.IsCompleted; i++) P(1); clip = task.Result; } catch (Exception e) { Console.WriteLine("[V233] (không đọc được khay chép ở chế độ không màn hình: " + e.GetType().Name + ")"); }
     Console.WriteLine($"[V233] Ctrl+C → khay chép “{clip}”");
     if (clip is not null && clip != want) Bad("Ctrl+C chưa chép đúng phần bôi đen");
     // tab Máy chủ tự vẽ lại theo chu kỳ (ô chữ mới) → lấy lại ô trước mỗi bước
@@ -4827,7 +4836,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "l2")
     main.Height = 1020; W(300);   // menu chuột phải dài — cửa sổ cao hơn để ảnh không cắt
     var surf = g.GetVisualDescendants().OfType<Control>().First(c => c.ContextMenu is not null);
     var cm = surf.ContextMenu!;
-    surf.RaiseEvent(new ContextRequestedEventArgs()); W(300);
+    surf.RaiseEvent(new Avalonia.Input.ContextRequestedEventArgs()); W(300);
     if (!cm.IsOpen) cm.Open(surf); W(300);
     var dmItem = cm.Items.OfType<MenuItem>().FirstOrDefault(x => x.IsVisible && (x.Header as string ?? "").Contains("danh mục mã hàng"));
     var mapItem = cm.Items.OfType<MenuItem>().FirstOrDefault(x => x.IsVisible && (x.Header as string ?? "").Contains("sơ đồ kho"));
@@ -4876,7 +4885,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "l2")
     top.SelectedIndex = 2; W(500);
     var cg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.CargoView>().First(x => x.IsEffectivelyVisible);
     var lg = cg.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible);
-    lg.Select(1, 0); lg.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.Gestures.DoubleTappedEvent, null!)); W(800);   // dòng 0 = dòng nhóm tháng (1.82)
+    lg.Select(1, 0); lg.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.InputElement.DoubleTappedEvent, null!)); W(800);   // dòng 0 = dòng nhóm tháng (1.82)
     var cur = (KhoLanh.Core.PhieuKho.CargoRec)typeof(KhoLanh.App.Views.CargoView).GetField("_cur", bf)!.GetValue(cg)!;
     cur.DayCap = Enumerable.Range(1, 20).ToDictionary(d => d.ToString(), _ => "63");   // KIỆN / DÃY 20 × 63
     typeof(KhoLanh.App.Views.CargoView).GetMethod("ShowEditor", bf)!.Invoke(cg, null); W(400);
@@ -5063,7 +5072,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "vt")
     var vtRows = s.ViTri.Rows;
     var multi = vtRows.Where(r => r.Vt.Length > 0 && r.Sl > 0 && s.ViTri.GopLabel(r) is not null).GroupBy(r => r.Vt).First(gr => gr.Select(r => r.Ma).Distinct().Count() >= 2);
     var label = s.ViTri.GopLabel(multi.First())!;
-    var q = pw.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark?.StartsWith("Tìm: BTP") == true);
+    var q = pw.GetVisualDescendants().OfType<TextBox>().First(t => t.PlaceholderText?.StartsWith("Tìm: BTP") == true);
     q.Text = label; W(400);
     var r0 = Enumerable.Range(0, g.Model.RowCount).First(i => g.Model.Row(i)[0] == multi.Key);
     g.Model.SetCells(new[] { (r0, 8, "x") }); W(300); g.Select(r0, 8);
@@ -5878,7 +5887,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "khuat474")
                 if (!pageTab && band > ct) { ct = band; by = "dải tên trang"; }
                 if (pageTab && fs.Offset.Y > 0.5) continue;
                 var cut = ct - top;
-                var label = c is TextBox tb ? tb.Watermark ?? tb.Text : c is Avalonia.Controls.Primitives.HeaderedContentControl hc ? hc.Header?.ToString() : KhoLanh.App.Controls.Icon.TextOf((c as ContentControl)?.Content) ?? c.GetType().Name;
+                var label = c is TextBox tb ? tb.PlaceholderText ?? tb.Text : c is Avalonia.Controls.Primitives.HeaderedContentControl hc ? hc.Header?.ToString() : KhoLanh.App.Controls.Icon.TextOf((c as ContentControl)?.Content) ?? c.GetType().Name;
                 if (cut > 1.5) found.Add($"{c.GetType().Name} «{label}» khuất trên {cut:0.#}/{c.Bounds.Height:0} ({by})");
                 else if (bot - cb > 1.5 && top < band + 60) found.Add($"{c.GetType().Name} «{label}» khuất dưới {bot - cb:0.#}/{c.Bounds.Height:0}");
             }
@@ -7092,7 +7101,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ktvt438")
     var grids = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().ToList();
     Check(grids.Count == 2 && grids[0].Model.RowCount == svc.R.SaiViTri.Count && grids[1].Model.RowCount == svc.R.LechSl.Count, "2 bảng đủ dòng");
     Snap(main, "v438a-kiem-tra-vi-tri");
-    var tim = main.PageHost.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark == "Tìm mã, vị trí…");
+    var tim = main.PageHost.GetVisualDescendants().OfType<TextBox>().First(t => t.PlaceholderText == "Tìm mã, vị trí…");
     tim.Text = "TG2"; W(20);
     Check(grids[0].Model.RowCount < svc.R.SaiViTri.Count && grids[0].Model.RowCount > 0, "tìm «TG2» lọc bảng");
     Check(Enumerable.Range(0, grids[0].Model.RowCount).All(r => Enumerable.Range(0, grids[0].Model.Columns.Count).Any(c => grids[0].Model.Get(r, c).Contains("TG2"))), "dòng còn lại đều có «TG2»");
@@ -7215,7 +7224,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "traks494")
         s.Modules.WriteSheets(KhoLanh.Core.KhangSinh.KhangSinhService.Db, new Dictionary<string, System.Text.Json.Nodes.JsonArray?> { [KhoLanh.Core.KhangSinh.KhangSinhService.Sheet] = rows });
     }
     main.Width = 1366; main.Height = 768; main.Navigate("lx"); W(60);
-    TextBox Tim() => main.PageHost.GetVisualDescendants().OfType<TextBox>().First(t => (t.Watermark ?? "").StartsWith("Tra kháng sinh"));
+    TextBox Tim() => main.PageHost.GetVisualDescendants().OfType<TextBox>().First(t => (t.PlaceholderText ?? "").StartsWith("Tra kháng sinh"));
     void Phim(Avalonia.Input.Key k) { main.KeyPress(k, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null); W(4); }
     Snap(main, "v494a-dong-tra-khang-sinh");
     Tim().Focus(); Tim().Text = "7"; W(2); Phim(Avalonia.Input.Key.Enter); W(20);
@@ -7447,7 +7456,7 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "ghichu461")
     Check(sv.IsCompletedSuccessfully && sv.Result && !v.HasUnsaved && back[3][4] == "1200" && back[4][^1].Contains(":"), "tự lưu: dữ liệu + màu đọc lại đúng");
     g.Refresh(); W(5); Snap(main, "v461a-ghi-chu");
     // tìm theo nội dung (không dấu)
-    var tb = v.GetVisualDescendants().OfType<TextBox>().First(x => x.Watermark?.StartsWith("Tìm tên trang") == true);
+    var tb = v.GetVisualDescendants().OfType<TextBox>().First(x => x.PlaceholderText?.StartsWith("Tìm tên trang") == true);
     tb.Text = "tai xe"; var se = Call("SearchAsync"); for (var i = 0; i < 100 && !se.IsCompleted; i++) W(1); W(2);
     Check(v.ListButtons.Count == 1, $"tìm «tai xe» ra {v.ListButtons.Count} trang");
     Snap(main, "v461b-ghi-chu-tim");
@@ -7769,7 +7778,7 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
         var map = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.WarehouseMap>().First();
         var over = s.SoDo.B.ByCode["TG1.A.01.1.1"];
         sdv.PickForDemo(over); Snap(main, "25-so-do-kho");
-        var mq = main.PageHost.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark?.StartsWith("Tìm trên sơ đồ") == true);
+        var mq = main.PageHost.GetVisualDescendants().OfType<TextBox>().First(t => t.PlaceholderText?.StartsWith("Tìm trên sơ đồ") == true);
         mq.Text = "31/40"; Snap(main, "25b-so-do-tim"); mq.Text = "";
         tc.SelectedIndex = 1; Pump(); Snap(main, "25c-so-do-danh-sach");
         tc.SelectedIndex = 2; Snap(main, "25d-so-do-chua-co-vi-tri");
@@ -8043,10 +8052,10 @@ foreach (var (key, name) in new[] { ("users", "12-tai-khoan"), ("capnhat", "13-c
         var dayBox = main.PageHost.GetVisualDescendants().OfType<ComboBox>().First(x => x.IsEffectivelyVisible);
         dayBox.SelectedIndex = 1; Pump();
         g.Select(4, 3); Pump(); Snap(main, "27-khang-sinh");
-        var q = main.PageHost.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark?.StartsWith("Tìm nhanh") == true);
+        var q = main.PageHost.GetVisualDescendants().OfType<TextBox>().First(t => t.PlaceholderText?.StartsWith("Tìm nhanh") == true);
         q.Text = "MKS2"; for (var i = 0; i < 10; i++) { Thread.Sleep(40); Pump(); } Snap(main, "27b-khang-sinh-tim-mau-cho"); q.Text = "";
         tc.SelectedIndex = 1; Pump();
-        var ins = main.PageHost.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible && t.Watermark == "ND").ToList();
+        var ins = main.PageHost.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible && t.PlaceholderText == "ND").ToList();
         ins[1].Text = "4.83"; ins[2].Text = "10";
         main.PageHost.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && KhoLanh.App.Controls.Icon.TextOf(b.Content) == "Tra cứu kết quả").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Pump(); Snap(main, "27c-khang-sinh-tra-cuu");
@@ -8525,7 +8534,7 @@ void PxScene()
     Snap(main, "30a-phieu-xuat-khau-thu-thang");
     g.RowClicked!(0); W(6);
     if (g.Model.RowCount != rows0) Fail("bấm dòng tháng lần 2 không mở lại");
-    g.Select(1, 0); g.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.Gestures.DoubleTappedEvent, null!)); W(14);
+    g.Select(1, 0); g.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.InputElement.DoubleTappedEvent, null!)); W(14);
     if (!pkv.EditorOpen) Fail("bấm đúp phiếu không mở khung soạn phiếu");
     var eg = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First(x => x.IsEffectivelyVisible && x.Model.ColCount == 15);
     Console.WriteLine($"[PX] soạn phiếu xuất khẩu: lưới mặt hàng cao {eg.Bounds.Height:0} px, rộng {eg.Bounds.Width:0} px (cửa sổ {main.Bounds.Width:0}×{main.Bounds.Height:0})");
@@ -8584,7 +8593,7 @@ void PxScene()
     var sub2 = Sub(); sub2.SelectedIndex = 0; W(8);
     var cgv = main.PageHost.GetVisualDescendants().OfType<KhoLanh.App.Views.CargoView>().First(x => x.IsEffectivelyVisible);
     var g2 = Grid(); g2.Select(1, 0); W(4); Snap(main, "31-phieu-noi-dia-danh-sach");
-    g2.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.Gestures.DoubleTappedEvent, null!)); W(14);
+    g2.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.InputElement.DoubleTappedEvent, null!)); W(14);
     if (!pkv.EditorOpen) Fail("bấm đúp cont không mở khung soạn phiếu");
     Snap(main, "31b-phieu-noi-dia-nhap-lieu");
     NoOverlap("soạn phiếu nội địa");

@@ -19,7 +19,7 @@ public sealed partial class ChamCongView
     private readonly GridModel _qm = new() { ReadOnly = true };
     private SheetGrid? _qg;
     private readonly ComboBox _qLoai = new() { ItemsSource = new[] { "Tất cả", "Có giờ vào, không có giờ ra", "Có giờ ra, không có giờ vào" }, SelectedIndex = 0, MinWidth = 220 };
-    private readonly TextBox _qFind = new() { Watermark = "Tìm mã / tên…", Width = 170 };
+    private readonly TextBox _qFind = new() { PlaceholderText = "Tìm mã / tên…", Width = 170 };
     private readonly TextBlock _qInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private List<CcDong> _qRows = new();
     private bool _qBuilt;

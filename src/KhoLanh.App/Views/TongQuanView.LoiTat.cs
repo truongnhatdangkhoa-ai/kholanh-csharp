@@ -120,7 +120,7 @@ public sealed partial class TongQuanView
         if (mods.Count == 0) return;
         var cm = new ComboBox { ItemsSource = mods.Select(m => m.Label).ToList(), SelectedIndex = 0, MinWidth = 260 };
         var ct = new ComboBox { MinWidth = 260 };
-        var name = new TextBox { Watermark = "Tên hiển thị (để trống = tên module / tab)", MinWidth = 260 };
+        var name = new TextBox { PlaceholderText = "Tên hiển thị (để trống = tên module / tab)", MinWidth = 260 };
         void Tabs() { var m = mods[Math.Max(0, cm.SelectedIndex)]; ct.ItemsSource = new[] { "(Mở tab mặc định)" }.Concat(m.Tabs).ToList(); ct.SelectedIndex = 0; }
         cm.SelectionChanged += (_, _) => Tabs(); Tabs();
         var ok = new Button { Content = "Thêm", Classes = { "primary" }, IsDefault = true }; var no = new Button { Content = "Đóng", IsCancel = true };

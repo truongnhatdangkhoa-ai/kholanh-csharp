@@ -191,7 +191,7 @@ public sealed partial class KiemKeView
         }
         m.Changed += Info; Info();
         void Fill(Func<EntryService.ChoRow, double> f) { for (var r = 0; r < sel.Count; r++) { var v = f(sel[r]); m.Set(r, 3, v > 0 ? FmtNum(v) : ""); } grid.Refresh(); Info(); }
-        var same = new TextBox { Width = 70, Watermark = "số kiện", VerticalAlignment = VerticalAlignment.Center };
+        var same = new TextBox { Width = 70, PlaceholderText = "số kiện", VerticalAlignment = VerticalAlignment.Center };
         var quick = new ToolRow { Margin = new Thickness(0, 0, 0, 6) };
         quick.Children.Add(new TextBlock { Text = "Điền cùng một số cho mọi dòng:", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         quick.Children.Add(same);

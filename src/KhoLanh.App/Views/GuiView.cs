@@ -156,7 +156,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     private sealed class RowsPanel
     {
         public readonly Control Root; private readonly GuiView _v; private readonly Func<List<GuiRow>> _src; private readonly string _sheet, _file;
-        private readonly GridModel _m = new() { ReadOnly = true }; private readonly SheetGrid _g; private readonly TextBox _q = new() { Watermark = "Tìm trong mọi cột…", Width = 260 };
+        private readonly GridModel _m = new() { ReadOnly = true }; private readonly SheetGrid _g; private readonly TextBox _q = new() { PlaceholderText = "Tìm trong mọi cột…", Width = 260 };
         private readonly TextBlock _info = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
         private List<GuiRow> _cur = new();
         public RowsPanel(GuiView v, Func<List<GuiRow>> src, string sheet, string file, bool clearable, Control? top = null)
@@ -189,7 +189,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     // =====================================================================================
     // Load Data
     // =====================================================================================
-    private readonly TextBox _ldDate = new() { Watermark = "dd/mm/yyyy", Width = 110 };
+    private readonly TextBox _ldDate = new() { PlaceholderText = "dd/mm/yyyy", Width = 110 };
     private readonly TextBlock _ldStats = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
 
     private Control BuildLoadBar()
@@ -341,7 +341,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     // Phiếu Xuất
     // =====================================================================================
     private readonly ComboBox _pxGrp = new() { MinWidth = 190 };
-    private readonly TextBox _pxQ = new() { Watermark = "Tìm mã, tên, lô, size…", Width = 240 }, _pxMa = new() { Watermark = "Mã phiếu (để trống = tự cấp PX0001…)", Width = 260 };
+    private readonly TextBox _pxQ = new() { PlaceholderText = "Tìm mã, tên, lô, size…", Width = 240 }, _pxMa = new() { PlaceholderText = "Mã phiếu (để trống = tự cấp PX0001…)", Width = 260 };
     private readonly TextBlock _pxInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly GridModel _pxm = new(), _plm = new() { ReadOnly = true };
     private SheetGrid _pxg = null!, _plg = null!;
@@ -624,9 +624,9 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     // =====================================================================================
     // Đặc Tính
     // =====================================================================================
-    private readonly TextBox _dtPaste = new() { AcceptsReturn = true, Height = 90, TextWrapping = TextWrapping.Wrap, Watermark = "Dán 2 cột từ Excel: Diễn giải đặc tính ⇥ Đặc tính (VD “Tôm EU Nhật” ⇥ “83.EU-H-M”)" };
+    private readonly TextBox _dtPaste = new() { AcceptsReturn = true, Height = 90, TextWrapping = TextWrapping.Wrap, PlaceholderText = "Dán 2 cột từ Excel: Diễn giải đặc tính ⇥ Đặc tính (VD “Tôm EU Nhật” ⇥ “83.EU-H-M”)" };
     private readonly GridModel _dtm = new() { ReadOnly = true }, _dgm = new() { ReadOnly = true }; private SheetGrid _dtg = null!, _dgg = null!;
-    private readonly TextBox _dtQ = new() { Watermark = "Tìm đặc tính…", Width = 220 }; private readonly ComboBox _dtFilter = new() { MinWidth = 140 }, _dtGroup = new() { MinWidth = 200 };
+    private readonly TextBox _dtQ = new() { PlaceholderText = "Tìm đặc tính…", Width = 220 }; private readonly ComboBox _dtFilter = new() { MinWidth = 140 }, _dtGroup = new() { MinWidth = 200 };
     private readonly TextBlock _dtInfo = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private List<string> _dtVals = new(); private TabControl _dtTabs = null!;
     private readonly GridModel _dmm = new() { ReadOnly = true }; private SheetGrid _dmg = null!;
@@ -736,7 +736,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
         var mapped = D.DtLoMap.Values.ToList(); var ckq = D.CkqLotSet().Where(l => !D.DtLoMap.ContainsKey(GuiData.LoKey(l))).OrderBy(x => x, StringComparer.Ordinal).ToList();
         var lots = new ComboBox { ItemsSource = ckq, SelectedIndex = ckq.Count > 0 ? 0 : -1, MinWidth = 320 };
         var existing = D.UniqueDacTinh().Values.Where(v => !D.CkqLotSet().Contains(v)).ToList();
-        var dt = new AutoCompleteBox { ItemsSource = existing, MinWidth = 320, Watermark = "VD 23.MKS" };
+        var dt = new AutoCompleteBox { ItemsSource = existing, MinWidth = 320, PlaceholderText = "VD 23.MKS" };
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(Muted($"Có {ckq.Count} Số lô đang là CKQ (lấy Số lô làm đặc tính). Chọn 1 Số lô và đặc tính thật để chuyển."));
         body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Label("Số lô:"), lots } });
@@ -875,7 +875,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
                 for (var j = start + 1; j < items.Count && !items[j].Title; j++) boxes[j].IsChecked = boxes[start].IsChecked;
             };
         }
-        var q = new TextBox { Watermark = "Tìm…" };
+        var q = new TextBox { PlaceholderText = "Tìm…" };
         var list = new StackPanel { Spacing = 2 }; foreach (var b in boxes) list.Children.Add(b);
         q.TextChanged += (_, _) => { var t = JsText.Fuzzy(q.Text); for (var i = 0; i < items.Count; i++) boxes[i].IsVisible = t.Length == 0 || JsText.Fuzzy(items[i].Label).Contains(t, StringComparison.Ordinal); };
         var all = new Button { Content = "Chọn tất cả" }; var none = new Button { Content = "Bỏ hết" };
@@ -891,7 +891,7 @@ public sealed partial class GuiView : UserControl, IPage, IReloadOnShow
     private async Task CsSaveView()
     {
         if (_csData is null) return;
-        var box = new TextBox { Watermark = "VD: TGC xuất Nhật", Width = 280 }; string? name = null;
+        var box = new TextBox { PlaceholderText = "VD: TGC xuất Nhật", Width = 280 }; string? name = null;
         var ok = new Button { Content = "Lưu", Classes = { "primary" } }; var cancel = new Button { Content = "Đóng", IsCancel = true };
         var w = Ui.Dialog("Đặt tên mẫu", new StackPanel { Spacing = 8, Children = { box, Ui.Buttons(cancel, ok) } }, 360);
         cancel.Click += (_, _) => w.Close(); ok.Click += (_, _) => { name = (box.Text ?? "").Trim(); w.Close(); };

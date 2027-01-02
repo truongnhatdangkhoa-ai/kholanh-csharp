@@ -70,7 +70,7 @@ public sealed partial class CargoView
 
         // ---- đầu mục: tên · LSX / hợp đồng · Chọn từ tồn · Lấy lại · Bớt ở date …
         var ten = Tb(b.Ten, v => b.Ten = v, watermark: "Tên trên phiếu (trống = tên trong tồn)"); ten.Width = double.NaN; ten.MinWidth = 120; ToolTip.SetTip(ten, "Tên mặt hàng ghi trên phiếu; để trống thì lấy Tên hàng trong tồn.");
-        var src = new TextBox { Width = 170, FontSize = 12.5, Watermark = "Thêm LSX / hợp đồng…", IsEnabled = _edit };
+        var src = new TextBox { Width = 170, FontSize = 12.5, PlaceholderText = "Thêm LSX / hợp đồng…", IsEnabled = _edit };
         ToolTip.SetTip(src, "Gõ LSX / hợp đồng (VD 26.12.045) rồi Enter: lấy mọi dòng " + (tam ? "Thành Phẩm Tạm" : "Thành Phẩm Chính") + " có Hợp đồng đó. Nhiều mã: cách nhau dấu phẩy.");
         async Task AddSrc()
         {

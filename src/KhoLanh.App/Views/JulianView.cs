@@ -19,7 +19,7 @@ public sealed class JulianView : UserControl, IPage
     public string Subtitle => "Số thứ tự ngày trong năm: 01/01 là 001, 31/12 là 365 (năm nhuận 366).";
 
     private readonly TextBlock _namText = new() { FontSize = 16, FontWeight = FontWeight.Bold, MinWidth = 48, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBox _tra = new() { Watermark = "Julian (138, 26138) hoặc ngày (18/5)", Width = 270 };
+    private readonly TextBox _tra = new() { PlaceholderText = "Julian (138, 26138) hoặc ngày (18/5)", Width = 270 };
     private readonly TextBlock _kq = new() { FontSize = 13.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _bang = new();
     private readonly GridModel _m = new() { ReadOnly = true };

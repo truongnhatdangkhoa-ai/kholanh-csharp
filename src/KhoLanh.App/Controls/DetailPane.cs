@@ -1,3 +1,4 @@
+using Avalonia.Input.Platform;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -112,7 +113,7 @@ public sealed class DetailPane : UserControl
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             _paintPending = false;
-            if (this.GetVisualRoot() is null) return;   // đã gỡ khỏi cửa sổ → vẽ lại khi gắn vào (SetOpen ở AttachedToVisualTree)
+            if (TopLevel.GetTopLevel(this) is null) return;   // đã gỡ khỏi cửa sổ → vẽ lại khi gắn vào (SetOpen ở AttachedToVisualTree)
             PaintNow();
         });
     }

@@ -56,27 +56,27 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
     private readonly GridModel _sm = new();
     private readonly SheetGrid _sGrid;
     private readonly ComboBox _year = new() { MinWidth = 90 }, _month = new() { MinWidth = 110 };
-    private readonly TextBox _q = new() { Watermark = "Tìm mã hàng / size / ngày…", Width = 220 };
+    private readonly TextBox _q = new() { PlaceholderText = "Tìm mã hàng / size / ngày…", Width = 220 };
     private readonly TextBlock _sInfo = new() { Classes = { "muted" }, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _undoUpd, _delMonth, _exportYear;
     private readonly Border _addBox = new() { IsVisible = false };
     // 1.187: thêm mã hàng vào Số liệu nạp (Dòng gốc) — chỉ nhập Mã + Số lượng, gợi ý mã từ Tồn kho An An
     private readonly Border _raBox = new() { IsVisible = false };
-    private readonly TextBox _raDate = new() { Watermark = "dd/mm/yyyy", Width = 110 }, _raSl = new() { Watermark = "Số lượng", Width = 110 };
+    private readonly TextBox _raDate = new() { PlaceholderText = "dd/mm/yyyy", Width = 110 }, _raSl = new() { PlaceholderText = "Số lượng", Width = 110 };
     private readonly TextBlock _raDateLb = new() { Text = "Ngày", VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 };
     private readonly TextBlock _raInfo = new() { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly AutoCompleteBox _raMa = new()
     {
-        Watermark = "Gõ mã / tên / size → chọn từ Tồn kho An An", Width = 420, MinimumPrefixLength = 2, MaxDropDownHeight = 320, FilterMode = AutoCompleteFilterMode.Custom,
+        PlaceholderText = "Gõ mã / tên / size → chọn từ Tồn kho An An", Width = 420, MinimumPrefixLength = 2, MaxDropDownHeight = 320, FilterMode = AutoCompleteFilterMode.Custom,
         ItemFilter = (t, o) => o is MaGoiY.Sug x && MaGoiY.Match(x, t),
         ItemSelector = (t, o) => (o as MaGoiY.Sug)?.Ma ?? t ?? "",
         ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<MaGoiY.Sug>((x, _) => new TextBlock { FontSize = 12.5, Text = x is null ? "" : $"{x.Ma} — {x.Ten}  ·  size {x.Size}  ·  tồn {x.Ton:#,0}" }),
     };
     private static List<MaGoiY.Sug>? _stock;
     private static DateTime _stockAt;
-    private readonly TextBox _addDate = new() { Watermark = "dd/mm/yyyy", Width = 110 }, _addSize = new() { Watermark = "51/60", Width = 90 },
-        _addSl = new() { Watermark = "0", Width = 90 }, _addNet = new() { Watermark = "trống = tự tính", Width = 130 };
-    private readonly AutoCompleteBox _addMa = new() { Watermark = "TÔM GIA CÔNG", Width = 200, FilterMode = AutoCompleteFilterMode.ContainsOrdinal };
+    private readonly TextBox _addDate = new() { PlaceholderText = "dd/mm/yyyy", Width = 110 }, _addSize = new() { PlaceholderText = "51/60", Width = 90 },
+        _addSl = new() { PlaceholderText = "0", Width = 90 }, _addNet = new() { PlaceholderText = "trống = tự tính", Width = 130 };
+    private readonly AutoCompleteBox _addMa = new() { PlaceholderText = "TÔM GIA CÔNG", Width = 200, FilterMode = AutoCompleteFilterMode.ContainsOrdinal };
     private List<RaDongService.Saved?> _sRowItem = new(); // dòng lưới → dòng đã lưu (null = dòng tiêu đề ngày)
     private List<string> _sRowDay = new();
     private List<string[]> _sSnap = new();
@@ -998,7 +998,7 @@ public sealed class RaDongView : UserControl, IPage, IReloadOnShow
                 if (p.Date.Length > 0 && RaDongService.IsoOk(p.Date) && !p.Date.StartsWith("0000")) h.Children.Add(T(RaDongService.Dmy(p.Date), bold: true));
                 else
                 {
-                    var dt = new TextBox { Watermark = "Ngày dd/mm/yyyy", Width = 140, Text = "" };
+                    var dt = new TextBox { PlaceholderText = "Ngày dd/mm/yyyy", Width = 140, Text = "" };
                     dt.LostFocus += (_, _) => { p.Date = RaDongService.DmyToIso(dt.Text ?? ""); p.Mode = ""; p.Take.Clear(); Paint(); };
                     h.Children.Add(T("File không có cột Ngày:")); h.Children.Add(dt);
                 }

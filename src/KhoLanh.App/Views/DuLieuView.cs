@@ -125,8 +125,8 @@ internal sealed class DriveCaNhanPanel : UserControl
     private readonly TextBlock _state = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
     private readonly TextBlock _msg = new() { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Tag = "keep" };
     private readonly ComboBox _every = new() { ItemsSource = DriveCaNhanService.Intervals.Select(i => i.Label).ToList(), MinWidth = 220 };
-    private readonly TextBox _cid = new() { Watermark = "Client ID (….apps.googleusercontent.com)", MinWidth = 380 };
-    private readonly TextBox _csec = new() { Watermark = "Client Secret", PasswordChar = '•', MinWidth = 220 };
+    private readonly TextBox _cid = new() { PlaceholderText = "Client ID (….apps.googleusercontent.com)", MinWidth = 380 };
+    private readonly TextBox _csec = new() { PlaceholderText = "Client Secret", PasswordChar = '•', MinWidth = 220 };
     private readonly DataGrid _grid = new() { IsReadOnly = true, SelectionMode = DataGridSelectionMode.Single, Height = 260 };
     private readonly Button _signIn, _signOut, _now, _cancel;
     private readonly Expander _setup;

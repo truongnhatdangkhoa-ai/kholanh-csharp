@@ -526,7 +526,7 @@ public sealed partial class MayChuView : UserControl
     private async Task PublicUrlDialog()
     {
         var lan = S.Lan;
-        var box = new TextBox { Text = lan.PublicUrl, Watermark = "kho.kcenter.xyz", Margin = new Thickness(0, 8, 0, 0) };
+        var box = new TextBox { Text = lan.PublicUrl, PlaceholderText = "kho.kcenter.xyz", Margin = new Thickness(0, 8, 0, 0) };
         var msg = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 0), Tag = "keep" };
         var info = new SelectableTextBlock
         {

@@ -1,3 +1,4 @@
+using Avalonia.Input.Platform;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -343,8 +344,8 @@ public sealed class KetNoiView : UserControl, IPage, IKeepFresh
     {
         var join = new RadioButton { GroupName = "kn", IsChecked = true, Content = Opt("Đã có máy khác kết nối", "Chỉ cần mã từ máy Quản trị. Thường chọn cái này.") };
         var first = new RadioButton { GroupName = "kn", Content = Opt("Máy đầu tiên (Quản trị)", "Chưa máy nào kết nối — dùng Google Sheet điện thoại làm Sheet chung.") };
-        var code = new TextBox { Watermark = "Dán mã KLKN1-… vào đây", FontSize = 14 };
-        var tok = new TextBox { Watermark = "Mã PC_TOKEN (Apps Script › Cài đặt dự án › Thuộc tính tập lệnh)", PasswordChar = '•', Text = S.Phone.Token };
+        var code = new TextBox { PlaceholderText = "Dán mã KLKN1-… vào đây", FontSize = 14 };
+        var tok = new TextBox { PlaceholderText = "Mã PC_TOKEN (Apps Script › Cài đặt dự án › Thuộc tính tập lệnh)", PasswordChar = '•', Text = S.Phone.Token };
         var msg = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Tag = "keep" };
         var paneJoin = new StackPanel { Spacing = 8, Children =
         {
@@ -452,7 +453,7 @@ public sealed class KetNoiView : UserControl, IPage, IKeepFresh
     {
         var u = S.Updates;
         var repo = new TextBox { Text = u.Repo };
-        var tok = new TextBox { PasswordChar = '•', Watermark = u.HasToken ? "Đã có mã — để trống = giữ nguyên" : "Chưa có mã — dán token vào đây" };
+        var tok = new TextBox { PasswordChar = '•', PlaceholderText = u.HasToken ? "Đã có mã — để trống = giữ nguyên" : "Chưa có mã — dán token vào đây" };
         var auto = new CheckBox { Content = "Tự động kiểm tra và tải bản mới", IsChecked = u.Auto };
         var msg = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Tag = "keep" };
         var ok = new Button { Content = "Lưu", Classes = { "primary" }, IsDefault = true }; var close = new Button { Content = "Đóng", IsCancel = true };

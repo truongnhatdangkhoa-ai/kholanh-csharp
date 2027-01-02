@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia.Input.Platform;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -257,7 +258,7 @@ public sealed class SheetGrid : UserControl
     private int _seenLoads = -1, _seenRows = -1;
     private readonly TextBox _fEditor = new()
     {
-        IsVisible = false, BorderThickness = new Thickness(2), BorderBrush = AppTheme.Brush("#1F6FD6"), Watermark = "Tìm trong cột…",
+        IsVisible = false, BorderThickness = new Thickness(2), BorderBrush = AppTheme.Brush("#1F6FD6"), PlaceholderText = "Tìm trong cột…",
         Padding = new Thickness(4, 1), MinHeight = 0, CornerRadius = new CornerRadius(0), FontSize = 12.5, VerticalContentAlignment = VerticalAlignment.Center,
     };
     private int _fCol = -1;
@@ -1708,8 +1709,8 @@ public sealed class SheetGrid : UserControl
         if (_findWin is { } old) { old.Close(); _findWin = null; }
         var multi = VSel.Rows * VSel.Cols > 1 || Extra.Count > 0;
         var scope = multi ? AllSel().ToList() : new List<CellRange>();
-        var tFind = new TextBox { Watermark = "Tìm gì…", Width = 250 };
-        var tRep = new TextBox { Watermark = "Thay bằng…", Width = 250, IsVisible = replace };
+        var tFind = new TextBox { PlaceholderText = "Tìm gì…", Width = 250 };
+        var tRep = new TextBox { PlaceholderText = "Thay bằng…", Width = 250, IsVisible = replace };
         if (!multi && Col >= 0 && Col < Model.ColCount && Row < Model.RowCount && Model.Get(Row, Col) is { Length: > 0 and <= 60 } cur && !cur.Contains('\n')) tFind.Text = cur;
         var cCase = new CheckBox { Content = "Phân biệt hoa thường" };
         var cWhole = new CheckBox { Content = "Khớp cả nội dung ô" };
