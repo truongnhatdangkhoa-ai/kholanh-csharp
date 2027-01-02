@@ -179,7 +179,7 @@ public sealed class ToolRow : Panel
 
     private TabControl? _liftNext;
     private int _mode, _retry;
-    private ContentPresenter? _liftHost;
+    private Control? _liftHost;
     private Control? _liftStrip;
     private double _liftShift, _stripDown;
     private void QueueLift() => Dispatcher().Post(Lift, Avalonia.Threading.DispatcherPriority.Background);
@@ -223,7 +223,11 @@ public sealed class ToolRow : Panel
         if (p is not { } pt || pt.X > 20 || pt.Y > 14) return false;
         var sw = StripW(strip); if (sw <= 0 || sw + 12 > Bounds.Width * 0.6) return false;
         if (_mode == 2) Unlift();
-        _mode = 1; _liftHost = host; _liftStrip = strip;
+        // 1.543: Avalonia 12 đặt PART_SelectedContentHost trong 1 Panel cắt mép (để chạy hiệu ứng chuyển trang) → dời cả Panel đó,
+        // dời riêng ContentPresenter thì thanh công cụ chui lên trên mép Panel và bị cắt mất.
+        Control target = host.GetVisualParent() is Panel hp0 && hp0.TemplatedParent == tc ? hp0 : host;
+        if (Dbg) Console.WriteLine($"[lift] target={target.GetType().Name} clip={target.ClipToBounds} kids={(target as Panel)?.Children.Count}");
+        _mode = 1; _liftHost = target; _liftStrip = strip;
         strip.ZIndex = 1;
         Inset = sw + 12;
         var sp = strip.TranslatePoint(new Point(0, 0), tc) ?? default;
@@ -237,7 +241,7 @@ public sealed class ToolRow : Panel
         if (Math.Abs(delta) > 0.5)
         {
             _liftShift += delta;
-            host.Margin = new Thickness(host.Margin.Left, -_liftShift, host.Margin.Right, host.Margin.Bottom);
+            target.Margin = new Thickness(target.Margin.Left, -_liftShift, target.Margin.Right, target.Margin.Bottom);
         }
         return true;
     }
