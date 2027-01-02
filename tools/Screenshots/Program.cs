@@ -6976,6 +6976,16 @@ if (Environment.GetEnvironmentVariable("SHOTS_ONLY") == "julian463")
     v.TraBox.Text = "29/2/2028"; W(); Check(v.Nam == 2028 && v.KetQua.EndsWith("= 060"), v.KetQua);
     v.TraBox.Text = "29/2/2026"; W(); Check(v.KetQua.Contains("không có thật"), v.KetQua);
     v.TraBox.Text = "26138"; W();
+    {   // 1.535: rê chuột (thật) → sáng cả dòng ngày + tên tháng; rời đi thì trả nền cũ
+        string Nen(int r, int m) => v.OBang(r, m).Background?.ToString() ?? "";
+        void Toi(int r, int m) { var o = v.OBang(r, m); main.MouseMove(o.TranslatePoint(new Avalonia.Point(o.Bounds.Width / 2, o.Bounds.Height / 2), main)!.Value); W(4); }
+        string goc12 = Nen(12, 3), gocTd = Nen(0, 9), vang = Nen(18, 5);
+        Toi(12, 9); Check(v.DangRe == (12, 9) && Nen(12, 3) != goc12 && Nen(12, 0) == Nen(12, 3) && Nen(0, 9) == Nen(12, 3) && Nen(12, 9) != Nen(12, 3), "rê 12/9 → sáng dòng 12 + Tháng 9, ô dưới chuột đậm hơn");
+        W(30); Snap(main, "v535-re-chuot-theo-dong");
+        Toi(18, 9); Check(Nen(12, 3) == goc12 && Nen(18, 3) != goc12 && Nen(18, 5) == vang, "sang dòng 18 → dòng 12 trả nền cũ, ô đang tra vẫn vàng");
+        Toi(30, 2); Check(v.DangRe == (30, 2), "ô trống 30/2 vẫn sáng dòng 30, không lỗi");
+        main.MouseMove(new Avalonia.Point(5, 5)); W(4); Check(v.DangRe == (0, 0) && Nen(18, 3) == goc12 && Nen(0, 9) == gocTd, "chuột rời bảng → hết sáng");
+    }
     var tabs = v.GetVisualDescendants().OfType<TabControl>().First(); tabs.SelectedIndex = 1; W();
     var g = v.GetVisualDescendants().OfType<KhoLanh.App.Controls.SheetGrid>().First();
     Check(g.Model.RowCount == 365 && g.Model.Get(137, 1) == "18/05/2026", $"danh sách {g.Model.RowCount} dòng, dòng 138 = {g.Model.Get(137, 1)}");
